@@ -175,3 +175,9 @@ allow:
   - name: authenticated_security_definer_function_executable
     cache_key: authenticated_security_definer_function_executable_public_mark_conversation_read_p_conversation_id uuid, p_last_message_id bigint
     reason: by design (03 §4.8; 02 DM-1), the caller moves their own read marker only through this SECURITY DEFINER RPC, since conversations has no client write; else not_found, proved by 37-chat-reads and the generated matrix (B35)
+  - name: authenticated_security_definer_function_executable
+    cache_key: authenticated_security_definer_function_executable_public_create_report_p_target_kind text, p_target_id text, p_category text, p_source text, p_note text, p_include_conversation boolean, p_client_request_id uuid
+    reason: by design (03 §1.1, §4.9; 02 DM-1, §6.7.2), a member files a report through this SECURITY DEFINER RPC since reports and conversations have no client write and the evidence is server-built; the caller is a not-deleted auth.uid() in a ride context with the target, else not_found, proved by 39-reports and the generated matrix (B39)
+  - name: authenticated_security_definer_function_executable
+    cache_key: authenticated_security_definer_function_executable_public_list_my_reports_
+    reason: by design (03 §4.9; 02 §6.7.2 Grants), the caller's own reports with the status columns only, read by reporter_id = auth.uid(); no argument names another member, proved by 39-reports and the generated matrix (B39)

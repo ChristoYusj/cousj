@@ -4,8 +4,11 @@
 // trip the member may not see) and for an id that is not a UUID (no call). Another failure is an ErrorState
 // with Try again. The requests row opens the Requests tab; PassengerTrip's onChanged reads the trip again; the
 // link's `show=driver` reaches it. The Supabase client is a fake that answers as postgrest-js does;
-// PassengerTrip is a probe (B31's own tests cover it). Queried by role and name.
+// PassengerTrip is a probe (B31's own tests cover it). Queried by role and name. B36 part 4c: the driver's
+// Edit trip row opens M30; Cancel trip opens M31's sheet with the server's terms and sends cancel_trip, then the
+// trip is read again; the page reads the trip again when it comes back into view (after M30).
 import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
+import { createElement, Fragment, useImperativeHandle, type ReactNode, type Ref } from 'react';
 import { renderWithI18n } from '../../../test/render';
 import { TripRoute } from '../screens/TripRoute';
 
@@ -17,6 +20,33 @@ let mockRespond: (call: Call) => Promise<Answer>;
 const mockPush = jest.fn<undefined, [unknown]>();
 let mockParams: Record<string, string> = {};
 const mockPassenger = jest.fn<null, [Record<string, unknown>]>(() => null);
+let mockFocus: (() => void) | undefined;
+let mockKeys = 0;
+
+// The library's modal draws its children in place and, once dismissed, says so as the library does at the end
+// of its closing animation (the ConfirmSheet tests cover the sheet itself).
+function MockBottomSheetModal({
+  ref,
+  children,
+  onDismiss,
+}: {
+  ref?: Ref<unknown>;
+  children?: ReactNode;
+  onDismiss?: () => void;
+}) {
+  useImperativeHandle(ref, () => ({ present: jest.fn(), dismiss: () => onDismiss?.() }));
+  return createElement(Fragment, null, children);
+}
+jest.mock('@gorhom/bottom-sheet', () => ({
+  ...jest.requireActual<Record<string, unknown>>('@gorhom/bottom-sheet/mock'),
+  BottomSheetModal: MockBottomSheetModal,
+}));
+jest.mock('expo-crypto', () => ({
+  randomUUID: () => {
+    mockKeys += 1;
+    return `0000000${String(mockKeys)}-0000-4000-8000-000000000000`;
+  },
+}));
 
 jest.mock('../../../lib/supabase', () => ({
   getSupabase: () => ({
@@ -36,6 +66,10 @@ jest.mock('expo-router', () => ({
   ...jest.requireActual<object>('expo-router'),
   useRouter: () => ({ push: mockPush, back: jest.fn(), canGoBack: () => true }),
   useLocalSearchParams: () => mockParams,
+  // The page reads the trip again when it comes back into view: the tests focus it by hand.
+  useFocusEffect: (effect: () => void) => {
+    mockFocus = effect;
+  },
 }));
 
 const TRIP = '6f1c2d3e-4b5a-4c6d-8e7f-9a0b1c2d3e4f';
@@ -117,6 +151,8 @@ beforeEach(() => {
   mockPush.mockClear();
   mockPassenger.mockClear();
   mockParams = { tripId: TRIP };
+  mockFocus = undefined;
+  mockKeys = 0;
 });
 
 describe('TripRoute (M26 wired)', () => {
@@ -177,5 +213,121 @@ describe('TripRoute (M26 wired)', () => {
     await fireEvent.press(retry);
     expect(await screen.findByText(/^Leaves \d\d:\d\d · at CST by \d\d:\d\d$/)).toBeOnTheScreen();
     expect(mockCalls).toHaveLength(2);
+  });
+
+  describe("the driver's Edit trip and Cancel trip (B36 part 4c)", () => {
+    const lateTerms = {
+      free: false,
+      reason: 'late',
+      counts_as_late: true,
+      fee_minor: null,
+      reason_required: true,
+      passengers_affected: 1,
+    };
+    const byName =
+      (answers: Record<string, () => Answer>) =>
+      (call: Call): Promise<Answer> =>
+        Promise.resolve((answers[call.name] ?? (() => raised('unexpected', 500)))());
+
+    it('opens Edit trip (M30) from its row', async () => {
+      await renderWithI18n(<TripRoute />);
+      await fireEvent.press(await screen.findByRole('button', { name: 'Edit trip' }));
+      expect(mockPush).toHaveBeenCalledWith({
+        pathname: '/trip/[tripId]/edit',
+        params: { tripId: TRIP },
+      });
+    });
+
+    it('reads the trip again when the page comes back into view, not on its first focus', async () => {
+      await renderWithI18n(<TripRoute />);
+      await screen.findByRole('button', { name: 'Edit trip' });
+      await act(() => mockFocus?.());
+      expect(mockCalls).toHaveLength(1);
+      await act(() => mockFocus?.());
+      await waitFor(() => expect(mockCalls).toHaveLength(2));
+    });
+
+    it("cancels with the server's terms: the reason and the late acknowledgement, then reads the trip again", async () => {
+      mockRespond = byName({
+        get_trip: () => ok(driverPage),
+        get_cancel_terms: () => ok(lateTerms),
+        cancel_trip: () => ok({ cancelled_trip_ids: [TRIP], late: true, refunded_bookings: 1 }),
+      });
+      await renderWithI18n(<TripRoute />);
+      await fireEvent.press(await screen.findByRole('button', { name: 'Cancel trip' }));
+      expect(await screen.findByRole('header', { name: 'Cancel your trip?' })).toBeOnTheScreen();
+      expect(mockCalls[1]).toMatchObject({
+        name: 'get_cancel_terms',
+        args: { p_trip_id: TRIP, p_scope: 'occurrence' },
+      });
+      await fireEvent.press(await screen.findByRole('radio', { name: 'Car problem' }));
+      mockRespond = byName({
+        get_trip: () => ok({ ...driverPage, status: 'cancelled', edit_seq: 2 }),
+        cancel_trip: () => ok({ cancelled_trip_ids: [TRIP], late: true, refunded_bookings: 1 }),
+      });
+      await fireEvent.press(screen.getByRole('button', { name: /^Cancel trip: / }));
+      expect(mockCalls[2]).toMatchObject({
+        name: 'cancel_trip',
+        args: {
+          p_trip_id: TRIP,
+          p_scope: 'occurrence',
+          p_reason_code: 'car_problem',
+          p_ack_late: true,
+          p_client_request_id: '00000001-0000-4000-8000-000000000000',
+        },
+      });
+      expect(await screen.findByText('Cancelled')).toBeOnTheScreen();
+      expect(mockCalls[3]).toMatchObject({ name: 'get_trip' });
+      expect(screen.queryByRole('header', { name: 'Cancel your trip?' })).toBeNull();
+    });
+
+    it('keeps the trip with Keep my trip, sending nothing', async () => {
+      mockRespond = byName({
+        get_trip: () => ok(driverPage),
+        get_cancel_terms: () =>
+          ok({
+            ...lateTerms,
+            reason: 'window',
+            free: true,
+            counts_as_late: false,
+            reason_required: false,
+          }),
+      });
+      await renderWithI18n(<TripRoute />);
+      await fireEvent.press(await screen.findByRole('button', { name: 'Cancel trip' }));
+      await fireEvent.press(await screen.findByRole('button', { name: 'Keep my trip' }));
+      expect(mockCalls.map((c) => c.name)).toEqual(['get_trip', 'get_cancel_terms']);
+      expect(screen.queryByRole('header', { name: 'Cancel your trip?' })).toBeNull();
+    });
+
+    it('shows a refused cancel in the sheet, and reads the terms again when they changed', async () => {
+      mockRespond = byName({
+        get_trip: () => ok(driverPage),
+        get_cancel_terms: () =>
+          ok({
+            ...lateTerms,
+            reason: 'window',
+            free: true,
+            counts_as_late: false,
+            reason_required: false,
+          }),
+        cancel_trip: () => raised('late_fee_not_acknowledged', 409),
+      });
+      await renderWithI18n(<TripRoute />);
+      await fireEvent.press(await screen.findByRole('button', { name: 'Cancel trip' }));
+      await fireEvent.press(await screen.findByRole('button', { name: /^Cancel trip: / }));
+      expect(
+        await screen.findByText('This counts as a late cancellation. Confirm to cancel anyway.'),
+      ).toBeOnTheScreen();
+      await waitFor(() =>
+        expect(mockCalls.map((c) => c.name)).toEqual([
+          'get_trip',
+          'get_cancel_terms',
+          'cancel_trip',
+          'get_cancel_terms',
+        ]),
+      );
+      expect(screen.getByRole('header', { name: 'Cancel your trip?' })).toBeOnTheScreen();
+    });
   });
 });

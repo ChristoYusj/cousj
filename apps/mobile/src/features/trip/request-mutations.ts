@@ -19,8 +19,8 @@ export type RequestSeatResult = { ok: true; requestId: string } | { ok: false; e
 export type WithdrawResult =
   { ok: true; status: 'withdrawn' | 'expired' } | { ok: false; error: AppError };
 
-/** One write at a time per hook, under the time limit, aborted when the page goes. */
-function useWrite() {
+/** One write at a time per hook, under the time limit, aborted when the page goes (B36's writes use it too). */
+export function useWrite() {
   const [submitting, setSubmitting] = useState(false);
   const mounted = useRef(true);
   const pending = useRef(new Set<AbortController>());
@@ -67,7 +67,7 @@ function useWrite() {
 }
 
 /** The error's code and values, without the server's hint. */
-const appError = ({ code, params }: AppError): AppError => ({ code, params: params ?? {} });
+export const appError = ({ code, params }: AppError): AppError => ({ code, params: params ?? {} });
 
 /** M27: asks for a seat on the trip with the passenger's point and the note (trimmed; empty sends none). */
 export function useRequestSeat(): {

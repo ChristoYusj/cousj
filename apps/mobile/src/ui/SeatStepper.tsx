@@ -1,6 +1,7 @@
 // SeatStepper (07 §5.2; 05 §4.6's Stepper): − value + for the seats a driver offers, 1 to 4. For the screen
 // reader it is one adjustable control, named by its label, with increment and decrement actions and its
-// value read as "2 seats"; − and + are 48 dp AppIconButtons for touch, − disabled at 1 and + at 4.
+// value read as "2 seats"; − and + are 48 dp AppIconButtons for touch, − disabled at 1 and + at 4. M30 raises
+// the floor to the seats already booked (`min`; B36).
 import { View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { useAppTheme } from '../theme/theme';
@@ -14,15 +15,23 @@ export interface SeatStepperProps {
   label: string;
   value: number;
   onChange: (seats: number) => void;
+  /** The fewest seats allowed, SEATS_MIN by default: on M30, the seats already booked (05 M30). */
+  min?: number;
   testID?: string;
 }
 
-export function SeatStepper({ label, value, onChange, testID = 'seat-stepper' }: SeatStepperProps) {
+export function SeatStepper({
+  label,
+  value,
+  onChange,
+  min = SEATS_MIN,
+  testID = 'seat-stepper',
+}: SeatStepperProps) {
   const theme = useAppTheme();
   const { t } = useTranslation();
   const step = (by: number) => {
     const next = value + by;
-    if (next >= SEATS_MIN && next <= SEATS_MAX) onChange(next);
+    if (next >= min && next <= SEATS_MAX) onChange(next);
   };
   return (
     <View
@@ -31,7 +40,7 @@ export function SeatStepper({ label, value, onChange, testID = 'seat-stepper' }:
       accessibilityRole="adjustable"
       accessibilityLabel={label}
       accessibilityValue={{
-        min: SEATS_MIN,
+        min,
         max: SEATS_MAX,
         now: value,
         text: t('common.seats.value', { count: value }),
@@ -48,7 +57,7 @@ export function SeatStepper({ label, value, onChange, testID = 'seat-stepper' }:
         color="primary"
         outlined
         accessibilityLabel={t('common.seats.decrease.a11y')}
-        disabled={value <= SEATS_MIN}
+        disabled={value <= min}
         onPress={() => step(-1)}
         testID={`${testID}-decrease`}
       />

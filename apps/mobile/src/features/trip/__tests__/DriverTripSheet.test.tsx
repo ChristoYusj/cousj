@@ -5,9 +5,12 @@
 // coordinate, no price. The edit and cancel rows (B36), Find passengers (B32), the map and the stop list
 // (B14b) come with their steps. Fed by props: the trip as @cousj/schemas parsed it, and the clock.
 import type { DriverTrip } from '@cousj/api-client';
+import { tokens } from '@cousj/design-tokens';
 import { fireEvent, screen } from '@testing-library/react-native';
 import { renderWithI18n, visibleTexts } from '../../../test/render';
 import { DriverTripSheet } from '../screens/DriverTripSheet';
+
+const { sys } = tokens.color;
 
 // Mon 14 Dec 2026, 18:00 in Beirut (UTC+2).
 const NOW = new Date('2026-12-14T16:00:00Z');
@@ -126,5 +129,54 @@ describe('DriverTripSheet (M26, the driver)', () => {
     await renderWithI18n(<DriverTripSheet trip={trip()} now={NOW} onRequests={jest.fn()} />);
     const texts = visibleTexts().join(' ');
     expect(texts).not.toMatch(/student|teacher|staff|\$|\d+\.\d{3}/i);
+  });
+
+  describe('Edit trip and Cancel trip, rows at the foot of the sheet (S0-110; B36)', () => {
+    const rows = (patch: Partial<DriverTrip> = {}) => {
+      const onEdit = jest.fn();
+      const onCancel = jest.fn();
+      return {
+        onEdit,
+        onCancel,
+        element: (
+          <DriverTripSheet
+            trip={trip(patch)}
+            now={NOW}
+            onRequests={jest.fn()}
+            onEdit={onEdit}
+            onCancel={onCancel}
+          />
+        ),
+      };
+    };
+
+    it('shows Edit trip then Cancel trip, last and red, on a scheduled trip', async () => {
+      const r = rows({ pendingRequestsCount: 1 });
+      await renderWithI18n(r.element);
+      const buttons = screen
+        .getAllByRole('button')
+        .map((b) => b.props.accessibilityLabel as string);
+      expect(buttons.slice(-2)).toEqual(['Edit trip', 'Cancel trip']);
+      expect(screen.getByText('Cancel trip')).toHaveStyle({ color: sys.error });
+      await fireEvent.press(screen.getByRole('button', { name: 'Edit trip' }));
+      expect(r.onEdit).toHaveBeenCalledTimes(1);
+      await fireEvent.press(screen.getByRole('button', { name: 'Cancel trip' }));
+      expect(r.onCancel).toHaveBeenCalledTimes(1);
+    });
+
+    it('keeps only Cancel trip while boarding, as get_cancel_terms allows', async () => {
+      await renderWithI18n(rows({ status: 'boarding' }).element);
+      expect(screen.queryByRole('button', { name: 'Edit trip' })).toBeNull();
+      expect(screen.getByRole('button', { name: 'Cancel trip' })).toBeOnTheScreen();
+    });
+
+    it.each(['in_progress', 'arrived', 'completed', 'cancelled', 'lapsed'] as const)(
+      'draws neither row on a trip that is %s',
+      async (status) => {
+        await renderWithI18n(rows({ status }).element);
+        expect(screen.queryByRole('button', { name: 'Edit trip' })).toBeNull();
+        expect(screen.queryByRole('button', { name: 'Cancel trip' })).toBeNull();
+      },
+    );
   });
 });

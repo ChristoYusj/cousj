@@ -348,6 +348,21 @@ describe('ConfirmSheet (07 §5.10, S0-67)', () => {
     await fireEvent.press(action);
     expect(onPress).not.toHaveBeenCalled();
   });
+
+  it('names the action with its consequence when one is given (05 M31 A11y; B36)', async () => {
+    const onPress = jest.fn();
+    const spoken = 'Cancel trip: 2 passengers will be notified and fully refunded.';
+    await renderWithI18n(
+      <ConfirmSheet
+        {...props({
+          confirm: { label: 'Cancel trip', accessibilityLabel: spoken, onPress, destructive: true },
+        })}
+      />,
+    );
+    await fireEvent.press(screen.getByRole('button', { name: spoken }));
+    expect(onPress).toHaveBeenCalledTimes(1);
+    expect(visibleTexts()).toContain('Cancel trip');
+  });
 });
 
 interface HostNode {
