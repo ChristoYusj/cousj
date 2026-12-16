@@ -1,0 +1,82 @@
+// M26 for the trip's driver, wired (B28 part 4; B36 part 4c): the driver's sheet, whose requests row opens the
+// Requests tab, whose Edit trip row opens M30 (`trip/[tripId]/edit`), and whose Cancel trip row opens M31's sheet
+// over the trip (S0-67, S0-110). The sheet reads the server's terms each time it opens; Cancel trip sends
+// cancel_trip with the reason and the acknowledgement of the terms shown (ackLate = counts_as_late), then closes
+// and the trip is read again (its Cancelled strip shows). A refusal stays in the sheet; when the terms changed
+// under it (late_fee_not_acknowledged: the cancel became late since they were read) they are read again, so the
+// late line and the reason show.
+import type { DriverTrip } from '@cousj/api-client';
+import { useRouter } from 'expo-router';
+import { useState } from 'react';
+import { View } from 'react-native';
+import { useTranslation } from 'react-i18next';
+import { errorText, type ErrorText } from '../../../lib/errors';
+import { useAppTheme } from '../../../theme/theme';
+import { useCancelTerms, useCancelTrip } from '../trip-writes';
+import { DriverCancelSheet } from './DriverCancelSheet';
+import { DriverTripSheet } from './DriverTripSheet';
+
+const REF = 'M31';
+/** The refusal that means the terms shown are no longer the server's (cancel_trip, B36 part 1). */
+const TERMS_CHANGED = 'late_fee_not_acknowledged';
+
+export interface DriverTripPageProps {
+  trip: DriverTrip;
+  now: Date;
+  /** Reads the trip again (after a cancel). */
+  onChanged: () => void;
+}
+
+export function DriverTripPage({ trip, now, onChanged }: DriverTripPageProps) {
+  const router = useRouter();
+  const theme = useAppTheme();
+  const { t } = useTranslation();
+  const [cancelling, setCancelling] = useState(false);
+  const [refusal, setRefusal] = useState<ErrorText | null>(null);
+  const terms = useCancelTerms(trip.id, cancelling);
+  const cancelTrip = useCancelTrip();
+
+  const onConfirm = (reason: {
+    reasonCode: Parameters<typeof cancelTrip.cancel>[0]['reasonCode'];
+    reasonText: string;
+  }) => {
+    if (terms.query.status !== 'ready') return;
+    setRefusal(null);
+    void cancelTrip
+      .cancel({ tripId: trip.id, ...reason, ackLate: terms.query.terms.countsAsLate })
+      .then((result) => {
+        if (result === null) return;
+        if (result.ok) {
+          setCancelling(false);
+          onChanged();
+          return;
+        }
+        setRefusal(errorText(result.error, REF));
+        if (result.error.code === TERMS_CHANGED) terms.refetch();
+      });
+  };
+
+  return (
+    <View style={{ flex: 1, backgroundColor: theme.colors.surface }}>
+      <DriverTripSheet
+        trip={trip}
+        now={now}
+        onRequests={() => router.push('/requests')}
+        onEdit={() => router.push({ pathname: '/trip/[tripId]/edit', params: { tripId: trip.id } })}
+        onCancel={() => {
+          setRefusal(null);
+          setCancelling(true);
+        }}
+      />
+      <DriverCancelSheet
+        visible={cancelling}
+        terms={terms.query}
+        submitting={cancelTrip.submitting}
+        error={refusal === null ? undefined : t(refusal.key, refusal.params)}
+        onConfirm={onConfirm}
+        onKeep={() => setCancelling(false)}
+        onRetry={terms.refetch}
+      />
+    </View>
+  );
+}
