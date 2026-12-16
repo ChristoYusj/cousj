@@ -8,7 +8,13 @@
 // map (fails closed). Without `urls`, the map takes them from the public config (B14b part C, map-config.ts):
 // our own tiles, or OpenFreeMap when an admin chose that fallback; while they are read, and with no usable
 // config, it shows no map, only the credit, and asks nothing.
-import { Camera, Map, UserLocation, type PressEvent } from '@maplibre/maplibre-react-native';
+import {
+  Camera,
+  Map,
+  UserLocation,
+  type PressEvent,
+  type ViewPadding,
+} from '@maplibre/maplibre-react-native';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { type NativeSyntheticEvent, StyleSheet, View } from 'react-native';
 import style from '../../assets/map/cousj-light.json';
@@ -21,6 +27,7 @@ import { locationOnMapOpen, type MapLocationAccess, type MapLocationPorts } from
 import { platformLocationPorts } from './map-location-ports';
 import { useMapUrls } from './map-config';
 import { type MapUrls, resolveMapStyle } from './map-style';
+import type { GeoBounds } from './route-layers';
 
 export type LatLng = { lat: number; lng: number };
 
@@ -29,6 +36,10 @@ export interface CousjMapProps {
   /** The tile, glyph and sprite URLs; left out, they come from the public config (`map.*`). */
   urls?: MapUrls;
   zoom?: number;
+  /** A box to frame instead of the centre and zoom (the route map, B14b part D). */
+  bounds?: GeoBounds | null;
+  /** Where the screen's sheet and buttons cover the map, so the framed box stays in the part left free. */
+  padding?: ViewPadding;
   /** A tap on the map: the point, for placing a pin by hand. */
   onPress?: (point: LatLng) => void;
   /** Asks for the member's position on the first open (the pin picker only, 05 §10.1); off by default. */
@@ -54,6 +65,8 @@ export function CousjMap({
   center,
   urls: given,
   zoom = 13,
+  bounds,
+  padding,
   onPress,
   askLocation = false,
   attributionBottom,
@@ -117,7 +130,11 @@ export function CousjMap({
           }}
           testID="maplibre-map"
         >
-          <Camera initialViewState={{ center: [center.lng, center.lat], zoom }} />
+          <Camera
+            initialViewState={
+              bounds ? { bounds: [...bounds], padding } : { center: [center.lng, center.lat], zoom }
+            }
+          />
           {access === 'granted' && <UserLocation />}
           {children}
         </Map>
