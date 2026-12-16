@@ -11,12 +11,25 @@ export const SEATS_DEFAULT = 3;
 /** 07 §5.2 and 05: before 12:00 in Beirut a new trip goes to the campus, from noon it leaves it. */
 const NOON = '12:00';
 
+/** The driver's point: its label and its WGS84 degrees. */
+export interface PublishPlace {
+  label: string;
+  lat: number;
+  lng: number;
+}
+
+/**
+ * The point to 5 decimals (about 1 m): the value trip-quote is asked for and publish_trip receives, which
+ * check_publish_quote compares (it refuses a pin more than 1 m from the quote's).
+ */
+const round5 = (degrees: number): number => Math.round(degrees * 1e5) / 1e5;
+
 export interface PublishForm {
   /** The `campuses.id` chosen; null until one is. */
   campusId: string | null;
   direction: TripDirection;
-  /** The driver's point, as its label; null until M17 sets it (B27). */
-  place: string | null;
+  /** The driver's point from M17 (B27), to 5 decimals; null until it is set. */
+  place: PublishPlace | null;
   day: LocalDate;
   /** "HH:MM", Beirut. */
   leaveAt: string | null;
@@ -28,7 +41,7 @@ export interface PublishForm {
 export type PublishFormAction =
   | { type: 'campus'; campusId: string }
   | { type: 'direction'; direction: TripDirection }
-  | { type: 'place'; place: string }
+  | { type: 'place'; place: PublishPlace }
   | { type: 'day'; day: LocalDate }
   | { type: 'leaveAt'; time: string }
   | { type: 'arriveBy'; time: string }
@@ -64,7 +77,14 @@ export function publishFormReducer(form: PublishForm, action: PublishFormAction)
         ? form
         : withoutTimes({ ...form, direction: action.direction });
     case 'place':
-      return { ...form, place: action.place };
+      return {
+        ...form,
+        place: {
+          label: action.place.label,
+          lat: round5(action.place.lat),
+          lng: round5(action.place.lng),
+        },
+      };
     case 'day':
       return { ...form, day: action.day };
     case 'leaveAt':

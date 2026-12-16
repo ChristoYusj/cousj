@@ -12,6 +12,9 @@
 # Wed 9 Dec 2026: main no longer requires branches to be up to date (the student's yes), so nightly.yml calls this
 # workflow on main (workflow_call): `static`, `unit` and `db` run there from this one definition, on each night that
 # main moved since the last green run (nightly.yml's gate).
+# Wed 16 Dec 2026 (the merge queue): the queue runs this workflow on each merge group commit (merge_group), the PR
+# on top of main and of every PR ahead of it. Every job runs there, ci-ok included (no PR-title step: the PR passed
+# it before it joined the queue), and ci-ok then requires every job to succeed in that run (tools/ci/ci-ok.ts).
 name: pr-checks
 
 on:
@@ -26,13 +29,18 @@ on:
   # The nightly on main (Wed 9 Dec 2026), the only caller (tools/ci/gate-wiring.test.ts). github.event_name is then
   # the caller's (schedule or workflow_dispatch) and no pull request exists: the heavy jobs run, ci-ok does not.
   workflow_call:
+  # The merge queue (Wed 16 Dec 2026): ci-ok must report on the merge group commit, or the queue waits for it.
+  merge_group:
+    types: [checks_requested]
 
 permissions:
   contents: read
 
 # An edit has its own group: it cancels an older edit's run, never a run of the code (CI minutes, Wed 9 Dec 2026).
+# A merge group has no PR number: its group is its own ref (one per queued PR and commit), so queue runs never cancel
+# each other; a run with neither (the nightly's call) has a group of its own (Wed 16 Dec 2026).
 concurrency:
-  group: pr-${{ github.event.pull_request.number }}-${{ (github.event.action == 'edited' && github.event.changes.base == null) && 'edit' || 'code' }}
+  group: pr-${{ github.event.pull_request.number || github.event.merge_group.head_ref || github.run_id }}-${{ (github.event.action == 'edited' && github.event.changes.base == null) && 'edit' || 'code' }}
   cancel-in-progress: true
 
 jobs:
@@ -76,14 +84,18 @@ jobs:
         run: pnpm cleartext-guard
 
       # native-guard's Gradle merge (B04d) downloads Gradle and the Android build's libraries: cached, keyed on
-      # the Gradle pin (native-guard.ts) and the lockfile (B04d review round 2).
-      - name: Gradle's downloads, cached
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      # the Gradle pin (native-guard.ts) and the lockfile (B04d review round 2). Tue 15 Dec 2026 (the cache quota):
+      # restored on every run (a pull request reads main's copy); saved after native-guard on main only.
+      # Wed 16 Dec 2026: main-caches.yml saves main's copy after each change lands, under this same key (the nightly
+      # alone left it at 10 Dec), and the key covers the Maven Central mirror's init script.
+      - name: Gradle's downloads, restored
+        id: gradle-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/.gradle/wrapper
             ~/.gradle/caches
-          key: gradle-${{ runner.os }}-${{ hashFiles('tools/checks/native-guard.ts', 'pnpm-lock.yaml') }}
+          key: gradle-${{ runner.os }}-${{ hashFiles('tools/checks/native-guard.ts', 'tools/checks/gradle/**', 'pnpm-lock.yaml') }}
           restore-keys: gradle-${{ runner.os }}-
 
       - name: native-guard, the generated Android and iOS files (01 §5.2.4, 08 §16.2, 05 §18.2)
@@ -93,8 +105,20 @@ jobs:
           GRADLE_OPTS: '-Dorg.gradle.daemon=false'
         run: pnpm native-guard
 
+      - name: Gradle's downloads, saved (main only)
+        if: github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || github.event_name == 'push') && steps.gradle-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.gradle/wrapper
+            ~/.gradle/caches
+          key: ${{ steps.gradle-cache.outputs.cache-primary-key }}
+
       - name: stack-parity (design 01 §6.5)
         run: node tools/checks/stack-parity.ts
+
+      - name: compose-guard, the staging stack's ports, images and profiles (design 01 §5.4.3, §5.4.4)
+        run: pnpm compose-guard
 
       - name: tokens:check, dist/ is what tokens.json builds (design 07 §3.1)
         run: pnpm tokens:check
@@ -116,21 +140,34 @@ jobs:
       # older than a migration the head already holds, which would then count as an addition (round 1 review). It is
       # named by its full refname: git reads a short "origin/main" as a tag or a branch of that name first (round 2).
       # On the nightly's call (no pull request) the fallbacks compare the run's branch with itself: an empty range.
+      # On a merge group (Wed 16 Dec 2026) the base is the group's parent commit, merge_group.base_sha: main with every
+      # PR ahead of it in the queue, never a stale snapshot (github.base_ref is empty there, and the run's own branch
+      # is the group's, which would compare the head with itself).
       - name: Merged migrations unchanged (design 09 §5.2, §6.2)
         env:
-          BASE_REF: ${{ github.base_ref || github.ref_name }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
-        run: node tools/checks/migrations-immutable.ts "refs/remotes/origin/$BASE_REF" "$HEAD_SHA"
+          BASE: ${{ github.event.merge_group.base_sha || format('refs/remotes/origin/{0}', github.base_ref || github.ref_name) }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha || github.sha }}
+        run: node tools/checks/migrations-immutable.ts "$BASE" "$HEAD_SHA"
+
+      # Migration versions are unique and only grow: a duplicate, or a new file older than the newest on the base,
+      # is skipped or refused by supabase db push (design 02 §13.1, 09 §6.2). Same base and head as the step above; on a
+      # merge group, a version a PR ahead of it in the queue took or passed fails here, before either lands.
+      - name: Migration versions unique and in order (design 09 §5.2, §6.2)
+        env:
+          BASE: ${{ github.event.merge_group.base_sha || format('refs/remotes/origin/{0}', github.base_ref || github.ref_name) }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha || github.sha }}
+        run: node tools/checks/migrations-order.ts "$BASE" "$HEAD_SHA"
 
       - name: CI tools by version, SHA-256 checked (design 09 §5.11)
         run: node tools/ci/fetch-tool.ts gitleaks actionlint zizmor osv-scanner
 
       # Merge diffs included, inline allow comments ignored, no .gitleaksignore (tools/checks/gitleaks-branch.ts).
-      # On the nightly's call, an empty range: the nightly's security-deep scans the whole history.
+      # On the nightly's call, an empty range: the nightly's security-deep scans the whole history. On a merge group
+      # (Wed 16 Dec 2026), the group's parent to its head: this PR's change on top of the queue ahead of it.
       - name: gitleaks on the PR's commits (design 08 §22.3)
         env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha || github.sha }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha || github.sha }}
         run: node tools/checks/gitleaks-branch.ts "$BASE_SHA" "$HEAD_SHA"
 
       - name: Semgrep, the official image by digest (design 08 §18.1)
@@ -167,19 +204,27 @@ jobs:
       - name: gitleaks for the rule tests
         run: node tools/ci/fetch-tool.ts gitleaks
 
-      # Jest's transform cache (CI minutes, Wed 9 Dec 2026): a later code run of the same PR reuses the first run's
-      # transforms (a PR's cache is its own; the nightly's call saves main's, which a new PR restores only on this
-      # exact key, so it starts warm when its lockfile and Jest config are main's). Jest keys each entry on the
-      # file's content and its config, so a changed file is compiled again. No restore-keys: babel-jest's key holds
-      # no preset or plugin version, so only an exact lockfile match may restore (review round 2).
-      - name: Jest's transforms, cached
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      # Jest's transform cache (CI minutes, Wed 9 Dec 2026): the nightly's call saves main's, which a PR restores
+      # only on this exact key, so it starts warm when its lockfile and Jest config are main's. Jest keys each entry
+      # on the file's content and its config, so a changed file is compiled again. No restore-keys: babel-jest's key
+      # holds no preset or plugin version, so only an exact lockfile match may restore (review round 2). Tue 15 Dec
+      # 2026 (the cache quota): a PR run no longer saves its own copy; only a run on main saves, after the tests.
+      - name: Jest's transforms, restored
+        id: jest-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: /tmp/jest_*
           key: jest-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml', 'apps/mobile/jest.config.js') }}
 
       - name: Unit tests (Vitest; Jest for the app)
         run: pnpm test
+
+      - name: Jest's transforms, saved (main only)
+        if: github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || github.event_name == 'push') && steps.jest-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: /tmp/jest_*
+          key: ${{ steps.jest-cache.outputs.cache-primary-key }}
 
       - name: The app's Android bundle (expo export, B04b)
         run: pnpm mobile:bundle
@@ -290,10 +335,11 @@ jobs:
 
   # The title is checked here, on every event, so an edit of it needs no heavy job (CI minutes, Wed 9 Dec 2026).
   # tools/ci/ci-ok.ts and the title check import node: modules only, so this job installs nothing.
-  # Pull request events only: the nightly's call has no pull request to check; on a pull request it runs on every
-  # event, drafts included, so no skipped ci-ok can stand as a pass.
+  # Pull request events and merge groups only: the nightly's call has no pull request to check; on a pull request it
+  # runs on every event, drafts included, so no skipped ci-ok can stand as a pass. A merge group (the merge queue,
+  # Wed 16 Dec 2026) needs ci-ok on its own commit, with every job of that run green.
   ci-ok:
-    if: always() && github.event_name == 'pull_request'
+    if: always() && (github.event_name == 'pull_request' || github.event_name == 'merge_group')
     needs: [static, unit, db]
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -310,7 +356,9 @@ jobs:
         with:
           node-version-file: .nvmrc
 
+      # A merge group has no pull request to read: the PR's title passed here before it could join the queue.
       - name: PR title (design 09 §2.8)
+        if: github.event_name == 'pull_request'
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
@@ -323,10 +371,11 @@ jobs:
       - name: Every required job succeeded on this head commit (design 09 §5.2)
         env:
           RESULTS: ${{ toJSON(needs) }}
+          EVENT: ${{ github.event_name }}
           ACTION: ${{ github.event.action }}
           BASE_CHANGED: ${{ github.event.changes.base != null }}
           DRAFT: ${{ github.event.pull_request.draft }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha }}
           RUN_ID: ${{ github.run_id }}
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}

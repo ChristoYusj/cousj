@@ -60,6 +60,67 @@ export type Database = {
           },
         ];
       };
+      arrival_events: {
+        Row: {
+          actor_id: string | null;
+          booking_id: string | null;
+          client_event_id: string | null;
+          client_ts: string | null;
+          effective_ts: string;
+          evidence: NonNullable<Json>;
+          flags: Database['public']['Enums']['arrival_flag'][];
+          id: number;
+          kind: string;
+          received_at: string;
+          source: string;
+          trip_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          actor_id?: string | null;
+          booking_id?: string | null;
+          client_event_id?: string | null;
+          client_ts?: string | null;
+          effective_ts?: never;
+          evidence?: NonNullable<Json>;
+          flags?: Database['public']['Enums']['arrival_flag'][];
+          id?: never;
+          kind: string;
+          received_at?: string;
+          source: string;
+          trip_id: string;
+        };
+        Update: {
+          actor_id?: string | null;
+          booking_id?: string | null;
+          client_event_id?: string | null;
+          client_ts?: string | null;
+          effective_ts?: never;
+          evidence?: NonNullable<Json>;
+          flags?: Database['public']['Enums']['arrival_flag'][];
+          id?: never;
+          kind?: string;
+          received_at?: string;
+          source?: string;
+          trip_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'arrival_events_booking_id_fkey';
+            columns: ['booking_id'];
+            isOneToOne: false;
+            referencedRelation: 'bookings';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'arrival_events_trip_id_fkey';
+            columns: ['trip_id'];
+            isOneToOne: false;
+            referencedRelation: 'trips';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
       attestations: {
         Row: {
           attested_at: string;
@@ -129,6 +190,151 @@ export type Database = {
             columns: ['blocker_id'];
             isOneToOne: false;
             referencedRelation: 'profiles';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
+      bookings: {
+        Row: {
+          absent_marked_at: string | null;
+          arrival_source: Database['public']['Enums']['arrival_source'] | null;
+          at_pickup_at: string | null;
+          boarded_at: string | null;
+          cancel_lead_s: number | null;
+          cancel_reason_code: Database['public']['Enums']['cancel_reason'] | null;
+          cancel_reason_text: string | null;
+          cancelled_at: string | null;
+          completed_at: string | null;
+          confirmed_at: string;
+          created_at: string;
+          currency: string;
+          driver_id: string | null;
+          driver_no_show_reported_at: string | null;
+          edit_seq_seen: number;
+          free_cancel_until: string | null;
+          id: string;
+          late_cancel: boolean | null;
+          leg_duration_s: number | null;
+          passenger_id: string | null;
+          payment_mode: Database['public']['Enums']['payment_mode'];
+          pickup_code_at: string | null;
+          pickup_label: string;
+          pickup_offset_s: number | null;
+          pickup_stop_id: string | null;
+          ride_request_id: string | null;
+          rules_snapshot: NonNullable<Json>;
+          status: Database['public']['Enums']['booking_status'];
+          status_before_dispute: Database['public']['Enums']['booking_status'] | null;
+          trip_id: string;
+          updated_at: string;
+          window_end_at: string;
+          window_start_at: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          absent_marked_at?: string | null;
+          arrival_source?: Database['public']['Enums']['arrival_source'] | null;
+          at_pickup_at?: string | null;
+          boarded_at?: string | null;
+          cancel_lead_s?: number | null;
+          cancel_reason_code?: Database['public']['Enums']['cancel_reason'] | null;
+          cancel_reason_text?: string | null;
+          cancelled_at?: string | null;
+          completed_at?: string | null;
+          confirmed_at?: string;
+          created_at?: string;
+          currency?: string;
+          driver_id?: string | null;
+          driver_no_show_reported_at?: string | null;
+          edit_seq_seen: number;
+          free_cancel_until?: string | null;
+          id?: string;
+          late_cancel?: boolean | null;
+          leg_duration_s?: number | null;
+          passenger_id?: string | null;
+          payment_mode?: Database['public']['Enums']['payment_mode'];
+          pickup_code_at?: string | null;
+          pickup_label: string;
+          pickup_offset_s?: number | null;
+          pickup_stop_id?: string | null;
+          ride_request_id?: string | null;
+          rules_snapshot?: NonNullable<Json>;
+          status?: Database['public']['Enums']['booking_status'];
+          status_before_dispute?: Database['public']['Enums']['booking_status'] | null;
+          trip_id: string;
+          updated_at?: string;
+          window_end_at: string;
+          window_start_at: string;
+        };
+        Update: {
+          absent_marked_at?: string | null;
+          arrival_source?: Database['public']['Enums']['arrival_source'] | null;
+          at_pickup_at?: string | null;
+          boarded_at?: string | null;
+          cancel_lead_s?: number | null;
+          cancel_reason_code?: Database['public']['Enums']['cancel_reason'] | null;
+          cancel_reason_text?: string | null;
+          cancelled_at?: string | null;
+          completed_at?: string | null;
+          confirmed_at?: string;
+          created_at?: string;
+          currency?: string;
+          driver_id?: string | null;
+          driver_no_show_reported_at?: string | null;
+          edit_seq_seen?: number;
+          free_cancel_until?: string | null;
+          id?: string;
+          late_cancel?: boolean | null;
+          leg_duration_s?: number | null;
+          passenger_id?: string | null;
+          payment_mode?: Database['public']['Enums']['payment_mode'];
+          pickup_code_at?: string | null;
+          pickup_label?: string;
+          pickup_offset_s?: number | null;
+          pickup_stop_id?: string | null;
+          ride_request_id?: string | null;
+          rules_snapshot?: NonNullable<Json>;
+          status?: Database['public']['Enums']['booking_status'];
+          status_before_dispute?: Database['public']['Enums']['booking_status'] | null;
+          trip_id?: string;
+          updated_at?: string;
+          window_end_at?: string;
+          window_start_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'bookings_driver_id_fkey';
+            columns: ['driver_id'];
+            isOneToOne: false;
+            referencedRelation: 'profiles';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'bookings_passenger_id_fkey';
+            columns: ['passenger_id'];
+            isOneToOne: false;
+            referencedRelation: 'profiles';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'bookings_pickup_stop_id_fkey';
+            columns: ['pickup_stop_id'];
+            isOneToOne: false;
+            referencedRelation: 'trip_stops';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'bookings_ride_request_id_fkey';
+            columns: ['ride_request_id'];
+            isOneToOne: true;
+            referencedRelation: 'ride_requests';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'bookings_trip_id_fkey';
+            columns: ['trip_id'];
+            isOneToOne: false;
+            referencedRelation: 'trips';
             referencedColumns: ['id'];
           },
         ];
@@ -207,6 +413,200 @@ export type Database = {
         };
         Relationships: [];
       };
+      conversations: {
+        Row: {
+          booking_id: string;
+          closed_reason: string | null;
+          created_at: string;
+          driver_id: string | null;
+          driver_read_at: string | null;
+          id: string;
+          last_message_at: string | null;
+          legal_hold: boolean;
+          opened_at: string;
+          passenger_id: string | null;
+          passenger_read_at: string | null;
+          purge_after: string;
+          read_only_at: string;
+          trip_id: string;
+          updated_at: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          booking_id: string;
+          closed_reason?: string | null;
+          created_at?: string;
+          driver_id?: string | null;
+          driver_read_at?: string | null;
+          id?: string;
+          last_message_at?: string | null;
+          legal_hold?: boolean;
+          opened_at?: string;
+          passenger_id?: string | null;
+          passenger_read_at?: string | null;
+          purge_after: string;
+          read_only_at: string;
+          trip_id: string;
+          updated_at?: string;
+        };
+        Update: {
+          booking_id?: string;
+          closed_reason?: string | null;
+          created_at?: string;
+          driver_id?: string | null;
+          driver_read_at?: string | null;
+          id?: string;
+          last_message_at?: string | null;
+          legal_hold?: boolean;
+          opened_at?: string;
+          passenger_id?: string | null;
+          passenger_read_at?: string | null;
+          purge_after?: string;
+          read_only_at?: string;
+          trip_id?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'conversations_booking_id_fkey';
+            columns: ['booking_id'];
+            isOneToOne: true;
+            referencedRelation: 'bookings';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'conversations_driver_id_fkey';
+            columns: ['driver_id'];
+            isOneToOne: false;
+            referencedRelation: 'profiles';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'conversations_passenger_id_fkey';
+            columns: ['passenger_id'];
+            isOneToOne: false;
+            referencedRelation: 'profiles';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'conversations_trip_id_fkey';
+            columns: ['trip_id'];
+            isOneToOne: false;
+            referencedRelation: 'trips';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
+      disputes: {
+        Row: {
+          against_user_id: string | null;
+          booking_id: string | null;
+          decision: Database['public']['Enums']['dispute_decision'] | null;
+          decision_detail: NonNullable<Json>;
+          id: string;
+          note: string | null;
+          opened_at: string;
+          opened_by: string | null;
+          opened_role: Database['public']['Enums']['dispute_opener'];
+          reason_code: string | null;
+          reliability_event_id: number | null;
+          resolution_reason: string | null;
+          resolved_at: string | null;
+          resolved_by: string | null;
+          status: Database['public']['Enums']['dispute_status'];
+          subject: Database['public']['Enums']['dispute_subject'];
+          trip_id: string;
+          updated_at: string;
+          window_ends_at: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          against_user_id?: string | null;
+          booking_id?: string | null;
+          decision?: Database['public']['Enums']['dispute_decision'] | null;
+          decision_detail?: NonNullable<Json>;
+          id?: string;
+          note?: string | null;
+          opened_at?: string;
+          opened_by?: string | null;
+          opened_role: Database['public']['Enums']['dispute_opener'];
+          reason_code?: string | null;
+          reliability_event_id?: number | null;
+          resolution_reason?: string | null;
+          resolved_at?: string | null;
+          resolved_by?: string | null;
+          status?: Database['public']['Enums']['dispute_status'];
+          subject: Database['public']['Enums']['dispute_subject'];
+          trip_id: string;
+          updated_at?: string;
+          window_ends_at: string;
+        };
+        Update: {
+          against_user_id?: string | null;
+          booking_id?: string | null;
+          decision?: Database['public']['Enums']['dispute_decision'] | null;
+          decision_detail?: NonNullable<Json>;
+          id?: string;
+          note?: string | null;
+          opened_at?: string;
+          opened_by?: string | null;
+          opened_role?: Database['public']['Enums']['dispute_opener'];
+          reason_code?: string | null;
+          reliability_event_id?: number | null;
+          resolution_reason?: string | null;
+          resolved_at?: string | null;
+          resolved_by?: string | null;
+          status?: Database['public']['Enums']['dispute_status'];
+          subject?: Database['public']['Enums']['dispute_subject'];
+          trip_id?: string;
+          updated_at?: string;
+          window_ends_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'disputes_against_user_id_fkey';
+            columns: ['against_user_id'];
+            isOneToOne: false;
+            referencedRelation: 'profiles';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'disputes_booking_id_fkey';
+            columns: ['booking_id'];
+            isOneToOne: false;
+            referencedRelation: 'bookings';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'disputes_opened_by_fkey';
+            columns: ['opened_by'];
+            isOneToOne: false;
+            referencedRelation: 'profiles';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'disputes_reliability_event_id_fkey';
+            columns: ['reliability_event_id'];
+            isOneToOne: false;
+            referencedRelation: 'reliability_events';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'disputes_resolved_by_fkey';
+            columns: ['resolved_by'];
+            isOneToOne: false;
+            referencedRelation: 'profiles';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'disputes_trip_id_fkey';
+            columns: ['trip_id'];
+            isOneToOne: false;
+            referencedRelation: 'trips';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
       faculties: {
         Row: {
           active: boolean;
@@ -239,6 +639,64 @@ export type Database = {
             columns: ['campus_id'];
             isOneToOne: false;
             referencedRelation: 'campuses';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
+      holidays: {
+        Row: {
+          campus_id: string | null;
+          confirmed: boolean;
+          created_at: string;
+          created_by: string | null;
+          id: string;
+          kind: Database['public']['Enums']['holiday_kind'];
+          local_date: string;
+          name: string;
+          note: string | null;
+          source_url: string | null;
+          updated_at: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          campus_id?: string | null;
+          confirmed?: boolean;
+          created_at?: string;
+          created_by?: string | null;
+          id?: string;
+          kind: Database['public']['Enums']['holiday_kind'];
+          local_date: string;
+          name: string;
+          note?: string | null;
+          source_url?: string | null;
+          updated_at?: string;
+        };
+        Update: {
+          campus_id?: string | null;
+          confirmed?: boolean;
+          created_at?: string;
+          created_by?: string | null;
+          id?: string;
+          kind?: Database['public']['Enums']['holiday_kind'];
+          local_date?: string;
+          name?: string;
+          note?: string | null;
+          source_url?: string | null;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'holidays_campus_id_fkey';
+            columns: ['campus_id'];
+            isOneToOne: false;
+            referencedRelation: 'campuses';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'holidays_created_by_fkey';
+            columns: ['created_by'];
+            isOneToOne: false;
+            referencedRelation: 'profiles';
             referencedColumns: ['id'];
           },
         ];
@@ -282,6 +740,58 @@ export type Database = {
           {
             foreignKeyName: 'legal_documents_created_by_fkey';
             columns: ['created_by'];
+            isOneToOne: false;
+            referencedRelation: 'profiles';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
+      messages: {
+        Row: {
+          body: string;
+          client_msg_id: string | null;
+          conversation_id: string;
+          created_at: string;
+          hidden_at: string | null;
+          id: number;
+          kind: Database['public']['Enums']['message_kind'];
+          quick_reply_code: string | null;
+          sender_id: string | null;
+        };
+        ComputedFields: never;
+        Insert: {
+          body: string;
+          client_msg_id?: string | null;
+          conversation_id: string;
+          created_at?: string;
+          hidden_at?: string | null;
+          id?: never;
+          kind: Database['public']['Enums']['message_kind'];
+          quick_reply_code?: string | null;
+          sender_id?: string | null;
+        };
+        Update: {
+          body?: string;
+          client_msg_id?: string | null;
+          conversation_id?: string;
+          created_at?: string;
+          hidden_at?: string | null;
+          id?: never;
+          kind?: Database['public']['Enums']['message_kind'];
+          quick_reply_code?: string | null;
+          sender_id?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'messages_conversation_id_fkey';
+            columns: ['conversation_id'];
+            isOneToOne: false;
+            referencedRelation: 'conversations';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'messages_sender_id_fkey';
+            columns: ['sender_id'];
             isOneToOne: false;
             referencedRelation: 'profiles';
             referencedColumns: ['id'];
@@ -526,17 +1036,105 @@ export type Database = {
           },
         ];
       };
+      reliability_events: {
+        Row: {
+          booking_id: string | null;
+          contest_until: string | null;
+          created_at: string;
+          id: number;
+          kind: Database['public']['Enums']['reliability_kind'];
+          lead_s: number | null;
+          minutes_late: number | null;
+          reason_text: string | null;
+          resolved_at: string | null;
+          resolved_by: string | null;
+          role: Database['public']['Enums']['trip_role'];
+          status: Database['public']['Enums']['reliability_status'];
+          trip_id: string;
+          user_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          booking_id?: string | null;
+          contest_until?: string | null;
+          created_at?: string;
+          id?: never;
+          kind: Database['public']['Enums']['reliability_kind'];
+          lead_s?: number | null;
+          minutes_late?: number | null;
+          reason_text?: string | null;
+          resolved_at?: string | null;
+          resolved_by?: string | null;
+          role: Database['public']['Enums']['trip_role'];
+          status: Database['public']['Enums']['reliability_status'];
+          trip_id: string;
+          user_id: string;
+        };
+        Update: {
+          booking_id?: string | null;
+          contest_until?: string | null;
+          created_at?: string;
+          id?: never;
+          kind?: Database['public']['Enums']['reliability_kind'];
+          lead_s?: number | null;
+          minutes_late?: number | null;
+          reason_text?: string | null;
+          resolved_at?: string | null;
+          resolved_by?: string | null;
+          role?: Database['public']['Enums']['trip_role'];
+          status?: Database['public']['Enums']['reliability_status'];
+          trip_id?: string;
+          user_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'reliability_events_booking_id_fkey';
+            columns: ['booking_id'];
+            isOneToOne: false;
+            referencedRelation: 'bookings';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'reliability_events_resolved_by_fkey';
+            columns: ['resolved_by'];
+            isOneToOne: false;
+            referencedRelation: 'profiles';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'reliability_events_trip_id_fkey';
+            columns: ['trip_id'];
+            isOneToOne: false;
+            referencedRelation: 'trips';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'reliability_events_user_id_fkey';
+            columns: ['user_id'];
+            isOneToOne: false;
+            referencedRelation: 'profiles';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
       ride_requests: {
         Row: {
+          booking_id: string | null;
+          breaks_promise: boolean;
+          campus_eta_at: string | null;
           closed_reason: string | null;
           created_at: string;
           decided_at: string | null;
+          detour_m: number | null;
+          detour_s: number | null;
           driver_id: string | null;
           expires_at: string;
           id: string;
           kind: Database['public']['Enums']['ride_request_kind'];
+          latest_quote_id: string | null;
           note: string | null;
           passenger_id: string | null;
+          pickup_eta_at: string | null;
           pickup_label: string;
           pickup_point: unknown;
           scope: Database['public']['Enums']['request_scope'];
@@ -546,15 +1144,22 @@ export type Database = {
         };
         ComputedFields: never;
         Insert: {
+          booking_id?: string | null;
+          breaks_promise?: boolean;
+          campus_eta_at?: string | null;
           closed_reason?: string | null;
           created_at?: string;
           decided_at?: string | null;
+          detour_m?: number | null;
+          detour_s?: number | null;
           driver_id?: string | null;
           expires_at: string;
           id?: string;
           kind: Database['public']['Enums']['ride_request_kind'];
+          latest_quote_id?: string | null;
           note?: string | null;
           passenger_id?: string | null;
+          pickup_eta_at?: string | null;
           pickup_label: string;
           pickup_point?: unknown;
           scope?: Database['public']['Enums']['request_scope'];
@@ -563,15 +1168,22 @@ export type Database = {
           updated_at?: string;
         };
         Update: {
+          booking_id?: string | null;
+          breaks_promise?: boolean;
+          campus_eta_at?: string | null;
           closed_reason?: string | null;
           created_at?: string;
           decided_at?: string | null;
+          detour_m?: number | null;
+          detour_s?: number | null;
           driver_id?: string | null;
           expires_at?: string;
           id?: string;
           kind?: Database['public']['Enums']['ride_request_kind'];
+          latest_quote_id?: string | null;
           note?: string | null;
           passenger_id?: string | null;
+          pickup_eta_at?: string | null;
           pickup_label?: string;
           pickup_point?: unknown;
           scope?: Database['public']['Enums']['request_scope'];
@@ -580,6 +1192,13 @@ export type Database = {
           updated_at?: string;
         };
         Relationships: [
+          {
+            foreignKeyName: 'ride_requests_booking_id_fkey';
+            columns: ['booking_id'];
+            isOneToOne: true;
+            referencedRelation: 'bookings';
+            referencedColumns: ['id'];
+          },
           {
             foreignKeyName: 'ride_requests_driver_id_fkey';
             columns: ['driver_id'];
@@ -603,8 +1222,51 @@ export type Database = {
           },
         ];
       };
+      trip_changes: {
+        Row: {
+          actor: Database['public']['Enums']['actor_kind'];
+          changed_by: string | null;
+          created_at: string;
+          edit_seq: number;
+          fields: NonNullable<Json>;
+          id: number;
+          shifted_stops: NonNullable<Json>;
+          trip_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          actor: Database['public']['Enums']['actor_kind'];
+          changed_by?: string | null;
+          created_at?: string;
+          edit_seq: number;
+          fields: NonNullable<Json>;
+          id?: never;
+          shifted_stops?: NonNullable<Json>;
+          trip_id: string;
+        };
+        Update: {
+          actor?: Database['public']['Enums']['actor_kind'];
+          changed_by?: string | null;
+          created_at?: string;
+          edit_seq?: number;
+          fields?: NonNullable<Json>;
+          id?: never;
+          shifted_stops?: NonNullable<Json>;
+          trip_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'trip_changes_trip_id_fkey';
+            columns: ['trip_id'];
+            isOneToOne: false;
+            referencedRelation: 'trips';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
       trip_stops: {
         Row: {
+          booking_id: string | null;
           created_at: string;
           id: string;
           kind: Database['public']['Enums']['stop_kind'];
@@ -622,6 +1284,7 @@ export type Database = {
         };
         ComputedFields: never;
         Insert: {
+          booking_id?: string | null;
           created_at?: string;
           id?: string;
           kind: Database['public']['Enums']['stop_kind'];
@@ -638,6 +1301,7 @@ export type Database = {
           updated_at?: string;
         };
         Update: {
+          booking_id?: string | null;
           created_at?: string;
           id?: string;
           kind?: Database['public']['Enums']['stop_kind'];
@@ -654,6 +1318,13 @@ export type Database = {
           updated_at?: string;
         };
         Relationships: [
+          {
+            foreignKeyName: 'trip_stops_booking_id_fkey';
+            columns: ['booking_id'];
+            isOneToOne: true;
+            referencedRelation: 'bookings';
+            referencedColumns: ['id'];
+          },
           {
             foreignKeyName: 'trip_stops_owner_id_fkey';
             columns: ['owner_id'];
@@ -672,9 +1343,17 @@ export type Database = {
       };
       trips: {
         Row: {
+          arrival_source: Database['public']['Enums']['arrival_source'] | null;
+          arrived_at: string | null;
           base_distance_m: number | null;
           base_duration_s: number | null;
+          boarding_at: string | null;
           campus_id: string;
+          cancel_reason_code: Database['public']['Enums']['cancel_reason'] | null;
+          cancel_reason_text: string | null;
+          cancelled_at: string | null;
+          cancelled_by: Database['public']['Enums']['actor_kind'] | null;
+          completed_at: string | null;
           created_at: string;
           departure_at: string;
           direction: Database['public']['Enums']['trip_direction'];
@@ -684,6 +1363,7 @@ export type Database = {
           home_pin: unknown;
           id: string;
           is_full: boolean;
+          late_cancel: boolean | null;
           latest_arrival_at: string | null;
           notes: string | null;
           occurrence_date: string;
@@ -697,15 +1377,24 @@ export type Database = {
           route_version: number;
           seats_booked: number;
           seats_total: number;
+          started_at: string | null;
           status: Database['public']['Enums']['trip_status'];
           updated_at: string;
           window_end_at: string;
         };
         ComputedFields: never;
         Insert: {
+          arrival_source?: Database['public']['Enums']['arrival_source'] | null;
+          arrived_at?: string | null;
           base_distance_m?: number | null;
           base_duration_s?: number | null;
+          boarding_at?: string | null;
           campus_id: string;
+          cancel_reason_code?: Database['public']['Enums']['cancel_reason'] | null;
+          cancel_reason_text?: string | null;
+          cancelled_at?: string | null;
+          cancelled_by?: Database['public']['Enums']['actor_kind'] | null;
+          completed_at?: string | null;
           created_at?: string;
           departure_at: string;
           direction: Database['public']['Enums']['trip_direction'];
@@ -715,6 +1404,7 @@ export type Database = {
           home_pin?: unknown;
           id?: string;
           is_full?: never;
+          late_cancel?: boolean | null;
           latest_arrival_at?: string | null;
           notes?: string | null;
           occurrence_date: string;
@@ -728,14 +1418,23 @@ export type Database = {
           route_version?: number;
           seats_booked?: number;
           seats_total: number;
+          started_at?: string | null;
           status?: Database['public']['Enums']['trip_status'];
           updated_at?: string;
           window_end_at: string;
         };
         Update: {
+          arrival_source?: Database['public']['Enums']['arrival_source'] | null;
+          arrived_at?: string | null;
           base_distance_m?: number | null;
           base_duration_s?: number | null;
+          boarding_at?: string | null;
           campus_id?: string;
+          cancel_reason_code?: Database['public']['Enums']['cancel_reason'] | null;
+          cancel_reason_text?: string | null;
+          cancelled_at?: string | null;
+          cancelled_by?: Database['public']['Enums']['actor_kind'] | null;
+          completed_at?: string | null;
           created_at?: string;
           departure_at?: string;
           direction?: Database['public']['Enums']['trip_direction'];
@@ -745,6 +1444,7 @@ export type Database = {
           home_pin?: unknown;
           id?: string;
           is_full?: never;
+          late_cancel?: boolean | null;
           latest_arrival_at?: string | null;
           notes?: string | null;
           occurrence_date?: string;
@@ -758,6 +1458,7 @@ export type Database = {
           route_version?: number;
           seats_booked?: number;
           seats_total?: number;
+          started_at?: string | null;
           status?: Database['public']['Enums']['trip_status'];
           updated_at?: string;
           window_end_at?: string;
@@ -825,6 +1526,19 @@ export type Database = {
     };
     Functions: {
       accept_legal_document: { Args: { p_kind: string; p_version: string }; Returns: Json };
+      accept_ride_request: {
+        Args: {
+          p_ack_late_risk?: boolean;
+          p_client_request_id?: string;
+          p_request_id: string;
+          p_route_quote_id: string;
+        };
+        Returns: Json;
+      };
+      acknowledge_trip_change: {
+        Args: { p_booking_id: string; p_edit_seq: number };
+        Returns: Json;
+      };
       admin_grant_role: {
         Args: {
           p_reason: string;
@@ -845,7 +1559,41 @@ export type Database = {
         Args: { p_has_insurance: boolean; p_has_licence: boolean; p_version: string };
         Returns: Json;
       };
+      begin_trip_quote: {
+        Args: {
+          p_campus_id: string;
+          p_direction: string;
+          p_mode: string;
+          p_pin_lat: number;
+          p_pin_lng: number;
+        };
+        Returns: Json;
+      };
+      cancel_booking: {
+        Args: {
+          p_ack_late?: boolean;
+          p_booking_id: string;
+          p_client_request_id?: string;
+          p_scope?: string;
+        };
+        Returns: Json;
+      };
+      cancel_trip: {
+        Args: {
+          p_ack_late?: boolean;
+          p_client_request_id?: string;
+          p_reason_code?: Database['public']['Enums']['cancel_reason'];
+          p_reason_text?: string;
+          p_scope?: string;
+          p_trip_id: string;
+        };
+        Returns: Json;
+      };
       confirm_age_18: { Args: { p_is_adult: boolean }; Returns: Json };
+      confirm_arrival: {
+        Args: { p_booking_id: string; p_client_event_id: string; p_client_ts?: string };
+        Returns: Json;
+      };
       create_ride_request: {
         Args: {
           p_client_request_id?: string;
@@ -860,22 +1608,52 @@ export type Database = {
         };
         Returns: Json;
       };
+      decline_ride_request: {
+        Args: { p_client_request_id?: string; p_request_id: string };
+        Returns: Json;
+      };
+      get_cancel_terms: {
+        Args: { p_booking_id?: string; p_scope?: string; p_trip_id?: string };
+        Returns: Json;
+      };
+      get_home: { Args: Record<PropertyKey, never>; Returns: Json };
+      get_last_trip_change: { Args: { p_booking_id: string }; Returns: Json };
       get_legal_document: { Args: { p_kind: string }; Returns: Json };
       get_my_account_state: { Args: Record<PropertyKey, never>; Returns: Json };
       get_my_profile: { Args: Record<PropertyKey, never>; Returns: Json };
       get_my_recent_campuses: { Args: Record<PropertyKey, never>; Returns: Json };
+      get_my_recent_pins: { Args: Record<PropertyKey, never>; Returns: Json };
       get_person_card: { Args: { p_user_id: string }; Returns: Json };
+      get_pickup_code: { Args: { p_booking_id: string }; Returns: Json };
       get_public_config: { Args: Record<PropertyKey, never>; Returns: Json };
       get_ride_request: { Args: { p_request_id: string }; Returns: Json };
       get_trip: { Args: { p_trip_id: string }; Returns: Json };
       get_unread_counts: { Args: Record<PropertyKey, never>; Returns: Json };
+      interrupt_trip: {
+        Args: { p_client_event_id: string; p_note: string; p_reason: string; p_trip_id: string };
+        Returns: Json;
+      };
       list_faculties: { Args: Record<PropertyKey, never>; Returns: Json };
+      list_my_trips: { Args: { p_from: string; p_role?: string; p_to: string }; Returns: Json };
       list_notifications: {
         Args: { p_after?: string; p_before?: string; p_limit?: number };
         Returns: Json;
       };
+      list_places: { Args: { p_campus_id: string }; Returns: Json };
       list_ride_requests: { Args: { p_box: string }; Returns: Json };
+      mark_absent: { Args: { p_booking_id: string; p_client_event_id: string }; Returns: Json };
+      mark_boarded: { Args: { p_booking_id: string; p_client_event_id: string }; Returns: Json };
       mark_notifications_read: { Args: { p_ids?: string[] }; Returns: Json };
+      open_contest: {
+        Args: {
+          p_booking_id: string;
+          p_client_request_id: string;
+          p_note: string;
+          p_reason_code: string;
+          p_subject: string;
+        };
+        Returns: Json;
+      };
       publish_trip: {
         Args: {
           p_campus_id: string;
@@ -909,6 +1687,33 @@ export type Database = {
         };
         Returns: Json;
       };
+      remove_passenger: {
+        Args: {
+          p_ack_late?: boolean;
+          p_booking_id: string;
+          p_client_request_id?: string;
+          p_reason_code?: Database['public']['Enums']['cancel_reason'];
+          p_reason_text?: string;
+          p_scope?: string;
+        };
+        Returns: Json;
+      };
+      report_arrival: {
+        Args: {
+          p_booking_ids: string[];
+          p_client_event_id: string;
+          p_client_ts: string;
+          p_confirm_early?: boolean;
+          p_evidence?: Json;
+          p_source: string;
+          p_trip_id: string;
+        };
+        Returns: Json;
+      };
+      report_driver_no_show: {
+        Args: { p_booking_id: string; p_client_event_id: string };
+        Returns: Json;
+      };
       search_trips: {
         Args: {
           p_campus_id: string;
@@ -921,6 +1726,15 @@ export type Database = {
         };
         Returns: Json;
       };
+      signal_at_pickup: {
+        Args: { p_booking_id: string; p_client_event_id: string };
+        Returns: Json;
+      };
+      start_trip: { Args: { p_trip_id: string }; Returns: Json };
+      submit_pickup_code: {
+        Args: { p_booking_id: string; p_client_event_id: string; p_code: string };
+        Returns: Json;
+      };
       unregister_push_token: { Args: { p_token: string }; Returns: Json };
       update_my_preferences: {
         Args: { p_accept_invites: boolean; p_locale: string };
@@ -930,6 +1744,19 @@ export type Database = {
         Args: { p_faculty_code: string; p_home_campus_id: string };
         Returns: Json;
       };
+      update_trip: {
+        Args: {
+          p_ack_late_risk?: boolean;
+          p_client_request_id?: string;
+          p_expected_edit_seq: number;
+          p_patch: Json;
+          p_route_quote_id?: string;
+          p_scope?: string;
+          p_trip_id: string;
+        };
+        Returns: Json;
+      };
+      withdraw_contest: { Args: { p_dispute_id: string }; Returns: Json };
       withdraw_ride_request: {
         Args: { p_client_request_id?: string; p_request_id: string };
         Returns: Json;
@@ -938,8 +1765,38 @@ export type Database = {
     Enums: {
       account_status: 'active' | 'suspended' | 'banned' | 'deleting';
       actor_kind: 'member' | 'moderator' | 'admin' | 'system';
+      arrival_flag: 'too_early' | 'far' | 'mocked' | 'teleport' | 'offline_late';
+      arrival_source: 'driver_tap' | 'passenger_tap' | 'cron';
       attestation_kind: 'age_18_plus' | 'driver_licence_insurance';
       badge_source: 'idp_role' | 'email_domain' | 'self_declared' | 'admin';
+      booking_status:
+        | 'confirmed'
+        | 'boarded'
+        | 'completed'
+        | 'no_show'
+        | 'driver_no_show'
+        | 'disputed'
+        | 'cancelled_by_passenger'
+        | 'cancelled_by_driver'
+        | 'cancelled_by_system';
+      cancel_reason:
+        | 'member_choice'
+        | 'schedule_change'
+        | 'car_problem'
+        | 'illness'
+        | 'emergency'
+        | 'other'
+        | 'trip_edited'
+        | 'trip_cancelled'
+        | 'holiday'
+        | 'safety_block'
+        | 'moderation'
+        | 'security_cancel'
+        | 'account_deleted'
+        | 'attestation_revoked'
+        | 'interrupted'
+        | 'renewal_unfunded'
+        | 'seat_unavailable';
       consent_action: 'grant' | 'withdraw';
       consent_purpose:
         | 'charter'
@@ -949,14 +1806,23 @@ export type Database = {
         | 'notifications'
         | 'wallet_terms';
       device_platform: 'android' | 'ios';
+      dispute_decision: 'uphold' | 'void' | 'passenger_absent' | 'driver_absent' | 'both_void';
+      dispute_opener: 'passenger' | 'driver' | 'system';
+      dispute_status: 'open' | 'decided' | 'withdrawn';
+      dispute_subject:
+        'passenger_no_show' | 'driver_no_show' | 'conflicting_no_show' | 'interrupted_trip';
       faculty_kind: 'faculty' | 'school' | 'institute' | 'service';
+      holiday_kind: 'public' | 'usj' | 'closure';
       legal_document_kind:
         'charter' | 'privacy_notice' | 'live_location_notice' | 'wallet_terms' | 'licences';
       member_badge: 'student' | 'teacher' | 'psg';
+      message_kind: 'text' | 'quick_reply' | 'system';
       outbox_status: 'pending' | 'sending' | 'sent' | 'failed' | 'dead' | 'cancelled';
       payment_mode: 'none';
       place_kind: 'landmark' | 'highway_exit' | 'meeting_point' | 'campus_gate';
       push_provider: 'expo' | 'fcm' | 'apns';
+      reliability_kind: 'late_cancel' | 'no_show';
+      reliability_status: 'pending' | 'confirmed' | 'disputed' | 'voided';
       request_scope: 'occurrence' | 'weekly';
       ride_request_kind: 'request' | 'invite';
       ride_request_status:
@@ -967,6 +1833,7 @@ export type Database = {
       stop_kind: 'origin' | 'pickup' | 'dropoff' | 'destination';
       stop_status: 'pending' | 'done' | 'removed';
       trip_direction: 'to_campus' | 'from_campus';
+      trip_role: 'driver' | 'passenger';
       trip_status:
         'scheduled' | 'boarding' | 'in_progress' | 'arrived' | 'completed' | 'cancelled' | 'lapsed';
     };
@@ -1082,8 +1949,40 @@ export const Constants = {
     Enums: {
       account_status: ['active', 'suspended', 'banned', 'deleting'],
       actor_kind: ['member', 'moderator', 'admin', 'system'],
+      arrival_flag: ['too_early', 'far', 'mocked', 'teleport', 'offline_late'],
+      arrival_source: ['driver_tap', 'passenger_tap', 'cron'],
       attestation_kind: ['age_18_plus', 'driver_licence_insurance'],
       badge_source: ['idp_role', 'email_domain', 'self_declared', 'admin'],
+      booking_status: [
+        'confirmed',
+        'boarded',
+        'completed',
+        'no_show',
+        'driver_no_show',
+        'disputed',
+        'cancelled_by_passenger',
+        'cancelled_by_driver',
+        'cancelled_by_system',
+      ],
+      cancel_reason: [
+        'member_choice',
+        'schedule_change',
+        'car_problem',
+        'illness',
+        'emergency',
+        'other',
+        'trip_edited',
+        'trip_cancelled',
+        'holiday',
+        'safety_block',
+        'moderation',
+        'security_cancel',
+        'account_deleted',
+        'attestation_revoked',
+        'interrupted',
+        'renewal_unfunded',
+        'seat_unavailable',
+      ],
       consent_action: ['grant', 'withdraw'],
       consent_purpose: [
         'charter',
@@ -1094,7 +1993,17 @@ export const Constants = {
         'wallet_terms',
       ],
       device_platform: ['android', 'ios'],
+      dispute_decision: ['uphold', 'void', 'passenger_absent', 'driver_absent', 'both_void'],
+      dispute_opener: ['passenger', 'driver', 'system'],
+      dispute_status: ['open', 'decided', 'withdrawn'],
+      dispute_subject: [
+        'passenger_no_show',
+        'driver_no_show',
+        'conflicting_no_show',
+        'interrupted_trip',
+      ],
       faculty_kind: ['faculty', 'school', 'institute', 'service'],
+      holiday_kind: ['public', 'usj', 'closure'],
       legal_document_kind: [
         'charter',
         'privacy_notice',
@@ -1103,10 +2012,13 @@ export const Constants = {
         'licences',
       ],
       member_badge: ['student', 'teacher', 'psg'],
+      message_kind: ['text', 'quick_reply', 'system'],
       outbox_status: ['pending', 'sending', 'sent', 'failed', 'dead', 'cancelled'],
       payment_mode: ['none'],
       place_kind: ['landmark', 'highway_exit', 'meeting_point', 'campus_gate'],
       push_provider: ['expo', 'fcm', 'apns'],
+      reliability_kind: ['late_cancel', 'no_show'],
+      reliability_status: ['pending', 'confirmed', 'disputed', 'voided'],
       request_scope: ['occurrence', 'weekly'],
       ride_request_kind: ['request', 'invite'],
       ride_request_status: ['pending', 'accepted', 'declined', 'withdrawn', 'expired', 'cancelled'],
@@ -1116,6 +2028,7 @@ export const Constants = {
       stop_kind: ['origin', 'pickup', 'dropoff', 'destination'],
       stop_status: ['pending', 'done', 'removed'],
       trip_direction: ['to_campus', 'from_campus'],
+      trip_role: ['driver', 'passenger'],
       trip_status: [
         'scheduled',
         'boarding',

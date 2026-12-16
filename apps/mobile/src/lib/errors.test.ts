@@ -1,13 +1,15 @@
 import en from '@cousj/i18n/en.json';
-import { RPC_ERROR_CODES, parseRpcError } from '@cousj/schemas';
+import { FUNCTION_ERROR_CODES, RPC_ERROR_CODES, parseRpcError } from '@cousj/schemas';
 import { CLIENT_ERROR_CODES, ERROR_PARAMS, errorText } from './errors';
 import { createI18n } from './i18n';
+
+const SERVER_ERROR_CODES = [...RPC_ERROR_CODES, ...FUNCTION_ERROR_CODES] as const;
 
 const catalogue: Record<string, string> = en;
 const REF = 'K7M2QX';
 
 describe('errorText: a code becomes an i18n key and its parameters (05 §4.4)', () => {
-  it.each(RPC_ERROR_CODES)('gives the server code %s its own key', (code) => {
+  it.each(SERVER_ERROR_CODES)('gives the server code %s its own key', (code) => {
     expect(errorText({ code, params: {} }, REF)).toEqual({ key: `errors.${code}`, params: {} });
   });
 
@@ -54,7 +56,7 @@ describe('errorText: a code becomes an i18n key and its parameters (05 §4.4)', 
 
   it('maps every code and every case to a key of en.json', () => {
     const errors = [
-      ...RPC_ERROR_CODES.map((code) => ({ code, params: {} })),
+      ...SERVER_ERROR_CODES.map((code) => ({ code, params: {} })),
       ...CLIENT_ERROR_CODES.map((code) => ({ code })),
       {
         code: 'horizon_exceeded' as const,
@@ -71,7 +73,7 @@ describe('errorText: a code becomes an i18n key and its parameters (05 §4.4)', 
 
   it('reaches every errors.* key of en.json', () => {
     const reached = new Set<string>([
-      ...RPC_ERROR_CODES.map((code) => errorText({ code, params: {} }, REF).key),
+      ...SERVER_ERROR_CODES.map((code) => errorText({ code, params: {} }, REF).key),
       ...CLIENT_ERROR_CODES.map((code) => errorText({ code }, REF).key),
       errorText(
         { code: 'horizon_exceeded', params: { rule: 'min_lead', minutes: 1, earliest: '07:52' } },
@@ -105,7 +107,7 @@ describe('errorText: the parameters', () => {
     expect(errorText(parsed, REF)).toEqual({ key: 'errors.rate_limited', params: {} });
   });
 
-  it.each([...RPC_ERROR_CODES, ...CLIENT_ERROR_CODES, 'unknown'] as const)(
+  it.each([...SERVER_ERROR_CODES, ...CLIENT_ERROR_CODES, 'unknown'] as const)(
     'gives %s only the placeholders its sentence names, whatever the detail holds',
     (code) => {
       const { key, params } = errorText(
@@ -127,7 +129,7 @@ describe('errorText: the parameters', () => {
 
   it('renders the catalogue sentence, never a text of the detail', async () => {
     const i18n = await createI18n(catalogue);
-    for (const code of RPC_ERROR_CODES) {
+    for (const code of SERVER_ERROR_CODES) {
       const { key, params } = errorText({ code, params: hostile }, REF);
       expect(i18n.t(key, params)).toBe(catalogue[key]);
     }
@@ -278,6 +280,10 @@ describe('the sentences drafted for the codes the design does not word (B08b; un
     // gives live_consent_required no sentence (it opens M38).
     ['errors.booking_conflict', 'This clashes with another trip or ride at the same time.'],
     [
+      'errors.confirm_early_required',
+      'This is earlier than the trip could arrive. Confirm to record it anyway.',
+    ],
+    [
       'errors.promise_impossible',
       'Your latest arrival is too early for this drive. Choose a later time.',
     ],
@@ -286,6 +292,7 @@ describe('the sentences drafted for the codes the design does not word (B08b; un
       'To offer rides, agree to share your live location during the trip.',
     ],
     ['errors.too_late', 'The time to do this has passed.'],
+    ['errors.too_early', "It's too early for this. Try again closer to the time."],
   ])('%s has its drafted sentence', (key, sentence) => {
     expect(catalogue[key]).toBe(sentence);
   });

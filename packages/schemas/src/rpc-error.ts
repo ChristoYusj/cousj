@@ -16,6 +16,7 @@ export const RPC_ERROR_CODES = [
   'account_inactive',
   'already_has_role',
   'booking_conflict',
+  'confirm_early_required',
   'driver_attestation_required',
   'duplicate_request',
   'forbidden',
@@ -24,6 +25,8 @@ export const RPC_ERROR_CODES = [
   'invalid_input',
   'invalid_state',
   'last_admin',
+  'late_fee_not_acknowledged',
+  'late_risk_not_acknowledged',
   'live_consent_required',
   'not_found',
   'pin_out_of_area',
@@ -32,13 +35,24 @@ export const RPC_ERROR_CODES = [
   'rate_limited',
   'reason_required',
   'reauth_required',
+  'route_changed',
+  'seat_unavailable',
   'self_action_forbidden',
   'target_not_active',
+  'too_early',
   'too_late',
   'trip_full',
+  'version_conflict',
 ] as const;
 
-export type RpcErrorCode = (typeof RPC_ERROR_CODES)[number];
+/**
+ * The codes the Edge Functions raise themselves, in the same body shape (trip-quote: 03 §3.7, 04). No migration
+ * raises them, so they stay out of RPC_ERROR_CODES (tools/checks/error-catalogue.test.ts compares that list with
+ * the migrations). Each has its `errors.<code>` string.
+ */
+export const FUNCTION_ERROR_CODES = ['pin_off_road', 'route_too_short'] as const;
+
+export type RpcErrorCode = (typeof RPC_ERROR_CODES)[number] | (typeof FUNCTION_ERROR_CODES)[number];
 
 /** A parsed error: the code, the detail's values (the string's parameters) and the server's i18n key. */
 export interface RpcError {
@@ -48,7 +62,7 @@ export interface RpcError {
 }
 
 const body = z.object({
-  message: z.enum(RPC_ERROR_CODES),
+  message: z.enum([...RPC_ERROR_CODES, ...FUNCTION_ERROR_CODES]),
   details: z.string().nullish(),
   hint: z.string().nullish(),
 });

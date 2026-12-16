@@ -38,13 +38,42 @@ describe('checkDist (design 06 §7.2)', () => {
     ]);
   });
 
-  it.each(['service_role', 'sb_secret_', 'eyJhbGci'])(
+  it.each(['service_role', 'eyJhbGci'])(
     'refuses the forbidden string %s in any file (R-1)',
     (word) => {
       const files = [...page(GOOD), { path: 'assets/chunk-b2.js', text: `const k = "${word}x";` }];
       expect(checkDist(files)).toEqual([`assets/chunk-b2.js: contains ${word} (06 R-1)`]);
     },
   );
+
+  // The student's answer of Tue 15 Dec 2026 (B18b): a secret key is sb_secret_ and at least 8 key characters;
+  // the bare prefix is supabase-js's own key-type test. The keys are built here, so no key-shaped literal
+  // sits in the repository.
+  const secretKey = (length: number): string => `sb_secret_${'Ab3_-'.repeat(8).slice(0, length)}`;
+
+  it.each([8, 31, 40])(
+    'refuses a secret key with %i key characters in any file (R-1)',
+    (length) => {
+      const files = [
+        ...page(GOOD),
+        { path: 'assets/chunk-b2.js', text: `const k = "${secretKey(length)}";` },
+      ];
+      expect(checkDist(files)).toEqual(['assets/chunk-b2.js: contains sb_secret_ (06 R-1)']);
+    },
+  );
+
+  it('refuses a secret key glued to other text (R-1)', () => {
+    const files = [...page(GOOD), { path: 'assets/a.js', text: `x=apikey${secretKey(31)}y` }];
+    expect(checkDist(files)).toEqual(['assets/a.js: contains sb_secret_ (06 R-1)']);
+  });
+
+  it.each([
+    ['supabase-js key-type test', 'e=>e.startsWith(`sb_publishable_`)||e.startsWith(`sb_secret_`)'],
+    ['the bare prefix in quotes', 'const p = "sb_secret_";'],
+    ['seven key characters', `const k = "${secretKey(7)}";`],
+  ])('accepts %s: no key (R-1)', (_name, text) => {
+    expect(checkDist([...page(GOOD), { path: 'assets/a.js', text }])).toEqual([]);
+  });
 
   it('refuses an empty dist', () => {
     expect(checkDist([])).toEqual(['dist/index.html: missing (run vite build first)']);

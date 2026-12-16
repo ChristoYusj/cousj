@@ -3,7 +3,7 @@
 // The fixtures below are the bodies of raises the migrations hold today; a body that is not one of the
 // catalogue's becomes `unknown` and carries nothing of what the server sent.
 import { describe, expect, it } from 'vitest';
-import { RPC_ERROR_CODES, parseRpcError } from './rpc-error.ts';
+import { FUNCTION_ERROR_CODES, RPC_ERROR_CODES, parseRpcError } from './rpc-error.ts';
 
 describe('parseRpcError', () => {
   it("reads a catalogue error: the code, the detail's values as parameters and the hint", () => {
@@ -181,6 +181,7 @@ describe('RPC_ERROR_CODES', () => {
       'account_inactive',
       'already_has_role',
       'booking_conflict',
+      'confirm_early_required',
       'driver_attestation_required',
       'duplicate_request',
       'forbidden',
@@ -189,6 +190,8 @@ describe('RPC_ERROR_CODES', () => {
       'invalid_input',
       'invalid_state',
       'last_admin',
+      'late_fee_not_acknowledged',
+      'late_risk_not_acknowledged',
       'live_consent_required',
       'not_found',
       'pin_out_of_area',
@@ -197,10 +200,37 @@ describe('RPC_ERROR_CODES', () => {
       'rate_limited',
       'reason_required',
       'reauth_required',
+      'route_changed',
+      'seat_unavailable',
       'self_action_forbidden',
       'target_not_active',
+      'too_early',
       'too_late',
       'trip_full',
+      'version_conflict',
     ]);
+  });
+
+  it('lists the codes the Edge Functions raise, apart from the migrations', () => {
+    expect([...FUNCTION_ERROR_CODES]).toEqual(['pin_off_road', 'route_too_short']);
+    const shared = FUNCTION_ERROR_CODES.filter((code) =>
+      (RPC_ERROR_CODES as readonly string[]).includes(code),
+    );
+    expect(shared).toEqual([]);
+  });
+
+  it('reads pin_off_road, the trip-quote function raise', () => {
+    expect(
+      parseRpcError({
+        code: 'PT400',
+        message: 'pin_off_road',
+        details: '{"field":"pin"}',
+        hint: 'errors.pin_off_road',
+      }),
+    ).toStrictEqual({
+      code: 'pin_off_road',
+      params: { field: 'pin' },
+      hint: 'errors.pin_off_road',
+    });
   });
 });

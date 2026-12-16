@@ -18,6 +18,7 @@ import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
 import { LOCAL_CLIENT_SECRET } from '../keycloak/realm.ts';
+import { decide } from './ci-ok.ts';
 import config from '../vitest.config.ts';
 
 const repoFile = (path: string): string =>
@@ -50,6 +51,7 @@ const PINNED: [path: string, name: string, body: string][] = [
   ['package.json', 'cleartext-guard', 'node tools/checks/cleartext-guard.ts'],
   ['package.json', 'native-guard', 'node tools/checks/native-guard.ts'],
   ['package.json', 'profile-guard', 'node tools/checks/profile-guard.ts'],
+  ['package.json', 'compose-guard', 'node tools/checks/compose-guard.ts'],
   [
     'package.json',
     'idp:test',
@@ -70,6 +72,7 @@ const PINNED: [path: string, name: string, body: string][] = [
   ['package.json', 'docs:pdf', 'node tools/docs/pdf.ts'],
   ['package.json', 'env:check', 'node tools/checks/env-check.ts'],
   ['package.json', 'i18n:check', 'node tools/checks/i18n.ts'],
+  ['package.json', 'migrations-order', 'node tools/checks/migrations-order.ts'],
   ['package.json', 'tokens:check', 'node packages/design-tokens/scripts/build.ts --check'],
   ['package.json', 'test', 'pnpm -r --if-present test'],
   [
@@ -250,8 +253,11 @@ describe('pr-checks.yml ci-ok', () => {
 
   // Wed 9 Dec 2026: the nightly calls this workflow on main (workflow_call), where no pull request exists, so ci-ok
   // runs on every pull request event and on no other. Every event of a pull request is `pull_request`.
-  it('runs on every pull request event, drafts included, so no skipped ci-ok can count as a pass', () => {
-    expect(ciOk?.if).toBe("always() && github.event_name == 'pull_request'");
+  // Wed 16 Dec 2026 (the merge queue): and on every merge group, whose required check is this same ci-ok.
+  it('runs on every pull request event, drafts included, and on every merge group, so no skipped ci-ok can count as a pass', () => {
+    expect(ciOk?.if).toBe(
+      "always() && (github.event_name == 'pull_request' || github.event_name == 'merge_group')",
+    );
   });
 
   it('needs every other job of the workflow', () => {
@@ -266,9 +272,19 @@ describe('pr-checks.yml ci-ok', () => {
 describe('pr-checks.yml triggers', () => {
   const on = (
     parse(repoFile('.github/workflows/pr-checks.yml')) as {
-      on: { pull_request?: { types?: string[] } };
+      on: { pull_request?: { types?: string[] }; merge_group?: { types?: string[] } };
     }
   ).on;
+
+  // Wed 16 Dec 2026: the merge queue asks for checks on its merge group commit; without this trigger ci-ok never
+  // reports there and the queue waits until it times out.
+  it('runs when the merge queue asks for checks on a merge group', () => {
+    expect(on.merge_group?.types).toEqual(['checks_requested']);
+  });
+
+  it('has these triggers exactly: pull requests, merge groups and the nightly call', () => {
+    expect(Object.keys(on).sort()).toEqual(['merge_group', 'pull_request', 'workflow_call']);
+  });
 
   it('runs on these pull request events exactly: no label event', () => {
     expect(on.pull_request?.types).toEqual([
@@ -290,6 +306,7 @@ describe('pr-checks.yml: an edit of the title or description runs ci-ok alone', 
     needs?: string[];
     permissions?: Record<string, string>;
     steps: {
+      if?: string;
       run?: string;
       uses?: string;
       env?: Record<string, string>;
@@ -311,9 +328,12 @@ describe('pr-checks.yml: an edit of the title or description runs ci-ok alone', 
     }
   });
 
+  // Wed 16 Dec 2026: a merge group has no pull request number, so every queue run once shared the group `pr--code`
+  // and cancelled the one before it. A merge group's ref is its own (it names the PR and the commit), and a run
+  // with neither (the nightly's call) has a group of its own.
   it('keeps edits in their own concurrency group, so an edit never cancels a run of the code', () => {
     expect(workflow.concurrency.group).toBe(
-      "pr-${{ github.event.pull_request.number }}-${{ (github.event.action == 'edited' && github.event.changes.base == null) && 'edit' || 'code' }}",
+      "pr-${{ github.event.pull_request.number || github.event.merge_group.head_ref || github.run_id }}-${{ (github.event.action == 'edited' && github.event.changes.base == null) && 'edit' || 'code' }}",
     );
     expect(workflow.concurrency['cancel-in-progress']).toBe(true);
   });
@@ -326,14 +346,25 @@ describe('pr-checks.yml: an edit of the title or description runs ci-ok alone', 
     expect(gate).toBeGreaterThan(title);
     expect(steps[gate]?.env).toEqual({
       RESULTS: '${{ toJSON(needs) }}',
+      EVENT: '${{ github.event_name }}',
       ACTION: '${{ github.event.action }}',
       BASE_CHANGED: '${{ github.event.changes.base != null }}',
       DRAFT: '${{ github.event.pull_request.draft }}',
-      HEAD_SHA: '${{ github.event.pull_request.head.sha }}',
+      HEAD_SHA: '${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha }}',
       RUN_ID: '${{ github.run_id }}',
       GH_TOKEN: '${{ github.token }}',
       GH_REPO: '${{ github.repository }}',
     });
+  });
+
+  // A merge group has no pull request to read a title from: the title passed ci-ok on the pull request before it
+  // could join the queue. The decision itself runs on every event.
+  it('checks the title on pull request events only, and decides on every event', () => {
+    const steps = workflow.jobs['ci-ok']?.steps ?? [];
+    const title = steps.find((step) => (step.run ?? '').includes('node tools/ci/pr-title.ts'));
+    const gate = steps.find((step) => step.run === 'node tools/ci/ci-ok.ts');
+    expect(title?.if).toBe("github.event_name == 'pull_request'");
+    expect(gate).not.toHaveProperty('if');
   });
 
   it('gives ci-ok only the read permissions it uses', () => {
@@ -371,7 +402,8 @@ describe('pr-checks.yml: an edit of the title or description runs ci-ok alone', 
     const steps = workflow.jobs['unit']?.steps ?? [];
     const cache = steps.findIndex(
       (step) =>
-        (step.uses ?? '').startsWith('actions/cache@') && step.with?.['path'] === '/tmp/jest_*',
+        (step.uses ?? '').startsWith('actions/cache/restore@') &&
+        step.with?.['path'] === '/tmp/jest_*',
     );
     const tests = steps.findIndex((step) => step.run === 'pnpm test');
     expect(cache).toBeGreaterThanOrEqual(0);
@@ -388,9 +420,269 @@ describe('pr-checks.yml: an edit of the title or description runs ci-ok alone', 
     const steps = workflow.jobs['unit']?.steps ?? [];
     const cache = steps.find(
       (step) =>
-        (step.uses ?? '').startsWith('actions/cache@') && step.with?.['path'] === '/tmp/jest_*',
+        (step.uses ?? '').startsWith('actions/cache/restore@') &&
+        step.with?.['path'] === '/tmp/jest_*',
     );
     expect(cache?.with).not.toHaveProperty('restore-keys');
+  });
+});
+
+// Tue 15 Dec 2026: the repository's Actions cache stood at 10.4 GB of its 10 GB, and the entries that each pull
+// request run saved for itself (the pnpm store, Gradle's 1.3 GB, Jest's transforms) evicted main's. A pull request
+// run now only restores (main's copy, which every branch may read); a run on main that is a schedule, a manual
+// dispatch or a push saves, when its exact key was not hit. This replaces step/ci-gradle-cache-main-only.
+describe('CI caches: a pull request run restores only, a run on main saves', () => {
+  type Step = {
+    name?: string;
+    id?: string;
+    uses?: string;
+    if?: string;
+    run?: string;
+    with?: Record<string, unknown>;
+  };
+  type Owner = { file: string; job: string; steps: Step[] };
+
+  const GUARD =
+    "github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || " +
+    "github.event_name == 'workflow_dispatch' || github.event_name == 'push')";
+
+  const owners: Owner[] = [];
+  for (const name of readdirSync(
+    fileURLToPath(new URL('../../.github/workflows', import.meta.url)),
+  )) {
+    if (!/\.ya?ml$/.test(name)) continue;
+    const file = `.github/workflows/${name}`;
+    const jobs =
+      (parse(repoFile(file)) as { jobs?: Record<string, { steps?: Step[] }> }).jobs ?? {};
+    for (const [job, body] of Object.entries(jobs))
+      owners.push({ file, job, steps: body.steps ?? [] });
+  }
+  for (const name of readdirSync(
+    fileURLToPath(new URL('../../.github/actions', import.meta.url)),
+  )) {
+    const file = `.github/actions/${name}/action.yml`;
+    const runs = (parse(repoFile(file)) as { runs?: { steps?: Step[] } }).runs;
+    owners.push({ file, job: '(composite)', steps: runs?.steps ?? [] });
+  }
+  const all = owners.flatMap((owner) =>
+    owner.steps.map((step, at) => ({
+      ...owner,
+      step,
+      at,
+      where: `${owner.file} ${owner.job} #${String(at)}`,
+    })),
+  );
+  const restores = all.filter(({ step }) => (step.uses ?? '').startsWith('actions/cache/restore@'));
+  const saves = all.filter(({ step }) => (step.uses ?? '').startsWith('actions/cache/save@'));
+
+  /** Evaluates the save guard's grammar only: `a == 'x' && (b == 'y' || c == 'z')`; anything else throws. */
+  function guardHolds(expression: string, context: { ref: string; event: string }): boolean {
+    const term = (text: string): boolean => {
+      const inner = /^\((.*)\)$/.exec(text);
+      if (inner) return (inner[1] ?? '').split(' || ').some(term);
+      const equal = /^github\.(ref|event_name) == '([^']*)'$/.exec(text);
+      if (!equal) throw new Error(`not in the guard's grammar: ${text}`);
+      return (equal[1] === 'ref' ? context.ref : context.event) === equal[2];
+    };
+    return expression.split(' && ').every(term);
+  }
+
+  it('the guard is false on every pull request event, and on a branch other than main', () => {
+    const refused: [ref: string, event: string][] = [
+      ['refs/pull/7/merge', 'pull_request'],
+      ['refs/heads/main', 'pull_request'],
+      ['refs/heads/main', 'pull_request_target'],
+      ['refs/heads/main', 'pull_request_review'],
+      ['refs/heads/main', 'issue_comment'],
+      ['refs/heads/main', 'merge_group'],
+      ['refs/heads/main', 'workflow_run'],
+      ['refs/heads/step/x', 'workflow_dispatch'],
+      ['refs/heads/step/x', 'push'],
+      ['refs/tags/v1.0.0', 'push'],
+    ];
+    for (const [ref, event] of refused)
+      expect(guardHolds(GUARD, { ref, event }), `${event} ${ref}`).toBe(false);
+    for (const event of ['schedule', 'workflow_dispatch', 'push']) {
+      expect(guardHolds(GUARD, { ref: 'refs/heads/main', event }), event).toBe(true);
+    }
+  });
+
+  it('no step uses the plain actions/cache: it saves after every miss, on any event', () => {
+    const plain = all.filter(({ step }) => /^actions\/cache@/.test(step.uses ?? ''));
+    expect(plain.map(({ where }) => where)).toEqual([]);
+  });
+
+  it('no setup action caches by itself (its cache input saves on any event too)', () => {
+    const cached = all.filter(
+      ({ step }) => /\/setup-[\w-]+@/.test(step.uses ?? '') && step.with?.['cache'] !== undefined,
+    );
+    expect(cached.map(({ where }) => where)).toEqual([]);
+  });
+
+  it('every save runs only under the guard, when its restore missed the exact key, with its path and key', () => {
+    expect(saves.length).toBeGreaterThan(0);
+    for (const save of saves) {
+      const restore = restores.find(
+        (candidate) =>
+          candidate.file === save.file &&
+          candidate.job === save.job &&
+          candidate.at < save.at &&
+          candidate.step.id !== undefined &&
+          save.step.if === `${GUARD} && steps.${candidate.step.id}.outputs.cache-hit != 'true'`,
+      );
+      expect(
+        restore,
+        `${save.where}: if must be the guard and its restore's cache-hit`,
+      ).toBeDefined();
+      expect(save.step.with?.['path'], save.where).toBe(restore?.step.with?.['path']);
+      expect(save.step.with?.['key'], save.where).toBe(
+        `\${{ steps.${restore?.step.id ?? '?'}.outputs.cache-primary-key }}`,
+      );
+      expect(save.step.with, save.where).not.toHaveProperty('restore-keys');
+    }
+  });
+
+  it('every restore has its save, so main keeps a copy for the pull requests to read', () => {
+    for (const restore of restores) {
+      const save = saves.find(
+        (candidate) =>
+          candidate.file === restore.file &&
+          candidate.job === restore.job &&
+          candidate.at > restore.at &&
+          (candidate.step.if ?? '').includes(`steps.${restore.step.id ?? '?'}.outputs.cache-hit`),
+      );
+      expect(save, restore.where).toBeDefined();
+    }
+  });
+
+  it('pins restore and save by the same commit SHA', () => {
+    const pins = new Set(
+      [...restores, ...saves].map(({ step }) => (step.uses ?? '').split('@')[1] ?? ''),
+    );
+    expect(pins.size).toBe(1);
+    expect([...pins][0]).toMatch(/^[0-9a-f]{40}$/);
+  });
+
+  // Each save comes after the step whose output it keeps, so a failed install, Gradle merge or test run saves
+  // nothing (a step's default `if` adds success()).
+  it.each([
+    ['.github/actions/setup-pnpm/action.yml', '(composite)', 'pnpm install --frozen-lockfile'],
+    ['.github/workflows/pr-checks.yml', 'static', 'pnpm native-guard'],
+    ['.github/workflows/pr-checks.yml', 'unit', 'pnpm test'],
+    ['.github/workflows/main-caches.yml', 'gradle', 'pnpm native-guard'],
+  ])('%s %s: restores before `%s` and saves after it', (file, job, run) => {
+    const steps = owners.find((owner) => owner.file === file && owner.job === job)?.steps ?? [];
+    const runAt = steps.findIndex((step) => step.run === run);
+    const restoreAt = steps.findIndex((step) =>
+      (step.uses ?? '').startsWith('actions/cache/restore@'),
+    );
+    const saveAt = steps.findIndex((step) => (step.uses ?? '').startsWith('actions/cache/save@'));
+    expect(restoreAt).toBeGreaterThanOrEqual(0);
+    expect(runAt).toBeGreaterThan(restoreAt);
+    expect(saveAt).toBeGreaterThan(runAt);
+  });
+
+  // The proof asked for this change: ci-ok's needs are unchanged, and a planted failure of any one of them, or a
+  // cancel or a skip, still fails ci-ok on a code event.
+  it('ci-ok still fails when any one job it needs fails, is cancelled or is skipped', () => {
+    const workflow = parse(repoFile('.github/workflows/pr-checks.yml')) as Workflow;
+    const needs = workflow.jobs['ci-ok']?.needs ?? [];
+    expect([...needs].sort()).toEqual(['db', 'static', 'unit']);
+    const green = Object.fromEntries(needs.map((job) => [job, { result: 'success' }]));
+    const code = {
+      event: 'pull_request',
+      draft: false,
+      action: 'synchronize',
+      baseChanged: false,
+      prior: [],
+    };
+    const group = { ...code, event: 'merge_group', action: 'checks_requested' };
+    for (const run of [code, group]) {
+      expect(decide({ ...run, needs: green })).toEqual([]);
+      for (const job of needs) {
+        for (const result of ['failure', 'cancelled', 'skipped']) {
+          expect(decide({ ...run, needs: { ...green, [job]: { result } } }), run.event).toEqual([
+            `${job}: ${result} in this run`,
+          ]);
+        }
+      }
+    }
+  });
+});
+
+// Wed 16 Dec 2026 (B02a): the merge queue's first run restored a Gradle cache from 10 Dec. Only a run on main
+// saves (the guard above), and until now only the nightly's pr-suite ran native-guard on main: it skips the nights
+// when main has not moved, so main kept no newer copy, and a pull request's or a merge group's own entries are not
+// visible to the other runs. main-caches.yml saves main's copy after each change lands on main.
+describe("main-caches.yml: main's Gradle cache after each change lands", () => {
+  type Step = {
+    name?: string;
+    id?: string;
+    uses?: string;
+    if?: string;
+    run?: string;
+    with?: Record<string, unknown>;
+  };
+  type Job = { steps?: Step[]; permissions?: unknown; 'timeout-minutes'?: number };
+  const file = '.github/workflows/main-caches.yml';
+  const present = existsSync(fileURLToPath(new URL(`../../${file}`, import.meta.url)));
+  const workflow = parse(present ? repoFile(file) : 'jobs: {}') as {
+    on: unknown;
+    permissions?: unknown;
+    concurrency?: { group?: string; 'cancel-in-progress'?: boolean };
+    jobs: Record<string, Job>;
+  };
+  const steps = workflow.jobs['gradle']?.steps ?? [];
+  const restore = steps.find((step) => (step.uses ?? '').startsWith('actions/cache/restore@'));
+  const guard = `steps.${restore?.id ?? '?'}.outputs.cache-hit != 'true'`;
+  const prChecks = (
+    parse(repoFile('.github/workflows/pr-checks.yml')) as { jobs: Record<string, Job> }
+  ).jobs['static']?.steps?.find((step) => (step.uses ?? '').startsWith('actions/cache/restore@'));
+
+  it('runs on a push to main only: no pull request, merge group, tag or other branch', () => {
+    expect(workflow.on).toEqual({ push: { branches: ['main'] } });
+  });
+
+  it('has the gradle job alone, with read access to the code and nothing else', () => {
+    expect(Object.keys(workflow.jobs)).toEqual(['gradle']);
+    expect(workflow.permissions).toEqual({ contents: 'read' });
+    expect(workflow.jobs['gradle']?.permissions).toEqual({ contents: 'read' });
+    expect(workflow.jobs['gradle']?.['timeout-minutes']).toBeLessThanOrEqual(20);
+  });
+
+  it('keeps one run at a time: a newer push cancels an older run', () => {
+    expect(workflow.concurrency).toEqual({ group: 'main-caches', 'cancel-in-progress': true });
+  });
+
+  it("restores the same path under the same key as static's restore, so pull requests and merge groups read it", () => {
+    expect(restore?.with?.['path']).toBe(prChecks?.with?.['path']);
+    expect(restore?.with?.['key']).toBe(prChecks?.with?.['key']);
+  });
+
+  it('keys the cache on the init script too, in both workflows', () => {
+    for (const key of [restore?.with?.['key'], prChecks?.with?.['key']]) {
+      expect(key).toBe(
+        "gradle-${{ runner.os }}-${{ hashFiles('tools/checks/native-guard.ts', 'tools/checks/gradle/**', 'pnpm-lock.yaml') }}",
+      );
+    }
+  });
+
+  it('only looks the key up: an exact hit downloads nothing, a miss builds a clean copy with no older entry under it', () => {
+    expect(restore?.with?.['lookup-only']).toBe(true);
+    expect(restore?.with).not.toHaveProperty('restore-keys');
+  });
+
+  it('installs and runs native-guard only when the exact key is missing', () => {
+    const install = steps.find((step) => (step.uses ?? '').endsWith('/.github/actions/setup-pnpm'));
+    const nativeGuard = steps.find((step) => step.run === 'pnpm native-guard');
+    expect(install?.if).toBe(guard);
+    expect(nativeGuard?.if).toBe(guard);
+  });
+
+  it('checks out without keeping the token, as every other job does', () => {
+    const checkout = steps[0];
+    expect(checkout?.uses ?? '').toMatch(/^actions\/checkout@[0-9a-f]{40}$/);
+    expect(checkout?.with?.['persist-credentials']).toBe(false);
   });
 });
 
@@ -699,12 +991,13 @@ describe('the B03a db job, its static checks and the local stack', () => {
     expect(workflow.jobs['db']?.['timeout-minutes']).toBeLessThanOrEqual(25);
   });
 
-  it.each(['node tools/checks/sql-conventions.ts', 'node tools/checks/stack-parity.ts'])(
-    'runs %s in static',
-    (command) => {
-      expect(runs('static').some((run) => run.includes(command))).toBe(true);
-    },
-  );
+  it.each([
+    'node tools/checks/sql-conventions.ts',
+    'node tools/checks/stack-parity.ts',
+    'pnpm compose-guard',
+  ])('runs %s in static', (command) => {
+    expect(runs('static').some((run) => run.includes(command))).toBe(true);
+  });
 
   it('has the commands of design 01 §5.2.5', () => {
     expect(scripts['dev:up']).toContain('supabase start -x vector,logflare');
@@ -1381,6 +1674,7 @@ describe('the pre-push hook', () => {
       'profile-guard',
       'tokens:check',
       'i18n:check',
+      'migrations-order',
     ]);
   }, 30_000);
 
@@ -1401,6 +1695,7 @@ describe('the pre-push hook', () => {
       'profile-guard',
       'tokens:check',
       'i18n:check',
+      'migrations-order',
     ]);
   }, 30_000);
 
@@ -1448,7 +1743,9 @@ describe('the pre-push hook', () => {
     const hook = lines.join('\n');
     expect(hook).toContain('refs/heads/main)');
     expect(hook).toContain('refs/tags/*)');
-    expect(hook).toContain('pnpm profile-guard && pnpm tokens:check && pnpm i18n:check');
+    expect(hook).toContain(
+      'pnpm profile-guard && pnpm tokens:check && pnpm i18n:check && pnpm migrations-order',
+    );
     expect(
       (JSON.parse(repoFile('package.json')) as { scripts: Record<string, string> }).scripts[
         'verify:fast'
@@ -1508,6 +1805,32 @@ describe('pnpm verify runs the checks that were CI only (B02a local-ci)', () => 
   });
 });
 
+// Wed 16 Dec 2026 (the merge queue): on a merge group, github.event.pull_request is empty and github.sha is the
+// merge group's head, so gitleaks' fallback range was empty and scanned nothing. It reads the merge group's parent
+// and head: the PR's own change on top of everything ahead of it in the queue.
+describe("gitleaks in static scans a merge group's own commits", () => {
+  const steps =
+    (
+      parse(repoFile('.github/workflows/pr-checks.yml')) as {
+        jobs: Record<string, { steps: { run?: string; env?: Record<string, string> }[] }>;
+      }
+    ).jobs['static']?.steps ?? [];
+
+  it('passes the PR range, else the merge group range, else the run commit (the nightly: empty)', () => {
+    const step = steps.filter((s) =>
+      (s.run ?? '').includes('node tools/checks/gitleaks-branch.ts'),
+    );
+    expect(step).toHaveLength(1);
+    expect(step[0]?.run).toBe('node tools/checks/gitleaks-branch.ts "$BASE_SHA" "$HEAD_SHA"');
+    expect(step[0]?.env).toEqual({
+      BASE_SHA:
+        '${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.sha }}',
+      HEAD_SHA:
+        '${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha || github.sha }}',
+    });
+  });
+});
+
 // The audit of Mon 23 Nov 2026 (M8, INFRA-7): design 09 §5.2 names tools/checks/migrations-immutable.ts in static,
 // after no-skipped-tests and before the licence check, and 09 §6.2 says a merged migration file never changes.
 describe('the migrations-immutable check in static and pnpm verify (design 09 §5.2, §6.2)', () => {
@@ -1538,18 +1861,20 @@ describe('the migrations-immutable check in static and pnpm verify (design 09 §
 
   // Round 1 review: the base is the base branch as the full-history checkout fetched it (refs/remotes/origin/*), not
   // the event's base.sha, a snapshot that can predate a migration the head already holds.
-  it('static: a step that can fail, with the base branch as fetched and the PR head SHA through env', () => {
+  // Wed 16 Dec 2026 (the merge queue): a merge group's base is its parent commit, merge_group.base_sha (main with
+  // every PR ahead of it in the queue), never a snapshot; github.base_ref is empty there, and the run's own ref is
+  // the merge group's branch, which would compare the head with itself.
+  it('static: a step that can fail, with the base branch as fetched (a merge group: its parent) and the head SHA through env', () => {
     const steps = whole.filter((_step, index) =>
       (runs[index] ?? '').includes('migrations-immutable'),
     );
     expect(steps).toHaveLength(1);
-    expect(steps[0]?.['run']).toBe(
-      'node tools/checks/migrations-immutable.ts "refs/remotes/origin/$BASE_REF" "$HEAD_SHA"',
-    );
+    expect(steps[0]?.['run']).toBe('node tools/checks/migrations-immutable.ts "$BASE" "$HEAD_SHA"');
     // Wed 9 Dec 2026: on the nightly's call (no pull request), the run's branch (main on the schedule) against itself, an empty range.
     expect(steps[0]?.['env']).toEqual({
-      BASE_REF: '${{ github.base_ref || github.ref_name }}',
-      HEAD_SHA: '${{ github.event.pull_request.head.sha || github.sha }}',
+      BASE: "${{ github.event.merge_group.base_sha || format('refs/remotes/origin/{0}', github.base_ref || github.ref_name) }}",
+      HEAD_SHA:
+        '${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha || github.sha }}',
     });
     expect(steps[0]).not.toHaveProperty('if');
     expect(steps[0]).not.toHaveProperty('continue-on-error');
@@ -1559,9 +1884,9 @@ describe('the migrations-immutable check in static and pnpm verify (design 09 §
   // so a tag or a branch named origin/<base> (the full-history checkout fetches every tag) would shadow the base.
   it('static: names the base by its full refname, which no tag or branch can shadow', () => {
     const step = whole.find((_step, index) => (runs[index] ?? '').includes('migrations-immutable'));
-    const run = typeof step?.['run'] === 'string' ? step['run'] : '';
-    expect(run).toContain(' "refs/remotes/origin/$BASE_REF" ');
-    expect(run).not.toMatch(/ "origin\//);
+    const base = (step?.['env'] as Record<string, string> | undefined)?.['BASE'] ?? '';
+    expect(base).toContain("format('refs/remotes/origin/{0}', ");
+    expect(base).not.toContain("'origin/");
   });
 
   it('pnpm verify: with no argument, the base is the full refname refs/remotes/origin/main', () => {
@@ -1597,6 +1922,72 @@ describe('the migrations-immutable check in static and pnpm verify (design 09 §
   });
 
   it.each(['tools/checks/migrations-immutable.ts', 'tools/checks/migrations-immutable.test.ts'])(
+    'labels %s security-critical (.github/labeler.yml)',
+    (path) => {
+      const labeler = parse(repoFile('.github/labeler.yml')) as Record<
+        string,
+        { 'changed-files': { 'any-glob-to-any-file': string[] }[] }[]
+      >;
+      const globs = (labeler['security-critical'] ?? []).flatMap((rule) =>
+        rule['changed-files'].flatMap((entry) => entry['any-glob-to-any-file']),
+      );
+      expect(globs.some((glob) => matchesGlob(path, glob))).toBe(true);
+    },
+  );
+});
+
+// Tue 15 Dec 2026 (the migration-order check): two files with one migration version, or a new file older than a merged
+// one, are skipped or refused by `supabase db push`. The check runs in static, pnpm verify, pnpm verify:fast and the
+// pre-push hook, and a change to it is security-critical like migrations-immutable.
+describe('the migrations-order check in static, pnpm verify and pnpm verify:fast', () => {
+  const whole =
+    (
+      parse(repoFile('.github/workflows/pr-checks.yml')) as {
+        jobs: Record<string, { steps: Record<string, unknown>[] }>;
+      }
+    ).jobs['static']?.steps ?? [];
+  const runs = whole.map((step) => (typeof step['run'] === 'string' ? step['run'] : ''));
+  const scripts = (JSON.parse(repoFile('package.json')) as { scripts: Record<string, string> })
+    .scripts;
+  const verify = scripts['verify']?.split(' && ') ?? [];
+
+  // Wed 16 Dec 2026 (the merge queue): a merge group's base is its parent, so a version that a PR ahead of it in
+  // the queue already took (or passed) fails here, before either lands.
+  it('static: one step that can fail, with the base branch as fetched (a merge group: its parent) and the head SHA through env', () => {
+    const steps = whole.filter((_step, index) => (runs[index] ?? '').includes('migrations-order'));
+    expect(steps).toHaveLength(1);
+    expect(steps[0]?.['run']).toBe('node tools/checks/migrations-order.ts "$BASE" "$HEAD_SHA"');
+    expect(steps[0]?.['env']).toEqual({
+      BASE: "${{ github.event.merge_group.base_sha || format('refs/remotes/origin/{0}', github.base_ref || github.ref_name) }}",
+      HEAD_SHA:
+        '${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha || github.sha }}',
+    });
+    expect(steps[0]).not.toHaveProperty('if');
+    expect(steps[0]).not.toHaveProperty('continue-on-error');
+  });
+
+  it('static: runs right after migrations-immutable', () => {
+    const immutable = runs.findIndex((run) => run.includes('migrations-immutable'));
+    const order = runs.findIndex((run) => run.includes('migrations-order'));
+    expect(immutable).toBeGreaterThanOrEqual(0);
+    expect(order).toBe(immutable + 1);
+  });
+
+  it('pnpm verify and pnpm verify:fast run it with no argument', () => {
+    expect(verify).toContain('node tools/checks/migrations-order.ts');
+    expect(verify.indexOf('node tools/checks/migrations-order.ts')).toBe(
+      verify.indexOf('node tools/checks/migrations-immutable.ts') + 1,
+    );
+    expect(scripts['verify:fast']?.split(' && ')).toContain('pnpm migrations-order');
+  });
+
+  it('names the base by its full refname by default, which no tag or branch can shadow', () => {
+    const tool = repoFile('tools/checks/migrations-order.ts');
+    expect(tool).toContain('checkOrder(repoRoot, base ?? DEFAULT_BASE, head)');
+    expect(tool).not.toContain("'origin/main'");
+  });
+
+  it.each(['tools/checks/migrations-order.ts', 'tools/checks/migrations-order.test.ts'])(
     'labels %s security-critical (.github/labeler.yml)',
     (path) => {
       const labeler = parse(repoFile('.github/labeler.yml')) as Record<
@@ -1744,8 +2135,13 @@ describe('the nightly runs the pull request suite on main (branches need not be 
     });
   });
 
-  it('pr-checks.yml can be called: pull requests and workflow_call, nothing else, with no input or secret', () => {
-    expect(Object.keys(prChecks.on).sort()).toEqual(['pull_request', 'workflow_call']);
+  // Wed 16 Dec 2026: and merge groups (the merge queue), which pass no input or secret either.
+  it('pr-checks.yml can be called: pull requests, merge groups and workflow_call, nothing else, with no input or secret', () => {
+    expect(Object.keys(prChecks.on).sort()).toEqual([
+      'merge_group',
+      'pull_request',
+      'workflow_call',
+    ]);
     expect(prChecks.on['workflow_call'] ?? null).toBeNull();
   });
 
@@ -1792,8 +2188,10 @@ describe('the nightly runs the pull request suite on main (branches need not be 
       (s.run ?? '').startsWith('node tools/checks/gitleaks-branch.ts'),
     );
     expect(step?.env).toEqual({
-      BASE_SHA: '${{ github.event.pull_request.base.sha || github.sha }}',
-      HEAD_SHA: '${{ github.event.pull_request.head.sha || github.sha }}',
+      BASE_SHA:
+        '${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.sha }}',
+      HEAD_SHA:
+        '${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha || github.sha }}',
     });
     const deep = (nightly.jobs['security-deep']?.steps ?? []).map((s) => s.run ?? '');
     expect(deep.some((run) => run.startsWith('gitleaks git ') && run.includes('--all'))).toBe(true);

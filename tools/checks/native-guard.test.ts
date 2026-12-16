@@ -1,6 +1,7 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { introspect } from './cleartext-guard.ts';
 import { cmdArgs } from './lib/windows.ts';
@@ -436,11 +437,25 @@ describe('the Expo project link in app.config.ts (hand-over, 15 Dec 2026)', () =
 
 describe('gradleMerge: the Gradle run behind the merged-manifest check (B04d)', () => {
   const dir = join('cache', 'staging');
+  // Wed 16 Dec 2026 (B02a): repo.maven.apache.org answered 429 to the shared runners. Every run reads Maven Central
+  // through Google's mirror (the init script) and waits longer between retries of a refused download: 5 tries,
+  // 2, 4, 8 and 16 s apart, instead of Gradle's 3 tries, 1 and 2 s apart.
+  const rateLimitArgs = [
+    '--init-script',
+    fileURLToPath(new URL('./gradle/maven-central-mirror.init.gradle', import.meta.url)),
+    '-Dorg.gradle.internal.repository.max.tentatives=5',
+    '-Dorg.gradle.internal.repository.initial.backoff=2000',
+  ];
 
   it('runs the wrapper with the release manifest task and the profile in APP_ENV (Linux and macOS)', () => {
     const run = gradleMerge(dir, 'staging', 'linux', { ANDROID_HOME: '/sdk' });
     expect(run.command).toBe(join(dir, 'android', 'gradlew'));
-    expect(run.args).toEqual([':app:processReleaseMainManifest', '--quiet', '--console=plain']);
+    expect(run.args).toEqual([
+      ':app:processReleaseMainManifest',
+      '--quiet',
+      '--console=plain',
+      ...rateLimitArgs,
+    ]);
     expect(run.cwd).toBe(join(dir, 'android'));
     expect(run.env).toMatchObject({ APP_ENV: 'staging', ANDROID_HOME: '/sdk' });
   });
@@ -455,6 +470,7 @@ describe('gradleMerge: the Gradle run behind the merged-manifest check (B04d)', 
         ':app:processReleaseMainManifest',
         '--quiet',
         '--console=plain',
+        ...rateLimitArgs,
       ]),
     );
     expect(run.windowsVerbatimArguments).toBe(true);
@@ -578,5 +594,142 @@ describe('mergedManifest: pin, run Gradle, read what it merged (B04d review)', (
       rmSync(dir, { recursive: true, force: true });
       rmSync(good, { recursive: true, force: true });
     }
+  });
+});
+
+// The student's answer of Tue 15 Dec 2026 (option A, PR #232): MapLibre's own manifest also asks for the
+// network state, which its connectivity check reads, and the Wi-Fi state. The network state joins 08 §16.2's
+// list; the Wi-Fi state is removed by app.config.ts and stays refused if a library brings it back.
+describe('B14b: the network state MapLibre brings (08 §16.2, 15 Dec)', () => {
+  it('accepts ACCESS_NETWORK_STATE in the merged release manifest', () => {
+    expect(
+      mergedManifestProblems(
+        'production',
+        merged('<uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />'),
+      ),
+    ).toEqual([]);
+  });
+
+  it('refuses ACCESS_WIFI_STATE in the merged release manifest', () => {
+    expect(
+      mergedManifestProblems(
+        'staging',
+        merged('<uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />'),
+      ),
+    ).toEqual([
+      'staging: the merged release manifest asks for android.permission.ACCESS_WIFI_STATE, which 08 §16.2 does not list',
+    ]);
+  });
+});
+
+// Q8b (the student's answer of Wed 9 Dec 2026, relayed by the Orchestrator): MapLibre's own manifest asks for
+// foreground location, fine and coarse, which 08 §16.2 lists ("requested just in time"); nothing else joins.
+describe('B14b: the foreground location MapLibre brings (08 §16.2, Q8b)', () => {
+  const location =
+    '<uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />\n  <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />';
+
+  it('accepts fine and coarse location in the merged release manifest and in the source sets', () => {
+    expect(mergedManifestProblems('staging', merged(location))).toEqual([]);
+    expect(
+      androidProblems('production', [
+        manifest('android:usesCleartextTraffic="false"', [
+          'INTERNET',
+          'ACCESS_FINE_LOCATION',
+          'ACCESS_COARSE_LOCATION',
+        ]),
+      ]),
+    ).toEqual([]);
+  });
+
+  it('still refuses background location and any other new permission beside them', () => {
+    const extra = `${location}
+  <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
+  <uses-permission android:name="android.permission.ACCESS_MEDIA_LOCATION" />
+  <uses-permission android:name="android.permission.CAMERA" />`;
+    expect(mergedManifestProblems('staging', merged(extra))).toEqual(
+      [
+        'ACCESS_BACKGROUND_LOCATION',
+        'FOREGROUND_SERVICE_LOCATION',
+        'ACCESS_MEDIA_LOCATION',
+        'CAMERA',
+      ].map(
+        (p) =>
+          `staging: the merged release manifest asks for android.permission.${p}, which 08 §16.2 does not list`,
+      ),
+    );
+  });
+
+  it('refuses an Info.plist that asks for location always or runs location in the background (08 L-2)', () => {
+    const info = plist(
+      '<key>NSLocationWhenInUseUsageDescription</key><string>x</string>' +
+        '<key>NSLocationAlwaysAndWhenInUseUsageDescription</key><string>x</string>' +
+        '<key>NSLocationAlwaysUsageDescription</key><string>x</string>' +
+        '<key>UIBackgroundModes</key><array><string>remote-notification</string><string>location</string></array>',
+    );
+    expect(iosProblems('production', info, privacy)).toEqual([
+      'production: Info.plist asks for location always (NSLocationAlwaysAndWhenInUseUsageDescription), not only in use (08 L-2)',
+      'production: Info.plist asks for location always (NSLocationAlwaysUsageDescription), not only in use (08 L-2)',
+      'production: Info.plist runs location in the background (UIBackgroundModes location; 08 L-2)',
+    ]);
+  });
+
+  it('accepts location in use only, with other background modes', () => {
+    const info = plist(
+      '<key>NSLocationWhenInUseUsageDescription</key><string>x</string>' +
+        '<key>UIBackgroundModes</key><array><string>remote-notification</string></array>',
+    );
+    expect(iosProblems('production', info, privacy)).toEqual([]);
+  });
+});
+
+// Wed 16 Dec 2026 (B02a): HTTP 429 from repo.maven.apache.org failed native-guard in static on the merge queue.
+// The init script's behaviour was proven with Gradle 9.3.1 on a scratch build (the pull request has the runs); these
+// tests keep its wiring: the mirror, the fallback and every repository list it reaches.
+describe('the Maven Central mirror init script (B02a)', () => {
+  const path = fileURLToPath(new URL('./gradle/maven-central-mirror.init.gradle', import.meta.url));
+  const script = existsSync(path) ? readFileSync(path, 'utf8') : '';
+
+  it("reads Maven Central from Google's mirror, over https", () => {
+    expect(script).toContain(
+      "final String MIRROR = 'https://maven-central.storage-download.googleapis.com/maven2/'",
+    );
+  });
+
+  it('moves only the https Maven Central repositories to it, by host', () => {
+    expect(script).toContain(
+      "final Set<String> CENTRAL_HOSTS = ['repo.maven.apache.org', 'repo1.maven.org'] as Set",
+    );
+    expect(script).toContain(
+      "if (central == null || central.scheme != 'https' || !CENTRAL_HOSTS.contains(central.host)) return",
+    );
+  });
+
+  // Review round 1: an unfiltered fallback to the real Maven Central served a group the build's content filter kept
+  // off Maven Central (a scratch build with excludeGroup). Only the URL changes: same object, place and filters.
+  it('adds, removes and moves no repository: it only sets the URL of a Maven Central one', () => {
+    expect(script).not.toMatch(
+      /\.(maven|mavenCentral|google|gradlePluginPortal|ivy|flatDir)\s*[({]/,
+    );
+    expect(script).not.toMatch(/\b(add|addFirst|addLast|remove|removeAll|clear)\s*\(/);
+    expect(script.match(/repository\.url = /g)).toEqual(['repository.url = ']);
+    expect(script).toContain('repository.url = MIRROR');
+  });
+
+  it("covers the settings' lists and each project's lists", () => {
+    for (const list of [
+      'settings.buildscript.repositories',
+      'settings.pluginManagement.repositories',
+      'settings.dependencyResolutionManagement.repositories',
+      'project.buildscript.repositories',
+      'project.repositories',
+    ]) {
+      expect(script).toContain(`mirrorCentral(${list})`);
+    }
+  });
+
+  it('adds no http URL and no other host', () => {
+    const urls = script.match(/https?:\/\/[^\s'"]+/g) ?? [];
+    expect(urls).toEqual(['https://maven-central.storage-download.googleapis.com/maven2/']);
   });
 });

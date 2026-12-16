@@ -50,6 +50,10 @@ jest.mock('../../boot', () => ({
   useBoot: () => ({ state: null, retry: mockRerun }),
 }));
 
+// Home's "How CoUSJ works" sheet (05 M11 S0-88): the request M06 makes once Continue went through.
+const mockShowIntro = jest.fn<undefined, []>();
+jest.mock('../../home', () => ({ showHowItWorksOnce: () => mockShowIntro() }));
+
 const TITLE = 'Before you start';
 const LOADING = 'Loading Before you start';
 const ACCEPT = 'I accept the terms and conditions';
@@ -160,6 +164,7 @@ beforeEach(() => {
   mockSignOut.mockClear();
   mockReplace.mockClear();
   mockRerun.mockReset();
+  mockShowIntro.mockClear();
   mockRerun.mockImplementation(() => Promise.resolve(ACTIVE));
 });
 
@@ -324,6 +329,8 @@ describe('CharterRoute: M06 reads its texts (05 M06, §6.1)', () => {
     const [rerunOrder] = mockRerun.mock.invocationCallOrder;
     const [replaceOrder] = mockReplace.mock.invocationCallOrder;
     expect(rerunOrder).toBeLessThan(replaceOrder ?? 0);
+    // Onboarded elsewhere: How CoUSJ works was shown there (05 M11 S0-88).
+    expect(mockShowIntro).not.toHaveBeenCalled();
   });
 
   it('already onboarded, but the boot run again still says needsOnboarding: stays, so the gate does not bounce it back (B24)', async () => {
@@ -376,6 +383,47 @@ describe('CharterRoute: M06 Continue and Sign out (05 M06, §6.1 Sign-out)', () 
     ]);
     expect(mockReplace).toHaveBeenCalledTimes(1);
     expect(mockSignOut).not.toHaveBeenCalled();
+  });
+
+  it('Continue that went through asks Home to show How CoUSJ works, once (05 M11 S0-88)', async () => {
+    await renderWithI18n(<CharterRoute />);
+    await page();
+    await tickBoth();
+    await fireEvent.press(button(CONTINUE));
+    await waitFor(() => expect(mockReplace).toHaveBeenCalledWith('/'));
+    expect(mockShowIntro).toHaveBeenCalledTimes(1);
+  });
+
+  it('Continue whose boot run sends the member elsewhere (restricted) does not ask for How CoUSJ works', async () => {
+    mockRerun.mockImplementation(() =>
+      Promise.resolve<BootState>({ kind: 'restricted', status: 'suspended' }),
+    );
+    await renderWithI18n(<CharterRoute />);
+    await page();
+    await tickBoth();
+    await fireEvent.press(button(CONTINUE));
+    await waitFor(() => expect(mockRerun).toHaveBeenCalled());
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(mockReplace).not.toHaveBeenCalled();
+    expect(mockShowIntro).not.toHaveBeenCalled();
+  });
+
+  it('a refused Continue does not ask for How CoUSJ works', async () => {
+    const answers = served();
+    await renderWithI18n(<CharterRoute />);
+    await page();
+    mockRespond = (call) =>
+      call.name === 'confirm_age_18'
+        ? Promise.resolve(raised('invalid_input', 400))
+        : answers(call);
+    await tickBoth();
+    await fireEvent.press(button(CONTINUE));
+    expect(
+      await screen.findByText("Something here isn't valid. Check it and try again."),
+    ).toBeOnTheScreen();
+    expect(mockShowIntro).not.toHaveBeenCalled();
   });
 
   it('while Continue runs, Continue is busy and the boxes are locked', async () => {
