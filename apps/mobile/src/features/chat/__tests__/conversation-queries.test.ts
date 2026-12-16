@@ -1,0 +1,327 @@
+// M42's data hook (B35 part 3c; 05 M42, §8 `conversation:<id>`; 05 §2: a screen calls hooks, the hooks call
+// the api-client). The calls themselves are @cousj/api-client's (their suites hold the parsing and the
+// topic); here they are fakes the test answers, so what is held is the hook's own work: the newest page
+// oldest first, the reads after a message.created or a rejoin, the sends and their retries under one
+// client_msg_id, the read marker, and "Reconnecting…" after 5 s without the topic.
+import type { Conversation, Message, MessagePage } from '@cousj/schemas';
+import { act, renderHook } from '@testing-library/react-native';
+import {
+  CONVERSATION_READ_TIMEOUT_MS,
+  RECONNECTING_AFTER_MS,
+  useConversation,
+} from '../conversation-queries';
+
+type Result<T> =
+  { data: T; error: null } | { data: null; error: { code: string; params?: object } };
+
+interface Call<T> {
+  args: unknown[];
+  signal: AbortSignal;
+  answer: (result: Result<T>) => void;
+}
+
+/** A fake call: it records its arguments and waits until the test answers it. */
+function fakeCall<T>() {
+  const calls: Call<T>[] = [];
+  const fn = jest.fn(
+    (...args: unknown[]) =>
+      new Promise<Result<T>>((resolve) => {
+        calls.push({ args, signal: args[args.length - 1] as AbortSignal, answer: resolve });
+      }),
+  );
+  return { fn, calls };
+}
+
+const mockList = fakeCall<MessagePage>();
+const mockSend = fakeCall<{ messageId: number; createdAt: string }>();
+const mockMark = fakeCall<{ readAt: string }>();
+let mockTopic: { onMessageCreated(id: number): void; onStatus(s: 'joined' | 'lost'): void };
+const mockUnsubscribe = jest.fn();
+let mockUuid = 0;
+
+jest.mock('../../../lib/supabase', () => ({ getSupabase: () => ({}) }));
+jest.mock('expo-crypto', () => ({
+  randomUUID: () => `00000000-0000-4000-8000-00000000000${String((mockUuid += 1))}`,
+}));
+jest.mock('@cousj/api-client', () => ({
+  listMessages: (...args: unknown[]) => mockList.fn(...args),
+  sendMessage: (...args: unknown[]) => mockSend.fn(...args),
+  markConversationRead: (...args: unknown[]) => mockMark.fn(...args),
+  subscribeConversation: (_client: unknown, _id: string, handlers: typeof mockTopic) => {
+    mockTopic = handlers;
+    return { unsubscribe: mockUnsubscribe };
+  },
+}));
+
+const ID = '3c000000-0000-4000-8000-000000000001';
+
+const CONVERSATION: Conversation = {
+  id: ID,
+  role: 'passenger',
+  otherMember: {
+    id: '3c000000-0000-4000-8000-0000000000a1',
+    firstName: 'Karim',
+    lastName: 'Haddad',
+    verified: true,
+  },
+  trip: {
+    id: '3c000000-0000-4000-8000-0000000000b1',
+    status: 'scheduled',
+    direction: 'to_campus',
+    campus: { id: '3c000000-0000-4000-8000-0000000000c1', code: 'CST', shortName: 'Sciences' },
+    departureAt: '2026-12-17T05:30:00Z',
+  },
+  lastMessage: null,
+  unreadCount: 0,
+  state: 'open',
+  openedAt: '2026-12-15T08:00:00Z',
+  readOnlyAt: '2026-12-24T08:00:00Z',
+  purgeAfter: '2027-01-16T08:00:00Z',
+  otherReadAt: null,
+};
+
+function msg(id: number, mine = false, extra: Partial<Message> = {}): Message {
+  return {
+    id,
+    kind: 'text',
+    body: `Message ${String(id)}`,
+    quickReplyCode: null,
+    removed: false,
+    createdAt: `2026-12-16T08:${String(id).padStart(2, '0')}:00Z`,
+    mine,
+    clientMsgId: null,
+    ...extra,
+  };
+}
+
+/** A page as the server lists it: newest first. */
+function page(
+  messages: Message[],
+  hasMore = false,
+  conversation = CONVERSATION,
+): Result<MessagePage> {
+  return { data: { conversation, messages: [...messages].reverse(), hasMore }, error: null };
+}
+
+const fail = (code: string, params: object = {}) => ({ data: null, error: { code, params } });
+
+async function answer<T>(call: Call<T> | undefined, result: Result<T>) {
+  if (call === undefined) throw new Error('no such call');
+  await act(async () => {
+    call.answer(result);
+    await Promise.resolve();
+  });
+}
+
+function ready(result: { current: ReturnType<typeof useConversation> }) {
+  const { query } = result.current;
+  if (query.status !== 'ready') throw new Error(`not ready: ${query.status}`);
+  return query;
+}
+
+async function opened(messages = [msg(1), msg(2, true)], focused = true) {
+  const hook = renderHook(({ f }: { f: boolean }) => useConversation(ID, f), {
+    initialProps: { f: focused },
+  });
+  await answer(mockList.calls[0], page(messages));
+  return hook;
+}
+
+beforeEach(() => {
+  jest.useFakeTimers();
+  for (const fake of [mockList, mockSend, mockMark]) {
+    fake.calls.length = 0;
+    fake.fn.mockClear();
+  }
+  mockUnsubscribe.mockClear();
+  mockUuid = 0;
+});
+
+afterEach(() => {
+  jest.useRealTimers();
+});
+
+describe('useConversation (B35 3c)', () => {
+  it('reads the newest 30 and holds them oldest first under the thread', async () => {
+    const { result } = renderHook(() => useConversation(ID, true));
+    expect(result.current.query).toEqual({ status: 'loading' });
+    expect(mockList.calls[0]?.args.slice(1, 3)).toEqual([ID, { limit: 30 }]);
+    await answer(mockList.calls[0], page([msg(1), msg(2, true)]));
+    const query = ready(result);
+    expect(query.conversation).toEqual(CONVERSATION);
+    expect(query.messages.map((m) => m.id)).toEqual([1, 2]);
+    expect(query.pending).toEqual([]);
+  });
+
+  it('gives up a read after 10 s, and an id that is no UUID reads as not found without a call', async () => {
+    renderHook(() => useConversation(ID, true));
+    const signal = mockList.calls[0]?.signal;
+    act(() => jest.advanceTimersByTime(CONVERSATION_READ_TIMEOUT_MS));
+    expect(signal?.aborted).toBe(true);
+    const bad = renderHook(() => useConversation('not-an-id', true));
+    expect(bad.result.current.query).toEqual({ status: 'notFound' });
+    expect(mockList.calls).toHaveLength(1);
+  });
+
+  it('reads not_found as notFound, and any other error as an error that retry() reads again', async () => {
+    const { result } = renderHook(() => useConversation(ID, true));
+    await answer(mockList.calls[0], fail('not_found'));
+    expect(result.current.query).toEqual({ status: 'notFound' });
+    const other = renderHook(() => useConversation(ID, true));
+    await answer(mockList.calls[1], fail('network'));
+    expect(other.result.current.query).toEqual({
+      status: 'error',
+      error: { code: 'network', params: {} },
+      retrying: false,
+    });
+    act(() => other.result.current.retry());
+    expect(other.result.current.query).toMatchObject({ status: 'error', retrying: true });
+    await answer(mockList.calls[2], page([msg(1)]));
+    expect(ready(other.result).messages).toHaveLength(1);
+  });
+
+  it('reads after the newest id on a message.created, page after page, and once more for an event mid-read', async () => {
+    const { result } = await opened();
+    act(() => mockTopic.onMessageCreated(3));
+    expect(mockList.calls[1]?.args[2]).toEqual({ after: 2, limit: 100 });
+    act(() => mockTopic.onMessageCreated(5));
+    expect(mockList.calls).toHaveLength(2);
+    await answer(mockList.calls[1], page([msg(3), msg(4)], true));
+    expect(mockList.calls[2]?.args[2]).toEqual({ after: 4, limit: 100 });
+    await answer(mockList.calls[2], page([msg(5)]));
+    expect(mockList.calls[3]?.args[2]).toEqual({ after: 5, limit: 100 });
+    await answer(mockList.calls[3], page([]));
+    expect(ready(result).messages.map((m) => m.id)).toEqual([1, 2, 3, 4, 5]);
+    expect(mockList.calls).toHaveLength(4);
+  });
+
+  it('takes the header of each page: a thread turned read-only shows it', async () => {
+    const { result } = await opened();
+    act(() => mockTopic.onMessageCreated(3));
+    await answer(mockList.calls[1], page([], false, { ...CONVERSATION, state: 'read_only' }));
+    expect(ready(result).conversation.state).toBe('read_only');
+  });
+
+  it('an event that comes while the first read runs is read once that read is in', async () => {
+    renderHook(() => useConversation(ID, true));
+    act(() => mockTopic.onMessageCreated(3));
+    expect(mockList.calls).toHaveLength(1);
+    await answer(mockList.calls[0], page([msg(1), msg(2)]));
+    expect(mockList.calls[1]?.args[2]).toEqual({ after: 2, limit: 100 });
+  });
+
+  it('says Reconnecting after 5 s without the topic, reads what came in between on the rejoin, and stops saying it', async () => {
+    const { result } = await opened();
+    act(() => mockTopic.onStatus('joined'));
+    expect(ready(result).reconnecting).toBe(false);
+    act(() => mockTopic.onStatus('lost'));
+    act(() => jest.advanceTimersByTime(RECONNECTING_AFTER_MS - 1));
+    expect(ready(result).reconnecting).toBe(false);
+    act(() => jest.advanceTimersByTime(1));
+    expect(ready(result).reconnecting).toBe(true);
+    act(() => mockTopic.onStatus('joined'));
+    expect(ready(result).reconnecting).toBe(false);
+    expect(mockList.calls[1]?.args[2]).toEqual({ after: 2, limit: 100 });
+  });
+
+  it('shows a send at once, sends it with its client_msg_id, and holds the stored message in its place', async () => {
+    const { result } = await opened();
+    act(() => result.current.send({ body: 'On my way' }));
+    expect(ready(result).pending).toEqual([
+      expect.objectContaining({
+        clientMsgId: '00000000-0000-4000-8000-000000000001',
+        failed: false,
+      }),
+    ]);
+    expect(mockSend.calls[0]?.args.slice(1, 4)).toEqual([
+      ID,
+      { body: 'On my way' },
+      '00000000-0000-4000-8000-000000000001',
+    ]);
+    await answer(mockSend.calls[0], {
+      data: { messageId: 3, createdAt: '2026-12-16T08:03:00Z' },
+      error: null,
+    });
+    const query = ready(result);
+    expect(query.pending).toEqual([]);
+    expect(query.messages.at(-1)).toEqual(
+      msg(3, true, { body: 'On my way', clientMsgId: '00000000-0000-4000-8000-000000000001' }),
+    );
+  });
+
+  it('holds one copy when the live read brings my message before the send answers', async () => {
+    const { result } = await opened();
+    act(() => result.current.send({ quickReply: 'on_my_way' }));
+    const clientMsgId = '00000000-0000-4000-8000-000000000001';
+    act(() => mockTopic.onMessageCreated(3));
+    const mine = msg(3, true, {
+      kind: 'quick_reply',
+      body: null,
+      quickReplyCode: 'on_my_way',
+      clientMsgId,
+    });
+    await answer(mockList.calls[1], page([mine]));
+    expect(ready(result).pending).toEqual([]);
+    await answer(mockSend.calls[0], {
+      data: { messageId: 3, createdAt: mine.createdAt },
+      error: null,
+    });
+    expect(ready(result).messages.map((m) => m.id)).toEqual([1, 2, 3]);
+    expect(ready(result).pending).toEqual([]);
+  });
+
+  it('marks a failed send, retries it under the same client_msg_id, and shows a refusal from the server', async () => {
+    const { result } = await opened();
+    act(() => result.current.send({ body: 'Hello' }));
+    await answer(mockSend.calls[0], fail('network'));
+    expect(ready(result).pending[0]?.failed).toBe(true);
+    expect(ready(result).refusal).toBeNull();
+    const clientMsgId = ready(result).pending[0]?.clientMsgId ?? '';
+    act(() => result.current.resend(clientMsgId));
+    expect(ready(result).pending[0]?.failed).toBe(false);
+    expect(mockSend.calls[1]?.args[3]).toBe(clientMsgId);
+    await answer(
+      mockSend.calls[1],
+      fail('invalid_input', { field: 'body', rule: 'community_rules' }),
+    );
+    expect(ready(result).pending[0]?.failed).toBe(true);
+    expect(ready(result).refusal).toEqual({
+      code: 'invalid_input',
+      params: { field: 'body', rule: 'community_rules' },
+    });
+  });
+
+  it('sends nothing in a read-only thread', async () => {
+    const hook = renderHook(() => useConversation(ID, true));
+    await answer(mockList.calls[0], page([msg(1)], false, { ...CONVERSATION, state: 'read_only' }));
+    act(() => hook.result.current.send({ body: 'Hello' }));
+    expect(mockSend.calls).toHaveLength(0);
+    expect(ready(hook.result).pending).toEqual([]);
+  });
+
+  it('marks the thread read up to the newest id while focused, once per new message of theirs', async () => {
+    const { result, rerender } = await opened([msg(1), msg(2, true)], false);
+    expect(mockMark.calls).toHaveLength(0);
+    rerender({ f: true });
+    expect(mockMark.calls[0]?.args.slice(1, 3)).toEqual([ID, 2]);
+    await answer(mockMark.calls[0], { data: { readAt: '2026-12-16T08:10:00Z' }, error: null });
+    act(() => result.current.send({ body: 'Hi' }));
+    await answer(mockSend.calls[0], {
+      data: { messageId: 3, createdAt: '2026-12-16T08:03:00Z' },
+      error: null,
+    });
+    expect(mockMark.calls).toHaveLength(1);
+    act(() => mockTopic.onMessageCreated(4));
+    await answer(mockList.calls[1], page([msg(4)]));
+    expect(mockMark.calls[1]?.args.slice(1, 3)).toEqual([ID, 4]);
+  });
+
+  it('leaves the topic and drops every answer when the screen goes', async () => {
+    const { result, unmount } = await opened();
+    act(() => result.current.send({ body: 'Bye' }));
+    const sendSignal = mockSend.calls[0]?.signal;
+    unmount();
+    expect(mockUnsubscribe).toHaveBeenCalledTimes(1);
+    expect(sendSignal?.aborted).toBe(true);
+  });
+});

@@ -23,6 +23,22 @@ describe('errorText: a code becomes an i18n key and its parameters (05 §4.4)', 
     expect(errorText({ code }, REF)).toEqual({ key, params: {} });
   });
 
+  // 03 §4.8 as built (B35 part 2c): send_message refuses a line of moderation.denylist with invalid_input,
+  // rule community_rules, "visibly": M42 says why (B35 part 3c). Another rule of invalid_input keeps the code's.
+  it('maps invalid_input with the rule community_rules to its own sentence', () => {
+    const refused = { field: 'body', rule: 'community_rules' };
+    expect(errorText({ code: 'invalid_input', params: refused }, REF)).toEqual({
+      key: 'errors.invalid_input.community_rules',
+      params: {},
+    });
+    expect(
+      errorText({ code: 'invalid_input', params: { field: 'body', rule: 'check' } }, REF),
+    ).toEqual({
+      key: 'errors.invalid_input',
+      params: {},
+    });
+  });
+
   // 03 §1.3's codes the publish form checks itself before the call (05 M16, S0-101): the server's sentence,
   // with the values the form computed. No migration raises them yet (B28's database part will).
   it('maps the form checks promise_impossible and horizon_exceeded (min_lead) with their values', () => {
@@ -255,6 +271,10 @@ describe('the sentences of the design (05 §4.4, S0-73, S0-76; docs/design/copy/
     ['errors.pin_out_of_area', 'This point is outside the area CoUSJ serves for now.'],
     ['errors.trip_full', 'No seats left on this trip.'],
     ['errors.duplicate_request', 'You already asked for this trip.'],
+    [
+      'errors.invalid_input.community_rules',
+      "This message goes against the community rules, so it wasn't sent.",
+    ],
   ])('%s reads as designed', (key, sentence) => {
     expect(catalogue[key]).toBe(sentence);
   });
