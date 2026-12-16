@@ -873,6 +873,37 @@ signal)`, settled as the other writes: the parsed answer, the server's error (in
   sending them again by themselves, in order, when the connection comes back.
 - B31: the trip page for a passenger (M26): Request a seat (M27, from the searched point, with a note), Request
   pending and Withdraw request, the driver's card (M35), and "This trip is no longer available." when it is gone.
+- B28 (part 4, the trip page and the way in): `(app)/trip/[tripId]` reads `get_trip`; the driver sees M26's
+  sheet (the day and campus, the time line and promise, the seats left, the requests waiting), anyone else B31's
+  passenger page. My trips' empty state now offers Find a ride and Offer a ride.
+- B36 (part 4b, the Trips tab): My trips shows the member's trips from the server, Upcoming for the next 31 days and
+  Past for the last 30, filtered by Driving or Riding, each with its state (Open, On the way, Changed · review, You
+  cancelled, and the rest of the status table); a trip still running stays in Upcoming, and the tab reads again when
+  it comes back into view.
+- B27 part 1a: `AppBottomSheet`, the map screens' three-height sheet with its handle button and the ActionBar
+  pinned under it; CousjMap gains a camera handle (centre on a point, zoom kept inside 5 to 20) and tells the
+  screen where the map came to rest.
+- B26 (the support contact, for M67's Contact support): `parsePublicConfig` reads the public setting
+  `support.contact_email` as `supportEmail`: one plain address or null (missing, empty, or any value that
+  could add a recipient or a header to the `mailto:` link), never a reason to refuse the rest of the config.
+- B25: a tapped push opens its screen once the boot lets an active member in, once per delivery, and marks its inbox row read; an unknown row opens the inbox.
+- B36 (part 4c-1, Edit trip): the driver's trip page has Edit trip while the trip is scheduled; the page changes the
+  seats (never below the seats booked) and the note, shows the time and the start as they are, says how many
+  passengers will be told, and reloads the trip when another edit was made meanwhile.
+- B26 (M67 Help & contact, `(public)/help`, reachable from every boot state): the questions first, each opening
+  in place with its expanded state told to screen readers; Contact support and "Report a problem with the app"
+  in 07 §5.1's ActionBar, opening the mail app to the public support address with the app version and a support
+  code (environment, platform, short commit) and nothing about the member; while the address loads Contact
+  support is busy, and with none (unset, not one plain address, a failed read, or 10 s without an answer) one
+  line says the contact is not available. Back goes back, or to the start after a deep link.
+- B27 part 1b: the M17 pin picker screen: a fixed centre pin, tap to recentre, zoom, the peek's place and drive
+  time, the snapped and refused notices, the privacy tip, Use my location and Confirm this point. No coordinate is
+  shown.
+- B36 (part 4c-2, Cancel trip): the driver's trip page has Cancel trip, in red, while the trip is scheduled or
+  boarding; the sheet shows the server's terms (how many passengers are notified and fully refunded, and on a late
+  cancel the late line and a required reason), and the trip shows Cancelled afterwards.
+- B39 (part 2, reports, 02 §6.7.2, 03 §4.9): `public.reports` with frozen server-built evidence (06 §9.3 v1),
+  `create_report` and `list_my_reports`; a block, either way, never stops a report (the student, 15 Dec).
 
 ### Changed
 
@@ -1053,6 +1084,17 @@ signal)`, settled as the other writes: the parsed answer, the server's error (in
   sentence names a value (`{{minutes}}`) as `errors.unknown` with the reference, since the console is given
   the code and no details: it never shows a raw placeholder. The test sorts every `errors.*` key: its own
   sentence, a case key or a sentence that needs a value.
+- CI (B02a): a title or description edit made while the code run on the same head was still going no longer leaves
+  a red `ci-ok` that holds the pull request out of the merge queue. The edit's run now waits for that code run (up
+  to 40 minutes) and decides on its result; it still passes only when every job succeeded on that head (#300).
+- B31 (issue #203): a member whose suspension is running is out of every ride context as a subject too, so the
+  other party of a pending request or a conversation no longer reads their name through `profiles` or the person
+  card.
+- CI (B02a): `tools/ci/fetch-tool.ts` retries a download that answered a 5xx or a 429, or whose connection failed,
+  3 times with a growing wait (5, 15 and 45 s); a 404 still fails at once, and the SHA-256 check is unchanged.
+  `tools/ci/semgrep.ts` pulls the pinned image itself, by its digest, through mirror.gcr.io first and Docker Hub
+  after, retried 3 times (10, 30 and 60 s), and both docker runs then use `--pull=never`: auth.docker.io's 429s had
+  failed every static job (Wed 16 Dec 2026).
 
 ### Security
 
@@ -1084,3 +1126,5 @@ signal)`, settled as the other writes: the parsed answer, the server's error (in
 - The advisories of 4 Dec 2026, in development tooling: glob 14.0.6 (GHSA-c6wh-w8c3-cv3g), also for Jest 29 and
   test-exclude 6 through three small patches, and minimatch 11.0.10 (GHSA-3924-r96c-gp9w); no exception to the
   7-day rule.
+- vite 8.3.7 in the console's build tooling, for GHSA-p4f5-76q4-ffq7 (critical); osv refused every pull request
+  until it moved.
