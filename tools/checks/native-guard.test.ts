@@ -688,10 +688,15 @@ describe('the Maven Central mirror init script (B02a)', () => {
     );
   });
 
-  it('keeps the real Maven Central as a fallback, once per list, at the URL the build named', () => {
-    expect(script).toContain("final String FALLBACK = 'MavenCentralFallback'");
-    expect(script).toContain('if (repositories.findByName(FALLBACK) == null) {');
-    expect(script).toContain('fallback.url = central');
+  // Review round 1: an unfiltered fallback to the real Maven Central served a group the build's content filter kept
+  // off Maven Central (a scratch build with excludeGroup). Only the URL changes: same object, place and filters.
+  it('adds, removes and moves no repository: it only sets the URL of a Maven Central one', () => {
+    expect(script).not.toMatch(
+      /\.(maven|mavenCentral|google|gradlePluginPortal|ivy|flatDir)\s*[({]/,
+    );
+    expect(script).not.toMatch(/\b(add|addFirst|addLast|remove|removeAll|clear)\s*\(/);
+    expect(script.match(/repository\.url = /g)).toEqual(['repository.url = ']);
+    expect(script).toContain('repository.url = MIRROR');
   });
 
   it("covers the settings' lists and each project's lists", () => {
