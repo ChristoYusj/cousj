@@ -76,9 +76,11 @@ jobs:
         run: pnpm cleartext-guard
 
       # native-guard's Gradle merge (B04d) downloads Gradle and the Android build's libraries: cached, keyed on
-      # the Gradle pin (native-guard.ts) and the lockfile (B04d review round 2).
-      - name: Gradle's downloads, cached
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      # the Gradle pin (native-guard.ts) and the lockfile (B04d review round 2). Tue 15 Dec 2026 (the cache quota):
+      # restored on every run (a pull request reads main's copy); saved after native-guard on main only.
+      - name: Gradle's downloads, restored
+        id: gradle-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/.gradle/wrapper
@@ -93,8 +95,20 @@ jobs:
           GRADLE_OPTS: '-Dorg.gradle.daemon=false'
         run: pnpm native-guard
 
+      - name: Gradle's downloads, saved (main only)
+        if: github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || github.event_name == 'push') && steps.gradle-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.gradle/wrapper
+            ~/.gradle/caches
+          key: ${{ steps.gradle-cache.outputs.cache-primary-key }}
+
       - name: stack-parity (design 01 §6.5)
         run: node tools/checks/stack-parity.ts
+
+      - name: compose-guard, the staging stack's ports, images and profiles (design 01 §5.4.3, §5.4.4)
+        run: pnpm compose-guard
 
       - name: tokens:check, dist/ is what tokens.json builds (design 07 §3.1)
         run: pnpm tokens:check
@@ -121,6 +135,14 @@ jobs:
           BASE_REF: ${{ github.base_ref || github.ref_name }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
         run: node tools/checks/migrations-immutable.ts "refs/remotes/origin/$BASE_REF" "$HEAD_SHA"
+
+      # Migration versions are unique and only grow: a duplicate, or a new file older than the newest on the base,
+      # is skipped or refused by supabase db push (design 02 §13.1, 09 §6.2). Same base and head as the step above.
+      - name: Migration versions unique and in order (design 09 §5.2, §6.2)
+        env:
+          BASE_REF: ${{ github.base_ref || github.ref_name }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: node tools/checks/migrations-order.ts "refs/remotes/origin/$BASE_REF" "$HEAD_SHA"
 
       - name: CI tools by version, SHA-256 checked (design 09 §5.11)
         run: node tools/ci/fetch-tool.ts gitleaks actionlint zizmor osv-scanner
@@ -167,19 +189,27 @@ jobs:
       - name: gitleaks for the rule tests
         run: node tools/ci/fetch-tool.ts gitleaks
 
-      # Jest's transform cache (CI minutes, Wed 9 Dec 2026): a later code run of the same PR reuses the first run's
-      # transforms (a PR's cache is its own; the nightly's call saves main's, which a new PR restores only on this
-      # exact key, so it starts warm when its lockfile and Jest config are main's). Jest keys each entry on the
-      # file's content and its config, so a changed file is compiled again. No restore-keys: babel-jest's key holds
-      # no preset or plugin version, so only an exact lockfile match may restore (review round 2).
-      - name: Jest's transforms, cached
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      # Jest's transform cache (CI minutes, Wed 9 Dec 2026): the nightly's call saves main's, which a PR restores
+      # only on this exact key, so it starts warm when its lockfile and Jest config are main's. Jest keys each entry
+      # on the file's content and its config, so a changed file is compiled again. No restore-keys: babel-jest's key
+      # holds no preset or plugin version, so only an exact lockfile match may restore (review round 2). Tue 15 Dec
+      # 2026 (the cache quota): a PR run no longer saves its own copy; only a run on main saves, after the tests.
+      - name: Jest's transforms, restored
+        id: jest-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: /tmp/jest_*
           key: jest-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml', 'apps/mobile/jest.config.js') }}
 
       - name: Unit tests (Vitest; Jest for the app)
         run: pnpm test
+
+      - name: Jest's transforms, saved (main only)
+        if: github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || github.event_name == 'push') && steps.jest-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: /tmp/jest_*
+          key: ${{ steps.jest-cache.outputs.cache-primary-key }}
 
       - name: The app's Android bundle (expo export, B04b)
         run: pnpm mobile:bundle

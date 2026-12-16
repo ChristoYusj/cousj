@@ -125,15 +125,16 @@ select is((pg_temp.trip('U-DRV', '''a2800000-0000-4000-8000-000000000001''') #>>
 select is((select jsonb_array_length(pg_temp.trip('U-DRV', '''a2800000-0000-4000-8000-000000000002''') #> '{ok,stops}')), 1,
   'a removed stop is left out');
 
--- 2. Who else: nobody until B31 and B33 add the links; never a hint of why (02 §7.1, DM-5, DM-9).
-select is((pg_temp.trip('U-ACC', '''a2800000-0000-4000-8000-000000000001''') ->> 'message'), 'not_found', 'U-ACC: not_found');
+-- 2. Who else: nobody unlinked; never a hint of why (02 §7.1, DM-5, DM-9). The passenger's page (B1's U-ACC) is
+-- 20-trip-read-passenger's.
+select is((pg_temp.trip('U-UNR', '''a2800000-0000-4000-8000-000000000001''') ->> 'message'), 'not_found', 'U-UNR: not_found');
 select is((pg_temp.trip('U-BLK', '''a2800000-0000-4000-8000-000000000001''') ->> 'message'), 'not_found',
   'U-BLK, whom the driver blocked: the same not_found (a block is never revealed)');
 select is((pg_temp.trip('MOD', '''a2800000-0000-4000-8000-000000000001''') ->> 'message'), 'not_found', 'a moderator: no staff bypass');
 select is((pg_temp.trip('U-DRV', 'null') ->> 'message'), 'not_found', 'a null trip id: not_found');
 select is((pg_temp.trip('U-DRV', 'gen_random_uuid()') ->> 'message'), 'not_found', 'an unknown trip id: not_found');
 select is((select row(r ->> 'state', r #>> '{detail,field}')::text
-    from (select pg_temp.trip('U-ACC', '''a2800000-0000-4000-8000-000000000001''') as r) as x), '(PT404,trip_id)',
+    from (select pg_temp.trip('U-UNR', '''a2800000-0000-4000-8000-000000000001''') as r) as x), '(PT404,trip_id)',
   'not_found is a 404 naming the field only');
 select is((pg_temp.trip('U-SUS', '''a2800000-0000-4000-8000-000000000001''') ->> 'message'), 'account_inactive',
   'a suspended member: account_inactive (suggested; waits for the student, doc item 15)');
