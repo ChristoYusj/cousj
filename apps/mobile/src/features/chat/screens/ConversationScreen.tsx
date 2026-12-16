@@ -7,17 +7,31 @@
 // quickRepliesOpen, T−60 until arrival); the composer. A new message from the other member is announced,
 // politely and queued, while the screen is focused (05 M42 A11y): the messages already there when it opens
 // and my own sends are not. The list is a plain ScrollView, not inverted, so a screen reader reads it in
-// order (05 M42 A11y; paging older messages comes with list_messages).
+// order (05 M42 A11y). Above the composer: a refusal of the server, worded by the route, and the
+// "Reconnecting…" line (B35 part 3c). Above the thread, while older messages exist, "Show earlier messages",
+// which a scroll to the top also presses; a page read there never jumps the view, nor is announced, and the
+// view follows new messages only while it is at the bottom, or when I send (B35 part 3d).
 import { useEffect, useRef } from 'react';
-import { AccessibilityInfo, KeyboardAvoidingView, Platform, ScrollView, View } from 'react-native';
+import {
+  AccessibilityInfo,
+  KeyboardAvoidingView,
+  Platform,
+  ScrollView,
+  View,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 import { formatDate, formatTime } from '../../../lib/time';
 import { useAppTheme } from '../../../theme/theme';
-import { ChatComposer, QuickReplies, StatusStrip } from '../../../ui';
+import { AppButton, AppText, ChatComposer, QuickReplies, StatusStrip } from '../../../ui';
 import { ChatHeader, type ChatTrip } from '../components/ChatHeader';
 import { MessageThread, type ChatMessage } from '../components/MessageThread';
 import { quickReplyKey, quickReplySet, type QuickReplyCode, type RideSide } from '../quick-replies';
+
+/** A scroll this close to the top reads the older page; this close to the bottom follows new messages. */
+const EDGE = 120;
 
 /** Why the chat is read-only (03 §3.15): the deletion date, or a hold for an open report. */
 export type ChatReadOnly = { kept: false; deletesOn: Date } | { kept: true };
@@ -46,6 +60,13 @@ export interface ConversationScreenProps {
   onMore: () => void;
   /** False while another screen covers this one: nothing is announced then. */
   focused?: boolean;
+  /** Why the server refused the last send, already worded (B35 part 3c): an error strip above the composer. */
+  refusal?: string;
+  /** The topic has been away 5 s: the subtle "Reconnecting…" line (05 M42 S-OFF). */
+  reconnecting?: boolean;
+  /** Older messages beyond the thread (B35 part 3d): some, being read, a read that failed, or none. */
+  older?: 'more' | 'loading' | 'failed' | 'none';
+  onLoadOlder?: () => void;
 }
 
 export function ConversationScreen({
@@ -67,12 +88,17 @@ export function ConversationScreen({
   onOpenTrip,
   onMore,
   focused = true,
+  refusal,
+  reconnecting = false,
+  older = 'none',
+  onLoadOlder,
 }: ConversationScreenProps) {
   const theme = useAppTheme();
   const { t } = useTranslation();
   const { bottom } = useSafeAreaInsets();
   const scroll = useRef<ScrollView>(null);
   useAnnounceIncoming(messages, other.name, focused);
+  const follow = useFollow(messages, scroll);
 
   const codes = quickReplySet(side);
   const replies = codes.map((code) => ({ code, label: t(quickReplyKey(code, side)) }));
@@ -114,9 +140,30 @@ export function ConversationScreen({
         ref={scroll}
         style={{ flex: 1 }}
         keyboardShouldPersistTaps="handled"
-        onContentSizeChange={() => scroll.current?.scrollToEnd({ animated: false })}
+        onContentSizeChange={follow.onContentSizeChange}
+        onScroll={(event: NativeSyntheticEvent<NativeScrollEvent>) => {
+          follow.onScroll(event);
+          if (older === 'more' && event.nativeEvent.contentOffset.y < EDGE) onLoadOlder?.();
+        }}
+        scrollEventThrottle={100}
         testID="conversation-thread"
       >
+        {older === 'none' ? null : (
+          <View style={{ alignItems: 'center', paddingTop: theme.space['2'] }}>
+            {older === 'failed' ? (
+              <AppText role="caption" style={{ color: theme.colors.onSurfaceVariant }}>
+                {t('chat.older.failed')}
+              </AppText>
+            ) : null}
+            <AppButton
+              variant="text"
+              label={older === 'failed' ? t('common.tryAgain') : t('chat.older.load')}
+              onPress={() => onLoadOlder?.()}
+              loading={older === 'loading'}
+              testID="conversation-older"
+            />
+          </View>
+        )}
         <MessageThread
           messages={messages}
           otherName={other.name}
@@ -124,12 +171,28 @@ export function ConversationScreen({
           onRetry={readOnly === null ? onRetry : undefined}
         />
       </ScrollView>
+      {reconnecting ? (
+        <AppText
+          role="caption"
+          accessibilityLiveRegion="polite"
+          style={{ color: theme.colors.onSurfaceVariant, textAlign: 'center' }}
+          testID="chat-reconnecting"
+        >
+          {t('chat.reconnecting')}
+        </AppText>
+      ) : null}
       {readOnly === null ? (
         <View style={{ paddingBottom: bottom }}>
+          {refusal === undefined ? null : (
+            <View style={{ paddingHorizontal: theme.space['4'], paddingTop: theme.space['2'] }}>
+              <StatusStrip kind="error" text={refusal} testID="chat-refusal" />
+            </View>
+          )}
           {quickReplies ? (
             <QuickReplies
               replies={replies}
               onSend={(code) => {
+                follow.stick();
                 const known = codes.find((item) => item === code);
                 if (known !== undefined) onQuickReply(known);
               }}
@@ -139,7 +202,10 @@ export function ConversationScreen({
           <ChatComposer
             value={draft}
             onChangeText={onChangeDraft}
-            onSend={onSend}
+            onSend={() => {
+              follow.stick();
+              onSend();
+            }}
             sending={sending}
           />
         </View>
@@ -148,6 +214,39 @@ export function ConversationScreen({
       )}
     </KeyboardAvoidingView>
   );
+}
+
+/**
+ * Keeps the view at the newest message while it is at the bottom (or I just sent), and keeps the messages in
+ * view where they were when an older page grows the thread above them (B35 part 3d).
+ */
+function useFollow(messages: readonly ChatMessage[], scroll: React.RefObject<ScrollView | null>) {
+  const atBottom = useRef(true);
+  const offset = useRef(0);
+  const height = useRef(0);
+  const oldest = useRef<string | undefined>(undefined);
+  const first = messages[0]?.id;
+  return {
+    stick: () => {
+      atBottom.current = true;
+    },
+    onScroll: ({ nativeEvent }: NativeSyntheticEvent<NativeScrollEvent>) => {
+      const { contentOffset, contentSize, layoutMeasurement } = nativeEvent;
+      offset.current = contentOffset.y;
+      atBottom.current = contentSize.height - contentOffset.y - layoutMeasurement.height < EDGE;
+    },
+    onContentSizeChange: (_width: number, next: number) => {
+      const grown = next - height.current;
+      const above = oldest.current !== undefined && first !== oldest.current;
+      height.current = next;
+      oldest.current = first;
+      // An older page grew the thread above: hold the view, even where no scroll has moved it yet.
+      if (above) {
+        offset.current += grown;
+        scroll.current?.scrollTo({ y: offset.current, animated: false });
+      } else if (atBottom.current) scroll.current?.scrollToEnd({ animated: false });
+    },
+  };
 }
 
 /**
@@ -165,8 +264,11 @@ function useAnnounceIncoming(messages: readonly ChatMessage[], name: string, foc
     const known = seen.current;
     seen.current = new Set([...(known ?? []), ...messages.map((message) => message.id)]);
     if (known === undefined || !focused) return;
-    for (const message of messages) {
-      if (message.mine || known.has(message.id)) continue;
+    // Nothing above the oldest message already seen: an older page read above the thread is not news.
+    const first = messages.findIndex((message) => known.has(message.id));
+    for (const message of messages.slice(Math.max(first, 0))) {
+      if (known.has(message.id)) continue;
+      if (message.mine) continue;
       const text =
         message.quickReplyCode === null
           ? (message.body ?? '')

@@ -8,7 +8,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(125);
+select plan(148);
 set local search_path = "$user", public, extensions;
 
 create function pg_temp.uid(p_code text) returns uuid
@@ -201,7 +201,8 @@ create temp table t1 as select * from public.trips where id = 'a2800000-0000-400
 select is((select count(*)::int from r1), 1, 'T1 is found once');
 select is((select array_agg(k order by k) from r1, jsonb_object_keys(r1.v) as k),
   array['campus_id', 'departure_at', 'direction', 'driver', 'est_detour_s', 'est_pickup_eta_at', 'home_label',
-    'latest_arrival_at', 'route', 'route_fraction', 'route_version', 'seats_left', 'stops', 'time_delta_s', 'trip_id'],
+    'latest_arrival_at', 'route_fraction', 'route_parts', 'route_version', 'seats_left', 'stops', 'time_delta_s',
+    'trip_id'],
   'the row''s keys, exactly: no driver id, owner, booking, role, badge, faculty, note or weekly rule');
 select is((select v -> 'driver' from r1), '{"first_name": "Karim", "last_name": "Haddad", "verified": true}'::jsonb,
   'the driver: the full name and the verified boolean only (S0-35; no id, no date of the mark)');
@@ -210,8 +211,9 @@ select is((select row(v ->> 'direction', v ->> 'campus_id', v ->> 'seats_left', 
   format('(to_campus,%s,3,Kaslik,1,-300)', pg_temp.cid('CST')), 'its direction, campus, seats left, label, version and -300 s');
 select is((select (v ->> 'departure_at')::timestamptz = t.departure_at and (v ->> 'latest_arrival_at')::timestamptz = t.latest_arrival_at
   from r1, t1 as t), true, 'its departure and its promise');
-select is((select v ->> 'route' from r1), (select st_asencodedpolyline(t.route_line::geometry, 5) from t1 as t),
-  'the route is the encoded polyline, precision 5, as get_trip');
+select is((select v -> 'route_parts' from r1),
+  (select jsonb_build_array(st_asencodedpolyline(t.route_line::geometry, 5)) from t1 as t),
+  'with no rider''s stop, route_parts is the whole line, one encoded polyline, precision 5, as get_trip');
 select is((select (v ->> 'est_detour_s')::int from r1),
   (select round(2 * st_distance(t.route_line, 'SRID=4326;POINT(35.59512 33.92353)'::geography) * 1.4 / 8.33)::int from t1 as t),
   'est_detour_s = 2 × the distance to the route × 1.4 ÷ 8.33 m/s (03 §4.4)');
@@ -233,11 +235,11 @@ select is((select position(pg_temp.uid('U-DRV')::text in v::text) = 0 and not (v
 select is(pg_temp.ids(pg_temp.s(pg_temp.q('CST', 1, '08:00'))) @> array['a2800000-0000-4000-8000-000000000002'], false,
   'a CST search never returns T2, the CSM trip (T-CAMP-1)');
 
--- 4. The stops (08 V-9, S0-95). B30 part 1b returns a pickup between the two ends as an area; but until the student
--- answers doc item 19 (f) (B33 part 2b; interim, fail closed; 28-accept), a trip with any pickup or drop-off ever
--- written, removed ones included, is not in search at all, since every number of its row measures the pin against a
--- line that runs through a rider. So no pickup reaches a searcher in any mode; 23-stop-view proves stop_view's
--- areas and modes directly. A pickup on T1, written as the owner.
+-- 4. The stops and the cut line (08 V-4, V-9, S0-95; doc item 19 (f), answered by the cut, Wed 9 Dec 2026). A
+-- pickup between the two ends is an area (stop_view); the line, which after an accept runs through the rider's exact
+-- pickup, is returned only outside every stop circle, as route_parts, and every number of the row (the corridor, the
+-- detour, the fraction, the estimated pickup) is measured on that cut line. 23-stop-view proves the areas and modes.
+-- A pickup on T1, written as the owner, and T1's line through it at version 2, as an accept's quote makes it.
 -- Since B33 a pickup names its booking (trip_stops_booking_chk): U-REQ's, cancelled so that no window clashes.
 with b as (
   insert into public.bookings (trip_id, passenger_id, driver_id, status, pickup_label, window_start_at, window_end_at,
@@ -248,18 +250,117 @@ with b as (
 insert into public.trip_stops (trip_id, seq, kind, owner_id, point, label, booking_id)
 select 'a2800000-0000-4000-8000-000000000001', 2, 'pickup', pg_temp.uid('U-REQ'), 'SRID=4326;POINT(35.6012 33.9540)',
   'Fixture pickup corner', b.id from b;
-select is((select jsonb_typeof(x) || ' ' || (pg_temp.ids(x) @> array['a2800000-0000-4000-8000-000000000001'])::text
-    from (select pg_temp.s(pg_temp.q('CST', 1, '08:00')) as x) as y), 'array false',
-  'T1 with a pickup is not in search (interim, doc item 19 (f))');
-select pg_temp.set('visibility.stops_before_acceptance', '"exact"');
-select is((select jsonb_typeof(x) || ' ' || (pg_temp.ids(x) @> array['a2800000-0000-4000-8000-000000000001'])::text
-    from (select pg_temp.s(pg_temp.q('CST', 1, '08:00')) as x) as y), 'array false',
-  'nor when the stops are shown exact: no mode lets a pickup out through search');
-select pg_temp.set('visibility.stops_before_acceptance', '"area"');
+update public.trips as t set route_version = 2, route_line = st_makeline(array[
+    st_setsrid(st_makepoint(35.6267, 33.9817), 4326), 'SRID=4326;POINT(35.6012 33.9540)'::geometry,
+    c.location::geometry])::geography
+from public.campuses as c where c.code = 'CST' and t.id = 'a2800000-0000-4000-8000-000000000001';
+-- The row for a searcher standing on the rider's exact pickup, and the line's parts as one geography.
+create function pg_temp.r4(p_mode text default 'area') returns jsonb
+language plpgsql as $$
+declare
+  v jsonb;
+begin
+  perform pg_temp.set('visibility.stops_before_acceptance', to_jsonb(p_mode));
+  select r.x into v from jsonb_array_elements(pg_temp.s(pg_temp.q('CST', 1, '08:00', 33.9540, 35.6012))) as r (x)
+  where r.x ->> 'trip_id' = 'a2800000-0000-4000-8000-000000000001';
+  perform pg_temp.set('visibility.stops_before_acceptance', '"area"');
+  return v;
+end;
+$$;
+create function pg_temp.parts(p jsonb) returns geography
+language sql immutable as $$
+  select st_collect(st_linefromencodedpolyline(e.x, 5))::geography from jsonb_array_elements_text(p -> 'route_parts') as e (x)
+$$;
+-- The pickup's circle, as the area view shows it (owner read).
+create temp table c4 as
+  select st_setsrid(st_makepoint((a.x #>> '{centre,lng}')::float8, (a.x #>> '{centre,lat}')::float8), 4326)::geography
+    as centre, (a.x ->> 'radius_m')::int as radius_m
+  from jsonb_array_elements(private.stop_view('a2800000-0000-4000-8000-000000000001', 'area')) as a (x);
+create temp table r4 as select pg_temp.r4() as v;
+select is((select count(*)::int from c4), 1, 'the fixture: one pickup circle');
+select is((select v ->> 'trip_id' from r4), 'a2800000-0000-4000-8000-000000000001',
+  'T1 with an accepted rider''s pickup is in search again (the cut replaces the interim hide)');
+select is((select string_agg(s.x ->> 'kind', ',' order by s.ord) from r4, jsonb_array_elements(r4.v -> 'stops')
+    with ordinality as s (x, ord)), 'origin,pickup,destination', 'its stops: the start, the pickup''s area, the campus');
+select cmp_ok((select jsonb_array_length(v -> 'route_parts') from r4), '>=', 1, 'route_parts holds the line outside the circle');
+select cmp_ok((select st_distance(pg_temp.parts(r4.v), c4.centre) from r4, c4), '>=',
+  (select c4.radius_m::float8 from c4), 'no part of the returned line comes inside the pickup''s circle');
+select cmp_ok((select st_distance(pg_temp.parts(r4.v), 'SRID=4326;POINT(35.6012 33.9540)'::geography) from r4), '>',
+  0::float8, 'so the line no longer reaches the rider''s exact pickup');
+select is((select (v ->> 'est_detour_s')::int from r4),
+  (select round(2 * st_distance(pg_temp.parts(r4.v), 'SRID=4326;POINT(35.6012 33.9540)'::geography) * 1.4 / 8.33)::int
+   from r4), 'est_detour_s is measured on the cut line, not 0 as the whole line through the pickup would give');
+-- route_fraction from the returned parts alone: the visible length before the pin's nearest visible point over the
+-- whole visible length (round 1), so nothing hidden inside a circle enters it.
+select cmp_ok((with p as (
+      select o, st_linefromencodedpolyline(e, 5) as g from r4, jsonb_array_elements_text(r4.v -> 'route_parts')
+        with ordinality as x (e, o)),
+    k as (select o, g from p order by st_distance(g::geography, 'SRID=4326;POINT(35.6012 33.9540)'::geography), o limit 1)
+  select abs((r4.v ->> 'route_fraction')::float8
+    - ((select coalesce(sum(st_length(p.g::geography)), 0) from p where p.o < k.o)
+      + st_linelocatepoint(k.g, 'SRID=4326;POINT(35.6012 33.9540)'::geometry) * st_length(k.g::geography))
+    / (select sum(st_length(p.g::geography)) from p)) from r4, k), '<=', 0.001::float8,
+  'route_fraction is the share of the visible line before the pin''s nearest visible point, from the parts alone');
+select cmp_ok((select abs(extract(epoch from (r4.v ->> 'est_pickup_eta_at')::timestamptz - t.departure_at)
+    - (r4.v ->> 'route_fraction')::float8 * t.route_duration_s) from r4, public.trips as t
+    where t.id = 'a2800000-0000-4000-8000-000000000001'), '<=', 1::float8,
+  'the estimated pickup is the departure plus that share of the drive');
+select cmp_ok((select st_distance(pg_temp.parts(pg_temp.r4('exact')), c4.centre) from c4), '>=',
+  (select c4.radius_m::float8 from c4), 'the line is cut the same when the stops are shown exact');
+select cmp_ok((select st_distance(pg_temp.parts(pg_temp.r4('snapped')), c4.centre) from c4), '>=',
+  (select c4.radius_m::float8 from c4), 'and when they are snapped');
+-- Round 1: the hidden length inside a circle must not show in any number. Two lines with the same visible parts,
+-- through the circle's centre, one with a 300 m spur out and back inside the circle: from a pin outside the circle,
+-- the fraction and the estimated pickup are the same, and the parts run in the trip's order, start to campus.
+create function pg_temp.via(p_spur boolean) returns jsonb
+language plpgsql as $$
+declare
+  v_c geometry := (select c4.centre::geometry from c4);
+  v_s geometry := st_project((select c4.centre from c4), 300, 0)::geometry;
+begin
+  update public.trips as t set route_line = st_makeline(case when p_spur then array[
+      st_setsrid(st_makepoint(35.6267, 33.9817), 4326), v_c, v_s, v_c, c.location::geometry]
+    else array[st_setsrid(st_makepoint(35.6267, 33.9817), 4326), v_c, c.location::geometry] end)::geography
+  from public.campuses as c where c.code = 'CST' and t.id = 'a2800000-0000-4000-8000-000000000001';
+  return (select r.x - 'est_detour_s' from jsonb_array_elements(pg_temp.s(pg_temp.q('CST', 1, '08:00'))) as r (x)
+    where r.x ->> 'trip_id' = 'a2800000-0000-4000-8000-000000000001');
+end;
+$$;
+create temp table v4 as select pg_temp.via(false) as straight, pg_temp.via(true) as spur;
+select isnt((select straight from v4), null, 'the fixture: the straight line through the circle is found');
+select is((select spur -> 'route_parts' from v4), (select straight -> 'route_parts' from v4),
+  'the spur hides inside the circle: the same visible parts');
+select is((select spur ->> 'route_fraction' from v4), (select straight ->> 'route_fraction' from v4),
+  'route_fraction counts the visible length only, so the spur''s length does not show');
+select is((select spur ->> 'est_pickup_eta_at' from v4), (select straight ->> 'est_pickup_eta_at' from v4),
+  'nor in the estimated pickup');
+select is((select st_distance(st_startpoint(st_linefromencodedpolyline(v4.straight #>> '{route_parts,0}', 5))::geography,
+      'SRID=4326;POINT(35.6267 33.9817)'::geography) < 2
+    and st_distance(st_endpoint(st_linefromencodedpolyline(v4.straight -> 'route_parts' ->> -1, 5))::geography, c.location) < 2
+  from v4, public.campuses as c where c.code = 'CST'), true,
+  'the parts run in the trip''s order: the first from the start, the last to the campus');
+-- Round 1 of the lane review: the 25 m margin holds (within the buffer's polygon and the polyline's rounding), and
+-- the corridor is tested on the cut line, not on the whole line alone. With a corridor narrower than the circle, a
+-- pin on the hidden line at the circle's centre finds nothing, while a pin on the visible line still finds the trip.
+select cmp_ok((select st_distance(pg_temp.parts(v4.straight), c4.centre) from v4, c4), '>=',
+  (select c4.radius_m + 15::float8 from c4), 'the parts keep the 25 m margin outside the circle (less polygon and rounding)');
+select pg_temp.via(false);
+select pg_temp.set('match.corridor_radius_m', '200');
+select cmp_ok((select c4.radius_m from c4), '>', 200, 'the fixture: the circle is wider than that corridor');
+select is((select pg_temp.ids(pg_temp.s(pg_temp.q('CST', 1, '08:00', st_y(c4.centre::geometry), st_x(c4.centre::geometry))))
+    @> array['a2800000-0000-4000-8000-000000000001'] from c4), false,
+  'a pin on the hidden line, at the circle''s centre, is outside the corridor of the cut line: not found');
+select is(pg_temp.ids(pg_temp.s(pg_temp.q('CST', 1, '08:00', 33.9817, 35.6267))) @> array['a2800000-0000-4000-8000-000000000001'],
+  true, 'a pin on the visible line, at the start, finds it');
+select pg_temp.set('match.corridor_radius_m', '3000');
+-- A removed pickup has no circle any more, so its trip stays out of search (fail closed; nothing removes a stop yet).
 update public.trip_stops set status = 'removed' where trip_id = 'a2800000-0000-4000-8000-000000000001' and kind = 'pickup';
 select is((select jsonb_typeof(x) || ' ' || (pg_temp.ids(x) @> array['a2800000-0000-4000-8000-000000000001'])::text
     from (select pg_temp.s(pg_temp.q('CST', 1, '08:00')) as x) as y), 'array false',
-  'nor once that pickup is removed: it was written');
+  'a trip with a removed pickup or drop-off is not in search');
+update public.trips as t set route_version = 1, route_line = st_makeline(st_setsrid(st_makepoint(35.6267, 33.9817), 4326),
+    c.location::geometry)::geography
+from public.campuses as c where c.code = 'CST' and t.id = 'a2800000-0000-4000-8000-000000000001';
 -- T1 as B30 wrote it again (the pickup and its booking deleted, as the owner; it all rolls back).
 delete from public.trip_stops where trip_id = 'a2800000-0000-4000-8000-000000000001' and kind = 'pickup';
 delete from public.bookings where trip_id = 'a2800000-0000-4000-8000-000000000001';
@@ -552,6 +653,42 @@ select pg_temp.set('limits.search_per_10min', '60');
 select pg_temp.set('limits.search_per_day', '2');
 select is(pg_temp.out(pg_temp.call('U-UNR', pg_temp.q('CST', 1, '08:00'), true)), 'rate_limited',
   'the third in the Beirut day is rate_limited by the daily limit');
+
+-- Lane round 2 (doc item 19 (f)): a trip home is cut the same around a rider's drop-off, and every rider stop
+-- with no circle (a removed drop-off, a stop with no point) keeps its trip out (fail closed). Trip 46, from CST on
+-- day 6 at 17:00, its line through U-REQ's drop-off at version 2 (the booking cancelled so no window clashes).
+select pg_temp.mk(46, 'U-UNR', 'CST', 'from_campus', pg_temp.at(6, '17:00'), null, (select st_makeline(array[
+    c.location::geometry, 'SRID=4326;POINT(35.6012 33.9540)'::geometry, st_setsrid(st_makepoint(35.6267, 33.9817), 4326)])::geography
+  from public.campuses as c where c.code = 'CST'));
+update public.trips set route_version = 2 where id = pg_temp.tid(46)::uuid;
+with b as (
+  insert into public.bookings (trip_id, passenger_id, driver_id, status, pickup_label, window_start_at, window_end_at,
+    edit_seq_seen, cancelled_at)
+  select t.id, pg_temp.uid('U-REQ'), t.driver_id, 'cancelled_by_passenger', 'Fixture drop-off corner', t.departure_at,
+    t.window_end_at + interval '1 hour', 1, now() from public.trips as t where t.id = pg_temp.tid(46)::uuid
+  returning id)
+insert into public.trip_stops (trip_id, seq, kind, owner_id, point, label, booking_id)
+select pg_temp.tid(46)::uuid, 2, 'dropoff', pg_temp.uid('U-REQ'), 'SRID=4326;POINT(35.6012 33.9540)',
+  'Fixture drop-off corner', b.id from b;
+create temp table c46 as
+  select st_setsrid(st_makepoint((a.x #>> '{centre,lng}')::float8, (a.x #>> '{centre,lat}')::float8), 4326)::geography
+    as centre, (a.x ->> 'radius_m')::int as radius_m
+  from jsonb_array_elements(private.stop_view(pg_temp.tid(46)::uuid, 'area')) as a (x);
+create function pg_temp.r46() returns jsonb
+language sql as $$
+  select r.x from jsonb_array_elements(pg_temp.s(pg_temp.q('CST', 6, '17:00', p_direction => 'from_campus'))) as r (x)
+  where r.x ->> 'trip_id' = pg_temp.tid(46)
+$$;
+create temp table r46 as select pg_temp.r46() as v;
+select is((select count(*)::int from c46), 1, 'the fixture: one drop-off circle on the trip home');
+select isnt((select v from r46), null, 'a trip home with a rider''s drop-off is in search');
+select cmp_ok((select st_distance(pg_temp.parts(r46.v), c46.centre) from r46, c46), '>=',
+  (select c46.radius_m + 15::float8 from c46), 'its returned line stays outside the drop-off''s circle, with the margin');
+update public.trip_stops set point = null where trip_id = pg_temp.tid(46)::uuid and kind = 'dropoff';
+select is(pg_temp.r46(), null, 'a drop-off with no point has no circle: its trip stays out of search');
+update public.trip_stops set point = 'SRID=4326;POINT(35.6012 33.9540)', status = 'removed'
+where trip_id = pg_temp.tid(46)::uuid and kind = 'dropoff';
+select is(pg_temp.r46(), null, 'a removed drop-off: its trip stays out of search');
 
 select * from finish();
 rollback;
