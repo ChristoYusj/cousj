@@ -849,6 +849,8 @@ language plpgsql stable security definer set search_path = '' as $$ ... $$;   --
 - **"How is this calculated?":** the formula in plain words, the car's figure and source, the fuel table's date and decision number, the exchange rate, and the Impact USJ method (§8).
 
 ### 7.6 Vehicle energy data (`vehicle_models`, section 02 table 32)
+*Amended Tue 15 Dec 2026 (B56, the X1 design pass, `docs/design/review-log.md` X1-5 and X1-14): the builder is `tools/data/build-vehicle-models.ts` (Node TypeScript, as every tool), not the Python script below; it runs on committed extracts until the EPA and ADEME hosts are reachable; the eight categories below are the fallback list of M47.*
+
 **Columns this section needs:** `make`, `model`, `model_year_from`, `model_year_to`, `variant` (engine litres, cylinders, transmission), `powertrain` (`ice`, `hev`, `phev`, `bev`), `fuel_grade`, `category`, `consumption_source` (`epa`, `ademe`, `category`), `source_ref` (EPA id or ADEME row), `source_cycle` (`epa_label`, `wltp`, `nedc`, `category`), `source_value` (as published), `real_world_factor`, `l_per_100km`, `kwh_per_100km`, `co2_g_per_km`, `alias_of` (Lebanese name → twin row), `dataset_version`, `licence_note`, `active`.
 
 **Build script** `tools/build_vehicle_models.py` (CPython 3.13, reproducible, output committed as `supabase/seed/vehicle_models.csv`):

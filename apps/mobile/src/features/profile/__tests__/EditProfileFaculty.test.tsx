@@ -1,0 +1,99 @@
+// M44's Faculty (optional) (05 M44, S0-20, S0-36): a radio group of chips, "None" first, each faculty by its
+// name; the chosen one is checked; the hint says where it is shown. A group that has not loaded is a
+// placeholder, a failed one S-ERR with Try again. With no `faculty` prop the screen draws none, and with no
+// `onEditHome` it draws no Home row and no "Your rides" heading (no home pin is stored yet). Fictitious data.
+import { fireEvent, screen } from '@testing-library/react-native';
+import { renderWithI18n } from '../../../test/render';
+import { expectTouchTarget } from '../../../test/touch-target';
+import { EditProfileScreen, type EditProfileScreenProps } from '../index';
+
+// The profile barrel also holds the routes, which reach the app's client and its AsyncStorage session store
+// (B24): AsyncStorage's own Jest stand-in, as the onboarding screens' suites take it. Nothing here calls it.
+jest.mock('@react-native-async-storage/async-storage', () =>
+  jest.requireActual<object>('@react-native-async-storage/async-storage/jest/async-storage-mock'),
+);
+
+const BASE: EditProfileScreenProps = {
+  fullName: 'Maya Khoury',
+  email: 'maya.khoury@net.demo.usj.test',
+};
+const OPTIONS = [
+  { code: 'FTEST', name: 'Faculty of Testing' },
+  { code: 'SFIX', name: 'School of Fixtures' },
+] as const;
+
+function ready(selected: string | null, onSelect = jest.fn()): EditProfileScreenProps {
+  return { ...BASE, faculty: { status: 'ready', options: OPTIONS, selected, onSelect } };
+}
+
+describe('EditProfileScreen: Faculty (optional)', () => {
+  it('lists None and each faculty as a radio, the current one checked', async () => {
+    await renderWithI18n(<EditProfileScreen {...ready('SFIX')} />);
+    expect(screen.getByRole('header', { name: 'Faculty (optional)' })).toBeOnTheScreen();
+    expect(screen.getByRole('radio', { name: 'None', checked: false })).toBeOnTheScreen();
+    expect(
+      screen.getByRole('radio', { name: 'Faculty of Testing', checked: false }),
+    ).toBeOnTheScreen();
+    expect(
+      screen.getByRole('radio', { name: 'School of Fixtures', checked: true }),
+    ).toBeOnTheScreen();
+  });
+
+  it('None is checked when the member has no faculty', async () => {
+    await renderWithI18n(<EditProfileScreen {...ready(null)} />);
+    expect(screen.getByRole('radio', { name: 'None', checked: true })).toBeOnTheScreen();
+  });
+
+  it('says where the faculty shows: the profile and the person card only', async () => {
+    await renderWithI18n(<EditProfileScreen {...ready(null)} />);
+    expect(
+      screen.getByText(
+        'Shown on your profile and, to people you ride with, on your person card only. Never on trip cards, the map or search results.',
+      ),
+    ).toBeOnTheScreen();
+  });
+
+  it('choosing a faculty, or None, tells the caller; the chosen chip is not toggled off', async () => {
+    const onSelect = jest.fn();
+    await renderWithI18n(<EditProfileScreen {...ready('SFIX', onSelect)} />);
+    await fireEvent.press(screen.getByRole('radio', { name: 'Faculty of Testing' }));
+    expect(onSelect).toHaveBeenLastCalledWith('FTEST');
+    await fireEvent.press(screen.getByRole('radio', { name: 'None' }));
+    expect(onSelect).toHaveBeenLastCalledWith(null);
+    onSelect.mockClear();
+    await fireEvent.press(screen.getByRole('radio', { name: 'School of Fixtures' }));
+    expect(onSelect).not.toHaveBeenCalled();
+  });
+
+  it('each chip is a 48 dp target', async () => {
+    await renderWithI18n(<EditProfileScreen {...ready(null)} />);
+    expectTouchTarget(screen.getByRole('radio', { name: 'Faculty of Testing' }));
+  });
+
+  it('while the list loads: a placeholder, and no chip', async () => {
+    await renderWithI18n(<EditProfileScreen {...BASE} faculty={{ status: 'loading' }} />);
+    expect(screen.getByRole('header', { name: 'Faculty (optional)' })).toBeOnTheScreen();
+    expect(screen.queryByRole('radio')).toBeNull();
+  });
+
+  it("a failed list is S-ERR with the caller's line; Try again calls back", async () => {
+    const onRetry = jest.fn();
+    await renderWithI18n(
+      <EditProfileScreen
+        {...BASE}
+        faculty={{ status: 'error', text: 'No connection.', retrying: false, onRetry }}
+      />,
+    );
+    expect(screen.getByText('No connection.')).toBeOnTheScreen();
+    await fireEvent.press(screen.getByRole('button', { name: 'Try again' }));
+    expect(onRetry).toHaveBeenCalledTimes(1);
+  });
+
+  it('with no faculty prop there is no faculty section; with no onEditHome, no Home row or heading', async () => {
+    await renderWithI18n(<EditProfileScreen {...BASE} />);
+    expect(screen.queryByRole('header', { name: 'Faculty (optional)' })).toBeNull();
+    expect(screen.queryByRole('header', { name: 'Your rides · only you see these' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Home/u })).toBeNull();
+    expect(screen.getByRole('header', { name: 'From your USJ account' })).toBeOnTheScreen();
+  });
+});
