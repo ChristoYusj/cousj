@@ -1209,6 +1209,8 @@ private:
     # (active or suspended), and one thread as its member sees it.
     - private.assert_chat_reader(uuid)
     - private.conversation_view(uuid, public.conversations)
+    # B35 part 2c, 08 §9.4 (drafted by Claude): does a text hold a term of moderation.denylist.
+    - private.community_rules_hit(text)
   # RLS helpers: authenticated, with no viewer parameter.
   authenticated:
     - private.rls_in_ride_context(uuid)
