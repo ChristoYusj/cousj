@@ -240,7 +240,8 @@ function useFollow(messages: readonly ChatMessage[], scroll: React.RefObject<Scr
       const above = oldest.current !== undefined && first !== oldest.current;
       height.current = next;
       oldest.current = first;
-      if (above && !atBottom.current) {
+      // An older page grew the thread above: hold the view, even where no scroll has moved it yet.
+      if (above) {
         offset.current += grown;
         scroll.current?.scrollTo({ y: offset.current, animated: false });
       } else if (atBottom.current) scroll.current?.scrollToEnd({ animated: false });

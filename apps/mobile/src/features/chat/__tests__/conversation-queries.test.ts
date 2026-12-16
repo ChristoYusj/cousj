@@ -447,6 +447,22 @@ describe('useConversation (B35 3c)', () => {
     expect(mockList.calls[4]?.args[2]).toEqual({ after: 12, limit: 100 });
   });
 
+  it('an older page keeps the header a newer read brought: it may be older than it (critique, low)', async () => {
+    const hook = await renderHook(() => useConversation(ID, true));
+    await answer(mockList.calls[0], page([msg(11), msg(12, true)], true));
+    await act(() => hook.result.current.loadOlder());
+    await act(() => mockTopic.onMessageCreated(13));
+    const read = {
+      ...CONVERSATION,
+      otherReadAt: '2026-12-16T08:12:00Z',
+      state: 'read_only' as const,
+    };
+    await answer(mockList.calls[2], page([msg(13)], false, read));
+    await answer(mockList.calls[1], page([msg(10)], false));
+    expect(ready(hook.result).conversation).toEqual(read);
+    expect(ready(hook.result).messages.map((m) => m.id)).toEqual([10, 11, 12, 13]);
+  });
+
   it('a first page with nothing beyond it has no older pages', async () => {
     const { result } = await opened();
     expect(ready(result).older).toBe('none');

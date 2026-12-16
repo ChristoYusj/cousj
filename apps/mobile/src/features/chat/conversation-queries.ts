@@ -418,7 +418,11 @@ export function useConversation(
     ).then((result) => {
       update(session, (held) =>
         result.error === null
-          ? { ...merged(held, result.data), older: result.data.hasMore ? 'more' : 'none' }
+          ? {
+              // An older page's header can be older than the one a newer read brought: keep the held one.
+              ...merged(held, { ...result.data, conversation: held.conversation }),
+              older: result.data.hasMore ? 'more' : 'none',
+            }
           : { ...held, older: 'failed' },
       );
     });
