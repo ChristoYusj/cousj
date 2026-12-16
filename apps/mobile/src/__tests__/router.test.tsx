@@ -47,8 +47,19 @@ jest.mock('../lib/buildInfo', () => ({
 // member, so the gate keeps every path these tests open (boot-layout.test.tsx checks the gate itself).
 jest.mock('../lib/supabase', () => ({
   ...jest.requireActual<object>('../lib/supabase'),
-  getSupabase: () => mockBoot().client,
+  getSupabase: () => withNoChats(mockBoot().client),
 }));
+// M14 reads `list_conversations` (B35 3b): the member of these tests has no chat, so it answers [].
+const withNoChats = <C extends object>(client: C): C => {
+  const { rpc } = client as unknown as { rpc: (name: string) => unknown };
+  return {
+    ...client,
+    rpc: (name: string) =>
+      name === 'list_conversations'
+        ? { abortSignal: () => Promise.resolve({ data: [], error: null, status: 200 }) }
+        : rpc(name),
+  };
+};
 let mockSession = present;
 const mockBoot = () => fakeBootClient(mockSession, online());
 

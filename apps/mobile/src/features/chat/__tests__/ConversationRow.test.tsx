@@ -10,7 +10,8 @@ import { renderWithI18n } from '../../../test/render';
 import { expectTouchTarget } from '../../../test/touch-target';
 import { ConversationRow, type ConversationRowProps } from '../index';
 
-// The shell's TabsLayout reads the boot gate (B25 part 3 review round 1), whose cache is AsyncStorage.
+// The shell's TabsLayout reads the boot gate (B25 part 3 review round 1), whose cache is AsyncStorage, and the
+// barrel's Chats screen reaches the client and its session store (AsyncStorage) too.
 jest.mock('@react-native-async-storage/async-storage', () =>
   jest.requireActual<object>('@react-native-async-storage/async-storage/jest/async-storage-mock'),
 );
