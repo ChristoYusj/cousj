@@ -5,10 +5,13 @@
 // alone skips the heavy jobs, so this run proves nothing about the code. It then passes only when the same head
 // commit already passed each job in an earlier run of this workflow: for each job, the newest earlier run that
 // did not skip it must have completed with success. A run still going settles ci-ok itself when it ends. A
-// draft never passes. The title is checked before this script, by tools/ci/pr-title.ts, on every event.
+// draft never passes. The title is checked before this script, by tools/ci/pr-title.ts, on every pull request event.
+// The merge queue (Wed 16 Dec 2026): on a merge group (event merge_group) the commit is new, built by the queue from
+// main, the PRs ahead of it and this PR, so no earlier run can stand for it: every job ci-ok needs must succeed in
+// this run, whatever the action or the draft flag. Any other event fails.
 // Imports node: modules only: the ci-ok job installs nothing (tools/ci/gate-wiring.test.ts).
-// Usage (the ci-ok job's env): RESULTS ACTION BASE_CHANGED DRAFT HEAD_SHA RUN_ID GH_TOKEN GH_REPO
-//   node tools/ci/ci-ok.ts
+// Usage (the ci-ok job's env): RESULTS EVENT ACTION BASE_CHANGED DRAFT HEAD_SHA RUN_ID GH_TOKEN GH_REPO
+//   (DRAFT, BASE_CHANGED, RUN_ID and GH_TOKEN are read on a pull request only) node tools/ci/ci-ok.ts
 
 export interface PriorJob {
   name: string;
@@ -23,18 +26,23 @@ export const editOnly = (action: string, baseChanged: boolean): boolean =>
 
 /** Why ci-ok fails, or nothing when it passes. */
 export function decide(input: {
+  event: string;
   draft: boolean;
   action: string;
   baseChanged: boolean;
   needs: Record<string, { result: string }>;
   prior: PriorJob[];
 }): string[] {
-  if (input.draft) {
+  const group = input.event === 'merge_group';
+  if (!group && input.event !== 'pull_request') {
+    return [`ci-ok decides pull_request and merge_group events only, not "${input.event}"`];
+  }
+  if (!group && input.draft) {
     return ['the pull request is a draft: no check counts until it is ready for review'];
   }
   const names = Object.keys(input.needs);
   if (names.length === 0) return ['ci-ok needs no job: nothing was checked'];
-  const edit = editOnly(input.action, input.baseChanged);
+  const edit = !group && editOnly(input.action, input.baseChanged);
   const problems: string[] = [];
   for (const name of names) {
     const result = input.needs[name]?.result ?? 'missing';
@@ -118,11 +126,14 @@ async function main(): Promise<void> {
     return value;
   };
   const needs = JSON.parse(env('RESULTS')) as Record<string, { result: string }>;
+  const event = env('EVENT');
+  const pullRequest = event === 'pull_request';
   const action = env('ACTION');
-  const baseChanged = env('BASE_CHANGED') === 'true';
-  const draft = env('DRAFT') === 'true';
+  // A merge group has no pull request, so no draft flag and no changed base: decide() reads neither there.
+  const baseChanged = pullRequest && env('BASE_CHANGED') === 'true';
+  const draft = pullRequest && env('DRAFT') === 'true';
   for (const [name, need] of Object.entries(needs)) console.log(`${name}: ${need.result}`);
-  const edit = editOnly(action, baseChanged);
+  const edit = pullRequest && editOnly(action, baseChanged);
   const sha = env('HEAD_SHA');
   if (!/^[0-9a-f]{40}$/.test(sha)) throw new Error('ci-ok: HEAD_SHA is not a commit id');
   const repo = env('GH_REPO');
@@ -130,14 +141,16 @@ async function main(): Promise<void> {
   const prior = edit && !draft ? await priorJobs(repo, sha, env('RUN_ID'), env('GH_TOKEN')) : [];
   if (edit)
     console.log(`an edit only: reading ${String(prior.length)} jobs of earlier runs on ${sha}`);
-  const problems = decide({ draft, action, baseChanged, needs, prior });
+  const problems = decide({ event, draft, action, baseChanged, needs, prior });
   if (problems.length > 0) {
     console.error(`ci-ok: refused (design 09 §5.2)\n${problems.map((p) => `  - ${p}`).join('\n')}`);
     // exitCode, not exit(): exiting while fetch's sockets close aborts Node on Windows (a local run).
     process.exitCode = 1;
     return;
   }
-  console.log('ci-ok: every required job succeeded on this head commit');
+  console.log(
+    `ci-ok: every required job succeeded on this ${pullRequest ? 'head' : 'merge group'} commit`,
+  );
 }
 
 if (import.meta.main) await main();

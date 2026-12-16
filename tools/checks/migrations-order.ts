@@ -12,7 +12,8 @@
 // Usage: node tools/checks/migrations-order.ts [base] [head]
 //   (default base: refs/remotes/origin/main; with no head, the working tree, so a file not yet committed counts).
 //   CI passes the base branch as fetched, by its full refname: git reads a short "origin/main" as a tag or a local
-//   branch of that name first.
+//   branch of that name first. On a merge group (the merge queue), CI passes merge_group.base_sha, the group's parent
+//   (main with every PR ahead of it in the queue), so a version a queued PR ahead already took fails here.
 import { execFileSync } from 'node:child_process';
 import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
