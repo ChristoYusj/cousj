@@ -307,6 +307,12 @@ tables:
       re1: [U-CXL] # design: 02 §6.8.1 policy (user_id = auth.uid()); the trip's driver and co-passengers see counts only; no staff branch (DM-9)
     columns:
       resolved_by: { select: [] } # design: 02 §6.8.1 Grants
+  public.trip_changes: # B36 part 3a, 02 §6.3.5: the trip's driver (rls_trip_driver); passengers through get_last_trip_change only
+    rls: required
+    rows:
+      tc1: "trip_id = 'a2800000-0000-4000-8000-000000000002'" # TC1: U-DRV's note edit of T2
+    select:
+      tc1: [U-DRV] # 02 §6.3.5 narrowed (review round 1): a replaced note never reaches a later or former passenger
   public.arrival_events: # B38 part 1c, 02 §6.10.2: the driver (whole trip), the trip's passengers (trip-level), the booking's passenger (own); append-only
     rls: required
     rows:
@@ -317,6 +323,15 @@ tables:
       ae_t1_trip: [U-DRV, U-ACC] # design: 02 §6.10.2 policy (driver; rls_trip_passenger: a live seat, so not U-CXL's cancelled one); no staff branch (DM-9)
       ae_b1: [U-DRV, U-ACC] # design: 02 §6.10.2 policy (driver; the booking's passenger); co-passenger U-CXL reads none
       ae_bx: [U-DRV, U-CXL] # design: 02 §6.10.2 policy; the passenger branch has no status filter, as bookings_select (02 §6.4.5)
+  public.disputes: # B38 part 1d, 02 §6.8.2: the opener, the member it is against, the booking's two sides and (trip-level) the trip's participants
+    rls: required
+    rows:
+      dp1: "id = 'a3800000-0000-4000-8000-0000000000d1'" # DP1: U-ACC contests U-DRV's Absent on B1 (planted)
+    select:
+      dp1: [U-DRV, U-ACC] # design: 02 §6.8.2 policy (opened_by U-ACC, against U-DRV, B1's passenger and driver); co-passenger U-CXL reads none; no staff branch (DM-9)
+    columns:
+      resolved_by: { select: [] } # design: 02 §6.8.2 Grants
+      resolution_reason: { select: [] } # design: 02 §6.8.2 Grants (internal)
 # Realtime topics (B12; 02 §7.2, 08 §6.8): one SELECT branch per prefix in the policy realtime_select on
 # realtime.messages, and the INSERT branches of realtime_insert (live: only, B38a). `select` names who receives
 # and `insert` who may send from a client; security/matrix-coverage.ts fails when a prefix of the policies is

@@ -448,7 +448,7 @@ select is(
     'invite.max_detour_growth_s', 'invite.max_pending_per_trip',
     'limits.consents_per_day', 'limits.exports_per_day', 'limits.push_tokens_per_day', 'limits.quotes_per_min',
     'limits.reports_per_day',
-    'limits.search_per_10min', 'limits.search_per_day', 'limits.trips_per_day',
+    'limits.search_per_10min', 'limits.search_per_day', 'limits.trip_edits_per_day', 'limits.trips_per_day',
     'match.corridor_radius_m', 'match.detour_bucket_s',
     'match.max_detour_s', 'match.max_results', 'match.refine_top_n', 'match.time_window_min', 'moderation.ban_requires_admin',
     'moderation.suspend_days', 'notify.max_attempts', 'notify.quiet_hours', 'pin.max_open_per_passenger',
