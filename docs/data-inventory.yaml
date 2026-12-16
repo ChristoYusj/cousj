@@ -3409,6 +3409,72 @@ entries:
     retention_job: 'private.job_privacy_retention, its pseudonymisation sub-step (08 §20.7; B43)'
     on_account_deletion: "kept; the deleting member's id (passenger_id or driver_id) is set null, future bookings cancelled first (03 §3.18, 08 §20.11)"
     tag: Core
+  - table: public.bookings
+    column: pickup_code_at
+    purpose: 'when the driver typed the matching pickup code: the seat was boarded by code, the proof the Verified mark needs (B38, 03 DL-19)'
+    sensitivity: M
+    source: system
+    visible_to: [self (the passenger), the trip's driver]
+    legal_basis: membership
+    retention: 'kept; after 12 months passenger_id and driver_id are set null (02 §6.4.5)'
+    retention_job: 'private.job_privacy_retention, its pseudonymisation sub-step (08 §20.7; B43)'
+    on_account_deletion: "kept; the deleting member's id (passenger_id or driver_id) is set null, future bookings cancelled first (03 §3.18, 08 §20.11)"
+    tag: Core
+  - table: private.pickup_codes
+    column: booking_id
+    purpose: 'the booking the code belongs to (B38, 02 §6.4.6)'
+    sensitivity: M
+    source: system
+    visible_to: [system]
+    legal_basis: membership
+    retention: 'kept with its booking, deleted with it (02 §6.4.6); it holds no member id and no coordinate'
+    retention_job: none
+    on_account_deletion: 'kept with the booking (whose member ids are set null, 03 §3.18); it names nobody'
+    tag: Core
+  - table: private.pickup_codes
+    column: code
+    purpose: "the 4-digit pickup code, made by the server; only the booking's passenger reads it, through get_pickup_code (B38, 03 §4.7)"
+    sensitivity: M
+    source: system
+    visible_to: [system]
+    legal_basis: membership
+    retention: 'kept with its booking, deleted with it (02 §6.4.6); it holds no member id and no coordinate'
+    retention_job: none
+    on_account_deletion: 'kept with the booking (whose member ids are set null, 03 §3.18); it names nobody'
+    tag: Core
+  - table: private.pickup_codes
+    column: wrong_tries
+    purpose: 'how many wrong codes the driver typed, at most 5; after 5 the code is closed (B38, 03 §4.7)'
+    sensitivity: M
+    source: system
+    visible_to: [system]
+    legal_basis: membership
+    retention: 'kept with its booking, deleted with it (02 §6.4.6); it holds no member id and no coordinate'
+    retention_job: none
+    on_account_deletion: 'kept with the booking (whose member ids are set null, 03 §3.18); it names nobody'
+    tag: Core
+  - table: private.pickup_codes
+    column: last_client_event_id
+    purpose: "the last guess's client_event_id, so a retried guess costs one try only (B38, 03 §1.4)"
+    sensitivity: M
+    source: system
+    visible_to: [system]
+    legal_basis: membership
+    retention: 'kept with its booking, deleted with it (02 §6.4.6); it holds no member id and no coordinate'
+    retention_job: none
+    on_account_deletion: 'kept with the booking (whose member ids are set null, 03 §3.18); it names nobody'
+    tag: Core
+  - table: private.pickup_codes
+    column: created_at
+    purpose: 'when the code was made (B38)'
+    sensitivity: M
+    source: system
+    visible_to: [system]
+    legal_basis: membership
+    retention: 'kept with its booking, deleted with it (02 §6.4.6); it holds no member id and no coordinate'
+    retention_job: none
+    on_account_deletion: 'kept with the booking (whose member ids are set null, 03 §3.18); it names nobody'
+    tag: Core
   - table: public.reliability_events
     column: id
     purpose: "the mark's key"

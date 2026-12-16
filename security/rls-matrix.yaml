@@ -336,6 +336,15 @@ tables:
       # Decided for you (no design source): as its conversation, ccx. Decided for you (the Orchestrator's rule, Wed 9 Dec 2026).
       mcx: [U-DRV, U-CXL]
       mblk: [] # 02 :1098, DM-7
+  private.pickup_codes: # B38 pickup code, 02 §6.4.6: system only; its passenger reads it through get_pickup_code
+    # (drafted by Claude from the student's decision of Wed 16 Dec 2026: RLS on, no policy, no grant)
+    rls: required
+    policies: none
+    grants: none
+    rows:
+      pc1: "booking_id = 'a3300000-0000-4000-8000-000000000001'" # PC1: B1's planted code
+    select:
+      pc1: [] # nobody, the passenger included: the code reaches them only through get_pickup_code
   public.reliability_events: # B38 part 1b, 02 §6.8.1: the subject only; others see counts (08 §6.3)
     rls: required
     rows:
