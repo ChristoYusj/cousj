@@ -435,6 +435,21 @@ rpcs:
       weekly_a_pin_or_a_price: invalid_input # not_available until B29, B32, X3
       label_empty_or_over_80_note_over_200: invalid_input
       same_key_other_arguments: idempotency_key_reused
+  send_message: # B35 part 2a, 03 §4.8: a member of the thread writes in it (36-send-message proves the rules)
+    call: "public.send_message('a3500000-0000-4000-8000-000000000001', 'Hello.')"
+    allow: [U-DRV, U-ACC] # C1's two members (02 §12.2, 08 :737)
+    deny:
+      anon: '42501'
+      U-NEW: account_inactive
+      U-SUS: account_inactive # 03 §4.8: a suspended member reads only
+      U-BAN: account_inactive
+      svc: '42501'
+    others: not_found # 03 §1.3: a thread that is not the caller's, or that a block hides, is not found
+    rules:
+      read_only: invalid_state # past read_only_at, or closed by moderation or a lifted block (detail.reason read_only)
+      body_and_code: invalid_input # exactly one of a body and a quick reply; 1 to chat.max_chars after trimming
+      code_of_other_side: invalid_input # 03 §3.15's set for the sender's side
+      too_many: rate_limited # chat.max_per_minute per conversation per sender; 300 a day per sender (08 §9.3)
   withdraw_ride_request: # 03 RQ-4: the creator of a pending request
     call: "public.withdraw_ride_request('a3100000-0000-4000-8000-000000000001')"
     allow: [U-REQ]

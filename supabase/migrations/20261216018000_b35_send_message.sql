@@ -1,0 +1,132 @@
+-- B35 part 2a (design 02 §5.4, §6.5.2; 03 §1.3, §1.8, §3.15, §4.8; 08 §9.3, §14, §15.2; 05 M42; BUILD-STEPS B35):
+-- send_message, the one way a member writes in a thread, and the membership rule back to the design: a suspended
+-- member stays a member of their threads and reads them (03 §3.15 "read-only for them only", §4.8 "a suspended
+-- member reads only"), while send_message's assert_active_member keeps them from writing (D-Q1 dropped; decisions
+-- log Tue 15 Dec 2026). The community-rules filter (08 §9.4) comes in part 2c; the driver's at_pickup also runs
+-- signal_at_pickup from B38 on (decisions log).
+
+-- 02 §5.4, :397, :1098: the viewer is one of the two, and the other is not in the viewer's block set (either way).
+-- A null counterpart (a deleted account) blocks nobody, so the remaining member keeps the thread. A suspended viewer
+-- stays a member (03 §3.15); a banned or deleting one has nothing social (02 DM-8, 08 §6.7; review round 1).
+create or replace function private.conversation_member(p_viewer uuid, p_conv uuid) returns boolean
+language sql stable security definer set search_path = ''
+as $$
+  select coalesce(p_viewer is not null and not exists (
+    select 1 from public.profile_private as pp
+    where pp.user_id = p_viewer and pp.account_status in ('banned', 'deleting')) and exists (
+    select 1 from public.conversations as c
+    where c.id = p_conv
+      and ((c.driver_id = p_viewer and (c.passenger_id is null or not private.is_blocked_between(p_viewer, c.passenger_id)))
+        or (c.passenger_id = p_viewer and (c.driver_id is null or not private.is_blocked_between(p_viewer, c.driver_id))))),
+    false)
+$$;
+revoke all on function private.conversation_member(uuid, uuid) from public, anon, authenticated, service_role;
+
+-- 03 §4.8: writes a text line or a quick reply in a thread of the caller's. Returns {message_id, created_at}.
+create function public.send_message(
+  p_conversation_id uuid,
+  p_body text default null,
+  p_quick_reply text default null,
+  p_client_msg_id uuid default null
+) returns jsonb
+language plpgsql volatile security definer set search_path = ''
+as $$
+declare
+  v_uid constant uuid := (select auth.uid());
+  v_body text;
+  v_max integer;
+  v_conv public.conversations;
+  v_side text;
+  v_other uuid;
+  v_msg public.messages;
+begin
+  -- Auth (03 §4.8): an active member; a suspended one reads only (account_inactive).
+  perform private.assert_active_member(v_uid);
+
+  -- The inputs, before any lock (08 §15.2): exactly one of a body and a quick reply. The body is cleaned (multi-line,
+  -- no control or bidirectional characters, trimmed) and holds 1 to chat.max_chars code points; the column's CHECK
+  -- holds 1,000 whatever the setting says. Nothing of the input goes into an error.
+  if (p_body is null) = (p_quick_reply is null) then
+    perform private.invalid_input('body', 'one_of');
+  end if;
+  if p_quick_reply is not null then
+    if p_quick_reply not in ('at_pickup', 'running_5_late', 'running_10_late', 'cant_find_you', 'on_my_way', 'boarded') then
+      perform private.invalid_input('quick_reply', 'one_of');
+    end if;
+    v_body := p_quick_reply; -- a quick reply's body is its code (part 1a, D14), so the row stays clean text
+  else
+    v_body := private.clean_text(p_body, true);
+    if v_body is null then
+      perform private.invalid_input('body', 'required');
+    end if;
+    v_max := least((private.setting('chat.max_chars') #>> '{}')::integer, 1000);
+    if char_length(v_body) > v_max then
+      perform private.invalid_input('body', 'max_length');
+    end if;
+  end if;
+
+  -- 1. Lock the thread (03 §1.8 as built: conversations after bookings; nothing else is locked). A thread that is not
+  -- the caller's, or that a block hides, is not found: the block must not be observable (decisions log, conflict 2).
+  select * into v_conv from public.conversations as c where c.id = p_conversation_id for update;
+  if not found or not private.conversation_member(v_uid, v_conv.id) then
+    raise exception using errcode = 'PT404', message = 'not_found',
+      detail = json_build_object('field', 'conversation_id')::text, hint = 'errors.not_found';
+  end if;
+  v_side := case when v_conv.driver_id = v_uid then 'driver' else 'passenger' end;
+  v_other := case when v_side = 'driver' then v_conv.passenger_id else v_conv.driver_id end;
+
+  -- 2. Idempotent (02 §6.5.2): a repeat of the same client_msg_id returns the first message, even once read-only.
+  if p_client_msg_id is not null then
+    select * into v_msg from public.messages as m
+    where m.conversation_id = v_conv.id and m.sender_id = v_uid and m.client_msg_id = p_client_msg_id;
+    if found then
+      return jsonb_build_object('message_id', v_msg.id, 'created_at', v_msg.created_at);
+    end if;
+  end if;
+
+  -- 3. Writable (03 §3.15): before read_only_at, and not closed by a block (even a lifted one: nothing is restored)
+  -- or by moderation. The reason is not named (08 AZ-9): read_only alone.
+  if now() >= v_conv.read_only_at or v_conv.closed_reason in ('blocked', 'moderation') then
+    raise exception using errcode = 'PT409', message = 'invalid_state',
+      detail = json_build_object('reason', 'read_only')::text, hint = 'errors.invalid_state';
+  end if;
+
+  -- 4. The quick reply belongs to the sender's side (03 §3.15, amended Sat 28 Nov 2026).
+  if p_quick_reply is not null and p_quick_reply <> all (case v_side
+      when 'driver' then array['at_pickup', 'running_5_late', 'running_10_late', 'on_my_way', 'cant_find_you']
+      else array['at_pickup', 'running_5_late', 'running_10_late', 'cant_find_you', 'boarded', 'on_my_way'] end) then
+    perform private.invalid_input('quick_reply', 'role');
+  end if;
+
+  -- 5. The limits (03 §4.8; 08 §9.3, §14): chat.max_per_minute per conversation per sender, and 300 a Beirut day per
+  -- sender (08 §9.3's figure; no setting holds it).
+  perform private.rl_hit('send_message', v_conv.id::text || ':' || v_uid::text,
+    (private.setting('chat.max_per_minute') #>> '{}')::integer, interval '1 minute');
+  perform private.rl_hit('send_message_day', v_uid::text, 300, interval '1 day');
+
+  -- 6. The message; 1b's trigger broadcasts message.created {message_id} on conversation:<id>.
+  begin
+    insert into public.messages (conversation_id, sender_id, kind, body, quick_reply_code, client_msg_id)
+    values (v_conv.id, v_uid, case when p_quick_reply is null then 'text' else 'quick_reply' end::public.message_kind,
+      v_body, p_quick_reply, p_client_msg_id)
+    returning * into v_msg;
+  exception
+    when check_violation then
+      perform private.invalid_input('body', 'check');
+  end;
+  update public.conversations set last_message_at = v_msg.created_at where id = v_conv.id;
+
+  -- 7. The other member is told (03 §4.8: message.new, push.message, one per conversation, recipient and 5 minutes);
+  -- the ctx is the conversation id alone, never the body (08 §9.3). A deleted counterpart is told nothing.
+  if v_other is not null then
+    perform private.emit('message.new', v_other, jsonb_build_object('conversation_id', v_conv.id),
+      'msg:' || v_conv.id::text || ':' || v_other::text || ':'
+        || floor(extract(epoch from v_msg.created_at) / 300)::bigint::text);
+  end if;
+  return jsonb_build_object('message_id', v_msg.id, 'created_at', v_msg.created_at);
+end;
+$$;
+revoke all on function public.send_message(uuid, text, text, uuid) from public, anon, service_role;
+grant execute on function public.send_message(uuid, text, text, uuid) to authenticated;
+comment on function public.send_message(uuid, text, text, uuid) is
+  'B35, 03 §4.8: writes a text line or a quick reply in one of the caller''s threads; the other member is told.';

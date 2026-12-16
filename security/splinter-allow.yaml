@@ -163,3 +163,6 @@ allow:
   - name: authenticated_security_definer_function_executable
     cache_key: authenticated_security_definer_function_executable_public_get_home_
     reason: by design (05 M11 Reads), Home's read of the caller's own next trip, first name and counts only, no coordinate, none across a block, through this SECURITY DEFINER read since trips, bookings, ride_requests and invites are read per row; an active auth.uid() only, proved by 38-home and the generated matrix (B30)
+  - name: authenticated_security_definer_function_executable
+    cache_key: authenticated_security_definer_function_executable_public_send_message_p_conversation_id uuid, p_body text, p_quick_reply text, p_client_msg_id uuid
+    reason: by design (03 §4.8; 02 DM-1), a member writes in their own thread only through this SECURITY DEFINER RPC; anyone else, or anyone a block separates, gets not_found, proved by 36-send-message and the generated matrix (B35)
