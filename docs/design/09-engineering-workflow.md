@@ -1136,6 +1136,8 @@ On a `v*` tag created by the student, after approval in the `release` environmen
 
 *Amended Tue 15 Dec 2026 (the repository's 10 GB cache quota, where each pull request run's own entries evicted main's): a pull request run only restores (`actions/cache/restore`, so it reads main's copy); a run on main that is a schedule, a manual dispatch or a push saves (`actions/cache/save`, after the step whose output it keeps, when the exact key was missed). The pnpm store is cached in `.github/actions/setup-pnpm` with these two actions, not `setup-node`'s cache. A cache added later follows the same rule; `tools/ci/gate-wiring.test.ts` checks every workflow and composite action for it.*
 
+*Amended Wed 16 Dec 2026 (the merge queue's first run restored a Gradle cache from 10 Dec, and Maven Central answered HTTP 429): `main-caches.yml` saves main's Gradle cache after each push to main, under `static`'s exact key, since the nightly skips the nights when main has not moved. native-guard's Gradle reads Maven Central through Google's mirror first (`tools/checks/gradle/maven-central-mirror.init.gradle`), the real repository only for what the mirror lacks.*
+
 ### 5.10 Minute budgets
 
 Estimates are [I]; B02, B06 and B21 measure the real figures, and the TD's CI chapter records them. 01 §5.3 estimated about 1,300 Linux minutes for its four jobs; the lanes this section adds (console E2E, the compatibility lane, the pseudo-locale run, Trivy, ZAP, the docs build) bring the total higher.

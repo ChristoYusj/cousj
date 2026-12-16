@@ -12,6 +12,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { ALLOWED_PERMISSIONS } from './cleartext-guard.ts';
 import { cmdArgs } from './lib/windows.ts';
 import { repoRoot, walk } from './lib/repo.ts';
@@ -361,6 +362,19 @@ export function pinGradle(text: string): { text: string; problems: string[] } {
 }
 
 /**
+ * Wed 16 Dec 2026 (B02a): repo.maven.apache.org answered HTTP 429 to the shared GitHub runners and failed
+ * native-guard. Gradle reads Maven Central through Google's mirror of it (the init script), and retries a refused
+ * download 5 times, 2, 4, 8 and 16 s apart, instead of its 3 tries, 1 and 2 s apart (Gradle 9.3.1's
+ * ErrorHandlingModuleComponentRepository reads these two properties; it retries a 429, a 408 and a 5xx).
+ */
+const RATE_LIMITS = [
+  '--init-script',
+  fileURLToPath(new URL('./gradle/maven-central-mirror.init.gradle', import.meta.url)),
+  '-Dorg.gradle.internal.repository.max.tentatives=5',
+  '-Dorg.gradle.internal.repository.initial.backoff=2000',
+];
+
+/**
  * The Gradle manifest merge for one profile's release build in a prebuilt copy. Windows runs the wrapper
  * through cmd.exe by its full path; without ANDROID_HOME (CI sets it) the SDK's default Windows folder is
  * used when it exists (B04d).
@@ -374,7 +388,7 @@ export function gradleMerge(
 ): GradleRun {
   const windows = platform === 'win32';
   const sdk = join(environment['LOCALAPPDATA'] ?? '', 'Android', 'Sdk');
-  const task = [':app:processReleaseMainManifest', '--quiet', '--console=plain'];
+  const task = [':app:processReleaseMainManifest', '--quiet', '--console=plain', ...RATE_LIMITS];
   return {
     command: windows ? 'cmd.exe' : join(dir, 'android', 'gradlew'),
     args: windows ? cmdArgs(join(dir, 'android', 'gradlew.bat'), task) : task,

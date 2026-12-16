@@ -857,6 +857,9 @@ All notable changes to CoUSJ are recorded here. The format follows
 
 ### Fixed
 
+- B02a: native-guard's Gradle reads Maven Central through Google's mirror, with the real Maven Central as a
+  fallback, and retries a refused download longer, after repo.maven.apache.org answered HTTP 429 to CI; a new
+  `main-caches` workflow saves main's Gradle cache after each change lands (the nightly alone left it at 10 Dec).
 - B08b (Sign out, #209): when supabase-js cannot end the session and `signOut` removes the stored session
   itself, auth-js emits no `SIGNED_OUT`, so `signOut` now runs the boot gate again (`rerunBoot`, the
   caller's `useBoot().retry`) and the app lands on Welcome with no restart.
