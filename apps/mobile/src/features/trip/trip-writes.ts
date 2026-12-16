@@ -1,15 +1,72 @@
-// The driver's trip writes as hooks (B36 part 4c; 05 §2: a screen calls hooks, the hooks call the api-client;
-// 05 M30). useUpdateTrip sends update_trip (M30's Save changes) with the edit_seq the driver saw (05 S-STALE:
-// another edit since is version_conflict), the seats and the note only, so no quote and no late risk. Under
-// 05 §4.4's 10 s, one idempotency key per thing asked (request-mutations' useWrite, 03 §4.5). The note is
-// personal data: sent, never logged.
-import { updateTrip } from '@cousj/api-client';
-import { useCallback } from 'react';
+// The driver's trip writes and the cancel terms as hooks (B36 part 4c; 05 §2: a screen calls hooks, the hooks call
+// the api-client; 05 M30, M31). useCancelTerms reads get_cancel_terms for the trip each time M31's sheet opens:
+// the terms are the server's, never computed here (05 M31 Accept). useUpdateTrip sends update_trip (M30's Save
+// changes) with the edit_seq the driver saw (05 S-STALE: another edit since is version_conflict), the seats and the
+// note only, so no quote and no late risk; useCancelTrip sends cancel_trip with the reason and the acknowledgement
+// of the terms shown. Each under 05 §4.4's 10 s, one idempotency key per thing asked (request-mutations' useWrite,
+// 03 §4.5). The note and the reason text are personal data: sent, never logged.
+import {
+  cancelTrip,
+  getCancelTerms,
+  updateTrip,
+  type CancelTerms,
+  type DriverCancelReason,
+} from '@cousj/api-client';
+import { useCallback, useEffect, useState } from 'react';
 import type { AppError } from '../../lib/errors';
 import { getSupabase } from '../../lib/supabase';
 import { appError, useWrite } from './request-mutations';
 
+const LIMIT_MS = 10_000;
 const UNKNOWN: AppError = { code: 'unknown', params: {} };
+
+export type TermsQuery =
+  | { status: 'loading' }
+  | { status: 'error'; error: AppError }
+  | { status: 'ready'; terms: CancelTerms };
+
+/** The trip's cancel terms, read each time `open` turns true; loading until the answer. */
+export function useCancelTerms(
+  tripId: string,
+  open: boolean,
+): { query: TermsQuery; refetch: () => void } {
+  // Each opening and each refetch is its own read: an answer is kept with the read it belongs to, so a sheet
+  // opened again never shows the last opening's terms.
+  const [opens, setOpens] = useState(0);
+  const [wasOpen, setWasOpen] = useState(open);
+  if (open !== wasOpen) {
+    setWasOpen(open);
+    if (open) setOpens((count) => count + 1);
+  }
+  const [attempt, setAttempt] = useState(0);
+  const read = `${tripId}:${String(opens)}:${String(attempt)}`;
+  const [state, setState] = useState<{ read: string; query: TermsQuery } | null>(null);
+  useEffect(() => {
+    if (!open) return undefined;
+    let live = true;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), LIMIT_MS);
+    void getCancelTerms(getSupabase(), { tripId }, controller.signal)
+      .then(
+        (result): TermsQuery =>
+          result.error === null
+            ? { status: 'ready', terms: result.data }
+            : { status: 'error', error: appError(result.error) },
+        (): TermsQuery => ({ status: 'error', error: UNKNOWN }),
+      )
+      .then((query) => {
+        if (live) setState({ read, query });
+      })
+      .finally(() => clearTimeout(timer));
+    return () => {
+      live = false;
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [tripId, open, read]);
+  const refetch = useCallback(() => setAttempt((count) => count + 1), []);
+  return { query: state?.read === read ? state.query : { status: 'loading' }, refetch };
+}
 
 export type UpdateTripResult =
   { ok: true; editSeq: number; notified: number } | { ok: false; error: AppError };
@@ -61,4 +118,46 @@ export function useUpdateTrip(): {
     [run],
   );
   return { submitting, update };
+}
+
+export type CancelTripResult =
+  { ok: true; late: boolean; refundedBookings: number } | { ok: false; error: AppError };
+
+/** M31's Cancel trip for the driver: the reason (null when none is asked), its text, and the late acknowledgement. */
+export function useCancelTrip(): {
+  submitting: boolean;
+  cancel: (input: {
+    tripId: string;
+    reasonCode: DriverCancelReason | null;
+    reasonText: string;
+    ackLate: boolean;
+  }) => Promise<CancelTripResult | null>;
+} {
+  const { submitting, run } = useWrite();
+  const cancel = useCallback(
+    (input: {
+      tripId: string;
+      reasonCode: DriverCancelReason | null;
+      reasonText: string;
+      ackLate: boolean;
+    }) => {
+      const sent = { ...input, reasonText: input.reasonText.trim() };
+      return run(
+        JSON.stringify([sent.tripId, sent.reasonCode, sent.reasonText, sent.ackLate]),
+        async (clientRequestId, signal): Promise<CancelTripResult> => {
+          try {
+            const result = await cancelTrip(getSupabase(), { ...sent, clientRequestId }, signal);
+            return result.error === null
+              ? { ok: true, late: result.data.late, refundedBookings: result.data.refundedBookings }
+              : { ok: false, error: appError(result.error) };
+          } catch {
+            return { ok: false, error: UNKNOWN };
+          }
+        },
+        (answer) => answer.ok,
+      );
+    },
+    [run],
+  );
+  return { submitting, cancel };
 }
