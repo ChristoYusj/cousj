@@ -854,7 +854,7 @@ export async function adopt(
   return { path: file, rows, status: hasStatus };
 }
 
-/* v8 ignore start -- @preserve */
+/* v8 ignore next -- @preserve */
 if (import.meta.main) {
   const [flag, name] = process.argv.slice(2);
   if (flag !== '--adopt' || name === undefined) {
@@ -873,4 +873,3 @@ if (import.meta.main) {
     process.exit(1);
   }
 }
-/* v8 ignore stop -- @preserve */
