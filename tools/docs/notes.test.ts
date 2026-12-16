@@ -99,6 +99,9 @@ const STATUS_TEXT = [
   '',
 ].join('\n');
 
+const yamlOf = (text: string): { steps: Record<string, unknown>; split: Record<string, unknown> } =>
+  parse(text) as { steps: Record<string, unknown>; split: Record<string, unknown> };
+
 const NOTE = [
   '# b30-home',
   '',
@@ -193,12 +196,12 @@ describe('parseNote: a note file', () => {
     ].join('\n');
     expect(parseNote('bad', bad).errors).toEqual([
       'docs/notes/bad.md: line 3: only rows go under a log (a table row or a list item)',
-      'docs/notes/bad.md: line 7: "Improved" is not a kind of change (Added, Changed, Deprecated, Removed, Fixed, Security)',
-      'docs/notes/bad.md: line 11: "README" is not a log (CHANGELOG, AI-USAGE, decisions-log, steps-status)',
+      'docs/notes/bad.md: line 5: "Improved" is not a kind of change (Added, Changed, Deprecated, Removed, Fixed, Security)',
+      'docs/notes/bad.md: line 9: "README" is not a log (CHANGELOG, AI-USAGE, decisions-log, steps-status)',
       'docs/notes/bad.md: line 15: AI-USAGE takes table rows here, not list items',
       'docs/notes/bad.md: steps-status: B30 has an unknown field "owner" (status, pr, notes)',
       'docs/notes/bad.md: steps-status: only steps and split go in the fragment, not "other"',
-      'docs/notes/bad.md: line 28: one yaml fragment per note',
+      'docs/notes/bad.md: line 27: one yaml fragment per note',
     ]);
     expect(parseNote('empty', '# empty\n').errors).toEqual([
       'docs/notes/empty.md: holds no row and no status change',
@@ -264,8 +267,8 @@ describe('applyStatus: the status fragments applied to steps-status.yaml', () =>
         split: { B02: [{ id: 'B02a', title: 'Gate' }] },
       },
     ]);
-    expect(parse(fresh).steps.B02).toEqual({ status: 'in-progress' });
-    expect(parse(fresh).split.B02).toEqual([{ id: 'B02a', title: 'Gate' }]);
+    expect(yamlOf(fresh).steps['B02']).toEqual({ status: 'in-progress' });
+    expect(yamlOf(fresh).split['B02']).toEqual([{ id: 'B02a', title: 'Gate' }]);
   });
 });
 
@@ -303,9 +306,9 @@ beforeEach(() => {
   dirs = [dir];
   const empty = join(dir, '.gitconfig-empty');
   writeFileSync(empty, '');
-  env = Object.fromEntries(
-    Object.entries(process.env).filter(([name]) => !/^GIT_/i.test(name)),
-  ) as NodeJS.ProcessEnv;
+  env = {};
+  for (const [name, value] of Object.entries(process.env))
+    if (!/^GIT_/i.test(name)) env[name] = value;
   Object.assign(env, {
     GIT_CONFIG_GLOBAL: empty,
     GIT_CONFIG_NOSYSTEM: '1',
@@ -375,7 +378,10 @@ describe('checkNotes: no shared log written by hand', { timeout: GIT_CASE_MS }, 
     expect(existsSync(join(root, 'docs/notes/b30-home.md'))).toBe(false);
     expect(existsSync(join(root, 'docs/notes/README.md'))).toBe(true);
     expect(read(USAGE)).toContain("| Wed 16 Dec 2026 | B30  | Home's read |");
-    expect(parse(read(STATUS)).steps.B01).toEqual({ status: 'done', notes: 'both parts landed' });
+    expect(yamlOf(read(STATUS)).steps['B01']).toEqual({
+      status: 'done',
+      notes: 'both parts landed',
+    });
     commit('docs(notes): fold the notes');
     expect(checkNotes(root, 'main', 'HEAD', env)).toEqual([]);
   });
@@ -512,3 +518,123 @@ describe(
     });
   },
 );
+
+describe('the edges of the note format', () => {
+  it('refuses each malformed part of a note, by its line', () => {
+    const odd = [
+      '## CHANGELOG',
+      '',
+      '- A line with no kind of change.',
+      '',
+      '```',
+      'code',
+      '```',
+      '',
+      '## decisions-log',
+      '',
+      '### Other',
+      '',
+      '#### Deep',
+      '',
+      '## AI-USAGE',
+      '',
+      '### Sub',
+      '',
+      '## steps-status',
+      '',
+      'Some text.',
+      '',
+    ].join('\n');
+    expect(parseNote('odd', odd).errors).toEqual([
+      'docs/notes/odd.md: line 3: a CHANGELOG line goes under its kind of change (### Added, …)',
+      'docs/notes/odd.md: line 5: only rows go under a log (a table row or a list item)',
+      'docs/notes/odd.md: line 11: "Other" is not a part of decisions-log (Answer-triggered steps)',
+      'docs/notes/odd.md: line 13: no heading below level 3 in a note',
+      'docs/notes/odd.md: line 17: "Sub" is not a part of AI-USAGE (none)',
+      'docs/notes/odd.md: line 21: only a yaml fragment goes under steps-status',
+    ]);
+    const fragment = (yaml: string): string[] =>
+      parseNote('f', `## steps-status\n\n\`\`\`yaml\n${yaml}\n\`\`\`\n`).errors;
+    expect(fragment('- a list')).toEqual([
+      'docs/notes/f.md: steps-status: the fragment is a mapping',
+    ]);
+    expect(fragment('steps: 1\nsplit: 2')).toEqual([
+      'docs/notes/f.md: steps-status: steps is a mapping of step ids',
+      'docs/notes/f.md: steps-status: split is a mapping of step ids',
+    ]);
+    expect(fragment('steps:\n  B01: done\nsplit:\n  B01:\n    - id: B01c')).toEqual([
+      'docs/notes/f.md: steps-status: B01 is a mapping of status, pr, notes',
+      'docs/notes/f.md: steps-status: split B01 is a list of { id, title }',
+    ]);
+  });
+
+  it('reads a numbered item, an indented table row after an item and a long row', () => {
+    const text =
+      '## CHANGELOG\n\n### Fixed\n\n1. A numbered fix\n   on two lines.\n  | not a continuation |\n';
+    const { note, errors } = parseNote('n', text);
+    expect(errors).toEqual([
+      'docs/notes/n.md: line 7: CHANGELOG takes list items here, not table rows',
+    ]);
+    expect(note.entries.map((entry) => entry.key)).toEqual(['- A numbered fix on two lines.']);
+  });
+
+  it('refuses a CHANGELOG with no [Unreleased], and starts a kind of change at the end of the file', () => {
+    const { note } = parseNote('s', '## CHANGELOG\n\n### Removed\n\n- B47: gone.\n');
+    expect(() => foldLog(CHANGES, '# Changelog\n', [note])).toThrow(
+      'docs/notes/s.md: CHANGELOG.md has no list under "[Unreleased]" to append to',
+    );
+    expect(foldLog(CHANGES, '# Changelog\n\n## [Unreleased]\n', [note])).toBe(
+      '# Changelog\n\n## [Unreleased]\n\n### Removed\n\n- B47: gone.\n',
+    );
+    expect(applyStatus('version: 1\n', [undefined, { steps: { B02: { status: 'done' } } }])).toBe(
+      'version: 1\nsteps:\n  B02:\n    status: done\n',
+    );
+  });
+});
+
+describe('the edges of the git cases', { timeout: GIT_CASE_MS }, () => {
+  it('names a broken landed note, a fold that no longer fits and a status file that does not parse', () => {
+    mainWithLogs();
+    write('docs/notes/old.md', '## README\n');
+    write('docs/notes/wide.md', '## AI-USAGE\n\n| Wed 16 Dec 2026 | B30 | a | b |\n');
+    git('add', '--all');
+    git('commit', '--quiet', '--no-verify', '-m', 'notes that main should not hold');
+    git('branch', '--force', 'main');
+    rmSync(join(root, 'docs/notes/old.md'));
+    rmSync(join(root, 'docs/notes/wide.md'));
+    write(STATUS, 'steps: [\n');
+    write(DECISIONS, decisions([`| Wed 16 Dec 2026 | B30 | ${'a long row '.repeat(20)}|`]));
+    commit('docs: fold them by hand');
+    expect(checkNotes(root, 'main', undefined, env)).toEqual([
+      'docs/notes/old.md: line 1: "README" is not a log (CHANGELOG, AI-USAGE, decisions-log, steps-status) (at the merge base)',
+      `docs/decisions-log.md: a row written by hand (write it in a note under docs/notes/): "|Wed 16 Dec 2026|B30|${'a long row '.repeat(20).slice(0, 138)}…"`,
+      'docs/notes/wide.md: a row of docs/AI-USAGE.md has 4 cells, its table 3',
+      expect.stringMatching(/^docs\/steps-status\.yaml: cannot read it: /),
+    ]);
+  });
+
+  it('reads no notes where there is no folder and no history, and folds nothing', async () => {
+    mainWithLogs();
+    rmSync(join(root, 'docs/notes'), { recursive: true });
+    expect(readNotes(root)).toEqual([]);
+    expect(statusWithNotes(root)['version']).toBe(1);
+    expect(await foldAll(root, env)).toEqual([]);
+    const plain = mkdtempSync(join(tmpdir(), 'cousj-plain-'));
+    dirs.push(plain);
+    expect(noteOrder(plain, ['b', 'a'], env)).toEqual(['a', 'b']);
+  });
+
+  it('refuses to adopt under a bad name, with nothing to adopt, or a removed field or part', async () => {
+    mainWithLogs();
+    await expect(adopt(root, 'main', 'Bad_Name', env)).rejects.toThrow('kebab-case');
+    await expect(adopt(root, 'main', 'none', env)).rejects.toThrow('nothing to adopt');
+    write(STATUS, STATUS_TEXT.replace('    status: in-progress # kept\n', '    pr: 3\n'));
+    await expect(adopt(root, 'main', 'gone', env)).rejects.toThrow(
+      'docs/steps-status.yaml: B01 lost its status; a note cannot remove a field, so fix it by hand',
+    );
+    write(STATUS, STATUS_TEXT.replace("    - id: B01a\n      title: 'The rails'\n", '    []\n'));
+    await expect(adopt(root, 'main', 'gone', env)).rejects.toThrow(
+      'docs/steps-status.yaml: split B01 lost a part; a note cannot remove one, so fix it by hand',
+    );
+  });
+});
