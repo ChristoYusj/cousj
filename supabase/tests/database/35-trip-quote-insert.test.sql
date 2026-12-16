@@ -110,7 +110,7 @@ delete from public.blocks where blocker_id = pg_temp.uid('U-REQ');
 select is(pg_temp.out(pg_temp.after('update public.ride_requests set status = ''declined'' '
     || 'where id = ''a3100000-0000-4000-8000-000000000001''', 'U-DRV', pg_temp.b())), 'invalid_state declined',
   'a request no longer pending is invalid_state');
-select is(pg_temp.out(pg_temp.after('update public.trips set status = ''cancelled'' '
+select is(pg_temp.out(pg_temp.after('update public.trips set status = ''cancelled'', cancelled_at = now() '
     || 'where id = ''a2800000-0000-4000-8000-000000000001''', 'U-DRV', pg_temp.b())), 'invalid_state trip cancelled',
   'a trip no longer scheduled is invalid_state, as accept answers');
 create temp table full_trip as select pg_temp.after('update public.trips set seats_total = 1 '
