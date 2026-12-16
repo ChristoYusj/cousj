@@ -23,8 +23,12 @@ An ADR is required for:
 | [0009](0009-console-dependencies.md)              | The console's first dependencies (React Router 7 beside the app's React 19.2.3)                                                                   | accepted, Wed 11 Nov 2026 | B18                    |
 | [0010](0010-ui-dependencies.md)                   | The UI dependencies: React Native Paper 5.15.3 pinned exactly and `@expo/vector-icons` at Expo's pin                                              | accepted, Wed 11 Nov 2026 | B05b                   |
 | [0012](0012-time-picker.md)                       | The time picker: `@react-native-community/datetimepicker` 9.1.0 at Expo's pin (native)                                                            | accepted, Sat 28 Nov 2026 | B28                    |
+| [0016](0016-map-tiles-pipeline.md)                | The map tiles pipeline, `pnpm tiles:build` (Planetiler, the Noto Sans glyphs, the OpenFreeMap sprite) and `gl-style-validate`                     | accepted, Tue 15 Dec 2026 | B14a                   |
 | [0011](0011-tab-bar.md)                           | The tab bar: `NativeTabs` (`unstable-native-tabs`) on iOS, the JS tabs with Paper's `BottomNavigation.Bar` on Android                             | accepted, Sat 28 Nov 2026 | B25                    |
+| [0015](0015-map-library.md)                       | The map library: MapLibre React Native 11.4.0 pinned exactly; its foreground location asked on map open                                           | accepted, Wed 9 Dec 2026  | B14b                   |
 | [0013](0013-bottom-sheet.md)                      | The bottom sheet library, `@gorhom/bottom-sheet` 5.2 (JavaScript only; the `ConfirmSheet` first)                                                  | accepted, Sat 28 Nov 2026 | B33                    |
+| [0017](0017-staging-host-and-stack.md)            | The staging host (a Google Cloud trial VM, x86_64, 8 GB) and the production compose stack                                                         | accepted, Tue 15 Dec 2026 | B16a                   |
+| [0018](0018-console-ui-dependencies.md)           | The console's UI dependencies: shadcn/ui on Radix (dialog, toast), TanStack Query, lucide-react                                                   | accepted, Tue 15 Dec 2026 | B18b                   |
 
 ## Named by the design, not written yet
 

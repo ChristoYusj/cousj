@@ -13,6 +13,8 @@ const LABEL = 'Publish trip';
 const LONG = 'Sign in with your USJ account and come back to the trip you were looking at';
 const ACCEPT = 'Accept';
 const NOT_NOW = 'Not now';
+const UNBLOCK = 'Unblock';
+const UNBLOCK_NAMED = 'Unblock Karim Haddad';
 const HINT = 'Shows it to passengers';
 const PSEUDO = `[${LONG}~~~~~~~~~~]`;
 const { sys, ext } = tokens.color;
@@ -158,6 +160,16 @@ describe('AppButton: states (07 §5.1)', () => {
     expect(label()).toBeTruthy();
     await fireEvent.press(button);
     expect(onPress).not.toHaveBeenCalled();
+  });
+
+  // WCAG 2.5.3: the name keeps the visible words; a row of members says whose button it is (B39, M63b).
+  it('is named by its label, or by the accessibilityLabel a caller gives it that contains the label', async () => {
+    await renderWithI18n(
+      <AppButton label={UNBLOCK} accessibilityLabel={UNBLOCK_NAMED} onPress={jest.fn()} />,
+    );
+    expect(screen.getByRole('button', { name: UNBLOCK_NAMED })).toBeOnTheScreen();
+    expect(screen.getByText(UNBLOCK)).toBeOnTheScreen();
+    expect(screen.queryByRole('button', { name: UNBLOCK })).toBeNull();
   });
 
   it('draws a 16 dp spinner in place of the icon while loading', async () => {

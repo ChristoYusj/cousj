@@ -544,6 +544,64 @@ export type Database = {
           },
         ];
       };
+      holidays: {
+        Row: {
+          campus_id: string | null;
+          confirmed: boolean;
+          created_at: string;
+          created_by: string | null;
+          id: string;
+          kind: Database['public']['Enums']['holiday_kind'];
+          local_date: string;
+          name: string;
+          note: string | null;
+          source_url: string | null;
+          updated_at: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          campus_id?: string | null;
+          confirmed?: boolean;
+          created_at?: string;
+          created_by?: string | null;
+          id?: string;
+          kind: Database['public']['Enums']['holiday_kind'];
+          local_date: string;
+          name: string;
+          note?: string | null;
+          source_url?: string | null;
+          updated_at?: string;
+        };
+        Update: {
+          campus_id?: string | null;
+          confirmed?: boolean;
+          created_at?: string;
+          created_by?: string | null;
+          id?: string;
+          kind?: Database['public']['Enums']['holiday_kind'];
+          local_date?: string;
+          name?: string;
+          note?: string | null;
+          source_url?: string | null;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'holidays_campus_id_fkey';
+            columns: ['campus_id'];
+            isOneToOne: false;
+            referencedRelation: 'campuses';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'holidays_created_by_fkey';
+            columns: ['created_by'];
+            isOneToOne: false;
+            referencedRelation: 'profiles';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
       legal_documents: {
         Row: {
           body_md: string;
@@ -1312,6 +1370,7 @@ export type Database = {
       get_my_account_state: { Args: Record<PropertyKey, never>; Returns: Json };
       get_my_profile: { Args: Record<PropertyKey, never>; Returns: Json };
       get_my_recent_campuses: { Args: Record<PropertyKey, never>; Returns: Json };
+      get_my_recent_pins: { Args: Record<PropertyKey, never>; Returns: Json };
       get_person_card: { Args: { p_user_id: string }; Returns: Json };
       get_public_config: { Args: Record<PropertyKey, never>; Returns: Json };
       get_ride_request: { Args: { p_request_id: string }; Returns: Json };
@@ -1322,6 +1381,7 @@ export type Database = {
         Args: { p_after?: string; p_before?: string; p_limit?: number };
         Returns: Json;
       };
+      list_places: { Args: { p_campus_id: string }; Returns: Json };
       list_ride_requests: { Args: { p_box: string }; Returns: Json };
       mark_boarded: { Args: { p_booking_id: string; p_client_event_id: string }; Returns: Json };
       mark_notifications_read: { Args: { p_ids?: string[] }; Returns: Json };
@@ -1421,6 +1481,7 @@ export type Database = {
       dispute_subject:
         'passenger_no_show' | 'driver_no_show' | 'conflicting_no_show' | 'interrupted_trip';
       faculty_kind: 'faculty' | 'school' | 'institute' | 'service';
+      holiday_kind: 'public' | 'usj' | 'closure';
       legal_document_kind:
         'charter' | 'privacy_notice' | 'live_location_notice' | 'wallet_terms' | 'licences';
       member_badge: 'student' | 'teacher' | 'psg';
@@ -1591,6 +1652,7 @@ export const Constants = {
         'interrupted_trip',
       ],
       faculty_kind: ['faculty', 'school', 'institute', 'service'],
+      holiday_kind: ['public', 'usj', 'closure'],
       legal_document_kind: [
         'charter',
         'privacy_notice',

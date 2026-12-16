@@ -86,12 +86,11 @@ Caddyfile template variables, the EAS build profiles and the `features.*` defaul
 | `MINIO_ROOT_PASSWORD` | Root administrator password for the RustFS or MinIO server. (Must be 8+ characters; generate with: openssl rand -hex 16) |
 | `STORAGE_TENANT_ID` | Equivalent to project_ref as described here: https://supabase.com/docs/guides/storage/s3/authentication#session-token |
 | `FUNCTIONS_VERIFY_JWT` | NOTE: VERIFY_JWT applies to all functions |
+| `FUNCTIONS_MEMORY_LIMIT` | Total Functions container memory limit, shared by all workers. |
 | `PGRST_DB_SCHEMAS` | Postgres schemas exposed via the REST API |
 | `PGRST_DB_MAX_ROWS` | Max number of rows returned by a request |
 | `PGRST_DB_EXTRA_SEARCH_PATH` | Extra schemas added to the search_path of every request |
 | `DOCKER_SOCKET_LOCATION` | Docker socket location - required for proper Vector operation |
-| `GOOGLE_PROJECT_ID` | Google Cloud Project details Documentation: https://supabase.com/docs/reference/self-hosting-analytics/introduction |
-| `GOOGLE_PROJECT_NUMBER` | — |
 | `API_GW_HTTP_PORT` | Host port the API gateway (Envoy by default) listens on. |
 | `KONG_HTTP_PORT` | Kong gateway override only (sh run.sh config add kong). KONG_HTTPS_PORT is Kong's built-in HTTPS listener; KONG_HTTP_PORT is kept as a fallback for API_GW_HTTP_PORT so existing .env files continue to work. |
 | `KONG_HTTPS_PORT` | — |
@@ -101,11 +100,13 @@ Caddyfile template variables, the EAS build profiles and the `features.*` defaul
 | `PROXY_DOMAIN` | Domain name for the proxy (must point to your server) |
 | `CERTBOT_EMAIL` | Email for Let's Encrypt certificate notifications (nginx only, Caddy uses PROXY_DOMAIN). This should be a valid email, not a placeholder (otherwise Certbot may fail to start). |
 | `APP_ENV` | Environment and hostnames (design 01 §7.1) staging \| production (local and ci are set by the tooling) |
+| `COUSJ_DATA_DIR` | the host's state folder (01 §5.4.2): /opt/cousj/data; the stack's volumes live under it, never in a release |
 | `COMPOSE_PROFILES` | staging sets (01 §5.4.4): full, lean or PC; production never includes idp-dev, mockwallet or waf (profile-guard) |
 | `PUBLIC_BASE_DOMAIN` | the free DuckDNS name (options a/b) or <pc>.<tailnet>.ts.net (option c); never a bought domain |
 | `PUBLIC_HOST_MODE` | subdomains \| single (single only with the PC host; preflight refuses it in production) |
 | `DUCKDNS_TOKEN` | secret; options a/b only; used by dns-update.sh |
 | `ACME_EMAIL` | Let's Encrypt contact (the project account address) |
+| `CADDY_IDP_SITE` | on (staging, with the idp-dev profile) \| off (production): Caddy serves the idp site only when on |
 | `AUTH_PROVIDER` | Identity (design 01 §8; 08 §5) keycloak \| azure (production accepts azure only) |
 | `KEYCLOAK_ENABLED` | — |
 | `KEYCLOAK_CLIENT_ID` | — |
@@ -124,27 +125,17 @@ Caddyfile template variables, the EAS build profiles and the `features.*` defaul
 | `KC_DB_PASSWORD` | secret |
 | `KC_BOOTSTRAP_ADMIN_USERNAME` | idp-dev profile only |
 | `KC_BOOTSTRAP_ADMIN_PASSWORD` | secret |
+| `RELEASE_COOKIE` | Upstream's compose reads it though its example lists none: Realtime's Erlang cookie (empty: Realtime makes one) |
 | `REALTIME_TENANT_MAX_CONCURRENT_USERS` | Realtime (design 01 §12) mapped to Realtime's TENANT_MAX_* limits |
 | `EXPO_ACCESS_TOKEN` | Services secret; Expo enhanced push security |
+| `EXPO_PUSH_URL` | Expo's push API base; empty sends nothing (B13b) |
 | `INTERNAL_FUNCTIONS_SECRET` | secret; 32+ random bytes, also stored in Vault for pg_net callers |
-| `MAPBOX_TOKEN` | secret; extra X2 only; empty means traffic.provider = none |
-| `MOCKWALLET_WEBHOOK_SECRET` | secret; extra X6 |
-| `WALLET_PROVIDER` | mock |
-| `WALLET_ALLOW_MOCK` | false in production |
-| `GLITCHTIP_SECRET_KEY` | secret |
-| `GLITCHTIP_DB_PASSWORD` | secret |
-| `GLITCHTIP_DOMAIN` | https://errors.<domain> |
-| `GLITCHTIP_RETENTION_DAYS` | 30 |
-| `RESTIC_REPOSITORY` | — |
-| `RESTIC_PASSWORD` | secret; keep an offline copy in the password manager |
-| `AZURE_ACCOUNT_NAME` | — |
-| `AZURE_ACCOUNT_KEY` | secret |
+| `BAN_HASH_KEY` | secret; 32+ random bytes, the Vault's ban_hash_key (08 §13.3), written there by deploy.sh |
 | `OPS_HEALTH_TOKEN` | secret; the watchdog probe sends it to ops-health |
 | `TRUSTED_PROXY_CIDRS` | Edge and WAF (design 01 §7.2, §7.4) the only sources whose X-Forwarded-For Caddy believes; never 0.0.0.0/0 or ::/0 |
 | `EDGE_RATE_AUTH_PER_MIN` | — |
+| `EDGE_RATE_REALTIME_PER_MIN` | new WebSocket connections per client IP a minute on /realtime/v1 (Caddy, B16a) |
 | `EDGE_RATE_API_PER_MIN` | — |
-| `WAF_ENGINE_MODE` | DetectionOnly \| On; the test WAF only (waf profile) |
-| `WAF_BLOCKING_PARANOIA` | 1 to 4 |
 
 ## `infra/watchdog/.env.example`
 
