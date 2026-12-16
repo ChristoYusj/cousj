@@ -181,3 +181,15 @@ allow:
   - name: authenticated_security_definer_function_executable
     cache_key: authenticated_security_definer_function_executable_public_list_my_reports_
     reason: by design (03 §4.9; 02 §6.7.2 Grants), the caller's own reports with the status columns only, read by reporter_id = auth.uid(); no argument names another member, proved by 39-reports and the generated matrix (B39)
+  - name: authenticated_security_definer_function_executable
+    cache_key: authenticated_security_definer_function_executable_public_block_user_p_user_id uuid, p_client_request_id uuid
+    reason: by design (03 §1.1, §3.17, §4.9; 02 DM-1, DL-9), a member blocks another through this SECURITY DEFINER RPC since blocks, bookings, ride_requests and conversations have no client write; the caller is an active auth.uid(), never the target, with a shared history (private.check_block_target, else not_found), at most limits.blocks_per_day (08 §14), proved by 40-block and the generated matrix (B39)
+  - name: authenticated_security_definer_function_executable
+    cache_key: authenticated_security_definer_function_executable_public_get_block_effects_p_user_id uuid
+    reason: by design (05 M63; 03 §4.9), the confirmation sheet reads what block_user would cancel, with block_user's own caller and target checks (an active auth.uid(), private.check_block_target, else not_found) and only the pair's shared bookings; it writes nothing, proved by 40-block and the generated matrix (B39)
+  - name: authenticated_security_definer_function_executable
+    cache_key: authenticated_security_definer_function_executable_public_list_blocked_users_
+    reason: by design (05 M63b; 03 §4.9), the caller's own blocks, read by blocker_id = auth.uid() (a not-deleted caller), full name and date only; no argument names another member, proved by 40-block and the generated matrix (B39)
+  - name: authenticated_security_definer_function_executable
+    cache_key: authenticated_security_definer_function_executable_public_unblock_user_p_user_id uuid
+    reason: by design (03 §4.9; 02 DM-1), the blocker deletes only its own blocks row (blocker_id = auth.uid(), a not-deleted caller) since blocks has no client write; nothing else changes and no row is no error, proved by 40-block and the generated matrix (B39)

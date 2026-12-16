@@ -70,6 +70,7 @@ const table: [type: string, result: LinkResult][] = [
   ['series.conflict_skipped', ok(trip)],
   ['booking.cancelled_by_passenger', ok(trip)],
   ['booking.removed_by_driver', ok(trip)],
+  ['booking.cancelled_by_system', ok(trip)],
   ['booking.renewed', ok(trip)],
   ['booking.renewal_needs_funds', ok(trip)],
   ['series_booking.ended', ok(trip)],
@@ -112,9 +113,9 @@ describe('notificationRoute', () => {
     expect(notificationRoute(type, IDS)).toStrictEqual(result);
   });
 
-  it('covers the 58 member types of 03 §3.20 and 05 §11, and no other', () => {
+  it('covers the 59 member types of 03 §3.20 and 05 §11, and no other', () => {
     expect([...NOTIFICATION_TYPES].sort()).toStrictEqual(table.map(([type]) => type).sort());
-    expect(NOTIFICATION_TYPES).toHaveLength(58);
+    expect(NOTIFICATION_TYPES).toHaveLength(59);
   });
 
   it('a sheet marker sits beside the route, never in its params', () => {
