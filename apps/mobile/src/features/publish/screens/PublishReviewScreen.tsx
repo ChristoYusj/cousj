@@ -56,7 +56,7 @@ export function PublishReviewScreen({
   const theme = useAppTheme();
   const { t } = useTranslation();
   const toCampus = form.direction === 'to_campus';
-  const place = form.place ?? '';
+  const place = form.place?.label ?? '';
   const leaveAt = form.leaveAt ?? '';
   const times = toCampus
     ? t('publish.review.times.to', {

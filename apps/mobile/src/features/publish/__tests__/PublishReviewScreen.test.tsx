@@ -15,7 +15,7 @@ const campus = { code: 'CST', short_name: 'CST Mar Roukoz' };
 const toCampus: PublishForm = {
   ...initialPublishForm(NOW, 'id-CST'),
   direction: 'to_campus',
-  place: 'Kaslik exit',
+  place: { label: 'Kaslik exit', lat: 33.98, lng: 35.61 },
   day: '2026-12-15',
   leaveAt: '07:25',
   arriveBy: '08:05',
