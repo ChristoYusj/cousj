@@ -66,6 +66,14 @@ describe('ChatBubble (07 §5.8)', () => {
     expect(screen.getByTestId('chat-bubble-sending', { includeHiddenElements: true })).toBeTruthy();
   });
 
+  it('says the other member read my message, with the double check (B35 3d)', async () => {
+    await renderWithI18n(
+      <ChatBubble text="On my way" author="You" time="07:31" mine state="read" />,
+    );
+    expect(screen.getByRole('text', { name: 'You, 07:31: On my way, Read' })).toBeOnTheScreen();
+    expect(screen.getByTestId('chat-bubble-read', { includeHiddenElements: true })).toBeTruthy();
+  });
+
   it('offers Retry on a failed message, a 48 dp button of its own', async () => {
     const onRetry = jest.fn();
     await renderWithI18n(
