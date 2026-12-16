@@ -134,6 +134,10 @@ const SENTENCES: Readonly<Record<string, Sentence>> = {
     tk('notifications.booking.cancelled_by_passenger.title'),
   ),
   'booking.removed_by_driver': trip('cancel', tk('notifications.booking.removed_by_driver.title')),
+  'booking.cancelled_by_system': trip(
+    'cancel',
+    tk('notifications.booking.cancelled_by_system.title'),
+  ),
   'booking.renewed': trip('repeat', tk('notifications.booking.renewed.title')),
   'booking.renewal_needs_funds': trip(
     'wallet',

@@ -100,6 +100,8 @@ const TABLE: ReadonlyMap<string, Target> = new Map<string, Target>([
   ['series.conflict_skipped', weekly],
   ['booking.cancelled_by_passenger', trip],
   ['booking.removed_by_driver', trip],
+  // B39 part 1 (03 BK-11, DL-9): a system cancellation, neutral, opens the trip.
+  ['booking.cancelled_by_system', trip],
   ['booking.renewed', trip],
   ['booking.renewal_needs_funds', trip],
   ['series_booking.ended', weekly],
