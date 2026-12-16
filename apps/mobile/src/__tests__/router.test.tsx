@@ -123,19 +123,30 @@ describe('the routes (05 §3.2)', () => {
     expect(rendered.getPathname()).toBe('/settings/about');
   });
 
-  // 07 §5.11's lines (Chats: 05 M14, S0-119), with no action until M22 and M16 exist; each tab's title is
-  // its native header's (a host component, read by its props); the page is the board's colour.
+  // 07 §5.11's lines (Chats: 05 M14, S0-119), with their actions once the screens they open exist (My trips:
+  // Find a ride and Offer a ride, B28 with B30's M22; Chats: none); each tab's title is its native header's (a
+  // host component, read by its props); the page is the board's colour.
   it.each([
-    ['/trips', 'trips', 'Trips', 'No trips in the next 7 days.', sys.background],
-    ['/chats', 'chats', 'Chats', 'No chats yet. A chat opens when a ride is booked.', sys.surface],
+    ['/trips', 'trips', 'Trips', 'No trips in the next 7 days.', sys.background, true],
+    [
+      '/chats',
+      'chats',
+      'Chats',
+      'No chats yet. A chat opens when a ride is booked.',
+      sys.surface,
+      false,
+    ],
   ])(
     'show %s with its title, its empty line and its page colour',
-    async (path, id, title, line, page) => {
+    async (path, id, title, line, page, actions) => {
       const rendered = renderRouter(ROUTES, { initialUrl: path });
       await Promise.resolve(rendered);
       // The tile's glyph is text too, so the line is found inside the state.
       expect(within(await screen.findByTestId(`${id}.empty`)).getByText(line)).toBeOnTheScreen();
-      expect(screen.queryByRole('button', { name: 'Find a ride' })).toBeNull();
+      for (const name of ['Find a ride', 'Offer a ride']) {
+        if (actions) expect(screen.getByRole('button', { name })).toBeOnTheScreen();
+        else expect(screen.queryByRole('button', { name })).toBeNull();
+      }
       expect(screen.getByTestId(id)).toHaveStyle({ backgroundColor: page });
       expect(nativeHeader(title)).toBeDefined();
       expect(screen.getByRole('tab', { name: title, selected: true })).toBeOnTheScreen();
