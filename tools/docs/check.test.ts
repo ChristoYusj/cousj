@@ -4,6 +4,7 @@ import {
   checkFsCoverage,
   countTodos,
   orphanCards,
+  noteFindings,
   sharedLogFindings,
 } from './check.ts';
 
@@ -126,5 +127,18 @@ describe('sharedLogFindings (the shared logs only grow; #247, #258)', () => {
         throw new Error('shared-logs: cannot read the base refs/remotes/origin/main');
       }),
     ).toEqual(['shared-logs: cannot read the base refs/remotes/origin/main']);
+  });
+});
+
+describe('noteFindings (no shared log written by hand; docs/notes/README.md)', () => {
+  it("passes on the notes check's findings, and turns an unreadable base into one", () => {
+    expect(noteFindings(() => ['CHANGELOG.md: a row written by hand'])).toEqual([
+      'CHANGELOG.md: a row written by hand',
+    ]);
+    expect(
+      noteFindings(() => {
+        throw new Error('notes: cannot read the base refs/remotes/origin/main');
+      }),
+    ).toEqual(['notes: cannot read the base refs/remotes/origin/main']);
   });
 });

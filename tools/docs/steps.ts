@@ -1,7 +1,9 @@
 // docs/steps.md generator (design 09 §1.3): the ordered step list with status, pull request and gate,
-// from the step cards of docs/design/BUILD-STEPS.md and the hand-kept docs/steps-status.yaml.
+// from the step cards of docs/design/BUILD-STEPS.md and docs/steps-status.yaml (which `pnpm docs:fold` writes from
+// the notes' status fragments; until a fold, the checks that name steps read it with the open notes applied).
 import { parse } from 'yaml';
-import { read } from '../checks/lib/repo.ts';
+import { read, repoRoot } from '../checks/lib/repo.ts';
+import { statusWithNotes } from './notes.ts';
 
 export interface Step {
   id: string;
@@ -169,6 +171,10 @@ export const loadSteps = (): Step[] => parseSteps(read('docs/design/BUILD-STEPS.
 export const loadStepStatus = (): StepStatus =>
   (parse(read('docs/steps-status.yaml')) ?? {}) as StepStatus;
 
+/** docs/steps-status.yaml with the open notes' status fragments applied (docs/notes/README.md). */
+export const loadStepStatusWithNotes = (): StepStatus =>
+  statusWithNotes(repoRoot) as unknown as StepStatus;
+
 /** Every step id, with the parts of the split steps; malformed entries are left to checkStepStatus. */
 export function stepIdsOf(steps: Step[], status: StepStatus): Set<string> {
   const ids = new Set(steps.map((step) => step.id));
@@ -178,7 +184,7 @@ export function stepIdsOf(steps: Step[], status: StepStatus): Set<string> {
 }
 
 /** Every step id, for the checks that name steps. */
-export const stepIds = (): Set<string> => stepIdsOf(loadSteps(), loadStepStatus());
+export const stepIds = (): Set<string> => stepIdsOf(loadSteps(), loadStepStatusWithNotes());
 
 /** docs/steps.md as the sources say it should read now. */
 export function generateSteps(): string {
