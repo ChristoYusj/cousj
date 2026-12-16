@@ -79,7 +79,6 @@
   "console.boot.unavailable.body": "The console could not reach the CoUSJ service. Check your connection and try again.",
   "console.boot.unavailable.title": "Service unavailable",
   "common.done": "Done",
-  "common.notNow": "Not now",
   "console.dateTime.age.days_one": "{{count}} day",
   "console.dateTime.age.days_other": "{{count}} days",
   "console.dateTime.age.hours_one": "{{count}} h",
