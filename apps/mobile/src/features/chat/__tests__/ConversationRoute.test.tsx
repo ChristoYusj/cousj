@@ -1,0 +1,237 @@
+// M42's route (05 §3.2 `(app)/chat/[conversationId]`, M42; B35 part 3c): it reads the thread of the
+// `conversationId` param through useConversation (the hook has its own suite) and draws ConversationScreen:
+// the other member and the trip, the messages with my sends' states, the quick replies on trip day only, the
+// composer, the read-only banner, "Reconnecting…", a refusal, and the loading, error and not-found states as
+// the other routes do. Fictitious personas only; the hook is a fake.
+import type { Conversation, Message } from '@cousj/schemas';
+import { act, fireEvent, screen } from '@testing-library/react-native';
+import { renderWithI18n } from '../../../test/render';
+import type { ConversationQuery } from '../conversation-queries';
+import { ConversationRoute } from '../screens/ConversationRoute';
+
+// M68 comes from features/boot, whose barrel reaches AsyncStorage (B24): its Jest stand-in.
+jest.mock('@react-native-async-storage/async-storage', () =>
+  jest.requireActual<object>('@react-native-async-storage/async-storage/jest/async-storage-mock'),
+);
+
+const ID = '3c000000-0000-4000-8000-000000000001';
+const KARIM = '3c000000-0000-4000-8000-0000000000a1';
+const TRIP = '3c000000-0000-4000-8000-0000000000b1';
+
+const mockParams: { conversationId?: string | string[] } = {};
+const mockRouter = {
+  back: jest.fn(),
+  canGoBack: jest.fn(() => true),
+  replace: jest.fn(),
+  push: jest.fn(),
+};
+jest.mock('expo-router', () => ({
+  ...jest.requireActual<object>('expo-router'),
+  useLocalSearchParams: () => mockParams,
+  useRouter: () => mockRouter,
+  useIsFocused: () => true,
+}));
+
+const mockHook = {
+  retry: jest.fn(),
+  send: jest.fn(),
+  resend: jest.fn(),
+};
+const mockUseConversation = jest.fn<ConversationQuery, [string, boolean]>();
+jest.mock('../conversation-queries', () => ({
+  useConversation: (id: string, focused: boolean) => ({
+    query: mockUseConversation(id, focused),
+    ...mockHook,
+  }),
+}));
+
+// Wed 16 Dec 2026, 10:00 in Beirut; the trip leaves Thu 17 Dec at 07:30.
+const NOW = new Date('2026-12-16T08:00:00Z');
+
+const CONVERSATION: Conversation = {
+  id: ID,
+  role: 'passenger',
+  otherMember: { id: KARIM, firstName: 'Karim', lastName: 'Haddad', verified: true },
+  trip: {
+    id: TRIP,
+    status: 'scheduled',
+    direction: 'to_campus',
+    campus: { id: '3c000000-0000-4000-8000-0000000000c1', code: 'CST', shortName: 'Sciences' },
+    departureAt: '2026-12-17T05:30:00Z',
+  },
+  lastMessage: null,
+  unreadCount: 0,
+  state: 'open',
+  openedAt: '2026-12-15T08:00:00Z',
+  readOnlyAt: '2026-12-24T08:00:00Z',
+  purgeAfter: '2027-01-16T08:00:00Z',
+  otherReadAt: null,
+};
+
+const MESSAGES: Message[] = [
+  {
+    id: 1,
+    kind: 'text',
+    body: 'Perfect, see you tomorrow!',
+    quickReplyCode: null,
+    removed: false,
+    createdAt: '2026-12-16T07:31:00Z',
+    mine: false,
+    clientMsgId: null,
+  },
+  {
+    id: 2,
+    kind: 'quick_reply',
+    body: null,
+    quickReplyCode: 'on_my_way',
+    removed: false,
+    createdAt: '2026-12-16T07:40:00Z',
+    mine: true,
+    clientMsgId: '3c000000-0000-4000-8000-0000000000f1',
+  },
+  {
+    id: 3,
+    kind: 'text',
+    body: null,
+    quickReplyCode: null,
+    removed: true,
+    createdAt: '2026-12-16T07:45:00Z',
+    mine: false,
+    clientMsgId: null,
+  },
+];
+
+function reads(over: Partial<Extract<ConversationQuery, { status: 'ready' }>> = {}): void {
+  mockUseConversation.mockReturnValue({
+    status: 'ready',
+    conversation: CONVERSATION,
+    messages: MESSAGES,
+    pending: [],
+    reconnecting: false,
+    refusal: null,
+    ...over,
+  });
+}
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  jest.useFakeTimers({ now: NOW });
+  mockParams.conversationId = ID;
+  mockRouter.canGoBack.mockReturnValue(true);
+});
+
+afterEach(() => {
+  jest.useRealTimers();
+});
+
+describe('ConversationRoute: M42', () => {
+  it('reads the thread of the param and shows the other member, the trip and the messages', async () => {
+    reads();
+    await renderWithI18n(<ConversationRoute />);
+    expect(mockUseConversation).toHaveBeenCalledWith(ID, true);
+    expect(screen.getByText('Karim Haddad')).toBeOnTheScreen();
+    expect(screen.getByText('Tomorrow · To CST 07:30')).toBeOnTheScreen();
+    expect(screen.getByText('Perfect, see you tomorrow!')).toBeOnTheScreen();
+    // My quick reply in the passenger's words, and a removed message in the app's own words.
+    expect(screen.getByText('On my way')).toBeOnTheScreen();
+    expect(screen.getByText('Message removed')).toBeOnTheScreen();
+    expect(screen.getByLabelText('Message')).toBeOnTheScreen();
+  });
+
+  it('shows the quick replies only from T−60, and a chip sends its code', async () => {
+    reads();
+    const view = await renderWithI18n(<ConversationRoute />);
+    expect(screen.queryByText("I can't find you")).toBeNull();
+    await view.unmount();
+    jest.setSystemTime(new Date('2026-12-17T04:45:00Z'));
+    await renderWithI18n(<ConversationRoute />);
+    await fireEvent.press(screen.getByText("I can't find you"));
+    expect(mockHook.send).toHaveBeenCalledWith({ quickReply: 'cant_find_you' });
+  });
+
+  it('sends the draft without its edges and empties the field', async () => {
+    reads();
+    await renderWithI18n(<ConversationRoute />);
+    await fireEvent.changeText(screen.getByLabelText('Message'), '  See you at 7  ');
+    await fireEvent.press(screen.getByRole('button', { name: 'Send' }));
+    expect(mockHook.send).toHaveBeenCalledWith({ body: 'See you at 7' });
+    expect(screen.getByLabelText('Message').props.value).toBe('');
+  });
+
+  it("shows a send's state, and Retry sends a failed one again", async () => {
+    reads({
+      pending: [
+        { clientMsgId: 'a', content: { body: 'First' }, at: '2026-12-16T07:50:00Z', failed: false },
+        { clientMsgId: 'b', content: { body: 'Second' }, at: '2026-12-16T07:51:00Z', failed: true },
+      ],
+    });
+    await renderWithI18n(<ConversationRoute />);
+    expect(screen.getByText('First')).toBeOnTheScreen();
+    await fireEvent.press(screen.getByRole('button', { name: 'Retry' }));
+    expect(mockHook.resend).toHaveBeenCalledWith('b');
+  });
+
+  it('shows a refusal and "Reconnecting…" above the composer', async () => {
+    reads({
+      reconnecting: true,
+      refusal: { code: 'invalid_input', params: { rule: 'community_rules' } },
+    });
+    await renderWithI18n(<ConversationRoute />);
+    expect(screen.getByText('Reconnecting…')).toBeOnTheScreen();
+    expect(
+      screen.getByText("This message goes against the community rules, so it wasn't sent."),
+    ).toBeOnTheScreen();
+  });
+
+  it('a read-only thread shows the banner with its deletion date and no composer', async () => {
+    reads({ conversation: { ...CONVERSATION, state: 'read_only' } });
+    await renderWithI18n(<ConversationRoute />);
+    expect(
+      screen.getByText('This chat is read-only. It will be deleted on Sat 16 Jan.'),
+    ).toBeOnTheScreen();
+    expect(screen.queryByLabelText('Message')).toBeNull();
+  });
+
+  it('the header opens the person card and the trip; Back leaves; More opens the person card, which holds Report and Block', async () => {
+    reads();
+    await renderWithI18n(<ConversationRoute />);
+    await fireEvent.press(screen.getByRole('button', { name: /Karim Haddad/ }));
+    expect(mockRouter.push).toHaveBeenLastCalledWith(`/person/${KARIM}`);
+    await fireEvent(screen.getByRole('button', { name: /Karim Haddad/ }), 'accessibilityAction', {
+      nativeEvent: { actionName: 'openTrip' },
+    });
+    expect(mockRouter.push).toHaveBeenLastCalledWith(`/trip/${TRIP}`);
+    await fireEvent.press(screen.getByRole('button', { name: 'More' }));
+    expect(mockRouter.push).toHaveBeenLastCalledWith(`/person/${KARIM}`);
+    await fireEvent.press(screen.getByRole('button', { name: 'Back' }));
+    expect(mockRouter.back).toHaveBeenCalled();
+  });
+
+  it('loading, error with Try again, and not found (also a hidden member or a list param) as M68', async () => {
+    mockUseConversation.mockReturnValue({ status: 'loading' });
+    const loading = await renderWithI18n(<ConversationRoute />);
+    // S-LOAD shows after 300 ms (05 §4.1).
+    await act(() => jest.advanceTimersByTime(300));
+    expect(screen.getByTestId('conversation-loading')).toBeOnTheScreen();
+    await loading.unmount();
+    mockUseConversation.mockReturnValue({
+      status: 'error',
+      error: { code: 'network', params: {} },
+      retrying: false,
+    });
+    const error = await renderWithI18n(<ConversationRoute />);
+    await fireEvent.press(screen.getByRole('button', { name: 'Try again' }));
+    expect(mockHook.retry).toHaveBeenCalled();
+    await error.unmount();
+    reads({ conversation: { ...CONVERSATION, otherMember: null } });
+    const hidden = await renderWithI18n(<ConversationRoute />);
+    expect(screen.queryByText('Karim Haddad')).toBeNull();
+    expect(screen.getByTestId('not-found')).toBeOnTheScreen();
+    await hidden.unmount();
+    mockParams.conversationId = [ID, ID];
+    mockUseConversation.mockReturnValue({ status: 'notFound' });
+    await renderWithI18n(<ConversationRoute />);
+    expect(mockUseConversation).toHaveBeenLastCalledWith('', true);
+    expect(screen.getByTestId('not-found')).toBeOnTheScreen();
+  });
+});
