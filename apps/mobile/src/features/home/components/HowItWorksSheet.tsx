@@ -4,6 +4,7 @@
 // drawn, not read, since the list gives the order. It scrolls when a large text does not fit. It takes typed
 // props and calls no server; the modal sheet around it, and where "seen" is kept, come with the Home screen.
 import { tokens } from '@cousj/design-tokens';
+import type { Ref } from 'react';
 import { ScrollView, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { useAppTheme } from '../../../theme/theme';
@@ -12,6 +13,8 @@ import { AppButton, AppText } from '../../../ui';
 export interface HowItWorksSheetProps {
   /** Got it: the caller closes the sheet and records that it was seen. */
   onGotIt: () => void;
+  /** The title's header, where the caller moves focus once the sheet is open (a11y-annotations P9). */
+  titleRef?: Ref<View>;
 }
 
 interface StepProps {
@@ -56,7 +59,7 @@ function Step({ number, title, body }: StepProps) {
   );
 }
 
-export function HowItWorksSheet({ onGotIt }: HowItWorksSheetProps) {
+export function HowItWorksSheet({ onGotIt, titleRef }: HowItWorksSheetProps) {
   const theme = useAppTheme();
   const { t } = useTranslation();
   const title = t('home.howItWorks.title');
@@ -76,9 +79,12 @@ export function HowItWorksSheet({ onGotIt }: HowItWorksSheetProps) {
         gap: theme.space['5'],
       }}
     >
-      <AppText role="screenTitle" style={{ textAlign: 'auto' }}>
-        {title}
-      </AppText>
+      {/* Paper's Text gives its ref no node to focus, so the header is a View around the title. */}
+      <View ref={titleRef} accessible accessibilityRole="header" accessibilityLabel={title}>
+        <AppText role="screenTitle" accessibilityRole="none" style={{ textAlign: 'auto' }}>
+          {title}
+        </AppText>
+      </View>
       <View
         testID="home.howItWorks.steps"
         accessibilityRole="list"
