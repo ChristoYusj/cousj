@@ -431,12 +431,12 @@ select is((select pg_temp.out(r) from excl), 'booking_conflict',
   'a promise window that meets T1 only through the exclusion (23P01) is booking_conflict too');
 select is((select row(r ->> 'state', r #>> '{detail,trip_id}', (r #>> '{detail,departure_at}')::timestamptz = pg_temp.at(1, '07:30'))::text
   from excl), '(PT409,a2800000-0000-4000-8000-000000000001,t)', 'naming T1 and its departure as well (round 1)');
-update public.trips set status = 'cancelled' where id = 'a2800000-0000-4000-8000-000000000002';
+update public.trips set status = 'cancelled', cancelled_at = now() where id = 'a2800000-0000-4000-8000-000000000002';
 select is(pg_temp.try('{"p_departure_at": "pg_temp.at(2, ''07:40'')", "p_latest_arrival_at": "pg_temp.at(2, ''08:20'')"}'),
   'ok', 'a cancelled trip holds no window');
 -- The same pair in the other order (review of Wed 9 Dec 2026): with T1 gone, the 08:25 trip is published (kept)
 -- first, and a copy of T1 published after it meets the same 30 min, no more.
-update public.trips set status = 'cancelled' where id = 'a2800000-0000-4000-8000-000000000001';
+update public.trips set status = 'cancelled', cancelled_at = now() where id = 'a2800000-0000-4000-8000-000000000001';
 create temp table later as select pg_temp.call('U-DRV',
   pg_temp.pub('{"p_departure_at": "pg_temp.at(1, ''08:25'')", "p_latest_arrival_at": "pg_temp.at(1, ''09:30'')"}'), true) as r;
 select is((select pg_temp.out(r) from later), 'ok', 'with T1 cancelled, the 08:25 trip is published first');

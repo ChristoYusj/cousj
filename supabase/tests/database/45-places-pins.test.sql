@@ -74,13 +74,14 @@ create function pg_temp.trip(p_driver text, p_lng float8, p_lat float8, p_label 
 returns void
 language sql as $$
   insert into public.trips (occurrence_date, driver_id, campus_id, direction, home_pin, home_label, departure_at,
-    latest_arrival_at, window_end_at, seats_total, status, created_at)
+    latest_arrival_at, window_end_at, seats_total, status, cancelled_at, created_at)
   select (now() at time zone 'Asia/Beirut')::date + p_day, pg_temp.uid(p_driver), pg_temp.campus('CST'), 'to_campus',
     case when p_lng is null then null
       else extensions.st_setsrid(extensions.st_makepoint(p_lng, p_lat), 4326)::extensions.geography end,
     p_label, now() + make_interval(days => p_day), now() + make_interval(days => p_day, mins => 30),
     now() + make_interval(days => p_day, mins => 60), 3, p_status::public.trip_status,
-    now() + make_interval(secs => p_after)
+    -- B36's trips_cancelled_chk: a cancelled trip carries its cancelled_at.
+    case when p_status = 'cancelled' then now() end, now() + make_interval(secs => p_after)
 $$;
 
 -- 1. The functions (03 §1.1).

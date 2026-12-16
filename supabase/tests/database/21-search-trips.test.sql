@@ -129,11 +129,12 @@ create function pg_temp.mk(p_n int, p_driver text, p_campus text, p_direction te
 returns void
 language sql as $$
   insert into public.trips (id, occurrence_date, driver_id, campus_id, direction, home_pin, home_label, departure_at,
-    latest_arrival_at, window_end_at, seats_total, seats_booked, status, route_line, route_duration_s, route_version)
+    latest_arrival_at, window_end_at, seats_total, seats_booked, status, route_line, route_duration_s, route_version,
+    cancelled_at)
   values (pg_temp.tid(p_n)::uuid, (p_departure at time zone 'Asia/Beirut')::date, pg_temp.uid(p_driver),
     pg_temp.cid(p_campus), p_direction::public.trip_direction, 'SRID=4326;POINT(35.6267 33.9817)', 'Kaslik',
     p_departure, p_latest, p_departure + interval '1 minute', 3, p_booked, p_status::public.trip_status, p_line,
-    1320, 1)
+    1320, 1, case when p_status = 'cancelled' then now() end)
 $$;
 
 -- A setting's value, as the console would set it (owner write, validated by the settings registry).
@@ -188,6 +189,8 @@ delete from public.reliability_events where trip_id = 'a2800000-0000-4000-8000-0
 select set_config('cousj.retention_job', 'on', true);
 delete from public.arrival_events where trip_id = 'a2800000-0000-4000-8000-000000000001';
 select set_config('cousj.retention_job', '', true);
+-- B38 part 1d: and T1's dispute (DP1, restrict too).
+delete from public.disputes where trip_id = 'a2800000-0000-4000-8000-000000000001';
 delete from public.bookings where trip_id = 'a2800000-0000-4000-8000-000000000001';
 update public.trip_stops set seq = 1 where trip_id = 'a2800000-0000-4000-8000-000000000001' and kind = 'destination';
 update public.trips set seats_booked = 0, route_version = 1 where id = 'a2800000-0000-4000-8000-000000000001';

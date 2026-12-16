@@ -387,6 +387,24 @@ All notable changes to CoUSJ are recorded here. The format follows
 - B33 (part 2c, declining a request): the driver declines a pending request and the passenger is told; an expired
   request expires instead, and an unavailable passenger's request is cancelled. A request once accepted can no longer
   be declined or withdrawn.
+- B36 (part 1, cancellations): a passenger cancels a seat (`cancel_booking`; late under 2 h unless the trip was
+  edited or the grace runs, with an explicit confirmation), the driver removes a passenger (`remove_passenger`) or
+  cancels a trip not yet started (`cancel_trip`; late under 12 h with a booked passenger, with a confirmation and a
+  reason), and the app reads the terms first (`get_cancel_terms`). Each cancel frees the seat and the stop, marks the
+  route for a recompute, tells the other side, and records one confirmed late-cancel mark when late. No money moves.
+- B36 (part 2, the Trips tab's read): `list_my_trips` returns the member's own trips in a range of departures (at
+  most 31 days), as driver and as passenger, soonest first, with the All, Driving and Riding filter. A cancellation
+  still ahead stays listed for 24 h, a past trip for 30 days; a seat across a block is left out.
+- B36 (part 3a, trip edits without a quote): the driver changes the seats or the note of a trip (`update_trip`;
+  the seats only go up once boarding starts, never below the booked ones; `version_conflict` when the trip changed
+  meanwhile). Each edit is recorded (`trip_changes`), frees the passengers' cancellation until the departure and
+  tells the passengers and pending requesters. A passenger reads what changed (`get_last_trip_change`) and keeps
+  their seat (`acknowledge_trip_change`). The departure, the latest arrival and the pin follow with part 3b.
+- B36 (part 3b, trip edits with a quote): the driver moves the departure, the latest arrival or the start (the end
+  from the campus) of a scheduled trip with an edit quote for its current route, under the publishing rules (a
+  15-minute lead for a new departure); a route that misses the promise needs a confirmation. Every pickup is
+  promised again at its new time, the seats moved by more than 5 minutes are recorded, a moved pin is recorded as a
+  distance only, and the pending requests' expiry follows the new departure. A passenger reads their pickup's new time.
 - B33 (part 3a, your own seats): publishing a trip, or asking for a seat, is refused when you already hold a seat
   at that time, or (when asking) a seat for the same outing that day.
 - B15 (part 4a, the route cache): `private.route_cache` (02 §6.2.4; no client access), `svc.store_route`
@@ -718,6 +736,9 @@ All notable changes to CoUSJ are recorded here. The format follows
 - B38 (part 1c, the trip-day timeline): `arrival_events`, an append-only record of each trip-day tap with coarse
   evidence buckets and never a position, read by the driver, the booking's passenger and, for trip-level events,
   the trip's passengers.
+- B38 (part 1d, the contests): `disputes`, where a no-show or a conflicting claim is contested within 24 h and
+  staff decide; read by the opener, the member it is against and the booking's two sides, never staff's internal
+  reason, and no client writes it.
 
 ### Changed
 
