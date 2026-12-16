@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { checkFeatures, checkFsCoverage, countTodos, orphanCards } from './check.ts';
+import {
+  checkFeatures,
+  checkFsCoverage,
+  countTodos,
+  orphanCards,
+  noteFindings,
+  sharedLogFindings,
+} from './check.ts';
 
 const f = (id: string, rcm: string[]): Record<string, unknown> => ({
   id,
@@ -104,5 +111,34 @@ describe('checkFeatures and checkFsCoverage, more malformed input (B02c coverage
   it('reports a feature that names no rcm row', () => {
     const findings = checkFsCoverage([{ id: 'FS-01', slug: 'a' }], new Set(), () => true);
     expect(findings).toEqual(['FS-01: names no rcm.yaml row']);
+  });
+});
+
+describe('sharedLogFindings (the shared logs only grow; #247, #258)', () => {
+  it("passes on the shared-logs check's violations", () => {
+    expect(
+      sharedLogFindings(() => ({ base: 'a', merges: 0, violations: ['x: drops a row'] })),
+    ).toEqual(['x: drops a row']);
+  });
+
+  it('turns a base that cannot be read into a finding, so docs:check fails closed', () => {
+    expect(
+      sharedLogFindings(() => {
+        throw new Error('shared-logs: cannot read the base refs/remotes/origin/main');
+      }),
+    ).toEqual(['shared-logs: cannot read the base refs/remotes/origin/main']);
+  });
+});
+
+describe('noteFindings (no shared log written by hand; docs/notes/README.md)', () => {
+  it("passes on the notes check's findings, and turns an unreadable base into one", () => {
+    expect(noteFindings(() => ['CHANGELOG.md: a row written by hand'])).toEqual([
+      'CHANGELOG.md: a row written by hand',
+    ]);
+    expect(
+      noteFindings(() => {
+        throw new Error('notes: cannot read the base refs/remotes/origin/main');
+      }),
+    ).toEqual(['notes: cannot read the base refs/remotes/origin/main']);
   });
 });

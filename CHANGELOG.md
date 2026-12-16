@@ -7,6 +7,12 @@ All notable changes to CoUSJ are recorded here. The format follows
 
 ### Added
 
+- The landing checks (B02a, process): `/land` now refuses any pull request without an `Author:` line and an
+  owner `Critique:` line by the other model that says clean on the exact head SHA, and a security-critical one
+  without its Round 2 and `/security-review` lines; `docs:check` refuses a pull request or a merge on its
+  branch that drops a row of the decisions log, AI-USAGE, the changelog or the step status (#247, #258).
+- B34: every event of the notification catalogue has an inbox title of its own (no more "Trip update" for a
+  row without a name), with the trip on the second line, and the T−15 and drivers' reminders.
 - B30: the typed search reads (`searchTrips`, `getMyRecentCampuses`, parsed by `@cousj/schemas`; the row reads
   `route` today and `route_parts` after B33 part 2d) and the find feature's search and recent-campus hooks.
 - B18b part 2: the console's shadcn/ui base (button, dialog, sheet, fields), the shared `ReasonDialog`,
@@ -21,6 +27,9 @@ All notable changes to CoUSJ are recorded here. The format follows
   member's own recent points), with their matrix rows and tests.
 - B02a: `tools/checks/migrations-order.ts`, a check that migration versions are unique and only grow (a duplicate or
   an older new file fails in `static`, `pnpm verify`, `pnpm verify:fast` and the pre-push hook).
+- B30: `get_home()`, Home's read (05 M11): the caller's first name, the next occurrence within 7 days (My trips'
+  row: a trip driven or a seat held, ahead or under way) and the counts of requests and invites to answer and
+  unseen trip edits, none across a block. Contests and ratings join with B38 and X4.
 - The cloud merge path: `land.yml` squash-merges a pull request on the owner's `/land <head SHA>` comment,
   once `tools/ci/land.ts` has checked every merge guard on that exact head commit.
 - B02a: a lighter local pre-push (docs-only and package-only pushes check less; CI stays the full gate), capped
@@ -648,6 +657,12 @@ All notable changes to CoUSJ are recorded here. The format follows
   new ones keep their dot; retry and older pages, a `not_found` cursor being the end of the list), its
   `markAllSeen` (every row read, once per visit, best effort, sent only once the newest page has answered or the
   inbox has closed) and Home's bell `useBellCount`. No screen uses them yet.
+- B25 (push registration, part 1, the typed calls): `@cousj/schemas` parses register_push_token's and
+  unregister_push_token's answers (`parsePushRegistration`: the registration confirmed, else malformed;
+  `parsePushUnregistration`: removed true or false, both answers), and `@cousj/api-client` calls them as
+  `registerPushToken(client, { token, platform, appVersion }, signal)` and `unregisterPushToken(client, token,
+signal)`, settled as the other writes: the parsed answer, the server's error (invalid_input, rate_limited,
+  account_inactive) or a fault on the way, never both. Nothing logs or keeps the token.
 - B26: the own profile's data hooks for M15 and M44 (`apps/mobile/src/features/profile/queries.ts`):
   `useMyProfile` (loading, error with retrying, ready; retry; 10 s limit; aborted on unmount) and
   `useSaveMyProfile` (busy and error; a second tap ignored; the saved profile handed to M15). Not wired into a
@@ -729,6 +744,15 @@ All notable changes to CoUSJ are recorded here. The format follows
   `channelId`): requests and invites in `requests`; trip updates, actions needed and rating prompts in
   `trip_updates`; both reminders in `reminders`; messages in `messages`; account and staff notices in `account`;
   wallet pushes in X6's `wallet`. `pushChannel` (`supabase/functions/_shared/push-text.ts`) holds the map.
+- B24 (How CoUSJ works, 05 M11 S0-88): once M06's Continue went through and the boot run lets the member
+  home, Home opens with the "How CoUSJ works" sheet up, in `MandatorySheet` (`src/ui`), a modal sheet only its
+  own button closes (the scrim, back and a swipe down do nothing); Got it closes it for good. The screen behind
+  is hidden from the screen reader while it is up and focus moves to its title. The request is kept in memory:
+  nothing is written to the phone (05 §7.6 is unchanged).
+- B15 (part 3a, the ETA model): `private.plan_stop_times` and its twin `_shared/eta-model.ts` (04 §3.4): free-flow
+  legs scaled by the time-of-day factor read in Asia/Beirut at each leg's start, long legs cut into 15-minute
+  slices, a pickup never before its promise, the dwell at each passenger stop; the settings `eta.tod_factors`
+  and `eta.long_leg_slice_s`; the golden cases ETA-1 to ETA-8 in one fixture, run in pgTAP and Deno.
 - B38 (part 1a, the trip-day columns): trips and bookings get the times of the trip day (boarding, start, arrival,
   completion, at the pickup, boarded, absent, the driver reported as a no-show) and who marked the arrival, read by
   the same members as the rest of their row; `private.mark_verified` sets a member's ✓ Verified mark once, owner only.
@@ -758,6 +782,8 @@ All notable changes to CoUSJ are recorded here. The format follows
 
 ### Changed
 
+- B02a: `pr-checks` runs on the merge queue's merge groups; `ci-ok` there needs every job green in that run, and
+  the migration checks and gitleaks compare the group with its own parent commit.
 - B14b (part 3, the map; security-critical): MapLibre React Native 11.4.0 pinned exactly (ADR 0015);
   `CousjMap`, map style D with its tiles, glyphs and sprite filled from the config, hidden from screen
   readers, with our own credit; location asked once, the first time the pin picker's map opens, after an
@@ -771,6 +797,12 @@ All notable changes to CoUSJ are recorded here. The format follows
   back to a third-party host on its own (01 AR-6).
 - B02a: CI caches (the pnpm store, Gradle, Jest) are restored on every run but saved only by runs on `main`
   (the nightly, a manual dispatch or a push), so pull request runs no longer fill the 10 GB Actions cache.
+- B14b (part 5, the route map): `RouteMap` draws a trip on `CousjMap`: the route navy on its white casing, the
+  trip's campus pin and the departure, numbered stops and my pickup as symbol layers in 07 §6.4's order, framed
+  on open inside the padding its screen gives. The marker images and the chips come with the next parts.
+- B14b (part 6, the marker images): the driver's start, my pickup and the campus pin, and the invisible campus
+  block, as PNGs at @1x, @2x and @3x drawn from SVG by `tools/markers` (`--check` re-renders and compares), and
+  registered by `RouteMap` through MapLibre's `Images`.
 - Process: CLAUDE.md slimmed for the cloud project (its hard, database, security, app and console rules kept word
   for word but for the matrix cells, automatic staging deploys and the merge rule); design 09 and `CONTRIBUTING.md`
   become background on process; the repository is public (APP-CONCEPT §2, design 09).
@@ -850,6 +882,9 @@ All notable changes to CoUSJ are recorded here. The format follows
 
 ### Fixed
 
+- B02a: native-guard's Gradle reads Maven Central through Google's mirror and retries a refused download longer,
+  after repo.maven.apache.org answered HTTP 429 to CI; a new `main-caches` workflow saves main's Gradle cache
+  after each change lands (the nightly alone left it at 10 Dec).
 - B08b (Sign out, #209): when supabase-js cannot end the session and `signOut` removes the stored session
   itself, auth-js emits no `SIGNED_OUT`, so `signOut` now runs the boot gate again (`rerunBoot`, the
   caller's `useBoot().retry`) and the app lands on Welcome with no restart.
