@@ -54,6 +54,15 @@ describe('the demo seed on the local database', () => {
     });
   });
 
+  it("records the cancelled trip's cancel time and that a member cancelled it (B36's trips_cancelled_chk)", () => {
+    expect(
+      seeded(`select json_agg(json_build_object(
+        'at', t.cancelled_at is not null and t.cancelled_at < t.departure_at,
+        'by_member', t.cancelled_by = 'member'))
+        from public.trips as t where t.status = 'cancelled'`),
+    ).toEqual([{ at: true, by_member: true }]);
+  });
+
   it('leaves no NULL in the auth.users text columns GoTrue reads, so a persona can sign in', () => {
     // GoTrue scans these four as strings: a NULL fails every sign-in of the seeded account with
     // "converting NULL to string is unsupported" (found Wed 2 Dec on a demo:reset database).

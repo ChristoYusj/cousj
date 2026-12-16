@@ -188,6 +188,10 @@ erDiagram
     arrival_source arrival_source "nullable"
     timestamptz absent_marked_at "nullable"
     timestamptz driver_no_show_reported_at "nullable"
+    cancel_reason cancel_reason_code "nullable"
+    text cancel_reason_text "nullable"
+    int4 cancel_lead_s "nullable"
+    bool late_cancel "nullable"
   }
   public_campuses {
     uuid id PK
@@ -391,6 +395,11 @@ erDiagram
     timestamptz arrived_at "nullable"
     timestamptz completed_at "nullable"
     arrival_source arrival_source "nullable"
+    timestamptz cancelled_at "nullable"
+    actor_kind cancelled_by "nullable"
+    cancel_reason cancel_reason_code "nullable"
+    text cancel_reason_text "nullable"
+    bool late_cancel "nullable"
   }
   public_user_roles {
     uuid user_id PK, FK
