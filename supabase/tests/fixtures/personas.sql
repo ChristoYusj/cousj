@@ -202,6 +202,13 @@ update public.bookings as b set pickup_stop_id = s.id
 from public.trip_stops as s where s.booking_id = b.id and b.id::text like 'a3300000-%';
 update public.trips set seats_booked = 1, route_version = 2 where id = 'a2800000-0000-4000-8000-000000000001';
 
+-- B36 part 3a (02 §6.3.5): TC1, U-DRV's edit of T2's note (edit_seq 1 to 2), after U-BLK's seat on T2 was
+-- cancelled, so nobody was told. One trip_changes row, as update_trip writes it.
+update public.trips set notes = 'Fixture note', edit_seq = 2 where id = 'a2800000-0000-4000-8000-000000000002';
+insert into public.trip_changes (trip_id, edit_seq, changed_by, actor, fields)
+select t.id, 2, t.driver_id, 'member', '{"notes": [null, "Fixture note"]}'
+from public.trips as t where t.id = 'a2800000-0000-4000-8000-000000000002';
+
 -- B38 part 1b (02 §6.8.1): RE1, U-CXL's confirmed late cancellation of their seat on T1 (bx), stamped at the
 -- cancellation. Planted for the matrix: bx was cancelled hours before departure, which BK-9 would not count as late,
 -- so lead_s is a fixed 90 minutes, under 03 BK-9's 2 h, as a real late cancel's would be (review round 1, F1); whether a cancellation is late
@@ -222,6 +229,15 @@ from (values ('a3300000-0000-4000-8000-000000000001', 'at_pickup', interval '11 
              (null, 'arrived', interval '40 minutes'))
   as v (booking_id, kind, after)
 cross join public.trips as t where t.id = 'a2800000-0000-4000-8000-000000000001';
+
+-- B38 part 1d (02 §6.8.2): DP1, the matrix's dispute, planted on T1 (the writers come with B38's RPCs): U-ACC
+-- contests a "no-show" on B1, against U-DRV, open for 24 h. B1 itself stays confirmed: the booking's state is the
+-- RPC's (BK-12), not the table's, and no other fixture reads it.
+insert into public.disputes (id, subject, trip_id, booking_id, opened_by, opened_role, against_user_id, reason_code,
+  window_ends_at)
+select 'a3800000-0000-4000-8000-0000000000d1', 'passenger_no_show', b.trip_id, b.id, b.passenger_id, 'passenger',
+  b.driver_id, 'i_was_there', now() + interval '1 day'
+from public.bookings as b where b.id = 'a3300000-0000-4000-8000-000000000001';
 
 -- B15 slice (02 §6.4.2): Q0, U-DRV's publish quote from the Kaslik corner to CST, 10 minutes valid. Written as
 -- the owner, as svc.store_route_quote would write it; nobody but the server reads it. It is for the departure
