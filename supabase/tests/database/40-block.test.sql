@@ -11,7 +11,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(72);
+select plan(73);
 set local search_path = "$user", public, extensions;
 
 create function pg_temp.uid(p_code text) returns uuid
@@ -277,21 +277,20 @@ select is((select count(*)::int from public.notifications as n where n.user_id =
 
 -- 7. The trail (DL-9: logged for moderators; 03 §1.7).
 select is((select jsonb_agg(jsonb_build_object('entity', a.entity, 'id', a.entity_id, 'diff', a.diff)
-    order by a.entity_id) from private.audit_log as a where a.action = 'booking.block_cancel'),
+    order by a.entity_id) from private.audit_log as a where a.action = 'block.system_cancel'),
   (select jsonb_agg(jsonb_build_object('entity', 'booking', 'id', b.id, 'diff',
       jsonb_build_object('trip_id', b.trip_id, 'booking_id', b.id)) order by b.id::text)
     from public.bookings as b where b.id in ('a3300000-0000-4000-8000-000000000001',
       'a3900000-0000-4000-8000-0000000000b1', 'a3900000-0000-4000-8000-0000000000b6')),
-  'one booking.block_cancel row per cancelled booking, {trip_id, booking_id} only');
-select is((select jsonb_agg(jsonb_build_object('actor', a.actor_id, 'entity', a.entity, 'id', a.entity_id,
-    'diff', a.diff)) from private.audit_log as a where a.action = 'block.create'),
-  jsonb_build_array(jsonb_build_object('actor', pg_temp.uid('U-DRV'), 'entity', 'user', 'id',
-    pg_temp.uid('U-ACC')::text, 'diff', '{}'::jsonb)),
-  'one block.create row: the actor and the member, no detail');
+  'one block.system_cancel row (08 §13.4) per cancelled booking, {trip_id, booking_id} only');
+select is((select count(*)::int from private.audit_log as a
+    where a.actor_id = pg_temp.uid('U-DRV') and a.entity_id = pg_temp.uid('U-ACC')::text), 0,
+  'no audit row names the blocked member: the pair lives only in public.blocks, until the unblock (data inventory)');
 select ok(private.audit_catalogue() ?& array['role.grant', 'role.revoke', 'role.bootstrap', 'consent.grant',
-    'consent.withdraw', 'trip.publish', 'trip.edit', 'booking.create', 'report.create', 'block.create',
-    'booking.block_cancel'],
+    'consent.withdraw', 'trip.publish', 'trip.edit', 'booking.create', 'report.create', 'block.system_cancel'],
   'the re-created audit catalogue keeps every earlier action (B36 trip.edit, B39 part 2 report.create)');
+select ok(not (private.audit_catalogue() ?| array['block.create', 'booking.block_cancel']),
+  'no audit code outside 08 §13.4 for a block');
 
 -- 8. Idempotency (03 §1.4): a replay returns the stored response; a new call on an existing block does nothing.
 select is((select r -> 'ok' from (select pg_temp.call('U-DRV',
@@ -299,10 +298,10 @@ select is((select r -> 'ok' from (select pg_temp.call('U-DRV',
   '{"blocked": true, "cancelled_bookings": 3, "cancelled_requests": 1}'::jsonb, 'the same key returns the stored answer');
 select is((select r from (select pg_temp.call('U-DRV', pg_temp.blk(pg_temp.uid('U-ACC')::text),
     $p$select jsonb_build_object('audit', (select count(*) from private.audit_log
-      where action in ('block.create', 'booking.block_cancel')), 'blocks', (select count(*) from public.blocks))$p$)
+      where action like 'block.%'), 'blocks', (select count(*) from public.blocks))$p$)
     as r) as x),
   jsonb_build_object('ok', '{"blocked": true, "cancelled_bookings": 0, "cancelled_requests": 0}'::jsonb,
-    'probe', jsonb_build_object('audit', 4, 'blocks', 2)),
+    'probe', jsonb_build_object('audit', 3, 'blocks', 2)),
   'a second block of the same member succeeds with no second effect, no second audit row');
 
 -- 9. The integration (BUILD-STEPS B39 Done-when; 02 DM-7): the blocked member sees nothing of the blocker, and the
