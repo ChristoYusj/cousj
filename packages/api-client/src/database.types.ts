@@ -1441,6 +1441,10 @@ export type Database = {
         Returns: Json;
       };
       confirm_age_18: { Args: { p_is_adult: boolean }; Returns: Json };
+      confirm_arrival: {
+        Args: { p_booking_id: string; p_client_event_id: string; p_client_ts?: string };
+        Returns: Json;
+      };
       create_ride_request: {
         Args: {
           p_client_request_id?: string;
@@ -1474,6 +1478,10 @@ export type Database = {
       get_ride_request: { Args: { p_request_id: string }; Returns: Json };
       get_trip: { Args: { p_trip_id: string }; Returns: Json };
       get_unread_counts: { Args: Record<PropertyKey, never>; Returns: Json };
+      interrupt_trip: {
+        Args: { p_client_event_id: string; p_note: string; p_reason: string; p_trip_id: string };
+        Returns: Json;
+      };
       list_faculties: { Args: Record<PropertyKey, never>; Returns: Json };
       list_my_trips: { Args: { p_from: string; p_role?: string; p_to: string }; Returns: Json };
       list_notifications: {
@@ -1482,7 +1490,19 @@ export type Database = {
       };
       list_places: { Args: { p_campus_id: string }; Returns: Json };
       list_ride_requests: { Args: { p_box: string }; Returns: Json };
+      mark_absent: { Args: { p_booking_id: string; p_client_event_id: string }; Returns: Json };
+      mark_boarded: { Args: { p_booking_id: string; p_client_event_id: string }; Returns: Json };
       mark_notifications_read: { Args: { p_ids?: string[] }; Returns: Json };
+      open_contest: {
+        Args: {
+          p_booking_id: string;
+          p_client_request_id: string;
+          p_note: string;
+          p_reason_code: string;
+          p_subject: string;
+        };
+        Returns: Json;
+      };
       publish_trip: {
         Args: {
           p_campus_id: string;
@@ -1527,6 +1547,22 @@ export type Database = {
         };
         Returns: Json;
       };
+      report_arrival: {
+        Args: {
+          p_booking_ids: string[];
+          p_client_event_id: string;
+          p_client_ts: string;
+          p_confirm_early?: boolean;
+          p_evidence?: Json;
+          p_source: string;
+          p_trip_id: string;
+        };
+        Returns: Json;
+      };
+      report_driver_no_show: {
+        Args: { p_booking_id: string; p_client_event_id: string };
+        Returns: Json;
+      };
       search_trips: {
         Args: {
           p_campus_id: string;
@@ -1539,6 +1575,11 @@ export type Database = {
         };
         Returns: Json;
       };
+      signal_at_pickup: {
+        Args: { p_booking_id: string; p_client_event_id: string };
+        Returns: Json;
+      };
+      start_trip: { Args: { p_trip_id: string }; Returns: Json };
       unregister_push_token: { Args: { p_token: string }; Returns: Json };
       update_my_preferences: {
         Args: { p_accept_invites: boolean; p_locale: string };
@@ -1560,6 +1601,7 @@ export type Database = {
         };
         Returns: Json;
       };
+      withdraw_contest: { Args: { p_dispute_id: string }; Returns: Json };
       withdraw_ride_request: {
         Args: { p_client_request_id?: string; p_request_id: string };
         Returns: Json;
