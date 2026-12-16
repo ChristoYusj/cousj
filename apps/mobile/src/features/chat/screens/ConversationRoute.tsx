@@ -1,0 +1,170 @@
+// M42's route (05 §3.2 `(app)/chat/[conversationId]`, M42; B35 part 3c): what the route file re-exports. It
+// reads the thread of the `conversationId` param through useConversation (conversation-queries.ts) and draws
+// ConversationScreen: the other member and the trip in the header, the messages oldest first with my sends'
+// states (sending, sent, failed with Retry), the quick replies of my side only from T−60 until the ride is
+// over (quickRepliesOpen; a trip that arrived, completed, was cancelled or lapsed has none), the composer, or
+// the read-only banner with the deletion date in its place. A removed message reads "Message removed". The
+// server's refusal of a send is worded with errorText; "Reconnecting…" shows after 5 s without the topic.
+// While the read runs, S-LOAD; a failed read, S-ERR with Try again; `not_found`, a param that is no id, and a
+// thread whose other member is hidden (a block, a sanction, a deletion) are M68, which never says why (05
+// M68, 08 §6.4). The header opens M35 and, by its action, M26; ⋯ opens M35 too, which holds 05 section 11's
+// Report and Block, until the menu sheet comes with B39's routes. The clock moves every 30 s, so the chips
+// appear at T−60 on an open screen.
+import type { Conversation, Message } from '@cousj/schemas';
+import { useIsFocused, useLocalSearchParams, useRouter } from 'expo-router';
+import { useEffect, useState } from 'react';
+import { View } from 'react-native';
+import { useTranslation } from 'react-i18next';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { errorText } from '../../../lib/errors';
+import { useAppTheme } from '../../../theme/theme';
+import { AppIconButton, ErrorState, Skeleton } from '../../../ui';
+import { NotFoundRoute } from '../../boot';
+import type { ChatMessage } from '../components/MessageThread';
+import { useConversation, type PendingSend } from '../conversation-queries';
+import { quickRepliesOpen, type RideSide } from '../quick-replies';
+import { ConversationScreen } from './ConversationScreen';
+
+/** The reference errors.unknown shows: this screen's id, until a request id exists (05 §4.4). */
+const REF = 'M42';
+const TICK_MS = 30_000;
+const PENDING = 'pending:';
+const OVER = new Set<Conversation['trip']['status']>([
+  'arrived',
+  'completed',
+  'cancelled',
+  'lapsed',
+]);
+
+function useNow(): Date {
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(new Date()), TICK_MS);
+    return () => clearInterval(timer);
+  }, []);
+  return now;
+}
+
+/** The screen's messages: the stored ones, then my pending sends, each in the words of its sender's side. */
+function chatMessages(
+  side: RideSide,
+  messages: readonly Message[],
+  pending: readonly PendingSend[],
+  removed: string,
+): ChatMessage[] {
+  const theirs: RideSide = side === 'driver' ? 'passenger' : 'driver';
+  return [
+    ...messages.map((m) => ({
+      id: String(m.id),
+      at: m.createdAt,
+      mine: m.mine,
+      side: m.mine ? side : theirs,
+      body: m.removed ? removed : m.body,
+      quickReplyCode: m.removed ? null : m.quickReplyCode,
+      state: 'sent' as const,
+    })),
+    ...pending.map((p) => ({
+      id: `${PENDING}${p.clientMsgId}`,
+      at: p.at,
+      mine: true,
+      side,
+      body: p.content.body ?? null,
+      quickReplyCode: p.content.quickReply ?? null,
+      state: p.failed ? ('failed' as const) : ('sending' as const),
+    })),
+  ];
+}
+
+export function ConversationRoute() {
+  const router = useRouter();
+  const theme = useAppTheme();
+  const { t } = useTranslation();
+  const { top } = useSafeAreaInsets();
+  const params = useLocalSearchParams<{ conversationId?: string | string[] }>();
+  // A list or no value is no id: useConversation answers notFound for it without a call.
+  const conversationId = typeof params.conversationId === 'string' ? params.conversationId : '';
+  const focused = useIsFocused();
+  const { query, retry, send, resend } = useConversation(conversationId, focused);
+  const now = useNow();
+  const [draft, setDraft] = useState('');
+
+  const onBack = () => {
+    if (router.canGoBack()) router.back();
+    else router.replace('/chats');
+  };
+  if (query.status === 'notFound') return <NotFoundRoute />;
+  if (query.status === 'ready') {
+    const { conversation } = query;
+    const other = conversation.otherMember;
+    if (other === null) return <NotFoundRoute />;
+    const trip = conversation.trip;
+    const departureAt = new Date(trip.departureAt);
+    const open = conversation.state === 'open';
+    const refusal = query.refusal === null ? undefined : errorText(query.refusal, REF);
+    return (
+      <ConversationScreen
+        other={{ name: `${other.firstName} ${other.lastName}`, verified: other.verified }}
+        trip={{ direction: trip.direction, campusCode: trip.campus.code, departureAt }}
+        side={conversation.role}
+        messages={chatMessages(
+          conversation.role,
+          query.messages,
+          query.pending,
+          t('chat.message.removed'),
+        )}
+        now={now}
+        quickReplies={
+          open && quickRepliesOpen({ departureAt, arrived: OVER.has(trip.status), now })
+        }
+        readOnly={open ? null : { kept: false, deletesOn: new Date(conversation.purgeAfter) }}
+        draft={draft}
+        onChangeDraft={setDraft}
+        onSend={() => {
+          const body = draft.trim();
+          if (body === '') return;
+          send({ body });
+          setDraft('');
+        }}
+        onQuickReply={(code) => send({ quickReply: code })}
+        onRetry={(id) => {
+          if (id.startsWith(PENDING)) resend(id.slice(PENDING.length));
+        }}
+        onBack={onBack}
+        onOpenPerson={() => router.push(`/person/${other.id}`)}
+        onOpenTrip={() => router.push(`/trip/${trip.id}`)}
+        onMore={() => router.push(`/person/${other.id}`)}
+        focused={focused}
+        refusal={refusal === undefined ? undefined : t(refusal.key, refusal.params)}
+        reconnecting={query.reconnecting}
+      />
+    );
+  }
+  let body;
+  if (query.status === 'loading') {
+    body = <Skeleton screen={t('chat.loading.screen')} rows={3} testID="conversation-loading" />;
+  } else {
+    const message = errorText(query.error, REF);
+    body = (
+      <ErrorState
+        text={t(message.key, message.params)}
+        onRetry={retry}
+        retrying={query.retrying}
+        testID="conversation-error"
+      />
+    );
+  }
+  return (
+    <View style={{ flex: 1, backgroundColor: theme.colors.surface, paddingTop: top }}>
+      <View style={{ paddingHorizontal: theme.space['1'], alignItems: 'flex-start' }}>
+        <AppIconButton
+          icon="back"
+          accessibilityLabel={t('common.back.a11y')}
+          onPress={onBack}
+          color="onSurface"
+          testID="conversation-back"
+        />
+      </View>
+      <View style={{ paddingHorizontal: theme.space['4'] }}>{body}</View>
+    </View>
+  );
+}

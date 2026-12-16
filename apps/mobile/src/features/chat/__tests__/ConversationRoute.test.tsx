@@ -130,7 +130,7 @@ describe('ConversationRoute: M42', () => {
     await renderWithI18n(<ConversationRoute />);
     expect(mockUseConversation).toHaveBeenCalledWith(ID, true);
     expect(screen.getByText('Karim Haddad')).toBeOnTheScreen();
-    expect(screen.getByText('Thu 17 Dec · To CST 07:30')).toBeOnTheScreen();
+    expect(screen.getByText('Tomorrow · To CST 07:30')).toBeOnTheScreen();
     expect(screen.getByText('Perfect, see you tomorrow!')).toBeOnTheScreen();
     // My quick reply in the passenger's words, and a removed message in the app's own words.
     expect(screen.getByText('On my way')).toBeOnTheScreen();
@@ -142,18 +142,18 @@ describe('ConversationRoute: M42', () => {
     reads();
     const view = await renderWithI18n(<ConversationRoute />);
     expect(screen.queryByText("I can't find you")).toBeNull();
-    view.unmount();
+    await view.unmount();
     jest.setSystemTime(new Date('2026-12-17T04:45:00Z'));
     await renderWithI18n(<ConversationRoute />);
-    fireEvent.press(screen.getByText("I can't find you"));
+    await fireEvent.press(screen.getByText("I can't find you"));
     expect(mockHook.send).toHaveBeenCalledWith({ quickReply: 'cant_find_you' });
   });
 
   it('sends the draft without its edges and empties the field', async () => {
     reads();
     await renderWithI18n(<ConversationRoute />);
-    fireEvent.changeText(screen.getByLabelText('Message'), '  See you at 7  ');
-    fireEvent.press(screen.getByRole('button', { name: 'Send' }));
+    await fireEvent.changeText(screen.getByLabelText('Message'), '  See you at 7  ');
+    await fireEvent.press(screen.getByRole('button', { name: 'Send' }));
     expect(mockHook.send).toHaveBeenCalledWith({ body: 'See you at 7' });
     expect(screen.getByLabelText('Message').props.value).toBe('');
   });
@@ -167,7 +167,7 @@ describe('ConversationRoute: M42', () => {
     });
     await renderWithI18n(<ConversationRoute />);
     expect(screen.getByText('First')).toBeOnTheScreen();
-    fireEvent.press(screen.getByRole('button', { name: 'Retry' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Retry' }));
     expect(mockHook.resend).toHaveBeenCalledWith('b');
   });
 
@@ -195,39 +195,39 @@ describe('ConversationRoute: M42', () => {
   it('the header opens the person card and the trip; Back leaves; More opens the person card, which holds Report and Block', async () => {
     reads();
     await renderWithI18n(<ConversationRoute />);
-    fireEvent.press(screen.getByRole('button', { name: /Karim Haddad/ }));
+    await fireEvent.press(screen.getByRole('button', { name: /Karim Haddad/ }));
     expect(mockRouter.push).toHaveBeenLastCalledWith(`/person/${KARIM}`);
-    act(() => {
-      screen.getByRole('button', { name: /Karim Haddad/ }).props.onAccessibilityAction({
-        nativeEvent: { actionName: 'openTrip' },
-      });
+    await fireEvent(screen.getByRole('button', { name: /Karim Haddad/ }), 'accessibilityAction', {
+      nativeEvent: { actionName: 'openTrip' },
     });
     expect(mockRouter.push).toHaveBeenLastCalledWith(`/trip/${TRIP}`);
-    fireEvent.press(screen.getByRole('button', { name: 'More' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'More' }));
     expect(mockRouter.push).toHaveBeenLastCalledWith(`/person/${KARIM}`);
-    fireEvent.press(screen.getByRole('button', { name: 'Back' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Back' }));
     expect(mockRouter.back).toHaveBeenCalled();
   });
 
   it('loading, error with Try again, and not found (also a hidden member or a list param) as M68', async () => {
     mockUseConversation.mockReturnValue({ status: 'loading' });
     const loading = await renderWithI18n(<ConversationRoute />);
+    // S-LOAD shows after 300 ms (05 §4.1).
+    await act(() => jest.advanceTimersByTime(300));
     expect(screen.getByTestId('conversation-loading')).toBeOnTheScreen();
-    loading.unmount();
+    await loading.unmount();
     mockUseConversation.mockReturnValue({
       status: 'error',
       error: { code: 'network', params: {} },
       retrying: false,
     });
     const error = await renderWithI18n(<ConversationRoute />);
-    fireEvent.press(screen.getByRole('button', { name: 'Try again' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Try again' }));
     expect(mockHook.retry).toHaveBeenCalled();
-    error.unmount();
+    await error.unmount();
     reads({ conversation: { ...CONVERSATION, otherMember: null } });
     const hidden = await renderWithI18n(<ConversationRoute />);
     expect(screen.queryByText('Karim Haddad')).toBeNull();
     expect(screen.getByTestId('not-found')).toBeOnTheScreen();
-    hidden.unmount();
+    await hidden.unmount();
     mockParams.conversationId = [ID, ID];
     mockUseConversation.mockReturnValue({ status: 'notFound' });
     await renderWithI18n(<ConversationRoute />);

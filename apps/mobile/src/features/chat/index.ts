@@ -14,6 +14,7 @@ export {
   type RideSide,
 } from './quick-replies';
 export { ChatsScreen } from './screens/ChatsScreen';
+export { ConversationRoute } from './screens/ConversationRoute';
 export {
   ConversationScreen,
   type ChatReadOnly,

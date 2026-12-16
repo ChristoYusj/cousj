@@ -7,14 +7,15 @@
 // quickRepliesOpen, T−60 until arrival); the composer. A new message from the other member is announced,
 // politely and queued, while the screen is focused (05 M42 A11y): the messages already there when it opens
 // and my own sends are not. The list is a plain ScrollView, not inverted, so a screen reader reads it in
-// order (05 M42 A11y; paging older messages comes with list_messages).
+// order (05 M42 A11y; paging older messages comes with list_messages). Above the composer: a refusal of
+// the server, worded by the route, and the "Reconnecting…" line (B35 part 3c).
 import { useEffect, useRef } from 'react';
 import { AccessibilityInfo, KeyboardAvoidingView, Platform, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 import { formatDate, formatTime } from '../../../lib/time';
 import { useAppTheme } from '../../../theme/theme';
-import { ChatComposer, QuickReplies, StatusStrip } from '../../../ui';
+import { AppText, ChatComposer, QuickReplies, StatusStrip } from '../../../ui';
 import { ChatHeader, type ChatTrip } from '../components/ChatHeader';
 import { MessageThread, type ChatMessage } from '../components/MessageThread';
 import { quickReplyKey, quickReplySet, type QuickReplyCode, type RideSide } from '../quick-replies';
@@ -46,6 +47,10 @@ export interface ConversationScreenProps {
   onMore: () => void;
   /** False while another screen covers this one: nothing is announced then. */
   focused?: boolean;
+  /** Why the server refused the last send, already worded (B35 part 3c): an error strip above the composer. */
+  refusal?: string;
+  /** The topic has been away 5 s: the subtle "Reconnecting…" line (05 M42 S-OFF). */
+  reconnecting?: boolean;
 }
 
 export function ConversationScreen({
@@ -67,6 +72,8 @@ export function ConversationScreen({
   onOpenTrip,
   onMore,
   focused = true,
+  refusal,
+  reconnecting = false,
 }: ConversationScreenProps) {
   const theme = useAppTheme();
   const { t } = useTranslation();
@@ -124,8 +131,23 @@ export function ConversationScreen({
           onRetry={readOnly === null ? onRetry : undefined}
         />
       </ScrollView>
+      {reconnecting ? (
+        <AppText
+          role="caption"
+          accessibilityLiveRegion="polite"
+          style={{ color: theme.colors.onSurfaceVariant, textAlign: 'center' }}
+          testID="chat-reconnecting"
+        >
+          {t('chat.reconnecting')}
+        </AppText>
+      ) : null}
       {readOnly === null ? (
         <View style={{ paddingBottom: bottom }}>
+          {refusal === undefined ? null : (
+            <View style={{ paddingHorizontal: theme.space['4'], paddingTop: theme.space['2'] }}>
+              <StatusStrip kind="error" text={refusal} testID="chat-refusal" />
+            </View>
+          )}
           {quickReplies ? (
             <QuickReplies
               replies={replies}
