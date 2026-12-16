@@ -19,6 +19,7 @@ const CONFIG: PublicConfig = {
   provider: 'keycloak',
   minVersion: { android: '1.0.0', ios: '1.0.0' },
   maintenance: false,
+  supportEmail: null,
 };
 
 const PREFIX = 'provider: ';

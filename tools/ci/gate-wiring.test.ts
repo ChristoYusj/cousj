@@ -18,7 +18,7 @@ import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
 import { LOCAL_CLIENT_SECRET } from '../keycloak/realm.ts';
-import { decide } from './ci-ok.ts';
+import { decide, RUNNING_LIMIT_MS } from './ci-ok.ts';
 import config from '../vitest.config.ts';
 
 const repoFile = (path: string): string =>
@@ -365,6 +365,16 @@ describe('pr-checks.yml: an edit of the title or description runs ci-ok alone', 
     const gate = steps.find((step) => step.run === 'node tools/ci/ci-ok.ts');
     expect(title?.if).toBe("github.event_name == 'pull_request'");
     expect(gate).not.toHaveProperty('if');
+  });
+
+  // Wed 16 Dec 2026 (#300): an edit made while the code run on its head is still going waits for that run in
+  // tools/ci/ci-ok.ts, so the script, not the job's time limit, must decide: the job outlives the script's limit.
+  it("gives ci-ok a time limit beyond the edit's wait, so ci-ok.ts decides before the job is cancelled", () => {
+    const limit = (workflow.jobs['ci-ok'] as { 'timeout-minutes'?: number } | undefined)?.[
+      'timeout-minutes'
+    ];
+    expect(limit).toBeGreaterThanOrEqual(RUNNING_LIMIT_MS / 60_000 + 5);
+    expect(limit).toBeLessThanOrEqual(60);
   });
 
   it('gives ci-ok only the read permissions it uses', () => {

@@ -11,6 +11,8 @@ import {
   type PushPermission,
   type PushPort,
   type PushRegistrar,
+  type PushTap,
+  type PushTapPort,
 } from './push';
 import { getSupabase } from './supabase';
 
@@ -92,6 +94,67 @@ export function expoPushPort(): PushPort {
       };
     },
   };
+}
+
+/** A response that is a tap on the push itself (not an action button or a dismissal), as a PushTap. */
+function tapOf(response: unknown): PushTap | null {
+  if (typeof response !== 'object' || response === null) return null;
+  const { actionIdentifier, notification } = response as {
+    actionIdentifier?: unknown;
+    notification?: { request?: { identifier?: unknown; content?: { data?: unknown } } } | null;
+  };
+  if (actionIdentifier !== Notifications.DEFAULT_ACTION_IDENTIFIER) return null;
+  const identifier = notification?.request?.identifier;
+  if (typeof identifier !== 'string') return null;
+  return { key: identifier, data: notification?.request?.content?.data ?? null };
+}
+
+/**
+ * The taps on delivered pushes (05 §11 Tap; B25): the push's data is read by the shell, never logged. One
+ * delivery is handed over once for the port's life (the app's run): the library keeps its last response, warm
+ * taps included, so a tap the listener opened would otherwise come back as the "launch" tap of a later sign-in
+ * (lane review, 15 Dec 2026). Each tap handed over is also cleared from the library.
+ */
+export function expoTapPort(): PushTapPort {
+  const handed = new Set<string>();
+  const hand = (tap: PushTap | null): PushTap | null => {
+    if (tap === null) return null;
+    try {
+      Notifications.clearLastNotificationResponse();
+    } catch {
+      // The library's own store; nothing else to do.
+    }
+    if (handed.has(tap.key)) return null;
+    handed.add(tap.key);
+    return tap;
+  };
+  return {
+    onTap(listener) {
+      const subscription = Notifications.addNotificationResponseReceivedListener((response) => {
+        const tap = hand(tapOf(response));
+        if (tap !== null) listener(tap);
+      });
+      return {
+        remove: () => {
+          subscription.remove();
+        },
+      };
+    },
+    takeLaunchTap() {
+      try {
+        return Promise.resolve(hand(tapOf(Notifications.getLastNotificationResponse())));
+      } catch {
+        return Promise.resolve(null);
+      }
+    },
+  };
+}
+
+let sharedTaps: PushTapPort | null = null;
+/** The app's tap port, made on first use. */
+export function appPushTaps(): PushTapPort {
+  sharedTaps ??= expoTapPort();
+  return sharedTaps;
 }
 
 /** The EAS project of the build (app.config.ts `extra.eas.projectId`), or null where it has none. */

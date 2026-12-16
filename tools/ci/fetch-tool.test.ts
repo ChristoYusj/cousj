@@ -1,3 +1,5 @@
+import { createServer, type Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import type * as Fs from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -15,6 +17,7 @@ import {
   archiveCopy,
   install,
   pinFindings,
+  RETRY_DELAYS_MS,
   selectAsset,
   sha256Hex,
   sharedToolDir,
@@ -918,5 +921,140 @@ describe('install, keeping the verified archive (B02a setup-tools, T12)', () => 
     );
     expect(existsSync(join(out, 'deno'))).toBe(false);
     expect(existsSync(join(out, 'deno.archive'))).toBe(true);
+  });
+});
+
+// CI outages (Wed 16 Dec 2026): a 5xx or a 429 from the release host, or a reset connection, failed the whole job.
+// A planted failure: a real local HTTP server answers the first tries with an error, then with the asset.
+describe('install, a download that fails for a moment (CI outages, Wed 16 Dec 2026)', () => {
+  const bytes = new TextEncoder().encode('#!/bin/sh\necho tool\n');
+  type Answer = number | 'reset';
+  let server: Server | undefined;
+  afterEach(async () => {
+    await new Promise<void>((done) => {
+      if (server === undefined) done();
+      else
+        server.close(() => {
+          done();
+        });
+    });
+    server = undefined;
+  });
+
+  /** Serves `answers` in order, then the asset; returns the asset's url and the requests it saw. */
+  const serve = async (answers: Answer[]): Promise<{ url: string; requests: () => number }> => {
+    let seen = 0;
+    server = createServer((request, response) => {
+      const answer = answers[seen];
+      seen += 1;
+      if (answer === 'reset') {
+        request.socket.destroy();
+        return;
+      }
+      response.writeHead(answer ?? 200);
+      response.end(answer === undefined ? bytes : 'outage');
+    });
+    await new Promise<void>((done) => server?.listen(0, '127.0.0.1', done));
+    const { port } = server.address() as AddressInfo;
+    return { url: `http://127.0.0.1:${String(port)}/tool`, requests: () => seen };
+  };
+  const pinned = (url: string, sha256 = sha256Hex(bytes)): unknown => ({
+    version: 1,
+    binaries: {
+      tool: {
+        version: '1.2.3',
+        assets: {
+          [`${process.platform}-${process.arch}`]: { url, sha256, archive: 'none', bin: 'tool' },
+        },
+      },
+    },
+  });
+  const noWait = (waits: number[]) => ({
+    delaysMs: RETRY_DELAYS_MS,
+    sleep: (ms: number) => {
+      waits.push(ms);
+      return Promise.resolve();
+    },
+    log: () => undefined,
+  });
+
+  it('retries a 503, a 429 and a reset connection, then installs the verified asset', async () => {
+    const { url, requests } = await serve([503, 429, 'reset']);
+    const dir = mkdtempSync(join(tmpdir(), 'install-'));
+    const waits: number[] = [];
+    const target = await install(
+      pinned(url),
+      'tool',
+      dir,
+      extractTarGz,
+      false,
+      writeFileSync,
+      noWait(waits),
+    );
+    expect(readFileSync(target, 'utf8')).toBe('#!/bin/sh\necho tool\n');
+    expect(requests()).toBe(4);
+    expect(waits).toEqual([...RETRY_DELAYS_MS]);
+  });
+
+  it('waits longer each time and retries 3 times at most', () => {
+    expect(RETRY_DELAYS_MS).toHaveLength(3);
+    expect(RETRY_DELAYS_MS[0]).toBeGreaterThan(0);
+    expect(RETRY_DELAYS_MS[1]).toBeGreaterThan(RETRY_DELAYS_MS[0] ?? 0);
+    expect(RETRY_DELAYS_MS[2]).toBeGreaterThan(RETRY_DELAYS_MS[1] ?? 0);
+  });
+
+  it('gives up after 4 tries with the last status, and writes nothing', async () => {
+    const { url, requests } = await serve([503, 500, 429, 504, 503]);
+    const dir = mkdtempSync(join(tmpdir(), 'install-'));
+    const waits: number[] = [];
+    await expect(
+      install(pinned(url), 'tool', dir, extractTarGz, false, writeFileSync, noWait(waits)),
+    ).rejects.toThrow('tool: download failed, HTTP 504 (4 tries)');
+    expect(requests()).toBe(4);
+    expect(existsSync(join(dir, 'tool'))).toBe(false);
+  });
+
+  it('never retries a 404 or another 4xx: the pin names a file that is not there', async () => {
+    const { url, requests } = await serve([404]);
+    const dir = mkdtempSync(join(tmpdir(), 'install-'));
+    const waits: number[] = [];
+    await expect(
+      install(pinned(url), 'tool', dir, extractTarGz, false, writeFileSync, noWait(waits)),
+    ).rejects.toThrow('tool: download failed, HTTP 404');
+    expect(requests()).toBe(1);
+    expect(waits).toEqual([]);
+  });
+
+  it('keeps the SHA-256 check after a retry, and never retries a mismatch', async () => {
+    const { url, requests } = await serve([503]);
+    const dir = mkdtempSync(join(tmpdir(), 'install-'));
+    const waits: number[] = [];
+    await expect(
+      install(
+        pinned(url, 'b'.repeat(64)),
+        'tool',
+        dir,
+        extractTarGz,
+        false,
+        writeFileSync,
+        noWait(waits),
+      ),
+    ).rejects.toThrow('tool: SHA-256 mismatch');
+    expect(requests()).toBe(2);
+    expect(existsSync(join(dir, 'tool'))).toBe(false);
+  });
+
+  it('says each retry in one fixed line, the status and the wait, never the body', async () => {
+    const { url } = await serve([503]);
+    const dir = mkdtempSync(join(tmpdir(), 'install-'));
+    const lines: string[] = [];
+    const retry = {
+      ...noWait([]),
+      log: (line: string) => {
+        lines.push(line);
+      },
+    };
+    await install(pinned(url), 'tool', dir, extractTarGz, false, writeFileSync, retry);
+    expect(lines).toEqual([`fetch-tool: tool: download failed (HTTP 503), retry 1 of 3 in 5 s`]);
   });
 });
