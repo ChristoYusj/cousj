@@ -764,6 +764,115 @@ signal)`, settled as the other writes: the parsed answer, the server's error (in
   completes. The first completed ride, and the first drive in which someone rode, earn the Verified mark. The driver
   can interrupt a running trip: a breakdown, accident or emergency goes to staff, any other reason counts as the
   driver's late cancel. No money moves.
+- The allowlisted lander (B02a, process): `/land` and its records count only the student's account, as OWNER on
+  the personal repository or MEMBER on an organisation's (by login and account id), ready for the merge queue.
+- B30: Home's "Where to?" card at rest (M11, `WhereToCard`): Where to? opens M22 and Offer a ride the publish
+  flow. The map, the bell, the next ride and the attention line come later (B14b, the inbox, get_home).
+- B24: the sign-in routes: `(auth)/welcome` (M02) runs the system-browser sign-in from the signed-out
+  state (busy until the answer, cancelled, refused, offline or S-ERR with Try again) and `auth/callback` (M03)
+  completes a callback the router receives, once, then goes where the boot gate says; neither keeps the splash
+  up past the gate's 10 s limit. Signed out now shows M02 instead of M68.
+- B38 pickup code (security-critical): each booking has a 4-digit code made by the server and shown only to its
+  passenger (`get_pickup_code`); the driver types it at the pickup (`submit_pickup_code`, five tries). Only a seat
+  boarded by code earns the "✓ Verified" mark, for its passenger and its driver; « Arrived », « I've arrived
+  safely » and the auto-close no longer verify a seat nobody proved. « Absent » after the passenger's « I'm on
+  board » opens a contest.
+- B28 (part 3a, the typed calls): `listCampuses` (the active campuses by `sort`, the picker's columns only),
+  `publishTrip` (one-off; no price, car, instant booking, notes or repeat is sent), `getTrip` (the driver's
+  page) and `recordConsent` (a grant at the text version shown), each answer parsed by `@cousj/schemas`.
+- B28 (part 3b, the last publish pages), fed by props: M20, the review ("3 of 3", the facts as rows, the
+  visibility notice, Publish busy while it runs), M38, the live-location consent sheet (the published notice in
+  full in a scrolling box, Share my location only once it has come, Not now records nothing) and M21, the
+  Published page (Find passengers now and Add the return trip only where their screens exist). `ConfirmSheet`
+  takes a content slot and a disabled action.
+- B36 (part 4a, typed calls): `listMyTrips`, `getCancelTerms`, `cancelBooking`, `cancelTrip`, `updateTrip`,
+  `getLastTripChange` and `acknowledgeTripChange` in `@cousj/api-client`, each answer parsed by `@cousj/schemas`.
+- B15 (part 3c, trip-quote's database side, 03 §4.3): `public.begin_trip_quote`, the member's own call before a
+  quote (an active member, the mode, an active campus, the direction, the pin inside the area, 30 a minute; it
+  answers only the caller's id), and `svc.quote_context`, the function's read of the campus end, the settings, the
+  holidays around the departure and the label of the driver's end; the settings `route.max_snap_m`,
+  `route.min_distance_m`, `route.simplify_tolerance_m`, `route.osrm_dataset_version` and `limits.quotes_per_min`.
+- B25 (push registration, part 2, the app's logic): `apps/mobile/src/lib/push.ts` creates Android's five core
+  channels before any prompt (trip updates, requests, reminders and messages high; account default), registers
+  at each boot only when notifications are already on (never a prompt of its own), asks just in time (channels,
+  the phone's prompt unless denied for good, then the registration), fetches Expo's token afresh when the phone's
+  token changes, and unregisters at sign-out, best effort under 3 s, after letting a registration on its way
+  land (holding only the newest token); nothing registers while a sign-out runs, a second sign-out joins the
+  first, and a registration still on its way when sign-out starts is aborted and its token unregistered inside the
+  same 3 s. The native module is a port, so the adapter over expo-notifications and the wiring come with part 3.
+  The token is held in memory only.
+- B35 (part 1a, the chat tables): `conversations`, the 1:1 thread of one booking, and `messages`, text or a quick
+  reply from a fixed list, read by the thread's two members only and by neither while a block separates them. A
+  confirmed booking opens its thread, read-only a week after the trip's window (S0-126) and deleted 30 days after it; a
+  cancellation makes it read-only 2 h later. Two members with a thread see each other's profile and card. The
+  fixtures gain C1, Ccx and Cblk with their messages. Sending and reading come in later parts.
+- B15 (part 3d, the `trip-quote` Edge Function, 03 §4.3): mode `publish` checks the member through
+  `begin_trip_quote`, snaps and routes the pin with OSRM (2 s, one retry) or falls back to the straight-line
+  estimate, plans the times with the ETA model and the holidays, and stores the quote; the errors `pin_off_road`
+  and `route_too_short` with their English strings; `@cousj/api-client`'s `quotePublish` and `@cousj/schemas`'
+  `parsePublishQuote` for the app.
+- B31: the typed request calls (`createRideRequest`, `withdrawRideRequest`, idempotent by the caller's key) and
+  `getTrip`'s requester page (`parseRequesterTrip`: the caller's own request, the trip's ends, the other riders' stops
+  as the search shows them).
+- B35 (part 1b, the chat topic): the `conversation:<id>` Realtime topic. Its two members join it (nobody else, and
+  neither once a block separates them), and each new message sends `message.created` with the message's id alone,
+  so the text is fetched under RLS and never travels on Realtime.
+- B25 (push registration, part 3a, the native side; ADR 0014): the app depends on expo-notifications 57.0.25
+  and expo-device 57.0.2. 08 §16.2 is amended with the student's yes: the guards also allow `POST_NOTIFICATIONS`
+  and Firebase Cloud Messaging's `WAKE_LOCK`, `ACCESS_NETWORK_STATE` and c2dm `RECEIVE`; `app.config.ts`
+  removes `RECEIVE_BOOT_COMPLETED` and ShortcutBadger's twenty badge permissions, and both guards still refuse
+  them. The iOS privacy manifest declares the `DeviceID`; `aps-environment` is production in staging and
+  production builds; `native-guard` refuses any iOS background mode.
+- B28 (part 3c, the publish logic): M17's point comes back through `lib/pin-result.ts` (to 5 decimals); the
+  publish quote is asked after 500 ms of quiet and belongs to its request only; Publish keeps one key across
+  the consent, a new quote and a retry, opens M38 on `live_consent_required` and M08 on
+  `driver_attestation_required`; `useActiveCampuses` in a new `campuses` feature, shared with M22.
+- B28 (part 3d, the publish routes): `(app)/publish` (M16, M19, M20, M21) on one draft in memory, wired to
+  `publish_trip` and `record_consent`; M21 replaces the stack, so back never reaches a second Publish; Done
+  opens the trip and Add the return trip starts M16 from the campus. The quote waits for B15's client.
+- B02a: the app is linked to the Expo project `@cousj/cousj` (`owner` and `extra.eas.projectId` in `app.config.ts`).
+- B35 (part 2a, sending a message): `send_message` writes a line or a quick reply of the sender's side in one of
+  their threads, once per `client_msg_id`, within 30 a minute per thread and 300 a day, until the thread turns
+  read-only; the other member is told with a generic notification. A suspended member still reads their threads
+  but cannot write; a banned member reads none.
+- B35 (part 2b, reading the chat): `list_conversations` gives the member's threads for the Chats tab, open ones
+  first and newest first, each with the other member, the trip, the last message and the unread count;
+  `list_messages` pages one thread, newest first, and fetches what came after a Realtime signal;
+  `mark_conversation_read` moves the member's read mark forward, never back. A suspended member still reads.
+- B35 (part 2c, the community rules): a chat line holding a term of the moderators' word list
+  (`moderation.denylist`, empty as shipped) is refused with a visible error and not stored; whole words only,
+  whatever the case, the punctuation and the spacing.
+- B35 (part 3a): the chat's typed calls and the conversation topic in `@cousj/api-client` and `@cousj/schemas`
+  (`listConversations`, `listMessages`, `markConversationRead`, `sendMessage`, `subscribeConversation`).
+- B25 (push registration, part 3, the app side): `lib/push-native.ts` is the PushPort over expo-notifications
+  (no token on a simulator; iOS is never asked for the badge; the Expo project id comes from `extra.eas.projectId`)
+  and the app's one registrar; the signed-in shell registers at each boot (`usePushRegistration`), and both
+  interim sign-outs unregister the token first (05 §6.1 step 1). Suites that render the shell take a do-nothing
+  registrar (`src/test/push-stub.ts`).
+- B35 (part 3b): the Chats tab lists the member's chats (M14), open ones then past ones, refreshed when the tab
+  comes back into focus.
+- B33 (the request's quote numbers, issue #216): a request's detour, pickup and arrival estimates are no longer
+  readable from the table by its passenger, since they are measured over the other riders' stops; only an insert
+  quote the trip's driver asked for can be accepted.
+- B35 (part 3c): the conversation screen (M42) opens at `/chat/<id>`: it reads the thread, shows new messages as they
+  come, sends text and the trip-day quick replies with Retry for a failed send, marks the thread read, says
+  "Reconnecting…" when the live line drops, and says why the server refused a message.
+- B33 (part 2d, the cut line; doc item 19 (f)): `search_trips` returns a trip with riders' stops again, but its
+  line only outside every stop circle (`private.stop_view`'s areas, in every visibility mode), as `route_parts`
+  (encoded polylines in order, in place of `route`); the corridor, the detour, the fraction and the estimated pickup
+  are measured on that cut line. A trip with a removed stop stays out of search. `20261216022000_b33_search_cut.sql`.
+- B33 (the races, T-RACE-1 to 3): 14 live races of accept, decline, withdraw, publish and the minute tick run in
+  `int:test`, among them twenty accepts at once on the last seat giving exactly one booking.
+- B30: "Where to?" (M22) and the results (M23) wired to the server: the campuses and recent campuses, the point from
+  the pin picker, one search per Search, the loading rows; the find session keeps the rows for the trip page and is
+  dropped on sign-out. Post my request (M24) waits for B32, so the results draw no bar until then.
+- B31: the request and withdraw hooks (10 s limit, one idempotency key per thing asked, one send per tap) and the
+  ModalSheet that M27 opens in.
+- B35 (part 3d): the conversation screen loads earlier messages from the top of the thread, shows "Read" with a
+  double check once the other member has read my message, and holds messages sent without network as pending,
+  sending them again by themselves, in order, when the connection comes back.
+- B31: the trip page for a passenger (M26): Request a seat (M27, from the searched point, with a note), Request
+  pending and Withdraw request, the driver's card (M35), and "This trip is no longer available." when it is gone.
 
 ### Changed
 
@@ -864,6 +973,14 @@ signal)`, settled as the other writes: the parsed answer, the server's error (in
   `pr-checks.yml`, so `static`, `unit` and `db` run on `main`. It runs only when `main` moved since the
   last green run (lighter option; its `gate` job, `tools/ci/nightly-gate.ts`): at most about 20 min a
   night, nothing on nights with no merge after a green nightly.
+- Note files (B02a, process): a pull request no longer edits `CHANGELOG.md`, `docs/AI-USAGE.md`,
+  `docs/decisions-log.md` or `docs/steps-status.yaml`; it writes its own `docs/notes/<name>.md`. `pnpm docs:fold`
+  appends the landed notes to the logs in a fold pull request, `docs:check` refuses a row or a status written there by
+  hand, a landed note edited and two notes that disagree on a status, and `pnpm docs:adopt <name>` moves a branch's
+  hand-written rows into a note.
+- `/land` (B02a, process): the merge step uses a short-lived token of the student's GitHub App `cousj-lander`,
+  minted only after every guard passes, so an enqueue starts the merge queue's checks; reads and refusal comments
+  keep the job's token, now read-only on contents.
 
 ### Fixed
 
