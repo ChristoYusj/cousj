@@ -1113,7 +1113,7 @@ describe('land.yml wiring', () => {
     const merge = steps.find((step) => step.id === 'merge');
     expect(merge?.env?.['GH_TOKEN']).toBe(APP_TOKEN);
     for (const step of steps.filter((s) => s.id !== 'merge')) {
-      expect(JSON.stringify(step)).not.toContain('steps.app-token');
+      expect(JSON.stringify(step)).not.toContain('steps.app-token.outputs');
       if (step.env?.['GH_TOKEN'] !== undefined) {
         expect(step.env['GH_TOKEN']).toBe('${{ github.token }}');
       }

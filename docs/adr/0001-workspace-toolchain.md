@@ -197,3 +197,23 @@ CLI pulls the same tags from `public.ecr.aws`). Each is past the 7-day age on We
 
 None of these is pinned by us (only `supabase/postgres` is in `images.lock`); they run only on the local stack
 and in CI's `db` job (`supabase start -x vector,logflare,studio`), and none has a licence or cost of its own to add.
+
+## Amended Wed 16 Dec 2026 (B02a, the lander App)
+
+`/land` enqueued pull requests with the job's own `GITHUB_TOKEN`, and GitHub starts no workflow from that token's
+events, so a merge group never got its `merge_group` run of `pr-checks` and left the queue on a timeout (#281). The
+student chose a GitHub App (Wed 16 Dec 2026): `cousj-lander`, created and installed by the student on this repository
+only, with contents and pull requests write and metadata read, and no workflows permission (a pull request that
+changes a workflow file is still merged by the student). Its client id is the repository variable
+`LAND_APP_CLIENT_ID` and its private key the secret `LAND_APP_PRIVATE_KEY`, both set by the student. In `land.yml`
+only the merge step uses its token: the action below mints it only once `tools/ci/land.ts` has passed every guard,
+for this repository and those two scopes, masks it in the log and revokes it when the job ends. Every read and every
+refusal comment keeps the job's token, now `contents: read` and `pull-requests: write`.
+
+| Action                            | Version (pinned)                                                    | Used for                                                       | Licence | Cost |
+| --------------------------------- | ------------------------------------------------------------------- | -------------------------------------------------------------- | ------- | ---- |
+| `actions/create-github-app-token` | v3.4.0 `f418cff3…` (the tag's commit, 18 Nov 2026; Node 24 runtime) | the lander App's short-lived token for `land.yml`'s merge step | MIT     | $0   |
+| GitHub App `cousj-lander`         | —                                                                   | the identity that merges or enqueues for `/land`               | —       | $0   |
+
+v3.4.0 was the newest non-beta release, past the 14-day age on Wed 16 Dec 2026 (`git ls-remote` of the
+action's repository; v3.5.0-beta skipped). Its `client-id` input replaces the deprecated `app-id`.
