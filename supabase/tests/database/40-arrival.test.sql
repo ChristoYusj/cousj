@@ -121,7 +121,7 @@ begin
   update public.trip_stops set status = 'pending' where booking_id = 'a3300000-0000-4000-8000-000000000001';
   update public.bookings set status = p_b1::public.booking_status, status_before_dispute = null, completed_at = null,
     arrival_source = null, boarded_at = case when p_b1 = 'boarded' then p_dep end, at_pickup_at = null,
-    absent_marked_at = null, driver_no_show_reported_at = null,
+    absent_marked_at = null, driver_no_show_reported_at = null, pickup_code_at = null,
     cancelled_at = case when p_b1 like 'cancelled%' then now() end, cancel_reason_code = null,
     cancel_reason_text = null, cancel_lead_s = null, late_cancel = null
   where id = 'a3300000-0000-4000-8000-000000000001';
@@ -156,6 +156,18 @@ begin
   where s.booking_id = b.id and b.id = 'a3300000-0000-4000-8000-0000000000b2';
   update public.trips set seats_booked = seats_booked + case when p_status in ('confirmed', 'boarded') then 1 else 0 end
   where id = 'a2800000-0000-4000-8000-000000000001';
+  set local session_replication_role = origin;
+end;
+$$;
+
+-- The driver typed this seat's pickup code (as the owner): only a seat boarded by code earns its passenger the
+-- Verified mark, and only a drive with one earns its driver the mark (DL-19, decisions log 16 Dec 2026;
+-- 41-pickup-code.test.sql proves the code itself and the seats that earn nothing).
+create function pg_temp.by_code(p_booking uuid) returns void
+language plpgsql as $$
+begin
+  set local session_replication_role = replica;
+  update public.bookings set pickup_code_at = now() where id = p_booking;
   set local session_replication_role = origin;
 end;
 $$;
@@ -218,6 +230,7 @@ select matches(pg_temp.run_as('U-DRV', $$select public.report_arrival('a2800000-
     '{}', true)$$), '^PT400:invalid_input$', 'a booking of another trip (T2): invalid_input');
 
 -- 3. The confirmed early tap (T-ARR-1, T-ARR-8, BK-6, TR-6, T-VER-2).
+select pg_temp.by_code('a3300000-0000-4000-8000-000000000001');
 select is(pg_temp.run_as('U-DRV', $$select public.report_arrival('a2800000-0000-4000-8000-000000000001', null,
     'driver_tap', 'c6000000-0000-4000-8000-000000000001', now() + interval '1 hour',
     '{"dist_bucket": "le150", "acc_bucket": "le20"}', true)$$), 'ok', 'confirmed, the early tap is stored');
@@ -254,6 +267,8 @@ select matches(pg_temp.run_as('U-DRV', $$select public.report_arrival('a2800000-
 -- 4. « Dropped off » (a list), then « I've arrived safely » from the last passenger (TR-6 by the passenger).
 select pg_temp.fresh(now() - interval '30 minutes', 'in_progress', 'boarded');
 select pg_temp.add_b2('boarded');
+select pg_temp.by_code('a3300000-0000-4000-8000-000000000001');
+select pg_temp.by_code('a3300000-0000-4000-8000-0000000000b2');
 select is(pg_temp.result_as('U-DRV', $$select public.report_arrival('a2800000-0000-4000-8000-000000000001',
     array['a3300000-0000-4000-8000-0000000000b2'::uuid], 'driver_tap', 'c6000000-0000-4000-8000-000000000003',
     null)$$),
@@ -363,6 +378,8 @@ select is(pg_temp.events('a3300000-0000-4000-8000-000000000001', 'arrived'), 0, 
 -- 6. The auto-close (03 §6 auto-close, TR-6 by the cron, T-ARR-6's auto-close part, T-VER-2).
 select pg_temp.fresh(now() - interval '30 minutes', 'in_progress', 'boarded');
 select pg_temp.add_b2('confirmed');
+select pg_temp.by_code('a3300000-0000-4000-8000-000000000001');
+select pg_temp.by_code('a3300000-0000-4000-8000-0000000000b2');
 select is(private.job_auto_close((pg_temp.t1()).planned_arrival_at + interval '119 minutes'), 0,
   'before the planned arrival + 2 h nothing closes');
 select is((pg_temp.t1()).status::text, 'in_progress', 'T1 still runs');
@@ -393,6 +410,7 @@ select is(pg_temp.events(null, 'auto_closed'), 1, 'with its trip-level event onl
 
 -- 7. job_complete_trips (TR-8, T-VER-3): 24 h after the arrival, every seat final, nothing open.
 select pg_temp.fresh(now() - interval '30 minutes', 'in_progress', 'boarded');
+select pg_temp.by_code('a3300000-0000-4000-8000-000000000001');
 select is(pg_temp.run_as('U-DRV', $$select public.report_arrival('a2800000-0000-4000-8000-000000000001', null,
     'driver_tap', 'c6000000-0000-4000-8000-000000000006', null)$$), 'ok', 'U-DRV taps « Arrived »');
 select is(private.job_complete_trips(now() + interval '23 hours'), 0, 'inside the contest window: nothing');

@@ -239,6 +239,10 @@ select 'a3800000-0000-4000-8000-0000000000d1', 'passenger_no_show', b.trip_id, b
   b.driver_id, 'i_was_there', now() + interval '1 day'
 from public.bookings as b where b.id = 'a3300000-0000-4000-8000-000000000001';
 
+-- B38 pickup code (02 §6.4.6): PC1, B1's code, as get_pickup_code would make it. Fictitious.
+insert into private.pickup_codes (booking_id, code)
+values ('a3300000-0000-4000-8000-000000000001', '4821');
+
 -- B15 slice (02 §6.4.2): Q0, U-DRV's publish quote from the Kaslik corner to CST, 10 minutes valid. Written as
 -- the owner, as svc.store_route_quote would write it; nobody but the server reads it. It is for the departure
 -- the publish tests send, in three days at 07:30 Beirut time: publish_trip refuses a quote made for another

@@ -323,6 +323,26 @@ rpcs:
   # to?" recent campuses. The call is a search to CST tomorrow by 08:00 from a pin near the Kaslik corner. The
   # rules rows and the persona-specific results (U-BLK never gets T1, the CST and CSM rows of 02 §12.1) are proven
   # by supabase/tests/database/21-search-trips.test.sql and 22-recent-campuses.test.sql.
+  begin_trip_quote: # B15 part 3c; 03 §4.3: the trip-quote Edge Function calls it with the member's own token
+    call: >-
+      public.begin_trip_quote('publish', (select c.id from public.campuses as c where c.code = 'CST'), 'to_campus',
+      33.92353, 35.59512)
+    # Every active member, as search_trips (03 §4.3: publish = a driver; publish_trip checks the attestation).
+    allow: [U-DRV, U-ACC, U-REQ, U-INV, U-PIN, U-UNR, U-BLK, U-PAST, U-CXL, MOD, ADM]
+    deny:
+      anon: '42501'
+      U-NEW: account_inactive # 03 §1.2: an active member (onboarding_incomplete)
+      U-SUS: account_inactive # 02 §12.1
+      U-BAN: account_inactive # 02 §12.1
+      svc: '42501'
+    others: account_inactive
+    rules:
+      mode_other_than_publish: invalid_input # the other modes come with their steps
+      campus_closed_missing_or_null: not_found # DL-18
+      direction_not_to_or_from_campus: invalid_input
+      pin_not_lat_lng: invalid_input
+      pin_outside_lebanon_or_not_1_to_100_km: pin_out_of_area # 04 E11
+      more_than_limits_quotes_per_min_a_minute: rate_limited # 03 §4.3
   search_trips:
     call: >-
       public.search_trips('to_campus', (select c.id from public.campuses as c where c.code = 'CST'), 33.97, 35.60,
@@ -561,8 +581,9 @@ rpcs:
     others: not_found # B1's passenger included: only the driver marks « Absent »
     rules:
       no_client_event_id: invalid_input
-      not_confirmed: invalid_state # a boarded seat or a second « Absent » included
+      not_confirmed: invalid_state # a seat boarded by code or by the driver, or a second « Absent », included
       on_a_driver_no_show_booking: outcome disputed # BK-13, a system dispute at once
+      after_the_passengers_own_on_board_tap: outcome disputed # BK-13 since 16 Dec 2026 (41-pickup-code.test.sql)
       replay_of_the_same_client_event_id: ok # the current state, nothing stored
   report_driver_no_show: # 03 §4.7 BK-8: the booking's passenger, from the pickup + 15 min
     call: "public.report_driver_no_show('a3300000-0000-4000-8000-000000000001', 'c5000000-0000-4000-8000-0000000000aa')"
@@ -653,6 +674,40 @@ rpcs:
     rules:
       no_client_event_id_a_reason_outside_the_four_or_a_note_over_500: invalid_input
       replay_of_the_same_client_event_id: ok
+  # B38 pickup code (03 DL-19, §3.5 BK-5, §4.7; the student's decision of Wed 16 Dec 2026; drafted by Claude from
+  # 03 §4.7's callers): the passenger reads the code, the driver types it. PC1 is B1's planted code. The rules rows
+  # are proven by supabase/tests/database/41-pickup-code.test.sql.
+  get_pickup_code: # 03 §4.7: the booking's passenger only, while the seat is live
+    call: "public.get_pickup_code('a3300000-0000-4000-8000-000000000001')"
+    allow: [U-ACC] # B1's passenger
+    deny:
+      anon: '42501'
+      svc: '42501'
+      U-NEW: account_inactive
+      U-SUS: account_inactive
+      U-BAN: account_inactive
+    others: not_found # the driver included: only the passenger ever reads the code
+    rules:
+      seat_not_confirmed_or_boarded: invalid_state
+      used_or_locked: ok # code null, code_state used or locked
+  submit_pickup_code: # 03 §4.7 BK-5 by code: the trip's driver, from the pickup − 15 min
+    call: "public.submit_pickup_code('a3300000-0000-4000-8000-000000000001', '4821',
+      'c9000000-0000-4000-8000-0000000000aa')"
+    allow: []
+    deny:
+      anon: '42501'
+      svc: '42501'
+      U-DRV: invalid_state # T1 is not boarding yet (BK-5's guard)
+      U-NEW: account_inactive
+      U-SUS: account_inactive
+      U-BAN: account_inactive
+    others: not_found # B1's passenger included
+    rules:
+      no_client_event_id_or_a_code_not_four_digits: invalid_input # costs no try
+      a_wrong_code: ok # matched false, the try kept (a result, not an error)
+      five_wrong_codes_or_boarded_by_the_driver_without_code: invalid_state
+      before_pickup_minus_15_min: too_early
+      replay_of_the_same_client_event_id: ok # costs no second try
   # B33 part 2c (03 §1.3, §1.4, §3.4 RQ-3, RQ-5, RQ-6, §4.5): the driver declines a pending request. The rules rows
   # are proven by supabase/tests/database/29-decline.test.sql. Who may call it: suggested; waits for the student
   # (doc item 21). No reason code is taken: it would sit where the passenger reads it (waits for the student).
@@ -907,6 +962,19 @@ rpcs:
     rules:
       a_missing_or_malformed_key: null # no row: trip-quote asks OSRM
       a_hit_touches_last_used_at: last_used_at = now()
+  svc.quote_context: # B15 part 3c; 03 §4.3: trip-quote's read with the service key, after begin_trip_quote
+    # The campus comes through get_trip_for_quote, since the service role reads no table.
+    call: >-
+      svc.quote_context((svc.get_trip_for_quote('a2800000-0000-4000-8000-000000000001') ->> 'campus_id')::uuid,
+      33.92353, 35.59512, now() + interval '1 day')
+    allow: [svc]
+    deny:
+      anon: '42501'
+    others: '42501'
+    rules:
+      campus_closed_missing_or_null: not_found
+      pin_not_lat_lng: invalid_input
+      departure_missing_or_infinite: invalid_input
 private:
   # Internal helpers (02 §5.1): the owner only, for SECURITY DEFINER RPCs, hooks and jobs.
   owner_only:
@@ -1073,6 +1141,11 @@ private:
     - private.arrive_trip(uuid, arrival_source, timestamp with time zone)
     - private.job_auto_close(timestamp with time zone)
     - private.job_complete_trips(timestamp with time zone)
+    # B38 pickup code (03 §4.7, DL-19; drafted by Claude from 02 §5.1's internal-helper family): a new code, the
+    # booking's code row, and whether the driver boarded a seat without its code.
+    - private.new_pickup_code()
+    - private.pickup_code_row(uuid)
+    - private.boarded_without_code(bookings)
   # RLS helpers: authenticated, with no viewer parameter.
   authenticated:
     - private.rls_in_ride_context(uuid)
