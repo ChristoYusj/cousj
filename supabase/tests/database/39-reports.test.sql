@@ -8,7 +8,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(96);
+select plan(99);
 set local search_path = "$user", public, extensions;
 
 create function pg_temp.uid(p_code text) returns uuid
@@ -296,6 +296,14 @@ select is((select row(pg_temp.out(r6.v), jsonb_array_length(x.evidence -> 'messa
     x.evidence #>> '{messages,0,sender}', x.conversation_id)::text from r6, pg_temp.row_of(r6.v) as x),
   '(ok,1,"Line 14",target,a3500000-0000-4000-8000-000000000001)',
   'without the conversation: the message alone, and the thread still held');
+-- Critique (Opus, 16 Dec, L1): a repeat that adds the yes to a message report captures the messages around it, so
+-- it is a new report; a repeat with the yes onto a report that already holds them dedupes.
+select is((select row(
+    pg_temp.report('U-ACC', 'message', (select id::text from msg), 'harassment', 'chat', null, true, p_keep => false)
+      #>> '{ok,report_id}' <> (r6.v #>> '{ok,report_id}'),
+    pg_temp.report('U-ACC', 'message', (select id::text from msg), 'inappropriate_message', 'chat', null, true,
+      p_keep => false) #>> '{ok,report_id}' = (r5.v #>> '{ok,report_id}'))::text from r5, r6),
+  '(t,t)', 'a message report repeated with the conversation yes is new; one that already holds it dedupes');
 create temp table r7 as select pg_temp.report('U-ACC', 'member', pg_temp.uid('U-DRV')::text, 'spam', 'chat', null, true) as v;
 select is((select jsonb_array_length(x.evidence -> 'messages') from r7, pg_temp.row_of(r7.v) as x), 33,
   'a member report with the conversation: its last messages, here all 33');
@@ -304,6 +312,28 @@ select 'a3500000-0000-4000-8000-000000000001', pg_temp.uid('U-DRV'), 'text', 'Mo
 create temp table r8 as select pg_temp.report('U-ACC', 'member', pg_temp.uid('U-DRV')::text, 'discrimination', 'chat', null, true) as v;
 select is((select row(jsonb_array_length(x.evidence -> 'messages'), x.evidence #>> '{messages,49,body}')::text
   from r8, pg_temp.row_of(r8.v) as x), '(50,"More 30")', 'at most the last 50 messages (06 §9.3)');
+-- Critique (Opus, 16 Dec, L1): a member report with the yes holds the pair's latest thread; once a newer thread
+-- opens, the same report with the yes is a new one, holding the new thread.
+insert into public.bookings
+select (jsonb_populate_record(b, jsonb_build_object('id', 'a3900000-0000-4000-8000-0000000000b2',
+  'ride_request_id', null, 'status', 'completed'))).*
+from public.bookings as b where b.id = 'a3300000-0000-4000-8000-000000000001';
+insert into public.conversations
+select (jsonb_populate_record(c, jsonb_build_object('id', 'a3900000-0000-4000-8000-0000000000c2',
+  'booking_id', 'a3900000-0000-4000-8000-0000000000b2', 'legal_hold', false,
+  'last_message_at', now() + interval '1 hour'))).*
+from public.conversations as c where c.id = 'a3500000-0000-4000-8000-000000000001';
+select is((select pg_temp.report('U-ACC', 'member', pg_temp.uid('U-DRV')::text, 'spam', 'chat', null, true,
+    p_keep => false) #>> '{ok,report_id}' <> (r7.v #>> '{ok,report_id}') from r7), true,
+  'after a newer thread opens, the member report with the yes is new, so the new thread is captured and held');
+-- Critique (Opus, 16 Dec, L2): the hold alone never moves updated_at, which both members read (B35's grant), so the
+-- reported member cannot see a report land on the thread (08 :587).
+update public.conversations set updated_at = '2026-01-01 00:00:00+00' where id = 'a3900000-0000-4000-8000-0000000000c2';
+create temp table r9 as select pg_temp.report('U-ACC', 'member', pg_temp.uid('U-DRV')::text, 'fake_identity', 'chat',
+  null, true) as v;
+select is((select row(pg_temp.out(r9.v), c.legal_hold, c.updated_at = '2026-01-01 00:00:00+00')::text
+  from r9, public.conversations as c where c.id = 'a3900000-0000-4000-8000-0000000000c2'), '(ok,t,t)',
+  'the report holds the newer thread and its updated_at does not move');
 select is(pg_temp.out(pg_temp.report('U-ACC', 'message',
     (select id::text from public.messages where body = 'Great, see you there.'), p_keep => false)), 'not_found',
   'a message the caller wrote cannot be reported');
