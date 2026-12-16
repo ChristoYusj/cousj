@@ -979,6 +979,9 @@ private:
     - private.late_not_acknowledged()
     # B36 part 3a (03 §3.8, §4.2 update_trip): the edit itself, shared with B29's series edits (L15).
     - private.update_trip_core(uuid, uuid, jsonb, uuid, boolean, text, timestamp with time zone)
+    # B36 part 3b (03 §3.7, §3.8): the edit quote's check and a patch's instant.
+    - private.check_edit_quote(uuid, trips, uuid, timestamp with time zone, geography, timestamp with time zone)
+    - private.patch_instant(jsonb, text)
     # B38 part 2a, 03 §3.1 TR-2..TR-4, §6 trip-tick (03 §1.1 "Internal: other functions and pg_cron (owner)"): the
     # clock's move of one locked trip, which the trip-day RPCs also run first, and the minute job over every due trip.
     - private.advance_trip(uuid, timestamp with time zone)
