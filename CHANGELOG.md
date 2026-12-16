@@ -7,6 +7,10 @@ All notable changes to CoUSJ are recorded here. The format follows
 
 ### Added
 
+- B24: the sign-in routes: `(auth)/welcome` (M02) runs the system-browser sign-in from the signed-out
+  state (busy until the answer, cancelled, refused, offline or S-ERR with Try again) and `auth/callback` (M03)
+  completes a callback the router receives, once, then goes where the boot gate says; neither keeps the splash
+  up past the gate's 10 s limit. Signed out now shows M02 instead of M68.
 - B34: every event of the notification catalogue has an inbox title of its own (no more "Trip update" for a
   row without a name), with the trip on the second line, and the T−15 and drivers' reminders.
 - B30: the typed search reads (`searchTrips`, `getMyRecentCampuses`, parsed by `@cousj/schemas`; the row reads
