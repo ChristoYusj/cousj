@@ -1133,6 +1133,8 @@ On a `v*` tag created by the student, after approval in the `release` environmen
 | OSRM graph: the clipped extract for CI (04 §3.9), and the full Lebanon graph for `routing-smoke` (every campus, OQ-11) | PBF date (+ `clip` or `full`) | `compose-smoke` (clipped), `routing-smoke` (full) |
 | Docker images | not cached (a multi-GB cache restore is not faster than a pull [I]); digests pinned | `db`, `console-e2e`, `compose-smoke` |
 
+*Amended Tue 15 Dec 2026 (the repository's 10 GB cache quota, where each pull request run's own entries evicted main's): a pull request run only restores (`actions/cache/restore`, so it reads main's copy); a run on main that is a schedule, a manual dispatch or a push saves (`actions/cache/save`, after the step whose output it keeps, when the exact key was missed). The pnpm store is cached in `.github/actions/setup-pnpm` with these two actions, not `setup-node`'s cache. A cache added later follows the same rule; `tools/ci/gate-wiring.test.ts` checks every workflow and composite action for it.*
+
 ### 5.10 Minute budgets
 
 Estimates are [I]; B02, B06 and B21 measure the real figures, and the TD's CI chapter records them. 01 §5.3 estimated about 1,300 Linux minutes for its four jobs; the lanes this section adds (console E2E, the compatibility lane, the pseudo-locale run, Trivy, ZAP, the docs build) bring the total higher.
