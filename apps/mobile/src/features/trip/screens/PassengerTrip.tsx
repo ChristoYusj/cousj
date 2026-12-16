@@ -1,0 +1,247 @@
+// M26 for a member who is not the trip's driver, wired (05 M26, M27, M35; S0-95, S0-110; B31). The trip route
+// reads get_trip and passes its requester page, or null when the server answers not_found (it does for a
+// prospect). With a page it shows "Request pending" and Withdraw request. With none it shows the trip M23 showed,
+// from the find session, and Request a seat, which opens M27 in a sheet and sends create_ride_request with the
+// searched point and the trimmed note. After a send or a withdrawal the route reads get_trip again (onChanged). The
+// driver row opens M35 in a sheet: the name and the mark only, with no Report until B39 brings it. A trip neither
+// read knows, or one whose driver the server hides, is "no longer available".
+import type { RequesterTrip } from '@cousj/api-client';
+import { useState } from 'react';
+import { View } from 'react-native';
+import { useTranslation } from 'react-i18next';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { errorText, type ErrorText } from '../../../lib/errors';
+import { useAppTheme } from '../../../theme/theme';
+import { AppSnackbar, EmptyState, ModalSheet } from '../../../ui';
+import { prospectTrip, type Prospect } from '../../find';
+import { PersonCardScreen } from '../../profile';
+import { useRequestSeat, useWithdrawRequest } from '../request-mutations';
+import { RequestSeatSheet, type RequestStop } from './RequestSeatSheet';
+import { TripDetailSheet, type TripDetailSheetProps } from './TripDetailSheet';
+
+/** The error reference of M27's and M26's refusals (05 §4.4). */
+const REF_REQUEST = 'M27';
+const REF_PAGE = 'M26';
+const SECONDS_PER_MINUTE = 60;
+
+export interface PassengerTripProps {
+  tripId: string;
+  /** get_trip's page for a member with a request on the trip; null when get_trip answered not_found. */
+  page: RequesterTrip | null;
+  /** Asks the route to read get_trip again, after a request is sent or taken back. */
+  onChanged: () => void;
+  /** The clock, for "Today" and "Tomorrow"; the current time when left out. */
+  now?: Date;
+  /** Opens the driver's card at once (M23's driver row). */
+  showDriver?: boolean;
+}
+
+type CardTrip = TripDetailSheetProps['trip'];
+
+interface Shown {
+  trip: CardTrip;
+  driver: { name: string; verified: boolean };
+  /** The request sheet's stop, for a prospect only. */
+  stop: RequestStop | null;
+  /** The pending request's id, for a requester only. */
+  requestId: string | null;
+  pickup: Prospect['place'] | null;
+}
+
+function fromPage(page: RequesterTrip): Shown | null {
+  if (page.driver === null) return null;
+  const driver = {
+    name: `${page.driver.firstName} ${page.driver.lastName}`,
+    verified: page.driver.verified,
+  };
+  const base = {
+    campus: { shortName: page.campus.shortName, code: page.campus.code },
+    driver,
+    seatsLeft: page.seatsLeft,
+    departureAt: new Date(page.departureAt),
+  };
+  let trip: CardTrip;
+  if (page.direction === 'from_campus') {
+    trip = { ...base, direction: 'from_campus', departsAt: new Date(page.departureAt) };
+  } else {
+    if (page.latestArrivalAt === null) return null;
+    trip = {
+      ...base,
+      direction: 'to_campus',
+      pickupEtaAt: new Date(page.estPickupEtaAt ?? page.departureAt),
+      latestArrivalAt: new Date(page.latestArrivalAt),
+    };
+  }
+  return { trip, driver, stop: null, requestId: page.myRequest.id, pickup: null };
+}
+
+function fromProspect({ trip: row, campus, place }: Prospect): Shown | null {
+  const driver = {
+    name: `${row.driver.firstName} ${row.driver.lastName}`,
+    verified: row.driver.verified,
+  };
+  const base = {
+    campus,
+    driver,
+    seatsLeft: row.seatsLeft,
+    departureAt: new Date(row.departureAt),
+  };
+  if (row.direction === 'from_campus') {
+    return {
+      trip: { ...base, direction: 'from_campus', departsAt: new Date(row.departureAt) },
+      driver,
+      stop: { direction: 'from_campus', label: place.label },
+      requestId: null,
+      pickup: place,
+    };
+  }
+  if (row.latestArrivalAt === null) return null;
+  const pickupEtaAt = new Date(row.estPickupEtaAt ?? row.departureAt);
+  return {
+    trip: {
+      ...base,
+      direction: 'to_campus',
+      pickupEtaAt,
+      latestArrivalAt: new Date(row.latestArrivalAt),
+    },
+    driver,
+    stop: {
+      direction: 'to_campus',
+      label: place.label,
+      pickupEtaAt,
+      // The server's added seconds, shown in whole minutes (04 §2.3 detour_min_display).
+      detourMinDisplay: Math.round(row.estDetourS / SECONDS_PER_MINUTE),
+    },
+    requestId: null,
+    pickup: place,
+  };
+}
+
+export function PassengerTrip({
+  tripId,
+  page,
+  onChanged,
+  now = new Date(),
+  showDriver = false,
+}: PassengerTripProps) {
+  const theme = useAppTheme();
+  const { t } = useTranslation();
+  const { bottom } = useSafeAreaInsets();
+  const requestSeat = useRequestSeat();
+  const withdrawRequest = useWithdrawRequest();
+  const [card, setCard] = useState(showDriver);
+  const [asking, setAsking] = useState(false);
+  const [requestError, setRequestError] = useState<ErrorText | null>(null);
+  const [refusal, setRefusal] = useState<ErrorText | null>(null);
+
+  const prospect = page === null ? prospectTrip(tripId) : null;
+  const shown = page !== null ? fromPage(page) : prospect === null ? null : fromProspect(prospect);
+
+  if (shown === null) {
+    return (
+      <View
+        style={{
+          flex: 1,
+          justifyContent: 'center',
+          backgroundColor: theme.colors.surface,
+        }}
+      >
+        <EmptyState icon="status.info" text={t('trip.unavailable')} testID="trip.unavailable" />
+      </View>
+    );
+  }
+
+  const onSubmit = ({ note }: { note: string }) => {
+    if (shown.pickup === null) return;
+    setRequestError(null);
+    void requestSeat.request({ tripId, pickup: shown.pickup, note }).then((result) => {
+      if (result === null) return;
+      if (result.ok) {
+        setAsking(false);
+        onChanged();
+        return;
+      }
+      setRequestError(errorText(result.error, REF_REQUEST));
+    });
+  };
+
+  const onWithdraw = () => {
+    if (shown.requestId === null) return;
+    setRefusal(null);
+    void withdrawRequest.withdraw(shown.requestId).then((result) => {
+      if (result === null) return;
+      if (result.ok) {
+        onChanged();
+        return;
+      }
+      setRefusal(errorText(result.error, REF_PAGE));
+    });
+  };
+
+  const viewer: TripDetailSheetProps['viewer'] =
+    shown.requestId === null
+      ? {
+          role: 'prospect',
+          onRequest: () => {
+            setRequestError(null);
+            setAsking(true);
+          },
+        }
+      : { role: 'requested', onWithdraw, withdrawing: withdrawRequest.submitting };
+
+  return (
+    <View style={{ flex: 1, justifyContent: 'flex-end', backgroundColor: theme.colors.surface }}>
+      <TripDetailSheet
+        trip={shown.trip}
+        viewer={viewer}
+        now={now}
+        onDriverPress={() => setCard(true)}
+      />
+      {shown.stop === null ? null : (
+        <ModalSheet
+          visible={asking}
+          busy={requestSeat.submitting}
+          onDismiss={() => setAsking(false)}
+          testID="trip.request.sheet"
+        >
+          <RequestSeatSheet
+            driverName={shown.driver.name}
+            departureAt={shown.trip.departureAt}
+            campus={shown.trip.campus}
+            stop={shown.stop}
+            now={now}
+            onSubmit={onSubmit}
+            submitting={requestSeat.submitting}
+            error={requestError === null ? undefined : t(requestError.key, requestError.params)}
+          />
+        </ModalSheet>
+      )}
+      <ModalSheet visible={card} onDismiss={() => setCard(false)} testID="trip.driver.sheet">
+        <PersonCardScreen
+          fullName={shown.driver.name}
+          verified={shown.driver.verified}
+          faculty={null}
+          weeklyDays={null}
+        />
+      </ModalSheet>
+      {/* The snackbar sits above the bottom inset, over the page. */}
+      <View
+        pointerEvents="box-none"
+        style={{
+          position: 'absolute',
+          top: theme.space['0'],
+          start: theme.space['0'],
+          end: theme.space['0'],
+          bottom,
+        }}
+      >
+        <AppSnackbar
+          visible={refusal !== null}
+          message={refusal === null ? '' : t(refusal.key, refusal.params)}
+          onDismiss={() => setRefusal(null)}
+          testID="trip.refusal"
+        />
+      </View>
+    </View>
+  );
+}

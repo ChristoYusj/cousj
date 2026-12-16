@@ -11,3 +11,10 @@ export {
 } from './screens/TripDetailSheet';
 export { tripDay } from './trip-day';
 export { geoIntentUrl, googleMapsUrl, type NavStop, wazeUrl } from './navigate';
+export { PassengerTrip, type PassengerTripProps } from './screens/PassengerTrip';
+export {
+  useRequestSeat,
+  useWithdrawRequest,
+  type RequestSeatResult,
+  type WithdrawResult,
+} from './request-mutations';
