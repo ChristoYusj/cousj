@@ -5,8 +5,9 @@
 // trap F14; tested in src/realtime.test.ts); the typed RPC wrappers come with their steps: B08b starts them
 // with getPublicConfig, whose answer @cousj/schemas parses; B24 adds the first run's two reads and three writes;
 // B26 adds the member's own profile (getMyProfile, updateMyProfile); B30 the search (searchTrips,
-// getMyRecentCampuses); B28 the active campuses, the publish write, the driver's trip page and the live-location
-// grant (listCampuses, publishTrip, getTrip, recordConsent).
+// getMyRecentCampuses); B25 adds the push token writes (registerPushToken, unregisterPushToken); B28 the active
+// campuses, the publish write, the driver's trip page and the live-location grant (listCampuses, publishTrip,
+// getTrip, recordConsent).
 import { createClient as createSupabaseClient } from '@supabase/supabase-js';
 
 export type {
@@ -63,6 +64,15 @@ export {
   type UnreadCountsClient,
 } from './src/inbox.ts';
 export { getPublicConfig, type PublicConfigClient } from './src/public-config.ts';
+export type { PushRegistration, PushUnregistration } from '@cousj/schemas';
+export {
+  registerPushToken,
+  unregisterPushToken,
+  type DevicePlatform,
+  type PushRegistrationClient,
+  type PushTokenRegistration,
+  type PushUnregistrationClient,
+} from './src/push-tokens.ts';
 // B14b part C: the map's tile, glyph and sprite URLs, or the OpenFreeMap fallback.
 export { getMapConfig } from './src/map-config.ts';
 export type { TransportError, TransportErrorCode } from './src/transport-error.ts';
