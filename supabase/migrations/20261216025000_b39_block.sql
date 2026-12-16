@@ -136,9 +136,9 @@ revoke all on function private.check_block_target(uuid, uuid) from public, anon,
 -- caller is a success with no second effect and is not counted; at most limits.blocks_per_day a Beirut day (08 §14).
 -- Then, in 03 §1.8's order (the trips of the shared bookings ascending, both members ascending, the pending requests,
 -- the bookings, the threads): the blocks row; the pair's threads read-only now with closed_reason 'blocked' (first,
--- so the booking-cancel trigger's coalesce keeps it); the pending requests between them cancelled ('blocked', RQ-6);
--- the shared future active bookings ended as cancelled_by_system ('safety_block', BK-11: the seat and the stop given
--- back, no fee, no mark). The other member is told only of each cancellation, in neutral words
+-- so the booking-cancel trigger's coalesce keeps it); the pending requests between them cancelled (RQ-6, closed as
+-- 'party_inactive'); the shared future active bookings ended as cancelled_by_system (BK-11, cancel_reason_code null:
+-- the seat and the stop given back, no fee, no mark). The other member is told only of each cancellation, in neutral words
 -- (booking.cancelled_by_system, in-app and push; request.cancelled in-app, as RQ-6 says), never of the block; the
 -- caller, who acted, gets nothing (private.emit's rule). One audit row per cancelled booking (08 §13.4), none for the
 -- block itself.

@@ -863,6 +863,7 @@ Switching it back on affects new acceptances only.
 | `trip.materialised`, `series.holiday_skipped`, `series.conflict_skipped` | driver (and standing passengers for skips) | I | — | — |
 | `trip.holiday_prompt` | driver | P | `push.action_needed` | normal |
 | `booking.cancelled_by_passenger`, `booking.removed_by_driver` | the other side | P | `push.trip_update` | high |
+| `booking.cancelled_by_system` *(added Wed 16 Dec 2026, B39 part 1: BK-11's neutral notice, never why or who)* | the other member of a booking a block cancels (DL-9) | P | `push.trip_update` | high |
 | `booking.renewed` | passenger | I (P if the price rose or funds are missing) | `push.trip_update` / `push.action_needed` | normal |
 | `booking.renewal_needs_funds` | passenger | P | `push.action_needed` | high |
 | `series_booking.ended` | the other side | P | `push.trip_update` | normal |
