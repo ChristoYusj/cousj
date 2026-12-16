@@ -1,0 +1,169 @@
+// M44's route (05 M44, §3.2 `(app)/profile/edit`; B26): it loads the member's own profile (useMyProfile) and
+// the faculties (useFaculties), shows EditProfileScreen under a bar with Back and "Edit profile", and Save in
+// the action bar: update_my_profile with the chosen faculty and the unchanged home campus (the RPC writes
+// both; a null clears). Save waits for a change; while it runs it is busy; a refusal is a snackbar with its
+// line and the page stays; success goes back, M15 already holding the saved profile. The hooks are fakes.
+import type { Faculty } from '@cousj/api-client';
+import type { MyProfile } from '@cousj/schemas';
+import { act, fireEvent, screen } from '@testing-library/react-native';
+import { renderWithI18n } from '../../../test/render';
+import type { AppError } from '../../../lib/errors';
+import type { FacultiesQuery } from '../profile-reads-queries';
+import type { MyProfileQuery, MyProfileState, SaveMyProfile } from '../queries';
+import { EditProfileRoute } from '../screens/EditProfileRoute';
+
+const CAMPUS = 'a2800000-0000-4000-8000-000000000001';
+const MAYA: MyProfile = {
+  id: '5b000000-0000-4000-8000-000000000001',
+  firstName: 'Maya',
+  lastName: 'Khoury',
+  email: 'maya.khoury@net.demo.usj.test',
+  verified: true,
+  faculty: { code: 'FTEST', name: 'Faculty of Testing' },
+  homeCampusId: CAMPUS,
+  isDemo: false,
+};
+const FACULTIES: readonly Faculty[] = [
+  { code: 'FTEST', name: 'Faculty of Testing', kind: 'faculty', campusId: null },
+  { code: 'SFIX', name: 'School of Fixtures', kind: 'school', campusId: null },
+];
+
+const mockRouter = { back: jest.fn(), canGoBack: jest.fn(() => true), replace: jest.fn() };
+jest.mock('expo-router', () => ({
+  ...jest.requireActual<object>('expo-router'),
+  useRouter: () => mockRouter,
+}));
+
+const mockRetryProfile = jest.fn();
+const mockRetryFaculties = jest.fn();
+let mockProfile: MyProfileState = { kind: 'ready', profile: MAYA };
+let mockFaculties: FacultiesQuery = { status: 'ready', faculties: FACULTIES };
+let mockSave: SaveMyProfile = { busy: false, error: null, save: jest.fn() };
+jest.mock('../queries', () => ({
+  useMyProfile: (): MyProfileQuery => ({ state: mockProfile, retry: mockRetryProfile }),
+  useSaveMyProfile: () => mockSave,
+}));
+jest.mock('../profile-reads-queries', () => ({
+  useFaculties: () => ({ query: mockFaculties, retry: mockRetryFaculties }),
+}));
+
+const save = jest.fn<Promise<MyProfile | null>, [unknown]>();
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  jest.useRealTimers();
+  mockRouter.canGoBack.mockReturnValue(true);
+  mockProfile = { kind: 'ready', profile: MAYA };
+  mockFaculties = { status: 'ready', faculties: FACULTIES };
+  save.mockResolvedValue(MAYA);
+  mockSave = { busy: false, error: null, save };
+});
+
+const saveButton = () => screen.getByRole('button', { name: 'Save' });
+
+describe('EditProfileRoute: M44', () => {
+  it('shows the bar, the read-only name and e-mail, and the faculty as it is', async () => {
+    await renderWithI18n(<EditProfileRoute />);
+    expect(screen.getByRole('header', { name: 'Edit profile' })).toBeOnTheScreen();
+    expect(screen.getByLabelText('Full name, Maya Khoury')).toBeOnTheScreen();
+    expect(screen.getByLabelText('USJ e-mail, maya.khoury@net.demo.usj.test')).toBeOnTheScreen();
+    expect(
+      screen.getByRole('radio', { name: 'Faculty of Testing', checked: true }),
+    ).toBeOnTheScreen();
+    expect(screen.queryByRole('button', { name: /Home/u })).toBeNull();
+  });
+
+  it('Back goes back, or to the index when the page was opened first', async () => {
+    await renderWithI18n(<EditProfileRoute />);
+    await fireEvent.press(screen.getByRole('button', { name: 'Back' }));
+    expect(mockRouter.back).toHaveBeenCalledTimes(1);
+    mockRouter.canGoBack.mockReturnValue(false);
+    await fireEvent.press(screen.getByRole('button', { name: 'Back' }));
+    expect(mockRouter.replace).toHaveBeenCalledWith('/');
+  });
+
+  it('Save is disabled until the faculty changes, and enabled again as it returns, not sent', async () => {
+    await renderWithI18n(<EditProfileRoute />);
+    expect(saveButton()).toBeDisabled();
+    await fireEvent.press(screen.getByRole('radio', { name: 'School of Fixtures' }));
+    expect(saveButton()).toBeEnabled();
+    await fireEvent.press(screen.getByRole('radio', { name: 'Faculty of Testing' }));
+    expect(saveButton()).toBeDisabled();
+  });
+
+  it('Save sends the chosen faculty with the unchanged home campus, then goes back', async () => {
+    await renderWithI18n(<EditProfileRoute />);
+    await fireEvent.press(screen.getByRole('radio', { name: 'School of Fixtures' }));
+    await fireEvent.press(saveButton());
+    expect(save).toHaveBeenCalledWith({ facultyCode: 'SFIX', homeCampusId: CAMPUS });
+    expect(mockRouter.back).toHaveBeenCalledTimes(1);
+  });
+
+  it('None clears the faculty (a null is sent)', async () => {
+    await renderWithI18n(<EditProfileRoute />);
+    await fireEvent.press(screen.getByRole('radio', { name: 'None' }));
+    await fireEvent.press(saveButton());
+    expect(save).toHaveBeenCalledWith({ facultyCode: null, homeCampusId: CAMPUS });
+  });
+
+  it('a member with no faculty and no campus can add one', async () => {
+    mockProfile = { kind: 'ready', profile: { ...MAYA, faculty: null, homeCampusId: null } };
+    await renderWithI18n(<EditProfileRoute />);
+    expect(screen.getByRole('radio', { name: 'None', checked: true })).toBeOnTheScreen();
+    await fireEvent.press(screen.getByRole('radio', { name: 'Faculty of Testing' }));
+    await fireEvent.press(saveButton());
+    expect(save).toHaveBeenCalledWith({ facultyCode: 'FTEST', homeCampusId: null });
+  });
+
+  it('a refusal is a snackbar with its line, and the page stays', async () => {
+    const refused: AppError = { code: 'invalid_input', params: {} };
+    save.mockResolvedValue(null);
+    // The hook holds the refusal once Save answers null (a fake cannot change its own state).
+    mockSave = { busy: false, error: refused, save };
+    await renderWithI18n(<EditProfileRoute />);
+    await fireEvent.press(screen.getByRole('radio', { name: 'School of Fixtures' }));
+    await fireEvent.press(saveButton());
+    expect(
+      screen.getByText("Something here isn't valid. Check it and try again."),
+    ).toBeOnTheScreen();
+    expect(mockRouter.back).not.toHaveBeenCalled();
+    expect(
+      screen.getByRole('radio', { name: 'School of Fixtures', checked: true }),
+    ).toBeOnTheScreen();
+  });
+
+  it('while Save runs it is busy', async () => {
+    mockSave = { busy: true, error: null, save };
+    await renderWithI18n(<EditProfileRoute />);
+    expect(saveButton()).toBeBusy();
+  });
+
+  it('while the profile loads: the placeholder and no Save; a failed read is S-ERR with Try again', async () => {
+    jest.useFakeTimers();
+    mockProfile = { kind: 'loading' };
+    await renderWithI18n(<EditProfileRoute />);
+    await act(async () => {
+      jest.advanceTimersByTime(300);
+      await Promise.resolve();
+    });
+    expect(screen.getByTestId('profile-edit-loading')).toBeOnTheScreen();
+    expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();
+    mockProfile = { kind: 'error', error: { code: 'network', params: {} }, retrying: false };
+    await screen.unmount();
+    await renderWithI18n(<EditProfileRoute />);
+    await fireEvent.press(screen.getByRole('button', { name: 'Try again' }));
+    expect(mockRetryProfile).toHaveBeenCalledTimes(1);
+  });
+
+  it('the faculties still loading or failed: no chip, Save disabled; Try again reads them again', async () => {
+    mockFaculties = { status: 'loading' };
+    await renderWithI18n(<EditProfileRoute />);
+    expect(screen.queryByRole('radio')).toBeNull();
+    expect(saveButton()).toBeDisabled();
+    mockFaculties = { status: 'error', error: { code: 'network', params: {} }, retrying: false };
+    await screen.unmount();
+    await renderWithI18n(<EditProfileRoute />);
+    await fireEvent.press(screen.getByRole('button', { name: 'Try again' }));
+    expect(mockRetryFaculties).toHaveBeenCalledTimes(1);
+  });
+});
