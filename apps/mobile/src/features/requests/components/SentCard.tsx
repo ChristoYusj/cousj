@@ -7,7 +7,7 @@ import { View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { useAppTheme } from '../../../theme/theme';
 import { AppText, Card } from '../../../ui';
-import { beirutDay, beirutTime } from '../beirut';
+import { formatDate, formatTime } from '../../../lib/time';
 import type { SentItem } from '../types';
 import { CardFoot, MemberRow, StatePill } from './parts';
 
@@ -24,12 +24,12 @@ export function SentCard({ item, onAction, busy }: SentCardProps) {
   const secondary = { color: theme.colors.onSurfaceVariant };
 
   if (item.kind === 'rideRequest') {
-    const route = { area: item.area, campus: item.campus, time: beirutTime(item.at) };
+    const route = { area: item.area, campus: item.campus, time: formatTime(new Date(item.at)) };
     return (
       <Card testID={`sent-${item.id}`}>
         <View style={{ gap: theme.space['1'] }}>
           <AppText role="cardTitle" style={{ color: theme.colors.onSurface }}>
-            {t('requests.sent.rideRequest.title', { date: beirutDay(item.at) })}
+            {t('requests.sent.rideRequest.title', { date: formatDate(new Date(item.at)) })}
           </AppText>
           <AppText role="secondary" style={secondary}>
             {item.direction === 'to_campus'
@@ -43,7 +43,10 @@ export function SentCard({ item, onAction, busy }: SentCardProps) {
     );
   }
 
-  const title = { date: beirutDay(item.trip.departureAt), campusCode: item.trip.campusCode };
+  const title = {
+    date: formatDate(new Date(item.trip.departureAt)),
+    campusCode: item.trip.campusCode,
+  };
   return (
     <Card testID={`sent-${item.id}`}>
       <MemberRow member={item.otherMember}>

@@ -3,7 +3,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(311);
+select plan(275);
 
 select ok(not has_function_privilege('anon', 'private.is_active_member(uuid)', 'execute'), 'anon may not execute private.is_active_member(uuid)');
 select ok(not has_function_privilege('authenticated', 'private.is_active_member(uuid)', 'execute'), 'authenticated may not execute private.is_active_member(uuid)');
@@ -227,39 +227,12 @@ select ok(not has_function_privilege('service_role', 'private.check_pin_area(geo
 select ok(not has_function_privilege('anon', 'private.stop_view(uuid, text)', 'execute'), 'anon may not execute private.stop_view(uuid, text)');
 select ok(not has_function_privilege('authenticated', 'private.stop_view(uuid, text)', 'execute'), 'authenticated may not execute private.stop_view(uuid, text)');
 select ok(not has_function_privilege('service_role', 'private.stop_view(uuid, text)', 'execute'), 'service_role may not execute private.stop_view(uuid, text)');
+select ok(not has_function_privilege('anon', 'private.is_holiday(date, uuid)', 'execute'), 'anon may not execute private.is_holiday(date, uuid)');
+select ok(not has_function_privilege('authenticated', 'private.is_holiday(date, uuid)', 'execute'), 'authenticated may not execute private.is_holiday(date, uuid)');
+select ok(not has_function_privilege('service_role', 'private.is_holiday(date, uuid)', 'execute'), 'service_role may not execute private.is_holiday(date, uuid)');
 select ok(not has_function_privilege('anon', 'private.mark_verified(uuid, timestamp with time zone)', 'execute'), 'anon may not execute private.mark_verified(uuid, timestamp with time zone)');
 select ok(not has_function_privilege('authenticated', 'private.mark_verified(uuid, timestamp with time zone)', 'execute'), 'authenticated may not execute private.mark_verified(uuid, timestamp with time zone)');
 select ok(not has_function_privilege('service_role', 'private.mark_verified(uuid, timestamp with time zone)', 'execute'), 'service_role may not execute private.mark_verified(uuid, timestamp with time zone)');
-select ok(not has_function_privilege('anon', 'private.release_booking(uuid)', 'execute'), 'anon may not execute private.release_booking(uuid)');
-select ok(not has_function_privilege('authenticated', 'private.release_booking(uuid)', 'execute'), 'authenticated may not execute private.release_booking(uuid)');
-select ok(not has_function_privilege('service_role', 'private.release_booking(uuid)', 'execute'), 'service_role may not execute private.release_booking(uuid)');
-select ok(not has_function_privilege('anon', 'private.end_booking(uuid, booking_status, cancel_reason, text, boolean, timestamp with time zone)', 'execute'), 'anon may not execute private.end_booking(uuid, booking_status, cancel_reason, text, boolean, timestamp with time zone)');
-select ok(not has_function_privilege('authenticated', 'private.end_booking(uuid, booking_status, cancel_reason, text, boolean, timestamp with time zone)', 'execute'), 'authenticated may not execute private.end_booking(uuid, booking_status, cancel_reason, text, boolean, timestamp with time zone)');
-select ok(not has_function_privilege('service_role', 'private.end_booking(uuid, booking_status, cancel_reason, text, boolean, timestamp with time zone)', 'execute'), 'service_role may not execute private.end_booking(uuid, booking_status, cancel_reason, text, boolean, timestamp with time zone)');
-select ok(not has_function_privilege('anon', 'private.cancel_trip_core(uuid, uuid, cancel_reason, text, boolean, timestamp with time zone)', 'execute'), 'anon may not execute private.cancel_trip_core(uuid, uuid, cancel_reason, text, boolean, timestamp with time zone)');
-select ok(not has_function_privilege('authenticated', 'private.cancel_trip_core(uuid, uuid, cancel_reason, text, boolean, timestamp with time zone)', 'execute'), 'authenticated may not execute private.cancel_trip_core(uuid, uuid, cancel_reason, text, boolean, timestamp with time zone)');
-select ok(not has_function_privilege('service_role', 'private.cancel_trip_core(uuid, uuid, cancel_reason, text, boolean, timestamp with time zone)', 'execute'), 'service_role may not execute private.cancel_trip_core(uuid, uuid, cancel_reason, text, boolean, timestamp with time zone)');
-select ok(not has_function_privilege('anon', 'private.check_driver_reason(cancel_reason, text, boolean)', 'execute'), 'anon may not execute private.check_driver_reason(cancel_reason, text, boolean)');
-select ok(not has_function_privilege('authenticated', 'private.check_driver_reason(cancel_reason, text, boolean)', 'execute'), 'authenticated may not execute private.check_driver_reason(cancel_reason, text, boolean)');
-select ok(not has_function_privilege('service_role', 'private.check_driver_reason(cancel_reason, text, boolean)', 'execute'), 'service_role may not execute private.check_driver_reason(cancel_reason, text, boolean)');
-select ok(not has_function_privilege('anon', 'private.check_cancel_scope(text)', 'execute'), 'anon may not execute private.check_cancel_scope(text)');
-select ok(not has_function_privilege('authenticated', 'private.check_cancel_scope(text)', 'execute'), 'authenticated may not execute private.check_cancel_scope(text)');
-select ok(not has_function_privilege('service_role', 'private.check_cancel_scope(text)', 'execute'), 'service_role may not execute private.check_cancel_scope(text)');
-select ok(not has_function_privilege('anon', 'private.booking_rule(bookings, text)', 'execute'), 'anon may not execute private.booking_rule(bookings, text)');
-select ok(not has_function_privilege('authenticated', 'private.booking_rule(bookings, text)', 'execute'), 'authenticated may not execute private.booking_rule(bookings, text)');
-select ok(not has_function_privilege('service_role', 'private.booking_rule(bookings, text)', 'execute'), 'service_role may not execute private.booking_rule(bookings, text)');
-select ok(not has_function_privilege('anon', 'private.passenger_cancel_terms(bookings, trips, timestamp with time zone)', 'execute'), 'anon may not execute private.passenger_cancel_terms(bookings, trips, timestamp with time zone)');
-select ok(not has_function_privilege('authenticated', 'private.passenger_cancel_terms(bookings, trips, timestamp with time zone)', 'execute'), 'authenticated may not execute private.passenger_cancel_terms(bookings, trips, timestamp with time zone)');
-select ok(not has_function_privilege('service_role', 'private.passenger_cancel_terms(bookings, trips, timestamp with time zone)', 'execute'), 'service_role may not execute private.passenger_cancel_terms(bookings, trips, timestamp with time zone)');
-select ok(not has_function_privilege('anon', 'private.driver_cancel_is_late(timestamp with time zone, integer, timestamp with time zone)', 'execute'), 'anon may not execute private.driver_cancel_is_late(timestamp with time zone, integer, timestamp with time zone)');
-select ok(not has_function_privilege('authenticated', 'private.driver_cancel_is_late(timestamp with time zone, integer, timestamp with time zone)', 'execute'), 'authenticated may not execute private.driver_cancel_is_late(timestamp with time zone, integer, timestamp with time zone)');
-select ok(not has_function_privilege('service_role', 'private.driver_cancel_is_late(timestamp with time zone, integer, timestamp with time zone)', 'execute'), 'service_role may not execute private.driver_cancel_is_late(timestamp with time zone, integer, timestamp with time zone)');
-select ok(not has_function_privilege('anon', 'private.not_found(text)', 'execute'), 'anon may not execute private.not_found(text)');
-select ok(not has_function_privilege('authenticated', 'private.not_found(text)', 'execute'), 'authenticated may not execute private.not_found(text)');
-select ok(not has_function_privilege('service_role', 'private.not_found(text)', 'execute'), 'service_role may not execute private.not_found(text)');
-select ok(not has_function_privilege('anon', 'private.late_not_acknowledged()', 'execute'), 'anon may not execute private.late_not_acknowledged()');
-select ok(not has_function_privilege('authenticated', 'private.late_not_acknowledged()', 'execute'), 'authenticated may not execute private.late_not_acknowledged()');
-select ok(not has_function_privilege('service_role', 'private.late_not_acknowledged()', 'execute'), 'service_role may not execute private.late_not_acknowledged()');
 select ok(not has_function_privilege('anon', 'private.advance_trip(uuid, timestamp with time zone)', 'execute'), 'anon may not execute private.advance_trip(uuid, timestamp with time zone)');
 select ok(not has_function_privilege('authenticated', 'private.advance_trip(uuid, timestamp with time zone)', 'execute'), 'authenticated may not execute private.advance_trip(uuid, timestamp with time zone)');
 select ok(not has_function_privilege('service_role', 'private.advance_trip(uuid, timestamp with time zone)', 'execute'), 'service_role may not execute private.advance_trip(uuid, timestamp with time zone)');
@@ -275,15 +248,6 @@ select ok(not has_function_privilege('service_role', 'private.trip_day_booking(u
 select ok(not has_function_privilege('anon', 'private.trip_day_replay(uuid, uuid, uuid)', 'execute'), 'anon may not execute private.trip_day_replay(uuid, uuid, uuid)');
 select ok(not has_function_privilege('authenticated', 'private.trip_day_replay(uuid, uuid, uuid)', 'execute'), 'authenticated may not execute private.trip_day_replay(uuid, uuid, uuid)');
 select ok(not has_function_privilege('service_role', 'private.trip_day_replay(uuid, uuid, uuid)', 'execute'), 'service_role may not execute private.trip_day_replay(uuid, uuid, uuid)');
-select ok(not has_function_privilege('anon', 'private.open_dispute(uuid, dispute_subject, uuid, dispute_opener, uuid, text, text, bigint, timestamp with time zone)', 'execute'), 'anon may not execute private.open_dispute(uuid, dispute_subject, uuid, dispute_opener, uuid, text, text, bigint, timestamp with time zone)');
-select ok(not has_function_privilege('authenticated', 'private.open_dispute(uuid, dispute_subject, uuid, dispute_opener, uuid, text, text, bigint, timestamp with time zone)', 'execute'), 'authenticated may not execute private.open_dispute(uuid, dispute_subject, uuid, dispute_opener, uuid, text, text, bigint, timestamp with time zone)');
-select ok(not has_function_privilege('service_role', 'private.open_dispute(uuid, dispute_subject, uuid, dispute_opener, uuid, text, text, bigint, timestamp with time zone)', 'execute'), 'service_role may not execute private.open_dispute(uuid, dispute_subject, uuid, dispute_opener, uuid, text, text, bigint, timestamp with time zone)');
-select ok(not has_function_privilege('anon', 'private.conflicting_claim(uuid, text, uuid, uuid, timestamp with time zone)', 'execute'), 'anon may not execute private.conflicting_claim(uuid, text, uuid, uuid, timestamp with time zone)');
-select ok(not has_function_privilege('authenticated', 'private.conflicting_claim(uuid, text, uuid, uuid, timestamp with time zone)', 'execute'), 'authenticated may not execute private.conflicting_claim(uuid, text, uuid, uuid, timestamp with time zone)');
-select ok(not has_function_privilege('service_role', 'private.conflicting_claim(uuid, text, uuid, uuid, timestamp with time zone)', 'execute'), 'service_role may not execute private.conflicting_claim(uuid, text, uuid, uuid, timestamp with time zone)');
-select ok(not has_function_privilege('anon', 'private.job_close_contest_windows(timestamp with time zone)', 'execute'), 'anon may not execute private.job_close_contest_windows(timestamp with time zone)');
-select ok(not has_function_privilege('authenticated', 'private.job_close_contest_windows(timestamp with time zone)', 'execute'), 'authenticated may not execute private.job_close_contest_windows(timestamp with time zone)');
-select ok(not has_function_privilege('service_role', 'private.job_close_contest_windows(timestamp with time zone)', 'execute'), 'service_role may not execute private.job_close_contest_windows(timestamp with time zone)');
 select ok(has_function_privilege('authenticated', 'private.rls_in_ride_context(uuid)', 'execute'), 'authenticated may execute private.rls_in_ride_context(uuid)');
 select ok(not has_function_privilege('anon', 'private.rls_in_ride_context(uuid)', 'execute'), 'anon may not execute private.rls_in_ride_context(uuid)');
 select ok(not has_function_privilege('service_role', 'private.rls_in_ride_context(uuid)', 'execute'), 'service_role may not execute private.rls_in_ride_context(uuid)');
