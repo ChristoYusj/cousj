@@ -50,3 +50,27 @@ insert into public.campuses (code, name, short_name, aliases, address, location,
   ('CZB-TAA', 'Zahle and Beqaa Campus - Taanayel site', 'CZB Taanayel', '{}',
    'Campus de Taanaïl (no street address published)',
    'SRID=4326;POINT(35.8703168 33.7981015)', null, true, 9);
+
+-- B23 part b1: the days repeating trips skip at every campus (02 §6.2.3, §14.1; 03 §3.2), from USJ's official
+-- 2026-27 calendar as research 02 §4.1 read it on Fri 25 Sep 2026: the national and religious days of USJ's list
+-- and the Christmas and New Year break (Thu 24 Dec 2026 to Sun 3 Jan 2027). The "pas de cours" days (7 to 16 Jan
+-- 2027) are not holidays: offices are open (OQ-4). Eid al-Fitr is a lunar date, so it is to be confirmed until
+-- an admin corrects it. The days after Thu 11 Mar 2027 are left for the console (B44) or a later seed pass.
+insert into public.holidays (local_date, campus_id, name, kind, confirmed, source_url) values
+  ('2026-11-01', null, 'All Saints'' Day', 'public', true, 'https://usj.edu.lb/fr/universite/calendrier'),
+  ('2026-11-22', null, 'Independence Day', 'public', true, 'https://usj.edu.lb/fr/universite/calendrier'),
+  ('2026-12-24', null, 'Christmas and New Year break', 'usj', true, 'https://www.usj.edu.lb/pdf/calendrier27.pdf'),
+  ('2026-12-25', null, 'Christmas', 'public', true, 'https://usj.edu.lb/fr/universite/calendrier'),
+  ('2026-12-26', null, 'Christmas and New Year break', 'usj', true, 'https://www.usj.edu.lb/pdf/calendrier27.pdf'),
+  ('2026-12-27', null, 'Christmas and New Year break', 'usj', true, 'https://www.usj.edu.lb/pdf/calendrier27.pdf'),
+  ('2026-12-28', null, 'Christmas and New Year break', 'usj', true, 'https://www.usj.edu.lb/pdf/calendrier27.pdf'),
+  ('2026-12-29', null, 'Christmas and New Year break', 'usj', true, 'https://www.usj.edu.lb/pdf/calendrier27.pdf'),
+  ('2026-12-30', null, 'Christmas and New Year break', 'usj', true, 'https://www.usj.edu.lb/pdf/calendrier27.pdf'),
+  ('2026-12-31', null, 'Christmas and New Year break', 'usj', true, 'https://www.usj.edu.lb/pdf/calendrier27.pdf'),
+  ('2027-01-01', null, 'New Year''s Day', 'public', true, 'https://usj.edu.lb/fr/universite/calendrier'),
+  ('2027-01-02', null, 'Christmas and New Year break', 'usj', true, 'https://www.usj.edu.lb/pdf/calendrier27.pdf'),
+  ('2027-01-03', null, 'Christmas and New Year break', 'usj', true, 'https://www.usj.edu.lb/pdf/calendrier27.pdf'),
+  ('2027-01-06', null, 'Armenian Christmas', 'public', true, 'https://usj.edu.lb/fr/universite/calendrier'),
+  ('2027-02-09', null, 'Saint Maron''s Day', 'public', true, 'https://usj.edu.lb/fr/universite/calendrier'),
+  ('2027-03-10', null, 'Eid al-Fitr', 'public', false, 'https://usj.edu.lb/fr/universite/calendrier'),
+  ('2027-03-11', null, 'Eid al-Fitr', 'public', false, 'https://usj.edu.lb/fr/universite/calendrier');

@@ -16,6 +16,7 @@ export const RPC_ERROR_CODES = [
   'account_inactive',
   'already_has_role',
   'booking_conflict',
+  'confirm_early_required',
   'driver_attestation_required',
   'duplicate_request',
   'forbidden',
@@ -24,6 +25,8 @@ export const RPC_ERROR_CODES = [
   'invalid_input',
   'invalid_state',
   'last_admin',
+  'late_fee_not_acknowledged',
+  'late_risk_not_acknowledged',
   'live_consent_required',
   'not_found',
   'pin_out_of_area',
@@ -32,10 +35,14 @@ export const RPC_ERROR_CODES = [
   'rate_limited',
   'reason_required',
   'reauth_required',
+  'route_changed',
+  'seat_unavailable',
   'self_action_forbidden',
   'target_not_active',
+  'too_early',
   'too_late',
   'trip_full',
+  'version_conflict',
 ] as const;
 
 export type RpcErrorCode = (typeof RPC_ERROR_CODES)[number];
