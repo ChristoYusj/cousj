@@ -5,7 +5,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(14);
+select plan(15);
 set local search_path = "$user", public, extensions;
 
 create function pg_temp.uid(p_code text) returns uuid
@@ -101,6 +101,7 @@ select is((select r ->> 'session_id' is not null from first_start), true, 'a sta
 select pg_temp.reset($$ update public.live_sessions set started_at = now() - interval '3 hours', expires_at = now()
   where id = (select (r ->> 'session_id')::uuid from first_start) $$);
 create temp table second_start as select pg_temp.call_as('U-DRV', $$select public.start_live_session('a2800000-0000-4000-8000-000000000001')::text$$)::jsonb as r;
+select is((select r ->> 'session_id' is not null from second_start), true, 'the second start answers with a session');
 select isnt((select r ->> 'session_id' from second_start), (select r ->> 'session_id' from first_start),
   'a session that expires exactly now is not returned: a new one starts');
 select is((select s.end_reason::text from public.live_sessions as s where s.id = (select (r ->> 'session_id')::uuid from first_start)), 'cap',

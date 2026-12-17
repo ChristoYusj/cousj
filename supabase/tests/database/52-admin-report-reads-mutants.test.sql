@@ -136,22 +136,23 @@ select is(pg_temp.ids(pg_temp.run_as('ADM', $$select public.admin_list_reports('
   array['a3b00000-0000-4000-8000-0000000000d1'], 'an admin who drives nothing sees it');
 update public.trips set driver_id = pg_temp.uid('U-DRV') where id = 'a2800000-0000-4000-8000-000000000002';
 
--- Item 23. reports_received_12m: a report at 11 months 29 days counts; at exactly 12 months, and at 12 months 1 day, it does not.
+-- Item 23. reports_received_12m: a report a day inside the 12 months counts; at exactly 12 months, and a day outside, it does not (offsets from
+-- the window's own edge, so a month-end clamp never moves a row across it).
 -- The three target U-PAST, who has none from the fixtures; the viewed one is filed now (it counts itself).
 insert into public.reports (id, reporter_id, target_kind, target_user_id, category, source, evidence, created_at, status, closed_at)
 values ('a3b00000-0000-4000-8000-0000000000a0', pg_temp.uid('U-ACC'), 'member', pg_temp.uid('U-PAST'), 'other', 'profile',
           jsonb_build_object('schema', 1), now(), 'open', null),
        ('a3b00000-0000-4000-8000-0000000000a1', pg_temp.uid('U-REQ'), 'member', pg_temp.uid('U-PAST'), 'other', 'profile',
-          jsonb_build_object('schema', 1), now() - interval '11 months 29 days', 'dismissed', now() - interval '11 months'),
+          jsonb_build_object('schema', 1), now() - interval '12 months' + interval '1 day', 'dismissed', now() - interval '11 months'),
        ('a3b00000-0000-4000-8000-0000000000a2', pg_temp.uid('U-UNR'), 'member', pg_temp.uid('U-PAST'), 'other', 'profile',
           jsonb_build_object('schema', 1), now() - interval '12 months', 'dismissed', now() - interval '11 months'),
        ('a3b00000-0000-4000-8000-0000000000a3', pg_temp.uid('U-INV'), 'member', pg_temp.uid('U-PAST'), 'other', 'profile',
-          jsonb_build_object('schema', 1), now() - interval '12 months 1 day', 'dismissed', now() - interval '11 months');
+          jsonb_build_object('schema', 1), now() - interval '12 months' - interval '1 day', 'dismissed', now() - interval '11 months');
 select is(pg_temp.detail('a3b00000-0000-4000-8000-0000000000a0') #>> '{target_history,reports_received_12m}', '2',
-  'the 12-month count is this report and the one at 11 months 29 days: not the exact 12 months, not 12 months 1 day');
-update public.reports set created_at = now() - interval '11 months 29 days 23 hours' where id = 'a3b00000-0000-4000-8000-0000000000a3';
+  'the 12-month count is this report and the one a day inside the edge: not the exact edge, not a day outside it');
+update public.reports set created_at = now() - interval '12 months' + interval '1 hour' where id = 'a3b00000-0000-4000-8000-0000000000a3';
 select is(pg_temp.detail('a3b00000-0000-4000-8000-0000000000a0') #>> '{target_history,reports_received_12m}', '3',
-  'and one at 11 months 29 days 23 hours counts');
+  'and one an hour inside the edge counts');
 
 -- Item 24. A sanction later lifted shows lifted true, another false; a lift row is never listed. U-PAST: a 7-day suspension
 -- lifted by a lift row, a warning, and a ban; the history lists the three in the order of their time, newest first.
