@@ -186,6 +186,18 @@ rpcs:
     others: not_found
     rules:
       account_deleting: account_inactive
+  # B43 part a (05 M59; 08 §20.8, §20.9): drafted by Claude from those rows. The caller's own consents, open to a
+  # suspended or banned member as the rest of the privacy centre is (05 §3.1; 08 §20.2 Art. 85), closed to one
+  # being deleted (assert_not_deleted, 03 §1.2). The behaviour: supabase/tests/database/50-privacy-consents.test.sql.
+  list_my_consents: # 05 M59: each purpose with the latest row's state and version, and the current version
+    call: 'public.list_my_consents()'
+    allow: [members] # U-NEW, U-SUS and U-BAN included
+    deny:
+      anon: '42501'
+      svc: '42501' # 03 §1.1: service_role calls svc.* only
+    others: '42501'
+    rules:
+      account_deleting: account_inactive
   # B25 (03 §1.2, §4.8; 05 M43, §7.2 ['counts'], §8; 02 §6.6.1): drafted by Claude from those rows and from
   # B13a's public.notifications row of rls-matrix.yaml (own rows, in any account state), the technical cells
   # the student delegated (Fri 13 Nov 2026). The caller's own rows only: the call takes no member id. The

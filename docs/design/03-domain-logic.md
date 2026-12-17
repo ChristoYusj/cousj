@@ -1240,6 +1240,8 @@ These moderation and role RPCs are specified in full by section 06 §10; the nam
 | `export-my-data` | Edge Function | JWT; once per 24 h (`rate_limited`, via `data_exports.next_allowed_at`) | Calls `svc.export_account(uid)`, builds one zip synchronously (JSON + a readable HTML summary, ≤ 20 MB: profile, attestations, consents, vehicles, trips, bookings, requests, pins, the messages of the member's own conversations, ratings given and the aggregate received, reports filed with their status, reliability events, wallet history, the last 90 days of notifications, and "who accessed my data": the dates, the staff **role** (moderator or admin) and the stated reason of each staff read of the member's data, never the staff member's name or id), stores it in the private `exports` bucket (`{user_id}/{export_id}.zip`, deleted after 24 h), marks the `data_exports` row `ready` and returns a 15-minute signed URL; the app saves the file through the OS share sheet. `export.ready` is written in-app for the case the app was closed. One design across 01 §11, 02 §6.1.10 and 08 §20.10 (critic pass) |
 | `delete-my-account` | Edge Function | JWT + step-up | `svc.delete_account(uid)` (the §3.18 flow in one transaction; `deletion_blocked` with the list if anything is left), then the Storage clean-up and `auth.admin.deleteUser` |
 
+*As built Thu 17 Dec 2026 (B43 part a; decisions log):* `list_my_consents()` (client RPC, read; not deleted) returns one entry per purpose in M59's order, `{purpose, state: granted | withdrawn | none, version, at, current_version, up_to_date}`, the wallet terms only with `features.wallet` on; withdrawals go through `record_consent` (§4.1).
+
 ### 4.11 Wallet (X6)
 
 | Operation | Kind | Inputs | Auth | Validation → effects | Errors |
