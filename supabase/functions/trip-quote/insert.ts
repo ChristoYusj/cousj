@@ -1,10 +1,16 @@
-// trip-quote's insert mode (B15 part 5b; 03 §3.7, §4.3; 04 §3.3.2): the driver's quote for accepting one pending
-// request. This file starts with the reader of `svc.insert_quote_context`'s answer: the computation that tries the
-// request's pin at every position between the trip's first and last stop comes next (`insertQuote`), then the
-// handler's mode. The reader trusts nothing it is given: the service read is ours, so a shape it should never have
-// is a fault (a 500), never a refusal. Pure; it never logs.
-import type { LngLat } from '../_shared/geo.ts';
-import type { Direction, QuoteContext } from './quote.ts';
+// trip-quote's insert mode (B15 part 5b; 03 §3.7, §4.3; 04 §3.3.2, §3.4, §3.7): the driver's quote for accepting one
+// pending request. `readInsertContext` checks `svc.insert_quote_context`'s answer and trusts nothing (a shape the
+// service read should never have is a fault, a 500, never a refusal). `insertQuote` tries the request's pin at every
+// position between the trip's first and last stop; the existing stops keep their order (D4-4), and the winner is the
+// smallest last arrival (the campus to it, the whole trip from it), then the smallest largest shift of an existing
+// stop, then the earliest position (03 §3.7 step 4). Each position is one OSRM `route` through all its stops (03 §3.7
+// step 2 allows it; at most five, in parallel), so every leg comes from the same dataset. OSRM down gives 04 §3.7's
+// straight line for the two legs that touch the pin and the stored legs elsewhere (`estimated`). Pure apart from the
+// OSRM client; it never logs.
+import { planStopTimes, type StopKind } from '../_shared/eta-model.ts';
+import { encodePolyline, fallbackLeg, simplify, type LngLat } from '../_shared/geo.ts';
+import { OsrmError, type Osrm } from '../_shared/osrm.ts';
+import { QuoteError, type Direction, type QuoteContext } from './quote.ts';
 
 export interface InsertStop {
   id: string;
@@ -56,6 +62,7 @@ export interface InsertQuote {
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const DATASET = /^[A-Za-z0-9._:-]{1,64}$/;
 
 function broken(what: string): never {
   throw new Error(`insert context: ${what}`);
@@ -158,4 +165,234 @@ export function readInsertContext(raw: unknown): InsertContext {
       broken('stop');
   });
   return raw as InsertContext;
+}
+
+interface Leg {
+  distanceM: number;
+  durationS: number;
+}
+
+interface Candidate {
+  /** The pin goes before the existing stop at this index (1 … n − 1). */
+  at: number;
+  legs: Leg[];
+  line: LngLat[];
+}
+
+interface Scored extends Candidate {
+  arrivals: Date[];
+  shifts: { stop_id: string; shift_s: number }[];
+  last: number;
+  maxShift: number;
+}
+
+async function sha256Hex(text: string): Promise<string> {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+  return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+const sum = (legs: Leg[], k: keyof Leg): number => legs.reduce((a, l) => a + l[k], 0);
+
+export async function insertQuote(
+  ctx: InsertContext,
+  osrm: Osrm,
+  requestedBy: string,
+): Promise<InsertQuote> {
+  const s = ctx.settings;
+  const toCampus = ctx.direction === 'to_campus';
+  const pin = ctx.request.point;
+  const stops = ctx.stops;
+  const points = stops.map((x) => x.point);
+  const sequence = (at: number): LngLat[] => [...points.slice(0, at), pin, ...points.slice(at)];
+  const positions = Array.from({ length: stops.length - 1 }, (_, i) => i + 1);
+
+  // 04 §3.3.2 steps 2 to 4: the snap check, then one route per position and the direct leg (step 6).
+  let estimated = false;
+  let candidates: Candidate[] = [];
+  let directM: number | null = null;
+  try {
+    const snapM = await osrm.nearest(pin);
+    if (snapM > s.max_snap_m) throw new QuoteError(400, 'pin_off_road', { field: 'pin' });
+    const direct = osrm
+      .route(toCampus ? [pin, ctx.campus.point] : [ctx.campus.point, pin])
+      .then((r) => r.distanceM)
+      .catch((error: unknown) => {
+        if (error instanceof OsrmError) return null;
+        throw error;
+      });
+    // Review round 1: awaited only after the positions, so a fault there must not leave this one unhandled.
+    direct.catch(() => undefined);
+    const settled = await Promise.allSettled(positions.map((at) => osrm.route(sequence(at))));
+    for (const [i, result] of settled.entries()) {
+      if (result.status === 'fulfilled') {
+        candidates.push({ at: positions[i]!, legs: result.value.legs, line: result.value.line });
+        continue;
+      }
+      const error: unknown = result.reason;
+      if (!(error instanceof OsrmError)) throw error;
+      if (error.kind === 'unavailable') throw error;
+    }
+    if (candidates.length === 0) throw new QuoteError(400, 'pin_off_road', { field: 'pin' });
+    directM = await direct;
+  } catch (error) {
+    if (error instanceof OsrmError && error.kind === 'no_route') {
+      throw new QuoteError(400, 'pin_off_road', { field: 'pin' });
+    }
+    if (!(error instanceof OsrmError)) throw error;
+    // 04 §3.7: the straight line for the two legs that touch the pin; a stored leg elsewhere, or the line too.
+    estimated = true;
+    directM = null;
+    candidates = positions.map((at) => {
+      const seq = sequence(at);
+      const legs = seq.slice(1).map((p, k): Leg => {
+        const from = seq[k]!;
+        const original = k + 1 > at ? k : k + 1; // the existing stop this leg ends at, when it is one
+        const stored = stops[original]!;
+        if (
+          k + 1 !== at &&
+          k !== at &&
+          stored.leg_distance_m !== null &&
+          stored.leg_duration_s !== null
+        )
+          return { distanceM: stored.leg_distance_m, durationS: stored.leg_duration_s };
+        return fallbackLeg(from, p);
+      });
+      return { at, legs, line: seq };
+    });
+  }
+
+  // 04 §3.4 and 03 §3.7 step 3: the ETA chain with the existing promises (the driver waits, never earlier).
+  const departureAt = new Date(ctx.departure_at);
+  const holidays = new Set(ctx.holidays);
+  const eta = {
+    factors: s.tod_factors,
+    sliceS: s.slice_s,
+    dwellS: s.dwell_s,
+    isHoliday: (date: string) => holidays.has(date),
+  };
+  const newKind: StopKind = toCampus ? 'pickup' : 'dropoff';
+  const scored: Scored[] = candidates.map((c) => {
+    const order = [...stops.slice(0, c.at), null, ...stops.slice(c.at)].slice(1);
+    const arrivals = planStopTimes(
+      c.legs.map((l) => l.durationS),
+      departureAt,
+      order.map((x) => (x === null ? newKind : (x.kind as StopKind))),
+      order.map((x) => (x?.promised_at ? new Date(x.promised_at) : null)),
+      eta,
+    );
+    const shifts = order.flatMap((x, k) =>
+      x?.planned_eta_at
+        ? [
+            {
+              stop_id: x.id,
+              shift_s: Math.round((arrivals[k]!.getTime() - Date.parse(x.planned_eta_at)) / 1000),
+            },
+          ]
+        : [],
+    );
+    return {
+      ...c,
+      arrivals,
+      shifts,
+      last: arrivals[arrivals.length - 1]!.getTime(),
+      maxShift: Math.max(0, ...shifts.map((h) => h.shift_s)),
+    };
+  });
+  // 03 §3.7 step 4: the candidates are in position order, so the first of equals is the earliest.
+  const win = scored.reduce((best, c) =>
+    c.last < best.last || (c.last === best.last && c.maxShift < best.maxShift) ? c : best,
+  );
+
+  // 03 §3.7 step 5: the detour against the trip's current free-flow totals, never below zero (the store's rule).
+  const distanceM = sum(win.legs, 'distanceM');
+  const durationS = sum(win.legs, 'durationS');
+  const storedLegs = stops.slice(1);
+  const currentM =
+    ctx.route_distance_m ?? storedLegs.reduce((a, x) => a + (x.leg_distance_m ?? 0), 0);
+  const currentS =
+    ctx.route_duration_s ?? storedLegs.reduce((a, x) => a + (x.leg_duration_s ?? 0), 0);
+  const lastAt = win.arrivals[win.arrivals.length - 1]!;
+  const campusEtaAt = toCampus ? lastAt.toISOString() : null;
+  const latest =
+    toCampus && ctx.latest_arrival_at !== null ? Date.parse(ctx.latest_arrival_at) : null;
+  const breaksPromise = latest !== null && lastAt.getTime() > latest;
+  const lateByS =
+    latest === null ? null : Math.max(0, Math.ceil((lastAt.getTime() - latest) / 1000));
+  const simplified = simplify(win.line, s.simplify_tolerance_m);
+  const version =
+    estimated || s.dataset_version === 'unset' || !DATASET.test(s.dataset_version)
+      ? null
+      : s.dataset_version;
+
+  const order = [...stops.slice(0, win.at), null, ...stops.slice(win.at)];
+  const storedStops = order.map((x, seq) => {
+    const leg = seq > 0 ? win.legs[seq - 1]! : null;
+    const etaAt = seq === 0 ? departureAt.toISOString() : win.arrivals[seq - 1]!.toISOString();
+    return {
+      seq,
+      kind: x === null ? newKind : x.kind,
+      ...(x === null ? {} : { stop_id: x.id }),
+      point: x === null ? pin : x.point,
+      label: x === null ? ctx.request.label : x.label,
+      eta_at: etaAt,
+      ...(x?.promised_at ? { promised_at: x.promised_at } : {}),
+      ...(leg === null ? {} : { leg_distance_m: leg.distanceM, leg_duration_s: leg.durationS }),
+    };
+  });
+  const newStopEtaAt = win.arrivals[win.at - 1]!.toISOString();
+
+  const stored = {
+    mode: 'insert',
+    trip_id: ctx.trip_id,
+    route_version: ctx.route_version,
+    subject_request_id: ctx.request.id,
+    requested_by: requestedBy,
+    inputs_hash: await sha256Hex(
+      JSON.stringify([
+        'insert',
+        ctx.trip_id,
+        ctx.route_version,
+        ctx.request.id,
+        pin,
+        departureAt.toISOString(),
+        version,
+        requestedBy,
+      ]),
+    ),
+    stops: storedStops,
+    route_line: { type: 'LineString', coordinates: simplified },
+    distance_m: distanceM,
+    duration_s: durationS,
+    detour_m: Math.max(0, distanceM - currentM),
+    detour_s: Math.max(0, durationS - currentS),
+    campus_eta_at: campusEtaAt,
+    breaks_promise: breaksPromise,
+    late_by_s: lateByS,
+    shifts: win.shifts,
+    provider: estimated ? 'fallback' : 'osrm',
+    direct_distance_m: directM,
+    osrm_dataset_version: version,
+    estimated,
+  };
+  return {
+    stored,
+    view: {
+      route_version: ctx.route_version,
+      detour_s: stored.detour_s,
+      detour_m: stored.detour_m,
+      new_stop_eta_at: newStopEtaAt,
+      campus_eta_at: campusEtaAt,
+      breaks_promise: breaksPromise,
+      late_by_s: lateByS,
+      shifts: win.shifts,
+      estimated,
+      route: encodePolyline(simplified),
+      stops: storedStops.map((x) => ({
+        seq: x.seq,
+        kind: x.kind,
+        stop_id: 'stop_id' in x ? (x.stop_id as string) : null,
+        eta_at: x.eta_at,
+      })),
+    },
+  };
 }
