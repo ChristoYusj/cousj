@@ -847,6 +847,64 @@ export type Database = {
           },
         ];
       };
+      moderation_actions: {
+        Row: {
+          action: Database['public']['Enums']['moderation_action_kind'];
+          client_request_id: string | null;
+          content_kind: string | null;
+          content_ref: string | null;
+          created_at: string;
+          ends_at: string | null;
+          id: string;
+          lifts_action_id: string | null;
+          moderator_id: string;
+          reason: string;
+          report_ids: string[];
+          starts_at: string;
+          suspend_days: number | null;
+          target_user_id: string | null;
+          trip_id: string | null;
+          user_message: string | null;
+        };
+        ComputedFields: never;
+        Insert: {
+          action: Database['public']['Enums']['moderation_action_kind'];
+          client_request_id?: string | null;
+          content_kind?: string | null;
+          content_ref?: string | null;
+          created_at?: string;
+          ends_at?: string | null;
+          id?: string;
+          lifts_action_id?: string | null;
+          moderator_id: string;
+          reason: string;
+          report_ids?: string[];
+          starts_at?: string;
+          suspend_days?: number | null;
+          target_user_id?: string | null;
+          trip_id?: string | null;
+          user_message?: string | null;
+        };
+        Update: {
+          action?: Database['public']['Enums']['moderation_action_kind'];
+          client_request_id?: string | null;
+          content_kind?: string | null;
+          content_ref?: string | null;
+          created_at?: string;
+          ends_at?: string | null;
+          id?: string;
+          lifts_action_id?: string | null;
+          moderator_id?: string;
+          reason?: string;
+          report_ids?: string[];
+          starts_at?: string;
+          suspend_days?: number | null;
+          target_user_id?: string | null;
+          trip_id?: string | null;
+          user_message?: string | null;
+        };
+        Relationships: [];
+      };
       notifications: {
         Row: {
           created_at: string;
@@ -2302,6 +2360,8 @@ export type Database = {
         | 'switched_off';
       member_badge: 'student' | 'teacher' | 'psg';
       message_kind: 'text' | 'quick_reply' | 'system';
+      moderation_action_kind:
+        'warn' | 'suspend' | 'ban' | 'lift' | 'remove_content' | 'security_cancel';
       outbox_status: 'pending' | 'sending' | 'sent' | 'failed' | 'dead' | 'cancelled';
       passenger_request_status: 'open' | 'matched' | 'cancelled' | 'expired';
       payment_mode: 'none';
@@ -2527,6 +2587,14 @@ export const Constants = {
       ],
       member_badge: ['student', 'teacher', 'psg'],
       message_kind: ['text', 'quick_reply', 'system'],
+      moderation_action_kind: [
+        'warn',
+        'suspend',
+        'ban',
+        'lift',
+        'remove_content',
+        'security_cancel',
+      ],
       outbox_status: ['pending', 'sending', 'sent', 'failed', 'dead', 'cancelled'],
       passenger_request_status: ['open', 'matched', 'cancelled', 'expired'],
       payment_mode: ['none'],
