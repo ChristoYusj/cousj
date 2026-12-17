@@ -3,7 +3,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(464);
+select plan(467);
 
 select ok(not has_function_privilege('anon', 'private.is_active_member(uuid)', 'execute'), 'anon may not execute private.is_active_member(uuid)');
 select ok(not has_function_privilege('authenticated', 'private.is_active_member(uuid)', 'execute'), 'authenticated may not execute private.is_active_member(uuid)');
@@ -398,6 +398,9 @@ select ok(not has_function_privilege('service_role', 'private.trip_reportable(uu
 select ok(not has_function_privilege('anon', 'private.is_report_party(uuid, uuid, uuid, uuid)', 'execute'), 'anon may not execute private.is_report_party(uuid, uuid, uuid, uuid)');
 select ok(not has_function_privilege('authenticated', 'private.is_report_party(uuid, uuid, uuid, uuid)', 'execute'), 'authenticated may not execute private.is_report_party(uuid, uuid, uuid, uuid)');
 select ok(not has_function_privilege('service_role', 'private.is_report_party(uuid, uuid, uuid, uuid)', 'execute'), 'service_role may not execute private.is_report_party(uuid, uuid, uuid, uuid)');
+select ok(not has_function_privilege('anon', 'private.refuse_report_party(uuid, uuid, uuid, uuid)', 'execute'), 'anon may not execute private.refuse_report_party(uuid, uuid, uuid, uuid)');
+select ok(not has_function_privilege('authenticated', 'private.refuse_report_party(uuid, uuid, uuid, uuid)', 'execute'), 'authenticated may not execute private.refuse_report_party(uuid, uuid, uuid, uuid)');
+select ok(not has_function_privilege('service_role', 'private.refuse_report_party(uuid, uuid, uuid, uuid)', 'execute'), 'service_role may not execute private.refuse_report_party(uuid, uuid, uuid, uuid)');
 select ok(not has_function_privilege('anon', 'private.report_context(uuid, uuid)', 'execute'), 'anon may not execute private.report_context(uuid, uuid)');
 select ok(not has_function_privilege('authenticated', 'private.report_context(uuid, uuid)', 'execute'), 'authenticated may not execute private.report_context(uuid, uuid)');
 select ok(not has_function_privilege('service_role', 'private.report_context(uuid, uuid)', 'execute'), 'service_role may not execute private.report_context(uuid, uuid)');
