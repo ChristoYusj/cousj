@@ -5375,3 +5375,252 @@ entries:
     retention_job: 'private.job_privacy_retention, its moderation sub-step job_retention_moderation (08 §20.7; B43)'
     on_account_deletion: 'kept (the report outlives the account; 02 §6.7.2)'
     tag: Core
+  - table: public.moderation_actions
+    column: id
+    purpose: 'the action id (02 §6.7.3)'
+    sensitivity: X
+    source: system
+    visible_to:
+      [
+        the target (without the internal reason and the moderator),
+        staff through audited RPCs (admin_get_report in B40),
+      ]
+    legal_basis: membership
+    retention: '12 months after the sanction ends, after creation for warn, remove_content and security_cancel; a ban row is kept while the ban stands (02 §6.7.3, §10.1; 08 §20.7)'
+    retention_job: 'private.job_privacy_retention, its moderation sub-step job_retention_moderation (08 §20.7; B43)'
+    on_account_deletion: 'kept: no foreign key, so the uuid points to nobody once the profile is gone (02 §6 deletion)'
+    tag: Core
+  - table: public.moderation_actions
+    column: target_user_id
+    purpose: 'the member the decision is about; null only for the security cancellation of a trip'
+    sensitivity: S
+    source: system
+    visible_to:
+      [
+        the target (without the internal reason and the moderator),
+        staff through audited RPCs (admin_get_report in B40),
+      ]
+    legal_basis: membership
+    retention: '12 months after the sanction ends, after creation for warn, remove_content and security_cancel; a ban row is kept while the ban stands (02 §6.7.3, §10.1; 08 §20.7)'
+    retention_job: 'private.job_privacy_retention, its moderation sub-step job_retention_moderation (08 §20.7; B43)'
+    on_account_deletion: 'kept: no foreign key, so the uuid points to nobody once the profile is gone (02 §6 deletion)'
+    tag: Core
+  - table: public.moderation_actions
+    column: moderator_id
+    purpose: 'the staff member who decided; never shown to the target (06 R-3)'
+    sensitivity: S
+    source: system
+    visible_to: [staff through audited RPCs (admin_get_report in B40)]
+    legal_basis: membership
+    retention: '12 months after the sanction ends, after creation for warn, remove_content and security_cancel; a ban row is kept while the ban stands (02 §6.7.3, §10.1; 08 §20.7)'
+    retention_job: 'private.job_privacy_retention, its moderation sub-step job_retention_moderation (08 §20.7; B43)'
+    on_account_deletion: 'kept: no foreign key, so the uuid points to nobody once the profile is gone (02 §6 deletion)'
+    tag: Core
+  - table: public.moderation_actions
+    column: action
+    purpose: 'warn, suspend, ban, lift, remove_content or security_cancel'
+    sensitivity: S
+    source: admin
+    visible_to:
+      [
+        the target (without the internal reason and the moderator),
+        staff through audited RPCs (admin_get_report in B40),
+      ]
+    legal_basis: membership
+    retention: '12 months after the sanction ends, after creation for warn, remove_content and security_cancel; a ban row is kept while the ban stands (02 §6.7.3, §10.1; 08 §20.7)'
+    retention_job: 'private.job_privacy_retention, its moderation sub-step job_retention_moderation (08 §20.7; B43)'
+    on_account_deletion: 'kept: no foreign key, so the uuid points to nobody once the profile is gone (02 §6 deletion)'
+    tag: Core
+  - table: public.moderation_actions
+    column: suspend_days
+    purpose: '7 or 30 for a suspension'
+    sensitivity: S
+    source: admin
+    visible_to:
+      [
+        the target (without the internal reason and the moderator),
+        staff through audited RPCs (admin_get_report in B40),
+      ]
+    legal_basis: membership
+    retention: '12 months after the sanction ends, after creation for warn, remove_content and security_cancel; a ban row is kept while the ban stands (02 §6.7.3, §10.1; 08 §20.7)'
+    retention_job: 'private.job_privacy_retention, its moderation sub-step job_retention_moderation (08 §20.7; B43)'
+    on_account_deletion: 'kept: no foreign key, so the uuid points to nobody once the profile is gone (02 §6 deletion)'
+    tag: Core
+  - table: public.moderation_actions
+    column: starts_at
+    purpose: 'when the action took effect'
+    sensitivity: S
+    source: system
+    visible_to:
+      [
+        the target (without the internal reason and the moderator),
+        staff through audited RPCs (admin_get_report in B40),
+      ]
+    legal_basis: membership
+    retention: '12 months after the sanction ends, after creation for warn, remove_content and security_cancel; a ban row is kept while the ban stands (02 §6.7.3, §10.1; 08 §20.7)'
+    retention_job: 'private.job_privacy_retention, its moderation sub-step job_retention_moderation (08 §20.7; B43)'
+    on_account_deletion: 'kept: no foreign key, so the uuid points to nobody once the profile is gone (02 §6 deletion)'
+    tag: Core
+  - table: public.moderation_actions
+    column: ends_at
+    purpose: 'when a suspension ends'
+    sensitivity: S
+    source: system
+    visible_to:
+      [
+        the target (without the internal reason and the moderator),
+        staff through audited RPCs (admin_get_report in B40),
+      ]
+    legal_basis: membership
+    retention: '12 months after the sanction ends, after creation for warn, remove_content and security_cancel; a ban row is kept while the ban stands (02 §6.7.3, §10.1; 08 §20.7)'
+    retention_job: 'private.job_privacy_retention, its moderation sub-step job_retention_moderation (08 §20.7; B43)'
+    on_account_deletion: 'kept: no foreign key, so the uuid points to nobody once the profile is gone (02 §6 deletion)'
+    tag: Core
+  - table: public.moderation_actions
+    column: lifts_action_id
+    purpose: 'the action a lift undoes (a lift is a new row: the table is append-only)'
+    sensitivity: S
+    source: system
+    visible_to:
+      [
+        the target (without the internal reason and the moderator),
+        staff through audited RPCs (admin_get_report in B40),
+      ]
+    legal_basis: membership
+    retention: '12 months after the sanction ends, after creation for warn, remove_content and security_cancel; a ban row is kept while the ban stands (02 §6.7.3, §10.1; 08 §20.7)'
+    retention_job: 'private.job_privacy_retention, its moderation sub-step job_retention_moderation (08 §20.7; B43)'
+    on_account_deletion: 'kept: no foreign key, so the uuid points to nobody once the profile is gone (02 §6 deletion)'
+    tag: Core
+  - table: public.moderation_actions
+    column: content_kind
+    purpose: 'what a content removal removed: a profile photo or a message'
+    sensitivity: S
+    source: admin
+    visible_to:
+      [
+        the target (without the internal reason and the moderator),
+        staff through audited RPCs (admin_get_report in B40),
+      ]
+    legal_basis: membership
+    retention: '12 months after the sanction ends, after creation for warn, remove_content and security_cancel; a ban row is kept while the ban stands (02 §6.7.3, §10.1; 08 §20.7)'
+    retention_job: 'private.job_privacy_retention, its moderation sub-step job_retention_moderation (08 §20.7; B43)'
+    on_account_deletion: 'kept: no foreign key, so the uuid points to nobody once the profile is gone (02 §6 deletion)'
+    tag: Core
+  - table: public.moderation_actions
+    column: content_ref
+    purpose: 'the object path or message id that was removed'
+    sensitivity: S
+    source: admin
+    visible_to: [staff through audited RPCs (admin_get_report in B40)]
+    legal_basis: membership
+    retention: '12 months after the sanction ends, after creation for warn, remove_content and security_cancel; a ban row is kept while the ban stands (02 §6.7.3, §10.1; 08 §20.7)'
+    retention_job: 'private.job_privacy_retention, its moderation sub-step job_retention_moderation (08 §20.7; B43)'
+    on_account_deletion: 'kept: no foreign key, so the uuid points to nobody once the profile is gone (02 §6 deletion)'
+    tag: Core
+  - table: public.moderation_actions
+    column: trip_id
+    purpose: 'the trip a security cancellation cancelled (no foreign key)'
+    sensitivity: S
+    source: admin
+    visible_to: [staff through audited RPCs (admin_get_report in B40)]
+    legal_basis: membership
+    retention: '12 months after the sanction ends, after creation for warn, remove_content and security_cancel; a ban row is kept while the ban stands (02 §6.7.3, §10.1; 08 §20.7)'
+    retention_job: 'private.job_privacy_retention, its moderation sub-step job_retention_moderation (08 §20.7; B43)'
+    on_account_deletion: 'kept: no foreign key, so the uuid points to nobody once the profile is gone (02 §6 deletion)'
+    tag: Core
+  - table: public.moderation_actions
+    column: report_ids
+    purpose: 'the reports the decision closes (no foreign key: a report can be purged first)'
+    sensitivity: S
+    source: admin
+    visible_to: [staff through audited RPCs (admin_get_report in B40)]
+    legal_basis: membership
+    retention: '12 months after the sanction ends, after creation for warn, remove_content and security_cancel; a ban row is kept while the ban stands (02 §6.7.3, §10.1; 08 §20.7)'
+    retention_job: 'private.job_privacy_retention, its moderation sub-step job_retention_moderation (08 §20.7; B43)'
+    on_account_deletion: 'kept: no foreign key, so the uuid points to nobody once the profile is gone (02 §6 deletion)'
+    tag: Core
+  - table: public.moderation_actions
+    column: reason
+    purpose: 'the internal reason, 10 to 500 characters; never shown to the target (06 R-3)'
+    sensitivity: S
+    source: admin
+    visible_to: [staff through audited RPCs (admin_get_report in B40)]
+    legal_basis: membership
+    retention: '12 months after the sanction ends, after creation for warn, remove_content and security_cancel; a ban row is kept while the ban stands (02 §6.7.3, §10.1; 08 §20.7)'
+    retention_job: 'private.job_privacy_retention, its moderation sub-step job_retention_moderation (08 §20.7; B43)'
+    on_account_deletion: 'kept: no foreign key, so the uuid points to nobody once the profile is gone (02 §6 deletion)'
+    tag: Core
+  - table: public.moderation_actions
+    column: user_message
+    purpose: 'what the member is told, at most 300 characters'
+    sensitivity: S
+    source: admin
+    visible_to:
+      [
+        the target (without the internal reason and the moderator),
+        staff through audited RPCs (admin_get_report in B40),
+      ]
+    legal_basis: membership
+    retention: '12 months after the sanction ends, after creation for warn, remove_content and security_cancel; a ban row is kept while the ban stands (02 §6.7.3, §10.1; 08 §20.7)'
+    retention_job: 'private.job_privacy_retention, its moderation sub-step job_retention_moderation (08 §20.7; B43)'
+    on_account_deletion: 'kept: no foreign key, so the uuid points to nobody once the profile is gone (02 §6 deletion)'
+    tag: Core
+  - table: public.moderation_actions
+    column: client_request_id
+    purpose: 'the console retry key, so a repeated click writes one row'
+    sensitivity: X
+    source: admin
+    visible_to: [staff through audited RPCs (admin_get_report in B40)]
+    legal_basis: membership
+    retention: '12 months after the sanction ends, after creation for warn, remove_content and security_cancel; a ban row is kept while the ban stands (02 §6.7.3, §10.1; 08 §20.7)'
+    retention_job: 'private.job_privacy_retention, its moderation sub-step job_retention_moderation (08 §20.7; B43)'
+    on_account_deletion: 'kept: no foreign key, so the uuid points to nobody once the profile is gone (02 §6 deletion)'
+    tag: Core
+  - table: public.moderation_actions
+    column: created_at
+    purpose: 'when the row was written'
+    sensitivity: S
+    source: system
+    visible_to:
+      [
+        the target (without the internal reason and the moderator),
+        staff through audited RPCs (admin_get_report in B40),
+      ]
+    legal_basis: membership
+    retention: '12 months after the sanction ends, after creation for warn, remove_content and security_cancel; a ban row is kept while the ban stands (02 §6.7.3, §10.1; 08 §20.7)'
+    retention_job: 'private.job_privacy_retention, its moderation sub-step job_retention_moderation (08 §20.7; B43)'
+    on_account_deletion: 'kept: no foreign key, so the uuid points to nobody once the profile is gone (02 §6 deletion)'
+    tag: Core
+  - table: private.banned_subjects
+    column: subject_hash
+    purpose: 'HMAC-SHA256 of tid and oid with the ban key in Vault; the sign-in hook refuses a matching identity (08 §13.3)'
+    sensitivity: S
+    source: system
+    visible_to: [system]
+    legal_basis: membership
+    retention: 'deleted when the ban is lifted; otherwise kept while the ban stands (02 §6.1.11; 08 §13.3)'
+    retention_job: 'admin_lift_sanction deletes it at once (B40 part 2)'
+    on_account_deletion: 'kept for the duration of the ban: it is the point of the table (a keyed hash, not an identifier; disclosed in the privacy notice)'
+    tag: Core
+  - table: private.banned_subjects
+    column: action_id
+    purpose: 'the moderation_actions row of the ban (no foreign key)'
+    sensitivity: S
+    source: system
+    visible_to: [system]
+    legal_basis: membership
+    retention: 'deleted when the ban is lifted; otherwise kept while the ban stands (02 §6.1.11; 08 §13.3)'
+    retention_job: 'admin_lift_sanction deletes it at once (B40 part 2)'
+    on_account_deletion: 'kept for the duration of the ban: it is the point of the table (a keyed hash, not an identifier; disclosed in the privacy notice)'
+    tag: Core
+  - table: private.banned_subjects
+    column: banned_at
+    purpose: 'when the ban took effect'
+    sensitivity: S
+    source: system
+    visible_to: [system]
+    legal_basis: membership
+    retention: 'deleted when the ban is lifted; otherwise kept while the ban stands (02 §6.1.11; 08 §13.3)'
+    retention_job: 'admin_lift_sanction deletes it at once (B40 part 2)'
+    on_account_deletion: 'kept for the duration of the ban: it is the point of the table (a keyed hash, not an identifier; disclosed in the privacy notice)'
+    tag: Core

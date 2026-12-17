@@ -5,7 +5,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(41);
+select plan(40);
 set local search_path = "$user", public, extensions;
 
 create function pg_temp.uid(p_code text) returns uuid
@@ -149,10 +149,27 @@ select is(pg_temp.state(format(
   'insert into private.banned_subjects (subject_hash, action_id) values (pg_catalog.sha256(''fixture:omar.zein''::bytea), %L)',
   gen_random_uuid())), '23505', 'a subject hash is banned once');
 
--- 8. No sanction touches the Verified mark (index S0-38, design 03 T-VER-6): the rows above changed no profile
-select is((select count(*) from public.profiles where verified_at is not null and id in
-  (pg_temp.uid('U-DRV'), pg_temp.uid('U-ACC'), pg_temp.uid('U-SUS'))), 3::bigint,
-  'U-DRV, U-ACC and U-SUS keep their mark beside MA1 (a suspension removes nothing)');
+-- 8. No sanction touches the Verified mark (index S0-38, design 03 T-VER-6): one row of every kind changes no profile
+create temp table verified_before as select p.id, p.verified_at from public.profiles as p;
+insert into public.moderation_actions (moderator_id, action, reason, target_user_id, suspend_days, ends_at, lifts_action_id,
+  content_kind, content_ref, trip_id)
+select pg_temp.uid('ADM'), v.action::public.moderation_action_kind, 'A reason of ten characters or more.',
+  case when v.action <> 'security_cancel' then pg_temp.uid('U-DRV') end, v.days, v.ends,
+  case when v.action = 'lift' then 'a4000000-0000-4000-8000-000000000001'::uuid end, v.ck, v.cr,
+  case when v.action = 'security_cancel' then gen_random_uuid() end
+from (values
+  ('warn', null::smallint, null::timestamptz, null::text, null::text),
+  ('suspend', 30::smallint, now() + interval '30 days', null, null),
+  ('ban', null, null, null, null),
+  ('lift', null, null, null, null),
+  ('remove_content', null, null, 'message', '7'),
+  ('security_cancel', null, null, null, null)
+) as v (action, days, ends, ck, cr);
+select is((select count(*) from public.moderation_actions where moderator_id = pg_temp.uid('ADM')), 7::bigint,
+  'a warn, a suspension, a ban, a lift, a content removal and a security cancellation are all stored (plus MA2)');
+select is((select count(*) from public.profiles as p join verified_before as b on b.id = p.id
+           where p.verified_at is distinct from b.verified_at), 0::bigint,
+  'and not one profile''s verified_at changed (no sanction removes the mark)');
 
 select * from finish();
 rollback;

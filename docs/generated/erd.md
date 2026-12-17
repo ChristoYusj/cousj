@@ -4,7 +4,7 @@
 
 > Source: the local database's `information_schema` (the foreign keys from `pg_catalog.pg_constraint`, which also sees the ones into `auth`), after `pnpm db:reset`. Regenerate it with `node tools/docs/erd.ts`; the `db` job and `pnpm verify` run it with `--check` and fail on any difference (design 09 §9.3, §9.4).
 
-38 tables in the schemas `public`, `private`, `svc` and `wallet`, 71 foreign keys. A table outside them (`auth.users`) appears only as the end of a foreign key.
+40 tables in the schemas `public`, `private`, `svc` and `wallet`, 71 foreign keys. A table outside them (`auth.users`) appears only as the end of a foreign key.
 
 ```mermaid
 erDiagram
@@ -21,6 +21,11 @@ erDiagram
     text request_id "nullable"
     bytea prev_hash
     bytea row_hash
+  }
+  private_banned_subjects {
+    bytea subject_hash PK
+    uuid action_id
+    timestamptz banned_at
   }
   private_idempotency_keys {
     uuid user_id PK
@@ -302,6 +307,24 @@ erDiagram
     text quick_reply_code "nullable"
     uuid client_msg_id "nullable"
     timestamptz hidden_at "nullable"
+    timestamptz created_at
+  }
+  public_moderation_actions {
+    uuid id PK
+    uuid target_user_id "nullable"
+    uuid moderator_id
+    moderation_action_kind action
+    int2 suspend_days "nullable"
+    timestamptz starts_at
+    timestamptz ends_at "nullable"
+    uuid lifts_action_id "nullable"
+    text content_kind "nullable"
+    text content_ref "nullable"
+    uuid trip_id "nullable"
+    uuid[] report_ids
+    text reason
+    text user_message "nullable"
+    uuid client_request_id "nullable"
     timestamptz created_at
   }
   public_notifications {
