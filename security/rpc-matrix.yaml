@@ -172,6 +172,7 @@ rpcs:
       the_moderator_is_the_target: self_action_forbidden
       the_staff_member_filed_the_report_or_drives_or_rides_its_trip: involved_party
       a_moderator_assigns_someone_else_or_releases_another_moderators_report: forbidden
+      a_moderator_takes_a_report_about_a_staff_member: forbidden # the target holds any staff role row (06 R-11, review M1)
       assignee_is_not_an_active_staff_member: invalid_input
       take_of_a_report_that_is_not_open_or_release_of_one_that_is_not_in_review: invalid_state
     audit: report.assign
@@ -191,6 +192,7 @@ rpcs:
       the_moderator_is_the_target: self_action_forbidden
       the_staff_member_filed_the_report_or_drives_or_rides_its_trip: involved_party
       a_moderator_dismisses_an_escalated_report: forbidden
+      a_moderator_dismisses_a_report_about_a_staff_member: forbidden # the target holds any staff role row (06 R-11, review M1)
       report_not_in_review_or_escalated: invalid_state
     audit: report.dismiss
   admin_escalate_report: # 06 §9.3, §12: in_review to escalated; every admin who is no party gets staff.report_escalated
