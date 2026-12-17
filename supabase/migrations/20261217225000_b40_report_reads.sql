@@ -4,7 +4,7 @@
 -- conversation, remove_message, dismiss, escalate, reopen, the sanction preview and apply, lift, security_cancel, the
 -- moderation-expiry job, svc.end_user_sessions and the staff and member events.
 
--- 08 §13.4: report.view carries no data; the entity is the report. The whole catalogue, as B41's user reads left it.
+-- 08 §13.4: report.view carries no data; the entity is the report. The whole catalogue, as B42's dispute resolution left it.
 create or replace function private.audit_catalogue() returns jsonb
 language sql immutable set search_path = ''
 as $$
@@ -23,6 +23,8 @@ as $$
     "console.session_start": {"fields": [], "reason": false},
     "user.search": {"fields": ["mode", "query_length", "result_ids"], "reason": false},
     "user.view": {"fields": [], "reason": false},
+    "dispute.view": {"fields": ["subject"], "reason": false},
+    "dispute.resolve": {"fields": ["subject", "decision", "booking_status"], "reason": true},
     "report.view": {"fields": [], "reason": false}
   }'::jsonb
 $$;

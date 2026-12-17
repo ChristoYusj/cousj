@@ -2009,6 +2009,7 @@ export type Database = {
         Args: { p_booking_id: string; p_edit_seq: number };
         Returns: Json;
       };
+      admin_get_dispute: { Args: { p_dispute_id: string }; Returns: Json };
       admin_get_report: { Args: { p_report_id: string }; Returns: Json };
       admin_get_user: { Args: { p_user_id: string }; Returns: Json };
       admin_grant_role: {
@@ -2019,11 +2020,28 @@ export type Database = {
         };
         Returns: Json;
       };
+      admin_list_disputes: {
+        Args: { p_cursor?: Json; p_filter?: Json; p_limit?: number };
+        Returns: Json;
+      };
       admin_list_reports: {
         Args: { p_cursor?: string; p_filter?: Json; p_limit?: number };
         Returns: Json;
       };
       admin_list_staff: { Args: Record<PropertyKey, never>; Returns: Json };
+      admin_resolve_dispute: {
+        Args: {
+          p_booking_status: Database['public']['Enums']['booking_status'];
+          p_client_request_id: string;
+          p_decision: Database['public']['Enums']['dispute_decision'];
+          p_dispute_id: string;
+          p_driver_amount_minor: number;
+          p_marks: Json;
+          p_reason: string;
+          p_user_message: string;
+        };
+        Returns: Json;
+      };
       admin_revoke_role: {
         Args: {
           p_reason: string;

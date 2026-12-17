@@ -6,7 +6,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(60);
+select plan(67);
 set local search_path = "$user", public, extensions;
 
 create function pg_temp.uid(p_code text) returns uuid
@@ -247,6 +247,34 @@ select is(
   (pg_temp.run_as('MOD', $$select public.admin_get_report('a3900000-0000-4000-8000-000000000002') -> 'target_history' -> 'reports_received_12m'$$))::int + 1,
   (pg_temp.run_as('ADM', $$select public.admin_get_report('a3900000-0000-4000-8000-000000000002') -> 'target_history' -> 'reports_received_12m'$$))::int,
   'reports_received_12m does not count the report the moderator filed either');
+
+-- 10. The student's decision, Thu 17 Dec 2026: ANY moderator may read a report's evidence, and every read is
+-- audited. RP1 is assigned to MOD; U-UNR is no party to it, is made a moderator here, and was never assigned.
+create function pg_temp.views_by(p_actor text) returns bigint
+language sql as $$
+  select count(*) from private.audit_log as a
+  where a.action = 'report.view' and a.actor_id = pg_temp.uid(p_actor)
+$$;
+insert into public.user_roles (user_id, role, granted_by, reason)
+values (pg_temp.uid('U-UNR'), 'moderator', pg_temp.uid('ADM'), 'a second moderator, not the assigned one');
+select set_config('app.staff_mfa_required', 'off', true); -- the fixture's aal1 session stands in for MFA
+select is(
+  pg_temp.run_as('U-UNR', $$select public.admin_get_report('a3900000-0000-4000-8000-000000000001') -> 'id'$$),
+  to_jsonb('a3900000-0000-4000-8000-000000000001'::text),
+  'a moderator who is not the assigned one reads the report');
+select is(pg_temp.views_by('U-UNR'), 1::bigint, 'and that read is audited under their own id');
+select is(
+  pg_temp.run_as('U-UNR', $$select public.admin_get_report('a3900000-0000-4000-8000-000000000001') -> 'evidence' -> 'schema'$$),
+  '1'::jsonb, 'they read the evidence snapshot');
+select is(pg_temp.views_by('U-UNR'), 2::bigint, 'a second read writes a second audit row: every read is audited');
+select set_config('app.staff_mfa_required', 'on', true);
+select is(
+  pg_temp.run_as('U-BLK', $$select public.admin_get_report('a3900000-0000-4000-8000-000000000001')$$) ->> 'message',
+  'forbidden', 'a member who is not a moderator is refused');
+select is(pg_temp.views_by('U-BLK'), 0::bigint, 'and nothing is audited for the refused call');
+select is(
+  pg_temp.run_as('U-UNR', $$select public.admin_get_report('a3900000-0000-4000-8000-000000000001')$$, true) ->> 'message',
+  'mfa_required', 'a moderator without MFA is refused (the setting is back on)');
 
 select * from finish();
 rollback;

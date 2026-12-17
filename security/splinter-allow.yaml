@@ -29,6 +29,15 @@ allow:
     cache_key: authenticated_security_definer_function_executable_public_admin_list_staff_
     reason: the Staff page's list (06 §9.6, §10); it begins with private.require_staff('admin') (a live admin role, good standing, aal2 MFA), so any other caller gets forbidden or mfa_required, and it returns names, roles and times only, proved by supabase/tests/database/51-console-staff-list.test.sql (B41)
   - name: authenticated_security_definer_function_executable
+    cache_key: authenticated_security_definer_function_executable_public_admin_list_disputes_p_filter jsonb, p_cursor jsonb, p_limit integer
+    reason: the contests queue (06 §9.4, §10); it begins with private.require_staff('moderator') (a live staff role, good standing, aal2 MFA), so any other caller gets forbidden or mfa_required, and it returns names, subjects, states and times only, proved by supabase/tests/database/51-console-disputes.test.sql (B42)
+  - name: authenticated_security_definer_function_executable
+    cache_key: authenticated_security_definer_function_executable_public_admin_get_dispute_p_dispute_id uuid
+    reason: one contest with its timeline (06 §9.4, §10); it begins with private.require_staff('moderator'), audits dispute.view once per read, and carries no e-mail, member role or coordinate (evidence buckets only), proved by the same pgTAP file (B42)
+  - name: authenticated_security_definer_function_executable
+    cache_key: authenticated_security_definer_function_executable_public_admin_resolve_dispute_p_dispute_id uuid, p_decision public.dispute_decision, p_booking_status public.booking_status, p_driver_amount_minor integer, p_marks jsonb, p_reason text, p_user_message text, p_client_request_id uuid
+    reason: decides one contest (06 §9.4, BK-14); it begins with private.require_staff('moderator') (a live staff role, good standing, aal2 MFA) and refuses a staff member who is a party, takes a reason of 10 to 500 characters, is audited as dispute.resolve and idempotent on its request id, proved by supabase/tests/database/52-console-resolve-dispute.test.sql (B42)
+  - name: authenticated_security_definer_function_executable
     cache_key: authenticated_security_definer_function_executable_public_register_push_token_p_token text, p_platform public.device_platform, p_app_version text
     reason: by design (03 §1.1, §4.1), the member stores its own device token through this SECURITY DEFINER RPC, since push_tokens has no client grant (08 §6.3); the caller is auth.uid(), it is not deleted, the token is an Expo token and 10 a day pass (08 §14), proved by supabase/tests/database/13-push-outbox.test.sql (B13a)
   - name: authenticated_security_definer_function_executable
