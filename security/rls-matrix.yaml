@@ -409,6 +409,12 @@ tables:
       ae_t1_trip: [U-DRV, U-ACC] # design: 02 §6.10.2 policy (driver; rls_trip_passenger: a live seat, so not U-CXL's cancelled one); no staff branch (DM-9)
       ae_b1: [U-DRV, U-ACC] # design: 02 §6.10.2 policy (driver; the booking's passenger); co-passenger U-CXL reads none
       ae_bx: [U-DRV, U-CXL] # design: 02 §6.10.2 policy; the passenger branch has no status filter, as bookings_select (02 §6.4.5)
+  public.live_sessions: # B38a part 1, 02 §6.10.1: the driver, and the trip's confirmed or boarded passengers while the session is active; metadata only
+    rls: required
+    rows:
+      ls1: "id = 'a3a00000-0000-4000-8000-000000000001'" # LS1: T1's active session (fixture)
+    select:
+      ls1: [U-DRV, U-ACC] # design: 02 §6.10.1 policy (driver; rls_can_watch_live: B1's seat); U-CXL cancelled, U-REQ never booked; no staff branch (DM-9)
   public.disputes: # B38 part 1d, 02 §6.8.2: the opener, the member it is against, the booking's two sides and (trip-level) the trip's participants
     rls: required
     rows:

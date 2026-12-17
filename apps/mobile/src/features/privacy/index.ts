@@ -3,6 +3,7 @@ export { PrivacyCentreRoute } from './screens/PrivacyCentreRoute';
 export { PrivacyCentreScreen, type PrivacyDestination } from './screens/PrivacyCentreScreen';
 export { WhatWeKeepRoute } from './screens/WhatWeKeepRoute';
 export { WhatWeKeepScreen } from './screens/WhatWeKeepScreen';
+export { ConsentsRoute } from './screens/ConsentsRoute';
 export {
   ConsentsScreen,
   type ConsentDestination,
