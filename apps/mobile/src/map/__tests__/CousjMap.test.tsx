@@ -290,14 +290,12 @@ describe('CousjMap locate: one explainer for both asks', () => {
 
   it('one Continue answers the open-time ask and a tap on Use my location made while it is up', async () => {
     const handle = createRef<CousjMapHandle>();
-    const onGranted = jest.fn();
     await renderWithI18n(
       <CousjMap
         ref={handle}
         center={CENTER}
         urls={URLS}
         locationPorts={freshPorts()}
-        onLocationGranted={onGranted}
         askLocation
       />,
     );
@@ -309,10 +307,9 @@ describe('CousjMap locate: one explainer for both asks', () => {
     await settle();
     await fireEvent.press(screen.getByRole('button', { name: CONTINUE }));
     await settle();
-    expect(outcome).toMatchObject({ kind: 'found', fresh: true });
+    expect(outcome).toMatchObject({ kind: 'found' });
     expect(screen.queryByText(EXPLAINER)).toBeNull();
-    // The open-time ask settled too: its grant was told, and a later map on the same ports is not left waiting.
-    expect(onGranted).toHaveBeenCalled(); // the route records the consent once
+    // The open-time ask settled too: the dot shows, so a later map on the same ports is not left waiting.
     expect(screen.getByTestId('maplibre-user-location', HIDDEN)).toBeOnTheScreen();
   });
 

@@ -41,40 +41,32 @@ function requestOnce(ports: MapLocationPorts): Promise<boolean> {
 /** The in-app explainer: true once the member taps Continue, false for Not now. */
 export type ExplainLocation = () => Promise<boolean>;
 
-async function ask(
-  ports: MapLocationPorts,
-  explain: ExplainLocation,
-  onGranted?: () => void,
-): Promise<MapLocationAccess> {
+async function ask(ports: MapLocationPorts, explain: ExplainLocation): Promise<MapLocationAccess> {
   try {
     if (await ports.wasAsked()) return (await ports.check()) ? 'granted' : 'refused';
     // Recorded before the explainer shows, so a crash or a second map never asks twice
     await ports.markAsked();
     if (!(await explain())) return 'refused';
-    if (!(await requestOnce(ports))) return 'refused';
-    onGranted?.();
-    return 'granted';
+    return (await requestOnce(ports)) ? 'granted' : 'refused';
   } catch {
     return 'refused';
   }
 }
 
-/** `onGranted` runs once when the OS grant was given just now (the consent is recorded then), never on a later open. */
 export function locationOnMapOpen(
   ports: MapLocationPorts,
   explain: ExplainLocation,
-  onGranted?: () => void,
 ): Promise<MapLocationAccess> {
   const inFlight = pending.get(ports);
   if (inFlight) return inFlight;
-  const answer = ask(ports, explain, onGranted).finally(() => pending.delete(ports));
+  const answer = ask(ports, explain).finally(() => pending.delete(ports));
   pending.set(ports, answer);
   return answer;
 }
 
-/** What "Use my location" came to (05 §10.1). `fresh`: the OS grant was given by this tap. */
+/** What "Use my location" came to (05 §10.1). */
 export type LocateOutcome =
-  | { kind: 'found'; point: { lat: number; lng: number }; approximate: boolean; fresh: boolean }
+  | { kind: 'found'; point: { lat: number; lng: number }; approximate: boolean }
   /** Not now on the explainer: nothing more happens. */
   | { kind: 'declined' }
   /** The OS refused: the S-PERM sheet with Open settings. */
@@ -87,11 +79,9 @@ export async function locateMe(
   explain: ExplainLocation,
 ): Promise<LocateOutcome> {
   try {
-    let fresh = false;
     if (!(await ports.check())) {
       if (!(await explain())) return { kind: 'declined' };
       if (!(await requestOnce(ports))) return { kind: 'off' };
-      fresh = true;
     }
     const fix = await ports.position();
     if (fix === null) return { kind: 'servicesOff' };
@@ -99,7 +89,6 @@ export async function locateMe(
       kind: 'found',
       point: { lat: fix.lat, lng: fix.lng },
       approximate: fix.accuracyM !== null && fix.accuracyM > APPROXIMATE_M,
-      fresh,
     };
   } catch {
     return { kind: 'servicesOff' };

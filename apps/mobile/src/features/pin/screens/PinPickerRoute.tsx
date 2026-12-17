@@ -3,13 +3,12 @@
 // lib/pin-result and goes back, and the point stays in memory. A link that is not whole, or a campus that is not
 // an active one, is `invalid_input`.
 // Part 2b-1: "Use my location" (05 §10.1, 08 L-2): the map asks for the position once, after its explainer; the
-// button reads one foreground fix and the map centres on it. The route only hears how it went: the notice, and the
-// `location_pin` consent on the first grant. The position is never stored, logged or sent: only the point the member
-// then confirms is checked, as for any tap. Left for part 2b-2: the tip's count, the start point, Try again, returnTo.
+// button reads one foreground fix and the map centres on it. The route only hears how it went: the notice. The position is never stored, logged or sent: only the point the member
+// then confirms is checked, as for any tap. Left for part 2b-2: the `location_pin` consent on the first grant, the tip's count, the start point, Try again, returnTo.
 // The map opens on Beirut: the campuses read keeps no location.
-import { quotePin, recordConsent } from '@cousj/api-client';
+import { quotePin } from '@cousj/api-client';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useMemo, useRef, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Linking } from 'react-native';
 import { errorText, type AppError } from '../../../lib/errors';
@@ -26,8 +25,6 @@ const PURPOSES: readonly PinPurpose[] = ['departure', 'destination', 'pickup', '
 const DIRECTIONS = ['to_campus', 'from_campus'] as const;
 /** Where the map opens: Beirut (the area the app serves); the member moves it from there. */
 const START: LatLng = { lat: 33.8938, lng: 35.5018 };
-/** The consent text for the pin location: a constant of the database (`private.consent_version`). */
-const LOCATION_PIN_TEXT = 'location_pin@v1';
 
 const quoter: PinQuoter = (request, signal) => quotePin(getSupabase(), request, signal);
 
@@ -99,25 +96,9 @@ export function PinPickerRoute() {
     router.back();
   };
 
-  // The consent (05 §10.1: granted, then record_consent) is recorded once the member has a grant and has not
-  // yet been recorded on this screen: at the grant, and at any later use when that call failed (offline, rate
-  // limit) or when the permission was given in the OS settings. The server ignores a repeated grant.
-  const recording = useRef<'no' | 'busy' | 'done'>('no');
-  const recordConsentOnce = () => {
-    if (recording.current !== 'no') return;
-    recording.current = 'busy';
-    recordConsent(getSupabase(), 'location_pin', LOCATION_PIN_TEXT, new AbortController().signal)
-      .then((result) => {
-        recording.current = result.error === null ? 'done' : 'no';
-      })
-      .catch(() => {
-        recording.current = 'no';
-      });
-  };
   const onLocated = (outcome: LocateOutcome) => {
     setLocating(false);
     if (outcome.kind === 'declined') return;
-    if (outcome.kind === 'found') recordConsentOnce();
     setNotice(
       outcome.kind === 'found' ? (outcome.approximate ? 'approximate' : null) : outcome.kind,
     );
@@ -134,7 +115,6 @@ export function PinPickerRoute() {
       onDismissTip={() => setTip('row')}
       onOpenTip={() => setTip('open')}
       askLocation
-      onLocationGranted={recordConsentOnce}
       locating={locating}
       locationNotice={notice}
       onUseMyLocation={() => {

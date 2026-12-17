@@ -15,9 +15,6 @@ let mockRespond: (call: Call) => Promise<Answer>;
 const mockBack = jest.fn<undefined, []>();
 const mockEaseTo = jest.fn();
 const mockOpenSettings = jest.fn(() => Promise.resolve());
-const mockRpcs: { name: string; args: unknown }[] = [];
-/** How many of the next consent calls fail. */
-const mockConsentFailures = { remaining: 0 };
 /** The phone's location, as the map's ports see it. */
 const mockLoc = {
   asked: true,
@@ -64,19 +61,6 @@ jest.mock('../../../map/map-config', () => ({
 }));
 jest.mock('../../../lib/supabase', () => ({
   getSupabase: () => ({
-    rpc: (name: string, args: unknown) => {
-      mockRpcs.push({ name, args });
-      const failing = mockConsentFailures.remaining > 0;
-      mockConsentFailures.remaining = Math.max(0, mockConsentFailures.remaining - 1);
-      return {
-        abortSignal: () =>
-          Promise.resolve(
-            failing
-              ? { data: null, error: { message: 'Failed to fetch' } }
-              : { data: { purpose: 'location_pin', action: 'grant', recorded: true }, error: null },
-          ),
-      };
-    },
     functions: {
       invoke: (name: string, options: { body: Record<string, unknown>; signal: AbortSignal }) => {
         const call = { name, body: options.body, signal: options.signal };
@@ -155,8 +139,6 @@ beforeEach(() => {
   mockCalls.length = 0;
   mockBack.mockClear();
   mockEaseTo.mockClear();
-  mockRpcs.length = 0;
-  mockConsentFailures.remaining = 0;
   Object.assign(mockLoc, {
     asked: true,
     granted: true,
@@ -309,51 +291,26 @@ describe('Use my location (05 §10.1; 08 L-2)', () => {
     expect(USE()).toBeEnabled();
   });
 
-  // Review round 1 (M2): a consent that failed, or a permission given in the OS settings, is still recorded.
-  it('records the consent at the first use even with the permission already there, again at the next use if that failed, then no more', async () => {
-    mockConsentFailures.remaining = 1;
-    await open();
-    await fireEvent.press(USE());
-    await settle();
-    await settle();
-    expect(mockRpcs).toHaveLength(1);
-    await fireEvent.press(USE());
-    await settle();
-    await settle();
-    expect(mockRpcs).toHaveLength(2);
-    await fireEvent.press(USE());
-    await settle();
-    await settle();
-    expect(mockRpcs).toHaveLength(2);
-  });
-
-  it('asks the map for the position when it opens (the one explainer), and records the consent once on the first grant', async () => {
+  it('asks the map for the position when it opens (the one explainer), and the button still works after', async () => {
     Object.assign(mockLoc, { asked: false, granted: false });
     await open();
     await settle();
     await settle();
     expect(screen.getByTestId('map-location-explainer', HIDDEN)).toBeOnTheScreen();
     await press('Continue');
-    expect(mockRpcs).toEqual([
-      {
-        name: 'record_consent',
-        args: { p_purpose: 'location_pin', p_text_version: 'location_pin@v1', p_action: 'grant' },
-      },
-    ]);
     await fireEvent.press(USE());
     await settle();
     await settle();
-    expect(mockRpcs).toHaveLength(1);
+    expect(mockEaseTo).toHaveBeenCalledTimes(1);
   });
 
-  it('after a refusal at the door, a tap on the button explains again and records the consent on a grant', async () => {
+  it('after a refusal at the door, a tap on the button explains again, and centres on a grant', async () => {
     Object.assign(mockLoc, { asked: true, granted: false });
     await open();
     await fireEvent.press(USE());
     await settle();
     await press('Continue');
     expect(mockEaseTo).toHaveBeenCalledTimes(1);
-    expect(mockRpcs.map((r) => r.name)).toEqual(['record_consent']);
   });
 
   it('says when the position is only approximate, and still centres', async () => {
@@ -380,7 +337,6 @@ describe('Use my location (05 §10.1; 08 L-2)', () => {
       ),
     ).toBeOnTheScreen();
     expect(mockEaseTo).not.toHaveBeenCalled();
-    expect(mockRpcs).toHaveLength(0);
     await press('Open settings');
     expect(mockOpenSettings).toHaveBeenCalledTimes(1);
     await press('Close');
