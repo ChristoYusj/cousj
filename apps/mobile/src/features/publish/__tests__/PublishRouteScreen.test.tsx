@@ -125,6 +125,29 @@ describe('PublishRouteScreen (M16)', () => {
     expect(screen.queryByRole('button', { name: 'At CXA North Hill by' })).toBeNull();
   });
 
+  // S0-101: the weekly repeat is one weekday, the day chosen; the switch sits under the times.
+  it('offers "Every week", off, once the campus is chosen, and says the day it repeats on', async () => {
+    await renderWithI18n(<Screen initial={toCampus()} />);
+    expect(screen.getByRole('switch', { name: 'Every week' })).not.toBeChecked();
+    expect(screen.queryByText(/holidays are skipped/)).toBeNull();
+    await fireEvent.press(screen.getByRole('switch', { name: 'Every week' }));
+    expect(screen.getByRole('switch', { name: 'Every week' })).toBeChecked();
+    expect(screen.getByText('Every Monday · holidays are skipped')).toBeOnTheScreen();
+  });
+
+  it('follows the day chosen: Tomorrow is a Tuesday', async () => {
+    await renderWithI18n(<Screen initial={toCampus({ repeat: true })} />);
+    expect(screen.getByText('Every Monday · holidays are skipped')).toBeOnTheScreen();
+    await fireEvent.press(screen.getByRole('radio', { name: 'Tomorrow' }));
+    expect(screen.getByText('Every Tuesday · holidays are skipped')).toBeOnTheScreen();
+  });
+
+  it('offers "Every week" for a trip from the campus as well, and turns it off again', async () => {
+    await renderWithI18n(<Screen initial={toCampus({ direction: 'from_campus', repeat: true })} />);
+    await fireEvent.press(screen.getByRole('switch', { name: 'Every week' }));
+    expect(screen.getByRole('switch', { name: 'Every week' })).not.toBeChecked();
+  });
+
   it('shows no usual drive before the route has one', async () => {
     await renderWithI18n(<Screen initial={toCampus()} drive={null} />);
     expect(screen.queryByText(/^Usually/)).toBeNull();
