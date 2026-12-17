@@ -1,4 +1,4 @@
-// deploy-staging (design 01 §5.4.5, 09 §5.7; B16b; ADR 0019): main's head goes to the staging host after every
+// deploy-staging (design 01 §5.4.5, 09 §5.7; B16b; ADR 0020): main's head goes to the staging host after every
 // change to main, until the rc.1 tag (the student's choice of Tue 15 Dec 2026). The workflow holds the only
 // key that reaches the host, so it must run no repository code and deploy only a commit of main. A landing is a
 // push to main (the merge queue's merge, or a merge clicked on GitHub) and starts it by itself; land.yml sends

@@ -40,7 +40,8 @@ request with the lander App's token, and the merge queue makes the merge, which 
    (`docs/runbooks/staging-host.md`). The environment allows the branch `main` only, so a copy of the
    workflow edited on another branch and dispatched there never gets these secrets; the job's
    `github.ref == 'refs/heads/main'` condition only keeps main's copy from deploying on another ref.
-5. **One deploy at a time**, in order (`concurrency`, never cancelled halfway).
+5. **One deploy at a time** (`concurrency`, never cancelled halfway). GitHub keeps one waiting run per group, so
+   a rapid third landing replaces the waiting second run; the newest head is still deployed.
 6. **No zizmor suppression.** No `workflow_run`, `pull_request_target` or `repository_dispatch` trigger
    (a test pins it), and the repository allows one inline zizmor suppression only
    (`tools/ci/gate-wiring.test.ts`). Anyone who may dispatch the workflow can already push branches; the
