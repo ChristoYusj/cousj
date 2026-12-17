@@ -11,6 +11,7 @@ import {
   parseCampuses,
   parseConsentRecord,
   parseDriverTrip,
+  parsePassengerTrip,
   parseRequesterTrip,
   parsePublishedTrip,
   type Campus,
@@ -18,6 +19,7 @@ import {
   type ConsentPurpose,
   type ConsentRecord,
   type DriverTrip,
+  type PassengerTrip,
   type RequesterTrip,
   type PublishedTrip,
   type TripDirectionValue,
@@ -103,16 +105,17 @@ export async function publishTrip(
   });
 }
 
-/** The trip page, the driver's or a requester's (B31); the page of another trip than the one asked for is a fault. */
+/** The trip page, the driver's, a booked passenger's (B38) or a requester's (B31); the page of another trip than the one asked for is a fault. */
 export async function getTrip(
   client: TripClient,
   tripId: string,
   signal: AbortSignal,
-): Promise<RpcResult<DriverTrip | RequesterTrip>> {
+): Promise<RpcResult<DriverTrip | PassengerTrip | RequesterTrip>> {
   const answer = await client.rpc('get_trip', { p_trip_id: tripId }).abortSignal(signal);
   return settle(answer, signal, (data) => {
     // B31: a member with a pending request on the trip reads the requester's page (05 M26).
-    const trip = parseDriverTrip(data) ?? parseRequesterTrip(data);
+    // B38: a booked passenger reads its own page, with the stops and the seat (05 M26, 08 V-4).
+    const trip = parseDriverTrip(data) ?? parsePassengerTrip(data) ?? parseRequesterTrip(data);
     return trip !== null && trip.id === tripId.toLowerCase() ? trip : null;
   });
 }

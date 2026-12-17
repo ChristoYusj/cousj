@@ -261,3 +261,98 @@ Deno.test('snap and drive: a wrong shape is unavailable, NoSegment is no_route',
     assert.equal(paths.length, 1);
   });
 });
+
+// B38b (04 §5.6 step 2): `legs` asks for the route through the points with no geometry and reads each leg's time.
+Deno.test('legs asks for no geometry and reads every leg, rounded up', async () => {
+  await withOsrm(
+    [
+      {
+        status: 200,
+        body: {
+          code: 'Ok',
+          routes: [
+            {
+              distance: 9_000.2,
+              duration: 700.1,
+              legs: [
+                { distance: 4_000.5, duration: 300.2 },
+                { distance: 5_000.1, duration: 399.9 },
+              ],
+            },
+          ],
+        },
+      },
+    ],
+    async (url, paths) => {
+      const legs = await osrmClient({ url }).legs([
+        [35.59512, 33.92353],
+        [35.58, 33.9],
+        [35.5635, 33.8654],
+      ]);
+      assert.deepEqual(legs, [
+        { distanceM: 4_001, durationS: 301 },
+        { distanceM: 5_000, durationS: 400 },
+      ]);
+      assert.equal(
+        paths[0],
+        '/route/v1/driving/35.595120,33.923530;35.580000,33.900000;35.563500,33.865400?overview=false&steps=false&annotations=false',
+      );
+    },
+  );
+});
+
+Deno.test('legs: a wrong shape is unavailable, NoRoute is no_route at once', async () => {
+  const bad = [
+    { code: 'Ok', routes: [] },
+    { code: 'Ok', routes: [{ distance: 5, duration: 5 }] },
+    { code: 'Ok', routes: [{ legs: [{ distance: 5 }] }] },
+    { code: 'Ok', routes: [{ legs: [null] }] },
+    // two points, two legs: the count is not points - 1
+    {
+      code: 'Ok',
+      routes: [
+        {
+          legs: [
+            { distance: 5, duration: 5 },
+            { distance: 5, duration: 5 },
+          ],
+        },
+      ],
+    },
+    { code: 'Ok', routes: [{ legs: [{ distance: 5, duration: -1 }] }] },
+  ];
+  for (const body of bad) {
+    await withOsrm(
+      [
+        { status: 200, body },
+        { status: 200, body },
+      ],
+      async (url, paths) => {
+        await assert.rejects(
+          osrmClient({ url }).legs([
+            [35.59512, 33.92353],
+            [35.5635, 33.8654],
+          ]),
+          (e: unknown) => e instanceof OsrmError && e.kind === 'unavailable',
+        );
+        // a wrong shape is the answer's fault, not a failed call: no second try
+        assert.equal(paths.length, 1);
+      },
+    );
+  }
+  await withOsrm([{ status: 400, body: { code: 'NoRoute' } }], async (url, paths) => {
+    await assert.rejects(
+      osrmClient({ url }).legs([
+        [35.59512, 33.92353],
+        [35.5635, 33.8654],
+      ]),
+      (e: unknown) => e instanceof OsrmError && e.kind === 'no_route',
+    );
+    assert.equal(paths.length, 1);
+  });
+  // fewer than two points is a fault of the caller, never a request
+  await withOsrm([], async (url, paths) => {
+    await assert.rejects(osrmClient({ url }).legs([[35.5, 33.9]]), OsrmError);
+    assert.equal(paths.length, 0);
+  });
+});
