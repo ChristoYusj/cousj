@@ -64,22 +64,26 @@ begin
   select min(e.received_at) into v_first from public.arrival_events as e
   where e.trip_id = v.id and e.booking_id is null and e.kind = 'arrived' and e.source in ('driver_tap', 'geofence');
   if v_first is not null then
-    -- A clean geofence wins (04 §6.3 priority 1); a flagged one, or evidence that says far, mocked or teleport, is a
-    -- tap's equal. The entry cannot be earlier than the departure, whatever dwell_s says.
-    select greatest(x.a, v.departure_at) into v_a from (
-      select case when c.clean then e.effective_ts - pg_catalog.make_interval(
-          secs => coalesce((e.evidence ->> 'dwell_s')::integer, 0)) else e.effective_ts end as a, c.clean,
-        e.effective_ts, e.id
+    -- A clean geofence wins (04 §6.3 priority 1): no too_early, far, mocked or teleport flag, and evidence that does not
+    -- say far, mocked or teleport either; offline_late is information only (03 §3.9). A flagged one is a tap's equal.
+    -- Among the candidates the earliest A wins. effective_ts is 02 §6.10.2's (the device's time, never after the
+    -- receipt); how far back a device clock may be believed is an open design question (decisions log).
+    select x.a into v_a from (
+      select c.clean, e.id, case when c.clean then e.effective_ts - pg_catalog.make_interval(
+          secs => coalesce((e.evidence ->> 'dwell_s')::integer, 0)) else e.effective_ts end as a
       from public.arrival_events as e
-      cross join lateral (select e.source = 'geofence' and cardinality(e.flags) = 0
+      cross join lateral (select e.source = 'geofence'
+        and not (e.flags && array['too_early', 'far', 'mocked', 'teleport']::public.arrival_flag[])
         and coalesce(e.evidence ->> 'dist_bucket', '') not in ('le2000', 'gt2000')
         and not coalesce((e.evidence ->> 'mocked_seen')::boolean, false)
         and not coalesce((e.evidence ->> 'teleport_seen')::boolean, false) as clean) as c
       where e.trip_id = v.id and e.booking_id is null and e.kind = 'arrived'
         and e.source in ('driver_tap', 'geofence') and e.received_at <= v_first + v_window
-      order by c.clean desc, e.effective_ts, e.id limit 1) as x;
+      order by c.clean desc, a, e.id limit 1) as x;
     v_late := pg_catalog.floor(extract(epoch from v_a - v.latest_arrival_at))::integer;
-    v_status := case when v_late <= (private.setting('late.grace_s') #>> '{}')::integer then 'on_time'::public.late_status
+    -- 02 §6.8.1: a mark needs more than 5 minutes, so the grace is never below 300 s, whatever the setting says.
+    v_status := case when v_late <= greatest((private.setting('late.grace_s') #>> '{}')::integer, 300)
+        then 'on_time'::public.late_status
       when v_late <= (private.setting('late.full_refund_after_s') #>> '{}')::integer then 'half'::public.late_status
       else 'full'::public.late_status end;
     v_late := greatest(v_late, 0);

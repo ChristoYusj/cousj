@@ -7,7 +7,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(55);
+select plan(60);
 set local search_path = "$user", public, extensions;
 
 -- Runs one statement as a persona and keeps its effects: 'ok', or '<SQLSTATE>:<message>' with nothing kept.
@@ -241,9 +241,31 @@ select pg_temp.event('geofence', '{}', '{"dist_bucket": "le150", "dwell_s": 40}'
 select is(private.evaluate_late('a2800000-0000-4000-8000-000000000001', now())::text, 'half',
   'T-LATE-5: one 16 min after the first event does not');
 select pg_temp.fresh(340);
-select pg_temp.event('geofence', '{}', '{"dist_bucket": "le150", "dwell_s": 600}', interval '0');
-select perform_ignored.x from (select private.evaluate_late('a2800000-0000-4000-8000-000000000001', now()) as x) as perform_ignored;
-select is((pg_temp.t1()).late_by_s, 0, 'a dwell of 600 s cannot move A before the departure (clamped): 340 s under the promise is on time');
+select pg_temp.event('driver_tap', '{}', '{}', interval '0');
+select pg_temp.event('geofence', array['offline_late']::public.arrival_flag[], '{"dist_bucket": "le150", "dwell_s": 40}',
+  interval '0');
+select is(private.evaluate_late('a2800000-0000-4000-8000-000000000001', now())::text, 'on_time',
+  'offline_late is information only (03 §3.9): the geofence stays clean');
+select pg_temp.fresh(340);
+select pg_temp.event('geofence', '{}', '{"teleport_seen": true, "dwell_s": 40}', interval '0');
+select is(private.evaluate_late('a2800000-0000-4000-8000-000000000001', now())::text, 'half',
+  'a geofence whose evidence says teleport is not clean');
+-- The grace never drops below 300 s, so a setting of 60 cannot break the mark's check (02 §6.8.1).
+update public.app_settings set value = '60'::jsonb where key = 'late.grace_s';
+select pg_temp.fresh(200);
+do $$ begin perform pg_temp.tap(); end $$;
+select is(((pg_temp.t1()).late_status)::text, 'on_time', 'late.grace_s below 300 still gives on_time at 200 s');
+-- A seat the passenger completed by their own tap is not a measured seat: a later driver tap measures the trip but
+-- marks and notifies no one.
+select pg_temp.fresh(901);
+select is(pg_temp.run_as('U-ACC', $$select public.confirm_arrival('a3300000-0000-4000-8000-000000000001',
+    'c7000000-0000-4000-8000-0000000000e2')$$), 'ok', 'the passenger confirms first');
+select pg_temp.event('driver_tap', '{}', '{}', interval '0');
+select is(private.evaluate_late('a2800000-0000-4000-8000-000000000001', now())::text, 'full',
+  'the trip is then measured from the driver''s event');
+select is(coalesce((pg_temp.b1()).late_by_s::text, 'null') || ':' || pg_temp.marks() || ':' || pg_temp.notes('U-ACC'),
+  'null:0:0', 'but a seat that arrived by its own tap carries no figure, and there is no mark and no notice');
+
 select pg_temp.fresh(340);
 do $$ begin perform pg_temp.tap(); end $$;
 select is(pg_temp.marks(), 1, 'a half band marks the driver once');
