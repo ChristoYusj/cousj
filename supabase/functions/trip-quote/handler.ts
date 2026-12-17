@@ -24,7 +24,7 @@ export interface TripQuoteOptions {
   config: TripQuoteConfig;
   fetch?: typeof fetch;
   osrm?: Osrm;
-  /** The pin check's OSRM calls; the same client as `osrm` by default. */
+  /** The pin check's OSRM calls; by default the config's client (`publish`'s too, unless `osrm` is given). */
   pinRouter?: PinRouter;
   now?: () => number;
   log?: (line: string) => void;
