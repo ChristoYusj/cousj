@@ -1107,7 +1107,7 @@ create policy bookings_select on public.bookings for select to authenticated usi
 | `read_only_at` | timestamptz | no | — | `arrived_at + chat.read_only_after_trip` (24 h; a week since S0-126, as built in B35), or cancellation + `chat.read_only_after_cancel` (2 h); a block sets it to now |
 | `purge_after` | timestamptz | no | — | trip end + `chat.purge_after_trip` (30 days); fixed at completion (section 03 TR-8) |
 | `closed_reason` | text | yes | null | `in ('booking_cancelled','blocked','moderation')` |
-| `legal_hold` | boolean | no | false | true while a report on it is `open`, `in_review` or `escalated` (maintained by the report and moderation functions) |
+| `legal_hold` | boolean | no | false | true while a report on it is `open`, `in_review` or `escalated`, or a contest on its booking is open (maintained by the report, contest and moderation functions; *amended Thu 17 Dec 2026, B42 follow-up*: a contest sets it in `private.open_dispute` and releases it only when no report names the thread) |
 | `last_message_at` | timestamptz | yes | null | |
 | `driver_read_at`, `passenger_read_at` | timestamptz | yes | null | unread badges |
 | `created_at` | timestamptz | no | now() | |

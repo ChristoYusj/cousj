@@ -7,7 +7,8 @@
 --
 -- Open: private.open_dispute (every dispute: open_contest and the system paths) sets the flag. Release: withdraw_contest
 -- and admin_resolve_dispute, through private.release_dispute_hold. Locks: each takes the booking's conversation FOR
--- UPDATE (03 §1.8 level 6½, after the bookings and before the dispute row). A report's insert already holds that row
+-- UPDATE (03 §1.8 level 6½, after the bookings; withdraw and resolve take it before the dispute row, open_dispute
+-- under the booking's lock after it inserts the row, which no other call can see yet). A report's insert already holds that row
 -- FOR KEY SHARE until it commits (the foreign key reports.conversation_id), which conflicts with FOR UPDATE, so a
 -- release never runs beside a report that is landing: it waits, then sees the report and keeps the flag (proved with
 -- two sessions, see the pull request). create_report is not re-created.
