@@ -1771,6 +1771,9 @@ private:
     # B38a part 1, 02 §5.3 (drafted by Claude from 02 §5.1's RLS-helper family): an active session the caller may
     # watch (a confirmed or boarded seat on its trip); live_sessions_select.
     - private.rls_can_watch_live(uuid)
+    # B38a follow-up (L1, student decision 17 Dec 2026): live_sessions_select reads through this one: the session's driver,
+    # or a watcher with no block between the viewer and the driver, in either direction.
+    - private.rls_can_read_live(uuid)
     # B38a part 2, 02 §5.3, §7.2 (the trip: and conversation: branches' form): the session's driver while it is active,
     # and the live: topic's two wrappers, the join (realtime_select) and the send (realtime_insert), which run as the
     # member (topic_uuid itself is the owner's).
