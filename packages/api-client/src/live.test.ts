@@ -1,9 +1,10 @@
 // B38a client part 1 (04 §5.4): the driver's side of the live: topic. Positions go out as Realtime Broadcast on
 // the private topic `live:<session>`, never through a table (04 §5.4: Broadcast from Database keeps rows).
+import type { LivePos } from '@cousj/schemas';
 import { describe, expect, it, vi } from 'vitest';
 import { LIVE_POS_EVENT, openLiveChannel, type LiveChannelClient } from '../index.ts';
 
-const POS = {
+const POS: LivePos = {
   v: 2,
   seq: 1,
   ts: 1_800_000_000_000,
@@ -13,7 +14,7 @@ const POS = {
   acc: 20,
   hdg: 90,
   eta: { stops: [{ seq: 1, s: 300 }], src: 'model' },
-} as const;
+};
 
 const SESSION = 'a3a00000-0000-4000-8000-000000000001';
 const TOPIC = `live:${SESSION}`;
@@ -115,7 +116,7 @@ describe('openLiveChannel', () => {
   it('keeps the channel open after a refused payload, and the error holds no coordinate', async () => {
     const { client, channel } = fake();
     const live = await openLiveChannel(client, TOPIC);
-    const error = await live.send({ ...POS, lat: 33.901234 } as never).catch((e: Error) => e);
+    const error = await live.send({ ...POS, lat: 33.901234 }).catch((e: unknown) => e);
     expect((error as Error).message).toBe('live_payload_invalid');
     expect(String(error)).not.toContain('33.9');
     expect(client.removeChannel).not.toHaveBeenCalled();

@@ -27,7 +27,7 @@ describe('parseLivePos', () => {
   });
 
   it('accepts a moving message without heading or accuracy, and an eta without campus_s', () => {
-    const { hdg: _h, acc: _a, ...bare } = moving;
+    const bare = { ...moving, hdg: undefined, acc: undefined };
     expect(parseLivePos({ ...bare, eta: { stops: [], src: 'traffic' } })).not.toBeNull();
   });
 

@@ -9,10 +9,12 @@ import {
   type Throttle,
 } from '../live-position';
 
-// `wallMs` is required now (L5): these tests stamp the wall clock with the fix's own time, which switches the age
-// check off exactly as the old optional argument did, unless a test gives its own wall time.
-const feed = (t: Throttle, f: Fix, nowMs: number, wallMs: number = f.timestamp) =>
-  t.consider(f, nowMs, wallMs);
+// `wallMs` is required now (L5). Where a test gives none, the fix is stamped with `nowMs` and the wall clock reads
+// `nowMs` too: a device whose fixes arrive on time. Tests about stale or backwards stamps give their own.
+const feed = (t: Throttle, f: Fix, nowMs: number, wallMs?: number) =>
+  wallMs === undefined
+    ? t.consider({ ...f, timestamp: nowMs }, nowMs, nowMs)
+    : t.consider(f, nowMs, wallMs);
 
 const HOME = { latitude: 33.9, longitude: 35.5 };
 // 0.0001° of latitude is about 11.1 m
