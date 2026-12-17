@@ -68,10 +68,11 @@ function detail(extra: Record<string, unknown> = {}) {
         source: 'driver',
         at: '2026-12-17T06:31:00+00:00',
         flags: ['far'],
-        evidence: { dist_bucket: '<=150m', acc_bucket: 'low', dwell_s: 42, lat: 33.88, lng: 35.5 },
+        evidence: { dist_bucket: 'le150', acc_bucket: 'le20', dwell_s: 40, lat: 33.88, lng: 35.5 },
       },
       { kind: 'absent_marked', source: 'driver', at: '2026-12-17T06:41:00+00:00' },
-      { kind: 'teleported', source: 'system', at: '2026-12-17T06:42:00+00:00' },
+      { kind: 'driver_no_show_reported', source: 'passenger', at: '2026-12-17T06:42:00+00:00' },
+      { kind: 'teleported', source: 'system', at: '2026-12-17T06:43:00+00:00' },
     ],
     related: [
       {
@@ -146,28 +147,31 @@ describe('ContestDetailPage', () => {
     ).toBe('/contests');
   });
 
-  it('lists the timeline in the server order with each event, its source and the evidence buckets only', async () => {
+  it('lists the timeline in the server order with each event, its source, its signals and the evidence buckets only', async () => {
     setup(ok(detail()));
     const list = await screen.findByRole('list', { name: t('console.contests.timeline') });
     const items = within(list).getAllByRole('listitem');
-    expect(items).toHaveLength(4);
+    expect(items).toHaveLength(5);
+    const at = (n: number) => within(items[n] as HTMLElement);
+    expect(at(0).getByText(t('console.contests.event.accepted'))).toBeTruthy();
+    expect(at(1).getByText(t('console.contests.event.at_pickup'))).toBeTruthy();
+    expect(at(1).getByText(t('console.contests.source.driver'))).toBeTruthy();
+    expect(at(1).getByText(t('console.contests.flag.far'))).toBeTruthy();
     expect(
-      within(items[0] as HTMLElement).getByText(t('console.contests.event.accepted')),
-    ).toBeTruthy();
-    expect(
-      within(items[1] as HTMLElement).getByText(t('console.contests.event.at_pickup')),
-    ).toBeTruthy();
-    expect(
-      within(items[1] as HTMLElement).getByText(t('console.contests.source.driver')),
-    ).toBeTruthy();
-    expect(
-      within(items[1] as HTMLElement).getByText(
-        t('console.contests.evidence', { distance: '<=150m', accuracy: 'low', dwell: 42 }),
+      at(1).getByText(
+        t('console.contests.evidence.distance', { value: t('console.contests.distBucket.le150') }),
       ),
     ).toBeTruthy();
     expect(
-      within(items[3] as HTMLElement).getByText(t('console.contests.event.unknown')),
+      at(1).getByText(
+        t('console.contests.evidence.accuracy', { value: t('console.contests.accBucket.le20') }),
+      ),
     ).toBeTruthy();
+    expect(at(1).getByText(t('console.contests.evidence.dwell', { value: 40 }))).toBeTruthy();
+    expect(at(1).getByText(t('console.contests.evidence.noCoordinates'))).toBeTruthy();
+    expect(at(0).queryByText(t('console.contests.evidence.noCoordinates'))).toBeNull();
+    expect(at(3).getByText(t('console.contests.event.driver_no_show_reported'))).toBeTruthy();
+    expect(at(4).getByText(t('console.contests.event.unknown'))).toBeTruthy();
     expect(document.body.textContent).not.toMatch(/33\.88|35\.5/);
   });
 
@@ -238,33 +242,30 @@ describe('ContestDetailPage', () => {
     expect(calls).toEqual([]);
   });
 
-  it('writes a dash for an evidence bucket that was not measured, and hides the related list when empty', async () => {
+  it('shows only the evidence parts that were measured, and hides the related list when empty', async () => {
     setup(
       ok(
         detail({
           related: [],
           timeline: [
-            { kind: 'at_pickup', source: 'driver', at: AT, evidence: { dist_bucket: '<=150m' } },
-            {
-              kind: 'arrived',
-              source: 'driver',
-              at: AT,
-              evidence: { acc_bucket: 'low', dwell_s: 9 },
-            },
+            { kind: 'at_pickup', source: 'driver', at: AT, evidence: { dist_bucket: 'gt2000' } },
+            { kind: 'arrived', source: 'driver', at: AT, evidence: { acc_bucket: 'weird' } },
           ],
         }),
       ),
     );
-    expect(
-      await screen.findByText(
-        t('console.contests.evidence', { distance: '<=150m', accuracy: '-', dwell: '-' }),
-      ),
-    ).toBeTruthy();
-    expect(
-      screen.getByText(
-        t('console.contests.evidence', { distance: '-', accuracy: 'low', dwell: 9 }),
-      ),
-    ).toBeTruthy();
+    const list = await screen.findByRole('list', { name: t('console.contests.timeline') });
+    const [first, second] = within(list).getAllByRole('listitem');
+    const distance = t('console.contests.evidence.distance', {
+      value: t('console.contests.distBucket.gt2000'),
+    });
+    const accuracy = t('console.contests.evidence.accuracy', {
+      value: t('console.contests.accBucket.unknown'),
+    });
+    expect(within(first as HTMLElement).getByText(distance)).toBeTruthy();
+    expect(within(first as HTMLElement).queryByText(/Accuracy/)).toBeNull();
+    expect(within(first as HTMLElement).queryByText(/on site/)).toBeNull();
+    expect(within(second as HTMLElement).getByText(accuracy)).toBeTruthy();
     expect(screen.queryByText(t('console.contests.related'))).toBeNull();
   });
 

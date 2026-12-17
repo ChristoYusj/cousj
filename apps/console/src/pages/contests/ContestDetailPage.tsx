@@ -168,17 +168,31 @@ function Detail({ d, now, back }: { d: DisputeDetail; now: Date; back: ReactNode
               {e.at === null ? null : <DateTime at={e.at} />}
               <span className="font-medium">{contestLabel(t, 'event', e.kind)}</span>
               <span className="text-muted-foreground">{contestLabel(t, 'source', e.source)}</span>
-              {e.evidence.dist_bucket === undefined &&
-              e.evidence.acc_bucket === undefined &&
-              e.evidence.dwell_s === undefined ? null : (
-                <span className="text-muted-foreground">
-                  {t('console.contests.evidence', {
-                    distance: e.evidence.dist_bucket ?? '-',
-                    accuracy: e.evidence.acc_bucket ?? '-',
-                    dwell: e.evidence.dwell_s ?? '-',
-                  })}
-                </span>
-              )}
+              {e.flags.map((flag) => (
+                <StatusBadge key={flag} tone="warning" label={contestLabel(t, 'flag', flag)} />
+              ))}
+              <span className="flex flex-wrap gap-x-2 text-muted-foreground">
+                {e.evidence.dist_bucket === undefined ? null : (
+                  <span>
+                    {t('console.contests.evidence.distance', {
+                      value: contestLabel(t, 'distBucket', String(e.evidence.dist_bucket)),
+                    })}
+                  </span>
+                )}
+                {e.evidence.acc_bucket === undefined ? null : (
+                  <span>
+                    {t('console.contests.evidence.accuracy', {
+                      value: contestLabel(t, 'accBucket', String(e.evidence.acc_bucket)),
+                    })}
+                  </span>
+                )}
+                {e.evidence.dwell_s === undefined ? null : (
+                  <span>{t('console.contests.evidence.dwell', { value: e.evidence.dwell_s })}</span>
+                )}
+                {Object.keys(e.evidence).length === 0 ? null : (
+                  <span>{t('console.contests.evidence.noCoordinates')}</span>
+                )}
+              </span>
             </li>
           ))}
         </ol>
