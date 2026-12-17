@@ -124,6 +124,86 @@ describe('parseInsertQuote', () => {
     expect(parseInsertQuote({ ...answer, ...patch })).toBeNull();
   });
 
+  // The stop-structure refusals (#341's critique, low 1): each is refused for its structure alone, the times
+  // and the promise stay valid.
+  describe('refuses stops that do not hold together', () => {
+    const at = (minutes: number) => new Date(Date.UTC(2026, 11, 21, 5, minutes)).toISOString();
+    const id = (n: number) => `9b0c1c52-8a57-4d0e-9a52-0d5d3a1f7b${String(n).padStart(2, '0')}`;
+    /** A stop with its own id and time, in order. */
+    const existing = (seq: number, kind: string) => ({
+      seq,
+      kind,
+      stop_id: id(seq),
+      eta_at: at(20 + seq * 3),
+    });
+    /**
+     * A from-campus quote of n stops (a drop-off, so no campus arrival and no promise): origin, the others as
+     * pickups with the new drop-off at newAt, then the destination. Nothing but the stops can be wrong.
+     */
+    const quote = (n: number, newAt: number) => {
+      const kind = (i: number) =>
+        i === 0 ? 'origin' : i === n - 1 ? 'destination' : i === newAt ? 'dropoff' : 'pickup';
+      const stops = Array.from({ length: n }, (_, i) => ({
+        ...existing(i, kind(i)),
+        ...(i === newAt ? { stop_id: null } : {}),
+      }));
+      return {
+        ...answer,
+        new_stop_eta_at: stops[newAt]?.eta_at,
+        campus_eta_at: null,
+        breaks_promise: false,
+        late_by_s: null,
+        stops,
+      };
+    };
+
+    it('accepts the valid shapes these cases bend, from three to six stops', () => {
+      for (const n of [3, 4, 5, 6]) {
+        expect(parseInsertQuote(quote(n, 1))).not.toBeNull();
+      }
+    });
+
+    it('refuses the new stop first', () => {
+      expect(parseInsertQuote(quote(4, 0))).toBeNull();
+    });
+
+    it('refuses the new stop last', () => {
+      expect(parseInsertQuote(quote(4, 3))).toBeNull();
+    });
+
+    it('refuses two stops without an id', () => {
+      const two = quote(5, 1);
+      two.stops[2] = { ...existing(2, 'dropoff'), stop_id: null };
+      expect(parseInsertQuote(two)).toBeNull();
+    });
+
+    it('refuses stops whose seq is out of order', () => {
+      const shuffled = quote(4, 1);
+      const [a, b, c, d] = shuffled.stops;
+      shuffled.stops = [a, c, b, d] as typeof shuffled.stops;
+      expect(parseInsertQuote(shuffled)).toBeNull();
+    });
+
+    it('refuses seven stops', () => {
+      expect(parseInsertQuote(quote(7, 1))).toBeNull();
+    });
+
+    it('refuses a first stop that is not the origin and a last that is not the destination', () => {
+      const first = quote(4, 1);
+      first.stops[0] = { ...existing(0, 'pickup') };
+      expect(parseInsertQuote(first)).toBeNull();
+      const last = quote(4, 1);
+      last.stops[3] = { ...existing(3, 'dropoff') };
+      expect(parseInsertQuote(last)).toBeNull();
+    });
+
+    it('refuses an origin or a destination in the middle', () => {
+      const middle = quote(4, 1);
+      middle.stops[2] = { ...existing(2, 'destination') };
+      expect(parseInsertQuote(middle)).toBeNull();
+    });
+  });
+
   it('reads the same instant written with an offset', () => {
     expect(
       parseInsertQuote({ ...answer, campus_eta_at: '2026-12-21T07:58:00+02:00' }),
