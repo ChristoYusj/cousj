@@ -5,7 +5,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(32);
+select plan(34);
 set local search_path = "$user", public, extensions;
 -- The fixtures below are written by hand as the owner, past the triggers; the reads run with them on again.
 set local session_replication_role = replica;
@@ -65,6 +65,15 @@ cross join (values ('b4400000-0000-4000-8000-000000000003', 8, 2, 'scheduled'),
                    ('b4400000-0000-4000-8000-000000000004', 1, 0, 'cancelled'),
                    ('b4400000-0000-4000-8000-000000000005', 1, 2, 'scheduled')) as v (id, shift, booked, status)
 where t.id = 'a2800000-0000-4000-8000-000000000002';
+-- T6 at the closed fixture campus FXTC (its reports and contests still count under that filter, never in the tile).
+insert into public.trips (id, occurrence_date, driver_id, campus_id, direction, home_pin, home_label, departure_at,
+  latest_arrival_at, planned_arrival_at, window_end_at, seats_total, seats_booked, status, route_line, route_distance_m,
+  route_duration_s, route_version)
+select 'b4400000-0000-4000-8000-000000000006', t.occurrence_date + 4, t.driver_id, pg_temp.campus('FXTC'), t.direction,
+  t.home_pin, t.home_label, t.departure_at + interval '4 days', t.latest_arrival_at + interval '4 days',
+  t.planned_arrival_at + interval '4 days', t.window_end_at + interval '4 days', t.seats_total,
+  1, t.status, t.route_line, t.route_distance_m, t.route_duration_s, t.route_version
+from public.trips as t where t.id = 'a2800000-0000-4000-8000-000000000002';
 -- At CSM, a cancelled pin and an open pin whose time to expire has passed (only live open pins count).
 insert into public.passenger_requests (passenger_id, campus_id, direction, pin, pin_label, time_kind, local_date,
   local_time, needed_at, status, expires_at)
@@ -73,7 +82,7 @@ select p.passenger_id, pg_temp.campus('CSM'), p.direction, p.pin, p.pin_label, p
 from (select * from public.passenger_requests as q where q.campus_id = pg_temp.campus('CST') limit 1) as p
 cross join (values ('cancelled', now() + interval '1 hour'), ('open', now() - interval '1 hour')) as v (status, expires);
 -- Reports: R2 escalated (2 days old, no trip), R3 open (3 days, overdue), R4 dismissed, R5 open on T2 (CSM, 1 hour),
--- R6 open and filed by ADM (1 hour: ADM is a party), R7 in_review, taken by ADM, on T1 (60 hours).
+-- R6 open and filed by ADM (1 hour: ADM is a party), R7 in_review, taken by ADM, on T1 (60 hours), R8 open on T6 (FXTC, 2 hours).
 insert into public.reports (id, reporter_id, target_kind, target_user_id, trip_id, category, source, note, evidence,
   status, assigned_to, created_at, closed_at, closed_by, resolution_reason)
 select v.id::uuid, rp.user_id, 'member', tg.user_id, v.trip::uuid, v.category::public.report_category,
@@ -88,29 +97,32 @@ from (values
   ('a3900000-0000-4000-8000-000000000004', 'U-UNR', 'U-BLK', null, 'other', 'trip', 'Not a real trip.', 'dismissed', null, '5 days'),
   ('a3900000-0000-4000-8000-000000000005', 'U-UNR', 'U-BLK', 'a2800000-0000-4000-8000-000000000002', 'other', 'trip', 'Late again.', 'open', null, '1 hour'),
   ('a3900000-0000-4000-8000-000000000006', 'ADM', 'U-SUS', null, 'spam', 'profile', 'Another spam link.', 'open', null, '1 hour'),
-  ('a3900000-0000-4000-8000-000000000007', 'U-REQ', 'U-BLK', 'a2800000-0000-4000-8000-000000000001', 'other', 'chat', 'Rude.', 'in_review', 'ADM', '60 hours')
+  ('a3900000-0000-4000-8000-000000000007', 'U-REQ', 'U-BLK', 'a2800000-0000-4000-8000-000000000001', 'other', 'chat', 'Rude.', 'in_review', 'ADM', '60 hours'),
+  ('a3900000-0000-4000-8000-000000000008', 'U-UNR', 'U-BLK', 'b4400000-0000-4000-8000-000000000006', 'other', 'trip', 'Closed campus.', 'open', null, '2 hours')
 ) as v (id, reporter, target, trip, category, source, note, status, assignee, age)
 join tests.personas as rp on rp.code = v.reporter
 join tests.personas as tg on tg.code = v.target;
--- Contests: D2 open for 130 hours on T2 (CSM, overdue after 120), D3 withdrawn on T1.
+-- Contests: D2 open for 130 hours on T2 (CSM, overdue after 120), D3 withdrawn on T1, D4 open on T6 (FXTC).
 insert into public.disputes (id, subject, trip_id, opened_role, window_ends_at, status, opened_at)
 values ('b4400000-0000-4000-8000-0000000000d2', 'passenger_no_show', 'a2800000-0000-4000-8000-000000000002', 'passenger',
     now() + interval '1 day', 'open', now() - interval '130 hours'),
   ('b4400000-0000-4000-8000-0000000000d3', 'passenger_no_show', 'a2800000-0000-4000-8000-000000000001', 'passenger',
-    now(), 'withdrawn', now() - interval '300 hours');
+    now(), 'withdrawn', now() - interval '300 hours'),
+  ('b4400000-0000-4000-8000-0000000000d4', 'passenger_no_show', 'b4400000-0000-4000-8000-000000000006', 'passenger',
+    now() + interval '1 day', 'open', now() - interval '1 hour');
 select count(*) as audit_before from private.audit_log \gset
 
 -- 1. A moderator, all campuses (06 §9.2: null counts every campus)
 create temp table mod_all as select pg_temp.overview('MOD') as dto;
 select is((select dto -> 'campus_id' from mod_all), 'null'::jsonb, 'the all-campuses DTO says campus_id null');
 select is((select dto -> 'reports' from mod_all) - 'oldest_open_at',
-  '{"open_unassigned": 3, "assigned_to_me": 1, "escalated": 1, "overdue": 1}'::jsonb,
-  'MOD: unassigned open R3, R5, R6; assigned to MOD RP1; escalated R2; overdue R3 (open for 72 h, past 48 h)');
+  '{"open_unassigned": 4, "assigned_to_me": 1, "escalated": 1, "overdue": 1, "queue_total": 7}'::jsonb,
+  'MOD: unassigned open R3, R5, R6, R8 (7 in the queue, with RP1, R2 and R7); assigned to MOD RP1; escalated R2; overdue R3 (open for 72 h, past 48 h)');
 select is((select (dto #>> '{reports,oldest_open_at}')::timestamptz from mod_all),
   (select r.created_at from public.reports as r where r.id = 'a3900000-0000-4000-8000-000000000003'),
   'the oldest open report is R3, not the dismissed R4');
-select is((select dto -> 'contests' from mod_all), '{"open": 2, "overdue": 1}'::jsonb,
-  'contests: DP1 and D2 are open, D2 is overdue (130 h), the withdrawn D3 is not counted');
+select is((select dto -> 'contests' from mod_all), '{"open": 3, "overdue": 1}'::jsonb,
+  'contests: DP1, D2 and D4 are open, D2 is overdue (130 h), the withdrawn D3 is not counted');
 select is((select jsonb_array_length(dto -> 'campuses') from mod_all), 9, 'every active campus is listed, the closed fixture campus is not');
 select is(pg_temp.row((select dto from mod_all), 'CST'),
   jsonb_build_object('campus_id', pg_temp.campus('CST'), 'code', 'CST', 'short_name',
@@ -123,13 +135,14 @@ select is((select count(*) from mod_all, jsonb_array_elements(dto -> 'campuses')
            where e ->> 'code' not in ('CST', 'CSM') and (e ->> 'trips_next_7d')::int + (e ->> 'booked_seats')::int
              + (e ->> 'open_pins')::int > 0), 0::bigint, 'a campus with nothing is listed with 0, never hidden');
 select is((select sum((e ->> 'trips_next_7d')::int) from mod_all, jsonb_array_elements(dto -> 'campuses') as t (e)),
-  (select count(*) from public.trips where status not in ('cancelled', 'lapsed')
-     and departure_at >= now() and departure_at < now() + interval '7 days'),
+  (select count(*) from public.trips as t join public.campuses as c on c.id = t.campus_id
+   where c.active and t.status not in ('cancelled', 'lapsed') and t.departure_at >= now()
+     and t.departure_at < now() + interval '7 days'),
   'the per-campus trips add up to the trips of the week');
 
 -- 2. The campus filter (06 §9.2: items tied to a trip of that campus; a report with no trip only under all campuses)
 select is((pg_temp.overview('MOD', 'CST') -> 'reports') - 'oldest_open_at',
-  '{"open_unassigned": 0, "assigned_to_me": 1, "escalated": 0, "overdue": 0}'::jsonb,
+  '{"open_unassigned": 0, "assigned_to_me": 1, "escalated": 0, "overdue": 0, "queue_total": 2}'::jsonb,
   'CST reports: RP1 (mine) and R7 only; R2 and R3 have no campus');
 select is((pg_temp.overview('MOD', 'CST') #>> '{reports,oldest_open_at}')::timestamptz,
   (select r.created_at from public.reports as r where r.id = 'a3900000-0000-4000-8000-000000000007'),
@@ -138,34 +151,40 @@ select is(pg_temp.overview('MOD', 'CST') -> 'contests', '{"open": 1, "overdue": 
 select is(pg_temp.overview('MOD', 'CST') ->> 'campus_id', pg_temp.campus('CST')::text, 'the DTO echoes the campus');
 select is(jsonb_array_length(pg_temp.overview('MOD', 'CST') -> 'campuses'), 1, 'a campus filter lists that campus only');
 select is((pg_temp.overview('MOD', 'CSM') -> 'reports') - 'oldest_open_at',
-  '{"open_unassigned": 1, "assigned_to_me": 0, "escalated": 0, "overdue": 0}'::jsonb, 'CSM reports: R5');
+  '{"open_unassigned": 1, "assigned_to_me": 0, "escalated": 0, "overdue": 0, "queue_total": 1}'::jsonb, 'CSM reports: R5');
 select is(pg_temp.overview('MOD', 'CSM') -> 'contests', '{"open": 1, "overdue": 1}'::jsonb, 'CSM contests: D2, overdue');
-select is((pg_temp.overview('MOD', 'FXTC') -> 'reports'), '{"open_unassigned": 0, "assigned_to_me": 0, "escalated": 0, "overdue": 0, "oldest_open_at": null}'::jsonb,
-  'a closed campus with nothing counts 0 and has no oldest report');
+select is((pg_temp.overview('MOD', 'FXTC') -> 'reports') - 'oldest_open_at',
+  '{"open_unassigned": 1, "assigned_to_me": 0, "escalated": 0, "overdue": 0, "queue_total": 1}'::jsonb,
+  'a closed campus still counts its report R8 (the filter takes any campus, only the tile lists active ones)');
+select is(pg_temp.overview('MOD', 'FXTC') -> 'contests', '{"open": 1, "overdue": 0}'::jsonb, 'and its contest D4');
 select is(jsonb_array_length(pg_temp.overview('MOD', 'FXTC') -> 'campuses'), 0, 'a closed campus is not listed in the Campuses tile');
-select is((select (e -> 'reports' ->> 'open_unassigned')::int + (e -> 'reports' ->> 'assigned_to_me')::int
-  from (select pg_temp.overview('MOD', 'CST') as e) as x), 1, 'CST: the trip-based report counts match the queue');
-select is((select sum(((pg_temp.overview('MOD', c.code) -> 'contests') ->> 'open')::int) from public.campuses as c where c.active), 2::bigint,
+select is((pg_temp.overview('MOD') #>> '{reports,queue_total}')::int,
+  jsonb_array_length(pg_temp.run_as('MOD', $q$select public.admin_list_reports('{}'::jsonb, null, 100)$q$) -> 'rows'),
+  'queue_total is the size of the default queue: the sidebar badge matches the list');
+select is((pg_temp.overview('ADM') #>> '{reports,queue_total}')::int,
+  jsonb_array_length(pg_temp.run_as('ADM', $q$select public.admin_list_reports('{}'::jsonb, null, 100)$q$) -> 'rows'),
+  'and for ADM, who is a party to R6 (left out of both)');
+select is((select sum(((pg_temp.overview('MOD', c.code) -> 'contests') ->> 'open')::int) from public.campuses as c ), 3::bigint,
   'the per-campus contests add up to the all-campus count (every contest has a trip)');
 
 -- 3. Role and party (06 §5.3, R-11: a staff member never counts a report they are a party to)
 create temp table adm_all as select pg_temp.overview('ADM') as dto;
 select is((select dto -> 'reports' from adm_all) - 'oldest_open_at',
-  '{"open_unassigned": 2, "assigned_to_me": 1, "escalated": 1, "overdue": 1}'::jsonb,
+  '{"open_unassigned": 3, "assigned_to_me": 1, "escalated": 1, "overdue": 1, "queue_total": 6}'::jsonb,
   'ADM: R6 (filed by ADM) is not counted; R7 is assigned to ADM; RP1 is not');
-select is((select dto -> 'contests' from adm_all), '{"open": 2, "overdue": 1}'::jsonb, 'ADM sees the same contests');
+select is((select dto -> 'contests' from adm_all), '{"open": 3, "overdue": 1}'::jsonb, 'ADM sees the same contests');
 select is((select array_agg(k order by k) from adm_all, jsonb_object_keys(dto) as k),
   array['campus_id', 'campuses', 'contests', 'reports'], 'only the Core tiles: no fuel, vehicle, traffic or wallet tile yet');
 select is((select array_agg(k order by k) from mod_all, jsonb_object_keys(dto) as k),
   array['campus_id', 'campuses', 'contests', 'reports'], 'a moderator gets the same tiles');
-select is((select (dto -> 'reports') - 'assigned_to_me' - 'open_unassigned' - 'overdue' from adm_all),
-  (select (dto -> 'reports') - 'assigned_to_me' - 'open_unassigned' - 'overdue' from mod_all), 'both roles see the same escalated count and oldest age');
+select is((select (dto -> 'reports') - 'assigned_to_me' - 'open_unassigned' - 'overdue' - 'queue_total' from adm_all),
+  (select (dto -> 'reports') - 'assigned_to_me' - 'open_unassigned' - 'overdue' - 'queue_total' from mod_all), 'both roles see the same escalated count and oldest age');
 
 -- 4. Counts only: no id, name, e-mail or coordinate leaves (08 §13)
 select is((select array_agg(distinct k order by k) from mod_all, jsonb_path_query(dto, 'strict $.**') as v,
              jsonb_object_keys(case when jsonb_typeof(v) = 'object' then v else '{}'::jsonb end) as k),
   array['assigned_to_me', 'booked_seats', 'campus_id', 'campuses', 'code', 'contests', 'escalated', 'oldest_open_at',
-        'open', 'open_pins', 'open_unassigned', 'overdue', 'reports', 'short_name', 'trips_next_7d'],
+        'open', 'open_pins', 'open_unassigned', 'overdue', 'queue_total', 'reports', 'short_name', 'trips_next_7d'],
   'every key in the DTO is a count, a time, or a campus label: no person, e-mail, name or coordinate key anywhere');
 select is((select count(*) from mod_all, jsonb_path_query(dto, '$.**') as v
            where jsonb_typeof(v) = 'string' and v #>> '{}' ~ '^[0-9a-f]{8}-[0-9a-f]{4}-'), 9::bigint,

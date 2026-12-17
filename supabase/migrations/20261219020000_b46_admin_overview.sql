@@ -8,6 +8,8 @@
 -- p_campus_id null counts every campus. A campus id counts only what is tied to a trip of that campus (a report or a
 -- contest through its trip; the Campuses tile lists that campus only); a report with no trip is counted only under
 -- null (06 §9.2). The closed campus is accepted (its reports and contests still exist) and not listed in the tile.
+-- queue_total is the sidebar's Reports badge: the size of the queue (open, in_review and escalated) as admin_list_reports
+-- lists it for the caller, so the badge and the list agree.
 -- Decided by Claude: "open" for the oldest-age line is the queue's three states (open, in_review, escalated); "open
 -- unassigned" is state open (a taken report is in_review with its assignee); "assigned to me" is in_review or escalated
 -- with the caller as assignee; "overdue" is state open (no first action yet) and older than
@@ -40,6 +42,7 @@ begin
     'open_unassigned', count(*) filter (where r.status = 'open' and r.assigned_to is null),
     'assigned_to_me', count(*) filter (where r.status in ('in_review', 'escalated') and r.assigned_to = v_actor),
     'escalated', count(*) filter (where r.status = 'escalated'),
+    'queue_total', count(*),
     'oldest_open_at', min(r.created_at),
     'overdue', count(*) filter (where r.status = 'open'
       and r.created_at < v_now - pg_catalog.make_interval(hours => v_report_h)))
