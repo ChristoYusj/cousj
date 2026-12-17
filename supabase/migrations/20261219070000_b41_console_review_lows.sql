@@ -6,7 +6,8 @@
 --     seat boarded by code), so a driver is verified only when it holds.
 -- Both functions are re-created from their current definitions in the database (the last text of admin_get_user is
 -- in 20261217170000, that of admin_resolve_dispute in 20261217230000), changing only the lines above. The grants are
--- restated; the comments of both functions stay as they are (create or replace keeps them).
+-- and the comments of both functions are restated as they are (the SQL convention check wants each re-created function's
+-- migration to hold its comment).
 
 CREATE OR REPLACE FUNCTION public.admin_get_user(p_user_id uuid)
  RETURNS jsonb
@@ -244,3 +245,10 @@ revoke all on function public.admin_resolve_dispute(uuid, public.dispute_decisio
   text, text, uuid) from public, anon, service_role;
 grant execute on function public.admin_resolve_dispute(uuid, public.dispute_decision, public.booking_status, integer,
   jsonb, text, text, uuid) to authenticated;
+
+comment on function public.admin_get_user(uuid) is
+  'Staff member detail (06 §9.5): moderator or admin with MFA; the e-mail key for an admin only; verified and the staff-only verified_on; no badge, no location; audited as user.view.';
+
+comment on function public.admin_resolve_dispute(uuid, public.dispute_decision, public.booking_status, integer, jsonb,
+  text, text, uuid) is
+  'Decides one open contest (06 §9.4, BK-14): moderator or admin with MFA, a reason of 10 to 500 characters, never a party; decision, booking state and marks fixed together; Verified on a completion; contest.resolved to both; audited as dispute.resolve; idempotent on the client request id; the contest''s hold on the conversation ends unless a report names it; no money before X6.';
