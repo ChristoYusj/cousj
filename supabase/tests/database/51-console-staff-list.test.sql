@@ -7,7 +7,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(44);
+select plan(46);
 set local search_path = "$user", public, extensions;
 
 create function pg_temp.uid(p_code text) returns uuid
@@ -149,6 +149,19 @@ update auth.mfa_factors set status = 'verified' where id = 'f0000000-0000-4000-8
 select is(
   pg_temp.rows_of(pg_temp.run_as('ADM', 'select public.admin_list_staff()'), 'MOD') -> 'mfa_enrolled', 'true'::jsonb,
   'a verified TOTP factor: enrolled');
+
+-- A verified factor of another type is not enrolled TOTP (review round 1, low 1).
+insert into auth.mfa_factors (id, user_id, friendly_name, factor_type, status, created_at, updated_at)
+values ('f0000000-0000-4000-8000-000000000042', pg_temp.uid('ADM'), 'a phone factor', 'phone', 'verified', now(), now());
+select is(
+  pg_temp.rows_of(pg_temp.run_as('ADM', 'select public.admin_list_staff()'), 'ADM') -> 'mfa_enrolled', 'false'::jsonb,
+  'a verified factor that is not TOTP is not enrolled');
+-- Only console.session_start counts as a console sign-in (review round 1, low 1).
+select private.audit(
+  pg_temp.uid('ADM'), 'role.bootstrap', 'user', pg_temp.uid('ADM')::text, '{"role": "admin"}', 'deployment bootstrap again');
+select is(
+  pg_temp.rows_of(pg_temp.run_as('ADM', 'select public.admin_list_staff()'), 'ADM') -> 'last_sign_in_at', 'null'::jsonb,
+  'another audit action by the member is not a console sign-in');
 
 -- 4. A member with both roles is one row; a suspended staff member stays listed with the status.
 select pg_temp.run_as('ADM', pg_temp.grant_sql('MOD', 'admin'));
