@@ -7,6 +7,8 @@ const SHA = 'a'.repeat(40);
 const OLD = 'b'.repeat(40);
 const MAIN_TIP = 'c'.repeat(40);
 const MERGED = 'd'.repeat(40);
+const MAIN = 'f'.repeat(40); // main's tip, read from the branch (never the bare name `main`: it can be a tag)
+const branchMain = { [`GET /repos/o/r/branches/main`]: { commit: { sha: MAIN } } };
 const LANDER_USER = { login: 'ChristoYusj', id: 232510318, type: 'User' } as const;
 const missing = `no owner comment line "Critique: <model>, clean, on head ${SHA}" by a model other than the author (sonnet)`;
 
@@ -247,8 +249,9 @@ describe('verifyCarryOver: merge of main', () => {
     reviewed: Record<string, unknown>[] = [],
     brought: Record<string, unknown>[] = [],
   ): Record<string, unknown> => ({
+    ...branchMain,
     [cmpPath(OLD, SHA)]: cmp(range, commits),
-    [`GET /repos/o/r/compare/main...${MAIN_TIP}?per_page=1&page=1`]: {
+    [`GET /repos/o/r/compare/${MAIN}...${MAIN_TIP}?per_page=1&page=1`]: {
       status: 'behind',
     },
     [cmpPath(MAIN_TIP, SHA)]: cmp(own, [{ sha: SHA, parents: [{ sha: MERGED }] }]),
@@ -306,7 +309,7 @@ describe('verifyCarryOver: merge of main', () => {
     const second = { sha: SHA, parents: [{ sha: merge.sha }, { sha: older }] };
     const brought = [file({ filename: 'fix.sql' })]; // main's newest commit changed it; the merge dropped it
     const order = (status: string): Record<string, unknown> => ({
-      [`GET /repos/o/r/compare/main...${older}?per_page=1&page=1`]: { status: 'behind' },
+      [`GET /repos/o/r/compare/${MAIN}...${older}?per_page=1&page=1`]: { status: 'behind' },
       [`GET /repos/o/r/compare/${MAIN_TIP}...${older}?per_page=1&page=1`]: { status },
       [`GET /repos/o/r/compare/${older}...${MAIN_TIP}?per_page=1&page=1`]: { status: 'ahead' },
       [cmpPath(older, SHA)]: cmp([], [second]),
@@ -354,9 +357,18 @@ describe('verifyCarryOver: merge of main', () => {
     expect(result).toEqual({ ok: false, why: 'the range holds no merge commit' });
   });
 
+  it("pins the check that a merge takes main to the branch's tip, never to a name a tag can have", async () => {
+    // The fake API knows no `compare/main...`: a call with the bare name would be rejected, so this passing shows none.
+    expect(await verify(answers([file({ filename: 'a.ts' })]), kinds)).toEqual({ ok: true });
+    for (const bad of [{ commit: { sha: 'main' } }, {}, { commit: {} }]) {
+      const a = { ...answers([file({ filename: 'a.ts' })]), 'GET /repos/o/r/branches/main': bad };
+      expect(await verify(a, kinds)).toEqual({ ok: false, why: "main's tip could not be read" });
+    }
+  });
+
   it('refuses a merge of anything but main', async () => {
     const a = answers([file({ filename: 'a.ts' })]);
-    a[`GET /repos/o/r/compare/main...${MAIN_TIP}?per_page=1&page=1`] = { status: 'diverged' };
+    a[`GET /repos/o/r/compare/${MAIN}...${MAIN_TIP}?per_page=1&page=1`] = { status: 'diverged' };
     expect(await verify(a, kinds)).toEqual({
       ok: false,
       why: 'a merge commit in the range does not merge main',

@@ -604,6 +604,13 @@ export async function verifyCarryOver(
   if (kinds.includes('merge of main')) {
     const merges = range.commits.filter((commit) => commit.parents.length >= 2);
     if (merges.length === 0) return { ok: false, why: 'the range holds no merge commit' };
+    // Main's tip by its branch (a bare `main` in a compare can name a tag of that name: git prefers tags).
+    const tip = (
+      (await api('GET', `/repos/${repo}/branches/main`)) as { commit?: { sha?: string } }
+    ).commit?.sha;
+    if (tip === undefined || !/^[0-9a-f]{40}$/.test(tip)) {
+      return { ok: false, why: "main's tip could not be read" };
+    }
     for (const merge of merges) {
       const [, other] = merge.parents;
       if (merge.parents.length !== 2 || other === undefined) {
@@ -611,7 +618,7 @@ export async function verifyCarryOver(
       }
       const onMain = (await api(
         'GET',
-        `/repos/${repo}/compare/main...${other.sha}?per_page=1&page=1`,
+        `/repos/${repo}/compare/${tip}...${other.sha}?per_page=1&page=1`,
       )) as { status: string };
       if (onMain.status !== 'behind' && onMain.status !== 'identical') {
         return { ok: false, why: 'a merge commit in the range does not merge main' };
