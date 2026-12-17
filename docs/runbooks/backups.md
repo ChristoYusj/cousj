@@ -17,16 +17,22 @@
    anonymous access on individual containers". Create it. Nothing else is needed: no card, no billing change.
 2. **A private container.** In the account: Data storage, Containers, New container, name `cousj-backups`, access
    level Private.
-3. **The access key.** In the account: Security + networking, Access keys, Show, copy `key1` (the long base64
-   text). It goes only into the host file (step 5) and the password manager. Never into GitHub, chat or a file in the
-   repository.
+3. **The credential: a SAS token for that one container** (a storage account needs no Entra object for this). In the
+   portal, open the container `cousj-backups`, then Settings, Shared access tokens. Signing method: **Account key**
+   (not "User delegation key", which needs Entra). Permissions: Read, Add, Create, Write, Delete, List. Expiry: 1 March
+   2027 or later (the competition ends 18 January 2027). Allowed protocols: HTTPS only. Click "Generate SAS token and
+   URL" and copy the **Blob SAS token** (the first box, `sp=…&sig=…`, not the URL). It goes only into the host file
+   (step 5) and the password manager, never into GitHub, chat or the repository. If the SAS cannot be made, use the
+   storage account's key instead (Security + networking, Access keys, Show, copy `key1`) and name it
+   `AZURE_ACCOUNT_KEY` in step 5. Rotating the account key later also kills a SAS signed with it: make a new SAS.
 4. **The restic password.** On the host, in a terminal: `sudo /opt/cousj/current/infra/scripts/gen-secrets.sh`
    prints a line `RESTIC_PASSWORD=…` among the others. Put that line's value into the password manager now. **A
    lost password means every backup is unreadable**, so the password manager is the second copy.
-5. **The four names in `/opt/cousj/.env`** (root-only file; one line each, no quotes, no spaces):
+5. **The names in `/opt/cousj/.env`** (root-only file; one line each, no quotes, no spaces):
    `RESTIC_REPOSITORY=azure:cousj-backups:/staging`, `RESTIC_PASSWORD=<the password>`,
-   `AZURE_ACCOUNT_NAME=<the account's name>` and `AZURE_ACCOUNT_KEY=<key1>`. The scripts refuse a missing or
-   badly shaped one, naming the variable only.
+   `AZURE_ACCOUNT_NAME=<the account's name>` and `AZURE_ACCOUNT_SAS=<the SAS token>` (or `AZURE_ACCOUNT_KEY=<key1>`
+   instead of the SAS; when both are set the SAS is used). The script refuses a missing or badly shaped one, naming
+   the variable only.
 6. **The first backup.** `sudo /opt/cousj/current/infra/scripts/backup.sh`. It ends with `backup: done`; before that it
    prints `snapshot <id> saved`. In the Azure portal the container now holds `config`, `data`, `index`, `keys` and
    `snapshots` under `staging`. (The first run creates the repository; a later run only adds a snapshot.)
@@ -42,6 +48,7 @@
    [Service]
    Type=oneshot
    ExecStart=/opt/cousj/current/infra/scripts/backup.sh
+   TimeoutStartSec=3h
    Nice=10
    UNIT
    sudo tee /etc/systemd/system/cousj-backup.timer >/dev/null <<'UNIT'
@@ -58,18 +65,29 @@
    sudo systemctl daemon-reload && sudo systemctl enable --now cousj-backup.timer
    ```
 
-   (Until the bootstrap script installs these itself.) Check with `systemctl list-timers cousj-backup.timer`.
+   (When the deploy later installs units of the same names itself, this step is replaced, not repeated.) Check with `systemctl list-timers cousj-backup.timer`.
 
 ## Verification
 
-- `cat /opt/cousj/backups/backup_ok` shows last night's time (the file is written only after restic succeeded).
-  Look at it weekly until the `ops-health` check reads it. `journalctl -u cousj-backup --since yesterday` shows a
+- `sudo cat /opt/cousj/backups/backup_ok` shows last night's time. The file is written last: only after restic
+  saved the snapshot, applied the retention and, on Sundays, checked a sample. A stale time therefore means a failed
+  step. Look at it weekly until the `ops-health` check reads it. `journalctl -u cousj-backup --since yesterday` shows a
   failed run's reason, with no secret in it.
 - Sundays, the job itself runs `restic check` on a 5 % sample.
 - Retention is 7 daily, 4 weekly and 3 monthly snapshots; the job prunes them.
 
+## When it fails
+
+- **See why:** `journalctl -u cousj-backup --since yesterday`. Each message names what failed; none holds a secret.
+- **"restic cannot open the repository":** a wrong password or SAS, an expired SAS, or no network. Fix the value in
+  `/opt/cousj/.env` and run step 6 again.
+- **"repository is already locked":** an earlier run was killed. Check nothing is running, then
+  `sudo /opt/cousj/current/infra/scripts/backup.sh --restic unlock`.
+- **List the snapshots:** `sudo /opt/cousj/current/infra/scripts/backup.sh --restic snapshots` (`stats` shows sizes).
+
 ## Rollback
 
 - Stop backups: `sudo systemctl disable --now cousj-backup.timer`. Nothing else changes.
-- Rotate the storage key: in Azure, Access keys, Rotate key1, put the new value in `/opt/cousj/.env`, run step 6.
+- Replace the credential: make a new SAS (step 3), put it in `/opt/cousj/.env`, run step 6. Then delete the old
+  SAS's access policy or rotate the account key in Azure.
 - Delete everything: delete the container in Azure. A new first backup then starts a fresh repository.

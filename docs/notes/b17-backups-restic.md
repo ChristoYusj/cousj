@@ -11,7 +11,7 @@ call of `backup.sh --pre-deploy` from `deploy.sh`.
 
 ### Added
 
-- B17 (part 1): `infra/scripts/backup.sh` takes encrypted restic snapshots of the staging database and storage files to the student's Azure Blob storage (`docs/runbooks/backups.md`, ADR 0021). `RESTIC_REPOSITORY`, `RESTIC_PASSWORD`, `AZURE_ACCOUNT_NAME` and `AZURE_ACCOUNT_KEY` join `infra/compose/.env.example`; `gen-secrets.sh` prints a restic password.
+- B17 (part 1): `infra/scripts/backup.sh` takes encrypted restic snapshots of the staging database and storage files to the student's Azure Blob storage (`docs/runbooks/backups.md`, ADR 0021). `RESTIC_REPOSITORY`, `RESTIC_PASSWORD`, `AZURE_ACCOUNT_NAME`, `AZURE_ACCOUNT_SAS` (a container SAS, preferred) and `AZURE_ACCOUNT_KEY` (fallback) join `infra/compose/.env.example`; `gen-secrets.sh` prints a restic password.
 
 ## AI-USAGE
 
@@ -21,9 +21,9 @@ call of `backup.sh --pre-deploy` from `deploy.sh`.
 
 ## decisions-log
 
-| Date            | Id  | Decision                                                                                                                                                                                                                                                                                                                                                                                                                                   | Recorded in full |
-| --------------- | --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------- |
-| Thu 17 Dec 2026 | B17 | Decided by Claude (technical; the main thread's brief QB): restic 0.19.1 runs as a container pinned by digest (`restic/restic`, BSD-2-Clause, $0), its four settings reach it through the process environment only, `backup_ok` is written only after restic succeeded, and the manifest holds row-count ranges taken before and after the dump. The Azure backend is not exercised in the cloud: the student's first backup is its proof. | ADR 0021         |
+| Date            | Id  | Decision                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | Recorded in full |
+| --------------- | --- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------- |
+| Thu 17 Dec 2026 | B17 | Decided by Claude (technical; the main thread's brief QB): restic 0.19.1 runs as a container pinned by digest (`restic/restic`, BSD-2-Clause, $0), its settings reach it through the process environment only, the credential is a container-scoped SAS (no Entra object; the account key is the fallback; no Google copy), `backup_ok` is written last (after restic, retention and the Sunday check), and the manifest holds row-count ranges taken before and after the dump. The Azure backend is not exercised in the cloud: the student's first backup is its proof. | ADR 0021         |
 
 ## steps-status
 
