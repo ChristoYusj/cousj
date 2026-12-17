@@ -85,7 +85,10 @@ select is((select row(j.rows, j.error, j.finished_at is not null)::text from pri
 insert into public.push_tokens (user_id, token, platform, app_version)
 values (pg_temp.uid('U-UNR'), 'ExponentPushToken[b31-u-unr]', 'android', '1.0.0');
 create temp table edge as select pg_temp.rq('U-INV', 'pending', now() + interval '2 hours') as id;
-select is(private.job_trip_tick(now() + interval '2 hours'), 2, 'a tick two hours on expires the later request and the one due at that instant');
+-- Three rows: the two requests, and the fixture's live session LS1 (active for two hours from now), which the tick's
+-- live-cap sub-step ends at that instant (B38a part 2, 03 §6; 49-live-topic proves that step).
+select is(private.job_trip_tick(now() + interval '2 hours'), 3,
+  'a tick two hours on expires the later request and the one due at that instant, and caps the fixture''s live session');
 select is((select r.decided_at from public.ride_requests as r where r.id = (select later from rows_)), now() + interval '2 hours',
   'decided at that p_now');
 select is(pg_temp.status((select id from edge)), 'expired', 'expires_at = p_now is due (round 1)');

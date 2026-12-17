@@ -4,8 +4,9 @@
 // private.broadcast. Proven here: a member receives their own user: topic and nobody else does; a public
 // join and an anonymous join are refused; the channel survives a token refresh; the frames are text, as the
 // pinned protocol version says; the latency p50/p95. B28: the driver joins a trip: topic of their own trip and
-// receives trip.updated; another member is refused and receives none of it (PT-RT-01, the trip part). Needs
-// `pnpm dev:up`. Usage: pnpm int:test
+// receives trip.updated; another member is refused and receives none of it (PT-RT-01, the trip part). B38a part 2:
+// the driver sends a position on live:<session> and the booked passenger receives it, no one else sends or joins.
+// Needs `pnpm dev:up`. Usage: pnpm int:test
 // Every message this file sends is deleted from realtime.messages at the end; fictitious personas only.
 import { spawn, execFileSync, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
@@ -845,5 +846,118 @@ describe('the conversation: topic, live (B35; 02 §7.2; 08 §6.8 :650, PT-RT-01 
     await expect(join(maya, `conversation:${conversationId}`)).rejects.toThrow(
       /^CHANNEL_ERROR: .*Unauthorized/,
     );
+  });
+});
+
+/**
+ * B38a part 2: a confirmed seat for the passenger on a planted trip of the driver, and the trip's active live session,
+ * written as the owner as start_live_session would (the app's start needs a started trip and a consent). Returns
+ * the session's id and the undo, which deletes the session, the seat and the trip.
+ */
+function plantLiveSession(
+  driverId: string,
+  passengerId: string,
+): { sessionId: string; undo: () => void } {
+  const tripId = randomUUID();
+  const bookingId = randomUUID();
+  const sessionId = randomUUID();
+  plantTrip(tripId, driverId);
+  execFileSync('docker', [...PSQL, '-v', 'ON_ERROR_STOP=1'], {
+    input: `insert into public.bookings (id, trip_id, passenger_id, driver_id, status, pickup_label, window_start_at,
+      window_end_at, edit_seq_seen)
+    select '${bookingId}', t.id, '${passengerId}', t.driver_id, 'confirmed', 'Kaslik', t.departure_at, t.window_end_at, 1
+    from public.trips as t where t.id = '${tripId}';
+    insert into public.live_sessions (id, trip_id, driver_id, consent_version, started_at, expires_at)
+    values ('${sessionId}', '${tripId}', '${driverId}', 'live_location@v2', now(), now() + interval '2 hours');\n`,
+    stdio: ['pipe', 'ignore', 'pipe'],
+  });
+  return {
+    sessionId,
+    undo: () => {
+      execFileSync('docker', [...PSQL, '-v', 'ON_ERROR_STOP=1'], {
+        input: `delete from realtime.messages where topic = 'live:${sessionId}';
+        delete from public.live_sessions where id = '${sessionId}';
+        delete from public.blocks where blocker_id in ('${driverId}', '${passengerId}')
+          and blocked_id in ('${driverId}', '${passengerId}');
+        delete from public.bookings where id = '${bookingId}';\n`,
+        stdio: ['pipe', 'ignore', 'pipe'],
+      });
+      removeTrip(tripId);
+    },
+  };
+}
+
+/** How many rows realtime.messages holds on a topic, as the owner. */
+function storedOn(topic: string): number {
+  return Number(
+    execFileSync('docker', [...PSQL, '-v', 'ON_ERROR_STOP=1'], {
+      input: `select count(*) from realtime.messages where topic = '${topic}';\n`,
+      encoding: 'utf8',
+      stdio: ['pipe', 'pipe', 'pipe'],
+    }).trim(),
+  );
+}
+
+describe('the live: topic, live (B38a part 2; 02 §7.2; 08 §6.8, L-3, PT-LIVE-01..03)', () => {
+  it('the driver sends a position and the booked passenger receives it; the passenger sends nothing; nothing is stored', async () => {
+    const { sessionId, undo } = plantLiveSession(karimId, mayaId);
+    onTestFinished(undo);
+    const topic = `live:${sessionId}`;
+    const driver = await join(karim, topic);
+    const passenger = await join(maya, topic);
+    // A fictitious point on the sea off Beirut: the payload is the client's, the database never sees it (04 §5.4).
+    const position = {
+      v: 2,
+      seq: 1,
+      ts: 0,
+      status: 'moving',
+      lat: 33.9,
+      lng: 35.4,
+      acc: 8,
+      hdg: 90,
+    };
+    await driver.channel.send({ type: 'broadcast', event: 'pos', payload: position });
+    await until(() => passenger.received.length === 1, "the driver's position");
+    expect(passenger.received[0]?.event).toBe('pos');
+    expect(passenger.received[0]?.payload).toMatchObject({ seq: 1 });
+    // Only the driver sends (PT-LIVE-03): the passenger's send reaches no one.
+    await passenger.channel.send({
+      type: 'broadcast',
+      event: 'pos',
+      payload: { ...position, seq: 2 },
+    });
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    expect(driver.received).toHaveLength(0);
+    // Never stored (02 DM-10, T-GEO-1): no row of realtime.messages holds the position.
+    expect(storedOn(topic)).toBe(0);
+    await karim.removeChannel(driver.channel);
+    await maya.removeChannel(passenger.channel);
+  });
+
+  it('a session that ended refuses a new join, the driver included (PT-LIVE-01)', async () => {
+    const { sessionId, undo } = plantLiveSession(karimId, mayaId);
+    onTestFinished(undo);
+    const topic = `live:${sessionId}`;
+    const passenger = await join(maya, topic);
+    await maya.removeChannel(passenger.channel);
+    execFileSync('docker', [...PSQL, '-v', 'ON_ERROR_STOP=1'], {
+      input: `update public.live_sessions set ended_at = now(), end_reason = 'last_dropoff' where id = '${sessionId}';\n`,
+      stdio: ['pipe', 'ignore', 'pipe'],
+    });
+    await expect(join(maya, topic)).rejects.toThrow(/^CHANNEL_ERROR: .*Unauthorized/);
+    await expect(join(karim, topic)).rejects.toThrow(/^CHANNEL_ERROR: .*Unauthorized/);
+  });
+
+  it('a block refuses the passenger a new join at once; the driver still joins (PT-RT-03)', async () => {
+    const { sessionId, undo } = plantLiveSession(karimId, mayaId);
+    onTestFinished(undo);
+    const topic = `live:${sessionId}`;
+    execFileSync('docker', [...PSQL, '-v', 'ON_ERROR_STOP=1'], {
+      input: `insert into public.blocks (blocker_id, blocked_id) values ('${mayaId}', '${karimId}');\n`,
+      stdio: ['pipe', 'ignore', 'pipe'],
+    });
+    await expect(join(maya, topic)).rejects.toThrow(/^CHANNEL_ERROR: .*Unauthorized/);
+    const driver = await join(karim, topic);
+    await karim.removeChannel(driver.channel);
   });
 });
