@@ -86,7 +86,7 @@ begin
     from (
       select l.user_id from private.identity_links as l
       where lower(l.email) = lower(v_query)
-      order by l.user_id limit 20
+      order by l.user_id limit 1
     ) as x;
   else
     -- AC-16: a substring, never a pattern: the LIKE metacharacters of the fragment are escaped.

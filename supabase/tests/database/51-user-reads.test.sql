@@ -6,7 +6,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(94);
+select plan(96);
 set local search_path = "$user", public, extensions;
 
 create function pg_temp.uid(p_code text) returns uuid
@@ -87,8 +87,9 @@ select is(pg_temp.names(pg_temp.search('MOD', 'email', '  KARIM.Haddad@NET.demo.
   'the e-mail is trimmed and compared in lower case');
 select is(jsonb_array_length(pg_temp.search('MOD', 'email', 'nobody@net.demo.usj.test') -> 'rows'), 0,
   'an unknown e-mail finds nobody');
+update private.identity_links set email = 'KARIM.HADDAD@net.demo.usj.test' where user_id = pg_temp.uid('U-UNR');
 select is(jsonb_array_length(pg_temp.search('MOD', 'email', 'karim.haddad@net.demo.usj.test') -> 'rows'), 1,
-  'an exact e-mail never gives more than one row');
+  'an exact e-mail never gives more than one row, even when two links share the address');
 select is(jsonb_array_length(pg_temp.search('MOD', 'email', 'karim.haddad') -> 'rows'), null,
   'a fragment of an address is refused, not searched');
 select is(pg_temp.search('MOD', 'email', 'karim.haddad') ->> 'message', 'invalid_input', 'the refusal is invalid_input');
@@ -239,6 +240,7 @@ select is(pg_temp.detail('MOD', 'U-BLK') -> 'reliability',
   '{"no_shows": 1, "window_months": 12, "late_cancellations": 1}'::jsonb,
   'confirmed events of the window only (a pending one and a 13-month-old one are left out)');
 select is(pg_temp.detail('MOD', 'U-DRV') #> '{blocks,system_cancellations}', '0'::jsonb, 'no system cancellation yet');
+select private.audit(pg_temp.uid('U-DRV'), 'consent.grant', 'consent', 'b4100000-0000-4000-8000-000000000098', '{"purpose": "charter"}');
 select private.audit(pg_temp.uid('U-DRV'), 'block.system_cancel', 'booking', 'b4100000-0000-4000-8000-000000000099',
   jsonb_build_object('trip_id', 'a2800000-0000-4000-8000-000000000001', 'booking_id', 'b4100000-0000-4000-8000-000000000099'));
 select is(pg_temp.detail('MOD', 'U-DRV') #> '{blocks,system_cancellations}', '1'::jsonb,
@@ -260,6 +262,13 @@ select is(private.months_before(timestamptz '2027-03-31 22:30:00+00', 1), timest
 select set_config('timezone', 'UTC', true);
 select is(private.months_before(timestamptz '2026-12-17 06:00:00+00', 12), timestamptz '2025-12-17 06:00:00+00',
   'twelve months across no DST edge keep the wall-clock time');
+insert into public.reliability_events (user_id, role, kind, trip_id, status)
+values (pg_temp.uid('U-PIN'), 'passenger', 'late_cancel', 'a2800000-0000-4000-8000-000000000001', 'pending'),
+  (pg_temp.uid('U-PIN'), 'passenger', 'no_show', 'a2800000-0000-4000-8000-000000000001', 'confirmed');
+select is(pg_temp.detail('MOD', 'U-PIN') -> 'reliability', '{"no_shows": 1, "window_months": 12, "late_cancellations": 0}'::jsonb,
+  'a pending late cancellation is not counted, a confirmed no-show is');
+update public.attestations set withdrawn_at = now() where user_id = pg_temp.uid('U-DRV') and kind = 'driver_licence_insurance';
+select is(pg_temp.detail('MOD', 'U-DRV') #> '{attestations,driving}', 'null'::jsonb, 'a withdrawn driving attestation is not shown');
 update public.profiles set created_at = timestamptz '2026-11-30 22:30:00+00' where id = pg_temp.uid('U-REQ');
 select is(pg_temp.detail('MOD', 'U-REQ') ->> 'member_since', '2026-12-01', 'member since is the Beirut date');
 select is(pg_temp.search('ADM', 'name', 'jad tannous') -> 'rows' -> 0 ->> 'member_since', '2026-12', 'and the Beirut month in a row');
