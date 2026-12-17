@@ -4,7 +4,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(74);
+select plan(75);
 set local search_path = "$user", public, extensions;
 
 create function pg_temp.uid(p_code text) returns uuid
@@ -349,6 +349,10 @@ select pg_temp.arrange('passenger_no_show', 'no_show', array['passenger']) as d1
 update public.bookings set passenger_id = pg_temp.uid('MOD') where id = 'a3300000-0000-4000-8000-000000000002';
 select is(pg_temp.msg(pg_temp.resolve('MOD', :'d15', 'void', 'completed', pg_temp.m('passenger', 'void'))),
   'self_action_forbidden', 'a moderator who rode the same trip may not decide');
+update public.bookings set passenger_id = pg_temp.uid('U-CXL') where id = 'a3300000-0000-4000-8000-000000000002';
+update public.trips set driver_id = pg_temp.uid('MOD') where id = 'a2800000-0000-4000-8000-000000000001';
+select is(pg_temp.msg(pg_temp.resolve('MOD', :'d15', 'void', 'completed', pg_temp.m('passenger', 'void'))),
+  'self_action_forbidden', 'nor the trip''s driver');
 
 select * from finish();
 rollback;
