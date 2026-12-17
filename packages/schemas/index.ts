@@ -5,6 +5,7 @@
 export * from './src/account-state.ts';
 export * from './src/auth-callback.ts';
 export * from './src/campuses.ts';
+export * from './src/consents.ts';
 export * from './src/first-run-writes.ts';
 export * from './src/push-tokens.ts';
 export * from './src/inbox.ts';
@@ -28,3 +29,5 @@ export * from './src/chat.ts';
 export * from './src/home.ts';
 export * from './src/staff-whoami.ts';
 export * from './src/trip-arrival.ts';
+export * from './src/trip-incident.ts';
+export * from './src/trip-day-reads.ts';
