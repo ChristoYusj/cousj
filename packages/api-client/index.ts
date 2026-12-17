@@ -152,6 +152,7 @@ export {
   listCampuses,
   publishTrip,
   recordConsent,
+  withdrawConsent,
   type ConsentClient,
   type PublishTripClient,
   type PublishTripInput,
@@ -205,6 +206,10 @@ export {
   type PlacesClient,
   type RecentPinsClient,
 } from './src/places.ts';
+// B43: the privacy centre's reads.
+export { listMyConsents, type ConsentsClient } from './src/privacy.ts';
+export type { Consent, ConsentListPurpose } from '@cousj/schemas';
+export { CONSENT_LIST_PURPOSES } from '@cousj/schemas';
 
 /** What bindRealtimeAuth needs of a client: its auth events and its socket (a SupabaseClient has both). */
 export interface RealtimeAuthTarget {
