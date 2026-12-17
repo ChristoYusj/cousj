@@ -5,7 +5,9 @@ import {
   currentSearch,
   forgetFind,
   prospectTrip,
+  rememberDirection,
   rememberResults,
+  rememberedDirection,
   startSearch,
   type FindSearch,
 } from '../session';
@@ -66,5 +68,37 @@ describe('the find session', () => {
     startSearch(SEARCH);
     mockAuthListener?.('SIGNED_IN');
     expect(currentSearch()).toBeNull();
+  });
+});
+
+// 05 M22 and 7.5: the direction last chosen is a session choice, kept in memory and dropped with the session.
+describe('the direction of the session', () => {
+  beforeEach(() => forgetFind());
+
+  it('is none until the member chooses one, then the last one chosen', () => {
+    expect(rememberedDirection()).toBeNull();
+    rememberDirection('from_campus');
+    expect(rememberedDirection()).toBe('from_campus');
+    rememberDirection('to_campus');
+    expect(rememberedDirection()).toBe('to_campus');
+  });
+
+  it('survives a new search and is dropped by forgetFind', () => {
+    rememberDirection('from_campus');
+    startSearch(SEARCH);
+    expect(rememberedDirection()).toBe('from_campus');
+    forgetFind();
+    expect(rememberedDirection()).toBeNull();
+  });
+
+  it('is dropped when the member signs out or another account signs in, even before a first search', () => {
+    rememberDirection('from_campus');
+    mockAuthListener?.('TOKEN_REFRESHED');
+    expect(rememberedDirection()).toBe('from_campus');
+    mockAuthListener?.('SIGNED_OUT');
+    expect(rememberedDirection()).toBeNull();
+    rememberDirection('to_campus');
+    mockAuthListener?.('SIGNED_IN');
+    expect(rememberedDirection()).toBeNull();
   });
 });

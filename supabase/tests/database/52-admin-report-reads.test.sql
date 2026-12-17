@@ -6,7 +6,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(69);
+select plan(70);
 set local search_path = "$user", public, extensions;
 
 create function pg_temp.uid(p_code text) returns uuid
@@ -278,6 +278,20 @@ select is(pg_temp.views_by('U-BLK'), 0::bigint, 'and nothing is audited for the 
 select is(
   pg_temp.run_as('U-UNR', $$select public.admin_get_report('a3900000-0000-4000-8000-000000000001')$$, true) ->> 'message',
   'mfa_required', 'a moderator without MFA is refused (the setting is back on)');
+
+-- 11. The evidence as filed (06 §9.3, console review L3): the detail returns the stored snapshot exactly, its frozen messages
+-- included, and no key added. A report whose snapshot holds two messages, so dropping them or adding a key changes it.
+insert into public.reports (id, reporter_id, target_kind, target_user_id, category, source, evidence, status)
+values ('a3900000-0000-4000-8000-0000000000f1', pg_temp.uid('U-ACC'), 'member', pg_temp.uid('U-DRV'), 'other', 'chat',
+  jsonb_build_object('schema', 1, 'captured_at', now(), 'trip', null, 'request_note', null, 'photo_path', null,
+    'rating', null, 'target', jsonb_build_object('user_id', pg_temp.uid('U-DRV'), 'display_name', 'Karim Haddad', 'faculty', null),
+    'messages', jsonb_build_array(jsonb_build_object('id', 1, 'body', 'A frozen message one.'),
+                                  jsonb_build_object('id', 2, 'body', 'A frozen message two.'))),
+  'open');
+select is(
+  pg_temp.run_as('MOD', $$select public.admin_get_report('a3900000-0000-4000-8000-0000000000f1') -> 'evidence'$$),
+  (select evidence from public.reports where id = 'a3900000-0000-4000-8000-0000000000f1'),
+  'the evidence the detail returns is the stored snapshot exactly: its two frozen messages, and no key added');
 
 select * from finish();
 rollback;

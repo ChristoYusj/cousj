@@ -306,6 +306,43 @@ describe('getTrip', () => {
     expect(result.data?.id).toBe(TRIP);
   });
 
+  it("reads a booked passenger's page (B38; 02 §7.1)", async () => {
+    const page = {
+      relation: 'passenger',
+      id: TRIP,
+      status: 'scheduled',
+      is_full: false,
+      direction: 'from_campus',
+      campus: { id: CAMPUS, code: 'CST', short_name: 'CST Mar Roukoz' },
+      departure_at: '2026-12-21T05:20:00+00:00',
+      latest_arrival_at: null,
+      seats_left: 2,
+      edit_seq: 0,
+      route_version: 1,
+      notes: null,
+      route: null,
+      driver: null,
+      stops: [],
+      co_riders: [],
+      my_booking: {
+        id: QUOTE,
+        status: 'confirmed',
+        pickup_label: 'CST',
+        planned_eta_at: null,
+        promised_at: null,
+        changed: false,
+      },
+    };
+    const read = (answer: unknown) =>
+      getTrip(rpcClient(ok(answer)).client, TRIP, new AbortController().signal);
+    expect((await read(page)).data).toMatchObject({
+      relation: 'passenger',
+      id: TRIP,
+      myBooking: { id: QUOTE },
+    });
+    expect(await read({ ...page, id: DRIVER })).toEqual({ data: null, error: unknownError });
+  });
+
   it('refuses the page of another trip than the one asked for', async () => {
     const other = { ...driverTrip, id: DRIVER };
     expect(await getTrip(rpcClient(ok(other)).client, TRIP, new AbortController().signal)).toEqual({
