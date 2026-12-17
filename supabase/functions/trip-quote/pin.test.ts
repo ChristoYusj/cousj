@@ -44,7 +44,7 @@ const name = (p: LngLat): string => NAME.get(p.join(',')) ?? '?';
 function fakeRouter(
   opts: {
     snap?: number | OsrmError;
-    drive?: Partial<Record<string, OsrmError | 'hang'>>;
+    drive?: Partial<Record<string, OsrmError | 'hang' | 'late'>>;
   } = {},
 ): PinRouter & { calls: string[] } {
   const calls: string[] = [];
@@ -52,16 +52,21 @@ function fakeRouter(
     calls,
     snap(point) {
       calls.push(`snap ${name(point)}`);
-      const s = opts.snap ?? 61.4;
+      const s = opts.snap ?? 61.6;
       return s instanceof OsrmError
         ? Promise.reject(s)
-        : Promise.resolve({ distanceM: s, point: [35.5950049, 33.9231049] });
+        : Promise.resolve({ distanceM: s, point: [35.5950051, 33.9231049] });
     },
     drive(points) {
       const key = points.map(name).join(';');
       calls.push(`drive ${key}`);
       const fault = opts.drive?.[key];
       if (fault === 'hang') return new Promise(() => {});
+      if (fault === 'late') {
+        return new Promise((resolve) =>
+          setTimeout(() => resolve({ distanceM: 1, durationS: 1 }), 100),
+        );
+      }
       if (fault) return Promise.reject(fault);
       const far = key.includes('A') ? 1 : key.includes('B') ? 2 : 0;
       return Promise.resolve({ distanceM: 9_000 + far * 100, durationS: 700 + far * 10 });
@@ -138,8 +143,8 @@ Deno.test('to a campus: snap the pin, drive pin to campus, each place to the cam
   const router = fakeRouter();
   const view = await pinCheck({ direction: 'to_campus', point: PIN }, CTX, router);
   assert.deepEqual(view, {
-    snapped: { lat: 33.9231, lng: 35.595 },
-    snap_m: 61,
+    snapped: { lat: 33.9231, lng: 35.59501 },
+    snap_m: 62,
     place_label: 'Fixture Near',
     drive_to_campus_s: 700,
     drive_to_campus_m: 9_000,
@@ -185,6 +190,15 @@ Deno.test('no places: one snap and one drive', async () => {
 Deno.test('a snap beyond route.max_snap_m, or no road at all, is pin_off_road', async () => {
   await assert.rejects(
     pinCheck({ direction: 'to_campus', point: PIN }, CTX, fakeRouter({ snap: 501 })),
+    rejectsWith('pin_off_road'),
+  );
+  // A limit that is not a number refuses rather than skipping the check.
+  await assert.rejects(
+    pinCheck(
+      { direction: 'to_campus', point: PIN },
+      { ...CTX, settings: { max_snap_m: Number.NaN } },
+      fakeRouter(),
+    ),
     rejectsWith('pin_off_road'),
   );
   // Exactly the limit passes.
@@ -236,7 +250,7 @@ Deno.test('OSRM down at the drive: the estimate, the snapped point kept', async 
   const router = fakeRouter({ drive: { 'P;C': new OsrmError('unavailable') } });
   const view = await pinCheck({ direction: 'to_campus', point: PIN }, CTX, router);
   assert.equal(view.estimated, true);
-  assert.equal(view.snap_m, 61);
+  assert.equal(view.snap_m, 62);
   assert.equal(view.drive_to_campus_s, fallbackLeg(PIN, CAMPUS).durationS);
 });
 
@@ -258,6 +272,20 @@ Deno.test(
     );
   },
 );
+
+Deno.test('a place that answers after the budget has no time', async () => {
+  const router = fakeRouter({ drive: { 'A;C': 'late' } });
+  const view = await pinCheck({ direction: 'to_campus', point: PIN }, CTX, router, 40);
+  assert.deepEqual(
+    view.places.map((p) => [p.name, p.drive_to_campus_s]),
+    [
+      ['Corner A', null],
+      ['Corner B', 720],
+    ],
+  );
+  // Let the late answer's timer end inside the test.
+  await new Promise((resolve) => setTimeout(resolve, 120));
+});
 
 Deno.test('a fault that is not OSRM is not swallowed', async () => {
   const router = fakeRouter();

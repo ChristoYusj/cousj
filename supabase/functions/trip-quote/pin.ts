@@ -101,7 +101,7 @@ export function parsePin(body: Record<string, unknown>): ParsedPin {
   };
 }
 
-/** One place's drive time, or null when it fails or the budget runs out first. */
+/** One place's drive time, or null when it fails (any fault: a place is only a hint) or the budget runs out first. */
 function placeTime(
   router: PinRouter,
   ends: LngLat[],
@@ -129,7 +129,8 @@ export async function pinCheck(
   let osrmUp = true;
   try {
     const snap = await router.snap(input.point);
-    if (snap.distanceM > ctx.settings.max_snap_m) throw offRoad();
+    // Written as `!(<=)` so a limit that is not a number refuses instead of skipping the check.
+    if (!(snap.distanceM <= ctx.settings.max_snap_m)) throw offRoad();
     snapped = latLng([round5(snap.point[0]), round5(snap.point[1])]);
     snapM = Math.round(snap.distanceM);
   } catch (error) {
