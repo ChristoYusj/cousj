@@ -2,10 +2,12 @@
 // phone checks the times with, the publish_trip input built from the draft, and the quote's port. The phone
 // cannot read `trip.publish_min_lead`, `trip.local_time_window` or `trip.max_promise_span` (their visibility is
 // `staff`, 02 §5.3), so it mirrors their defaults and the server checks again (decisions log, B28 part 3).
-// trip-quote's client arrives with B15's Edge Function (packages/api-client's quotePublish, another lane):
-// until it lands, the quote answers `unknown`, so the drive time stays hidden and Publish shows an error,
-// and the route passes the real call the day it lands.
-import type { PublishTripInput, RpcResult } from '@cousj/api-client';
+// The quote's port is B15's `quotePublish` (trip-quote, mode `publish`) through the app's one Supabase client, under
+// the caller's abort signal: it sends the campus, the direction, the point and the departure, never a price
+// (extra 3). The server needs a departure, so before one is chosen no call is made and the answer is
+// `invalid_input` (the drive time stays hidden); a refusal or a fault passes through unchanged.
+import { quotePublish, type PublishTripInput, type RpcResult } from '@cousj/api-client';
+import { getSupabase } from '../../lib/supabase';
 import type { PublishRules } from './draft';
 import type { PublishForm } from './form';
 import type { PublishQuote, PublishQuoter } from './quote';
@@ -18,13 +20,24 @@ export const DEFAULT_PUBLISH_RULES: PublishRules = {
   maxPromiseSpanHours: 3,
 };
 
-const NO_QUOTE: RpcResult<PublishQuote> = {
+const NO_DEPARTURE: RpcResult<PublishQuote> = {
   data: null,
-  error: { code: 'unknown', params: {}, hint: null },
+  error: { code: 'invalid_input', params: {}, hint: null },
 };
 
-/** The quote's port until trip-quote's client lands: no quote. */
-export const publishQuoter: PublishQuoter = () => Promise.resolve(NO_QUOTE);
+/** The quote's port: B15's quotePublish for the request, mapped to what M16 to M20 need. */
+export const publishQuoter: PublishQuoter = async (request, signal) => {
+  const { departureAt } = request;
+  if (departureAt === null) return NO_DEPARTURE;
+  const result = await quotePublish(
+    getSupabase(),
+    { campusId: request.campusId, direction: request.direction, point: request.point, departureAt },
+    signal,
+  );
+  if (result.error !== null) return result;
+  const { quoteId, durationS, expiresAt, route } = result.data;
+  return { data: { quoteId, durationS, expiresAt, route }, error: null };
+};
 
 /** publish_trip's input for a complete draft, with the quote and the key; null while a part is missing. */
 export function tripInput(
