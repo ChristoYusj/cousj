@@ -53,6 +53,8 @@ export function NavigateRoute() {
   const [failed, setFailed] = useState(false);
   const [opening, setOpening] = useState(false);
   const auto = useRef(false);
+  // A ref, not the state: two taps before the next render must still hand over once.
+  const handing = useRef(false);
 
   useEffect(() => {
     let live = true;
@@ -80,11 +82,13 @@ export function NavigateRoute() {
   }, [stops, saved, back]);
 
   const choose = (app: NavApp) => {
-    if (stops === null) return;
+    if (stops === null || handing.current) return;
+    handing.current = true;
     setOpening(true);
     setFailed(false);
     void handOver(app, stops).then(async (opened) => {
       if (!opened) {
+        handing.current = false;
         setOpening(false);
         setFailed(true);
         return;
@@ -133,6 +137,7 @@ export function NavigateRoute() {
           googleCovers={googleMapsUrl(stops, false).covers}
           android={Platform.OS === 'android'}
           failed={failed}
+          busy={opening}
           onChoose={choose}
           onClose={back}
         />

@@ -154,11 +154,29 @@ describe('NavigateRoute (M37)', () => {
 
   it('opens the saved app at once, with no sheet and nothing saved again', async () => {
     await AsyncStorage.setItem(NAV_APP_KEY, 'waze');
+    const setItem = jest.spyOn(AsyncStorage, 'setItem');
+    setItem.mockClear();
     await renderWithI18n(<NavigateRoute />);
     await waitFor(() => expect(mockBack).toHaveBeenCalledTimes(1));
     expect(openURL).toHaveBeenCalledTimes(1);
     expect(String(openURL.mock.calls[0]?.[0])).toContain('https://waze.com/ul?ll=33.98000');
     expect(screen.queryByRole('header', { name: 'Navigate with' })).toBeNull();
+    expect(setItem).not.toHaveBeenCalled();
+  });
+
+  it('hands over once when a row is pressed twice before the app has answered', async () => {
+    openURL.mockImplementation(
+      () => new Promise<boolean>((resolve) => setTimeout(() => resolve(true), 20)),
+    );
+    await renderWithI18n(<NavigateRoute />);
+    const row = await google();
+    const other = await waze();
+    await fireEvent.press(row);
+    await fireEvent.press(row);
+    await fireEvent.press(other);
+    await waitFor(() => expect(mockBack).toHaveBeenCalledTimes(1));
+    expect(openURL).toHaveBeenCalledTimes(1);
+    expect(await AsyncStorage.getItem(NAV_APP_KEY)).toBe('google_maps');
   });
 
   it('asks again when the saved app is not one this phone can take', async () => {

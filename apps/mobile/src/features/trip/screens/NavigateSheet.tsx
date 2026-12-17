@@ -23,6 +23,8 @@ export interface NavigateSheetProps {
   onClose: () => void;
   /** Shown above the rows: the hand-over failed. */
   failed?: boolean;
+  /** A hand-over is running: the rows take no second press. */
+  busy?: boolean;
 }
 
 export function NavigateSheet({
@@ -32,6 +34,7 @@ export function NavigateSheet({
   onChoose,
   onClose,
   failed = false,
+  busy = false,
 }: NavigateSheetProps) {
   const theme = useAppTheme();
   const { t } = useTranslation();
@@ -60,6 +63,7 @@ export function NavigateSheet({
           title={t('tripday.navigate.google')}
           supporting={googleDetail}
           leading={<AppIcon name="navigate" />}
+          disabled={busy}
           onPress={() => {
             onChoose('google_maps');
           }}
@@ -69,6 +73,7 @@ export function NavigateSheet({
           title={t('tripday.navigate.waze')}
           supporting={nextOnly}
           leading={<AppIcon name="navigate" />}
+          disabled={busy}
           onPress={() => {
             onChoose('waze');
           }}
@@ -79,6 +84,7 @@ export function NavigateSheet({
             title={t('tripday.navigate.other')}
             supporting={nextOnly}
             leading={<AppIcon name="navigate" />}
+            disabled={busy}
             onPress={() => {
               onChoose('other');
             }}
