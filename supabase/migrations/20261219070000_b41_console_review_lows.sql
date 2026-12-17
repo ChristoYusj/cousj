@@ -4,8 +4,9 @@
 -- L2: admin_resolve_dispute to 'completed' passes the trip's driver to private.mark_verified_all as well as the
 --     passenger (DL-19, 06 §9.5): the function itself checks the driver's condition (a completed trip with a completed
 --     seat boarded by code), so a driver is verified only when it holds.
--- Both functions are re-created from their current definitions in the database (the last text of each: 20261217170000
--- and 20261218020000 with 20261218090000 on top), changing only the lines above. Grants and comments are restated.
+-- Both functions are re-created from their current definitions in the database (the last text of admin_get_user is
+-- in 20261217170000, that of admin_resolve_dispute in 20261217230000), changing only the lines above. The grants are
+-- restated; the comments of both functions stay as they are (create or replace keeps them).
 
 CREATE OR REPLACE FUNCTION public.admin_get_user(p_user_id uuid)
  RETURNS jsonb
