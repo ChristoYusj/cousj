@@ -1,9 +1,10 @@
 // M26's sheet for a passenger before a seat is booked (05 M26, §4.9; S0-66, S0-67, S0-95, S0-110; B31): the
 // title line (the day and the campus, "Mon 12 Oct · To CST Mar Roukoz"), then, once a request is sent, the
-// strip "Request pending" with no time, then the trip card's first line and its driver row (the card's
+// strip "Request pending" with no time (booked: "You're booked", B38), then the trip card's first line and its driver row (the card's
 // sheet form), and the ActionBar with the viewer's one action: "Request a seat" for a prospect (it opens
 // M27), "Withdraw request", outlined as drawn, for a requester. It takes typed props and calls no server;
 // the map, the three heights and the stop list come with their own parts (B14b, B27).
+import type { PassengerTrip } from '@cousj/api-client';
 import { tokens } from '@cousj/design-tokens';
 import { View } from 'react-native';
 import { useTranslation } from 'react-i18next';
@@ -11,13 +12,17 @@ import { useAppTheme } from '../../../theme/theme';
 import { ActionBar, AppText, StatusStrip, TripCard, type TripCardProps } from '../../../ui';
 import { tripDay } from '../trip-day';
 
+type SeatStatus = PassengerTrip['myBooking']['status'];
+
 type WithoutHandlers<T> = T extends unknown
   ? Omit<T, 'onPress' | 'onDriverPress' | 'testID'>
   : never;
 
 export type TripDetailViewer =
   | { role: 'prospect'; onRequest: () => void }
-  | { role: 'requested'; onWithdraw: () => void; withdrawing?: boolean };
+  | { role: 'requested'; onWithdraw: () => void; withdrawing?: boolean }
+  /** A booked passenger (B38): the seat's state, and no action until the trip-day screen (M36) brings its own. */
+  | { role: 'booked'; status: SeatStatus };
 
 export interface TripDetailSheetProps {
   /** The trip as the card shows it, with its departure for the title's day. */
@@ -40,12 +45,25 @@ export function TripDetailSheet({ trip, viewer, now, onDriverPress }: TripDetail
   const primary =
     viewer.role === 'prospect'
       ? { label: t('trip.actions.requestSeat'), onPress: viewer.onRequest, icon: 'seats' as const }
-      : {
-          label: t('trip.actions.withdrawRequest'),
-          onPress: viewer.onWithdraw,
-          loading: viewer.withdrawing ?? false,
-          variant: 'tertiary' as const,
-        };
+      : viewer.role === 'requested'
+        ? {
+            label: t('trip.actions.withdrawRequest'),
+            onPress: viewer.onWithdraw,
+            loading: viewer.withdrawing ?? false,
+            variant: 'tertiary' as const,
+          }
+        : null;
+  // Nothing for a no-show or a dispute, whose words come with B39.
+  const bookedStrip =
+    viewer.role !== 'booked'
+      ? undefined
+      : viewer.status === 'confirmed'
+        ? t('trip.state.booked')
+        : viewer.status === 'boarded'
+          ? t('trip.state.onBoard')
+          : viewer.status === 'completed'
+            ? t('trip.state.completed')
+            : undefined;
   return (
     <View testID="trip.sheet" style={{ backgroundColor: theme.colors.surface }}>
       <View
@@ -65,9 +83,10 @@ export function TripDetailSheet({ trip, viewer, now, onDriverPress }: TripDetail
         {viewer.role === 'requested' ? (
           <StatusStrip kind="info" icon="time" text={t('trip.state.requestPending')} />
         ) : null}
+        {bookedStrip === undefined ? null : <StatusStrip kind="info" text={bookedStrip} />}
       </View>
       <TripCard {...trip} onDriverPress={onDriverPress} testID="trip.card" />
-      <ActionBar primary={primary} testID="trip.action" />
+      {primary === null ? null : <ActionBar primary={primary} testID="trip.action" />}
     </View>
   );
 }
