@@ -28,8 +28,14 @@ create table tests.personas (
 );
 
 -- Acts as a persona for the rest of the (sub)transaction, with the claims PostgREST sets from its JWT: anon,
--- svc (service_role) or a signed-in member with its SSO session (the stale one with p_stale_sso).
-create function tests.authenticate_as(p_code text, p_stale_sso boolean default false) returns void
+-- svc (service_role) or a signed-in member with its SSO session (the stale one with p_stale_sso). The staff
+-- personas MOD and ADM have passed MFA (aal2, 06 §4.5) unless p_aal1 asks for their session before it; every
+-- other member's session is aal1.
+create function tests.authenticate_as(
+  p_code text,
+  p_stale_sso boolean default false,
+  p_aal1 boolean default false
+) returns void
 language plpgsql
 as $$
 declare
@@ -51,7 +57,8 @@ begin
       pg_catalog.json_build_object(
         'sub', v.user_id,
         'role', 'authenticated',
-        'session_id', case when p_stale_sso then v.stale_session_id else v.session_id end
+        'session_id', case when p_stale_sso then v.stale_session_id else v.session_id end,
+        'aal', case when p_code in ('MOD', 'ADM') and not p_aal1 then 'aal2' else 'aal1' end
       )::text,
       true
     );
@@ -63,7 +70,12 @@ $$;
 -- Runs one statement as a persona in a subtransaction that is always rolled back, then returns 'ok' or
 -- '<SQLSTATE>:<message>'. The role and the claims end with the subtransaction, so the caller is the owner
 -- again and no call changes what the next one sees.
-create function tests.call_as(p_code text, p_sql text, p_stale_sso boolean default false) returns text
+create function tests.call_as(
+  p_code text,
+  p_sql text,
+  p_stale_sso boolean default false,
+  p_aal1 boolean default false
+) returns text
 language plpgsql
 as $$
 declare
@@ -71,7 +83,7 @@ declare
   v_message text;
 begin
   begin
-    perform tests.authenticate_as(p_code, p_stale_sso);
+    perform tests.authenticate_as(p_code, p_stale_sso, p_aal1);
     execute p_sql;
     raise exception using errcode = 'P0U01', message = 'tests.undo';
   exception when others then

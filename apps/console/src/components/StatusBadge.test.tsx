@@ -15,8 +15,8 @@ describe('StatusBadge (design 06 §8.2)', () => {
   it.each([
     ['neutral', ['bg-muted', 'text-muted-foreground']],
     ['info', ['bg-secondary', 'text-secondary-foreground']],
-    ['success', ['border-chart-2', 'text-chart-2']],
-    ['warning', ['border-chart-4', 'text-chart-4']],
+    ['success', ['border-success', 'text-success']],
+    ['warning', ['border-warning', 'text-warning']],
     ['error', ['border-destructive', 'text-destructive']],
   ] as const)('gives the %s tone its token classes and keeps the text', (tone, classes) => {
     render(<StatusBadge tone={tone} label={LABEL} />);
