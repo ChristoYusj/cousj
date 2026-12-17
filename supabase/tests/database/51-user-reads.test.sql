@@ -6,7 +6,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(96);
+select plan(102);
 set local search_path = "$user", public, extensions;
 
 create function pg_temp.uid(p_code text) returns uuid
@@ -231,6 +231,23 @@ insert into public.reports (reporter_id, target_kind, target_user_id, category, 
 values (pg_temp.uid('U-BLK'), 'member', pg_temp.uid('U-UNR'), 'other', 'profile', '{"schema": 1}');
 select is(pg_temp.detail('MOD', 'U-UNR') -> 'reports', '{"filed": 0, "received": 1}'::jsonb, 'reports received and filed');
 select is(pg_temp.detail('MOD', 'U-BLK') -> 'reports', '{"filed": 1, "received": 0}'::jsonb, 'and the other side');
+-- 06 R-11 (review of 17 Dec, L1): the counts leave out a report the staff member is a party to, as the report reads do.
+-- U-ACC reports MOD: MOD sees neither the count on their own detail nor U-ACC's filed count; an admin who is not a
+-- party still sees both; a report on a trip MOD drives is a party report for MOD too, and ends with the arrangement.
+insert into public.reports (reporter_id, target_kind, target_user_id, category, source, evidence)
+values (pg_temp.uid('U-ACC'), 'member', pg_temp.uid('MOD'), 'other', 'profile', '{"schema": 1}');
+select is(pg_temp.detail('MOD', 'MOD') #>> '{reports,received}', '0', 'L1: a report about the viewer is not counted for them');
+select is((pg_temp.detail('MOD', 'U-ACC') #>> '{reports,filed}')::int, (pg_temp.detail('ADM', 'U-ACC') #>> '{reports,filed}')::int - 1,
+  'L1: nor the reporter''s filed count, for the member the report is about');
+select is(pg_temp.detail('ADM', 'MOD') #>> '{reports,received}', '1', 'L1: an admin who is no party still counts it');
+insert into public.reports (reporter_id, target_kind, target_user_id, trip_id, category, source, evidence)
+values (pg_temp.uid('U-BLK'), 'member', pg_temp.uid('U-UNR'), 'a2800000-0000-4000-8000-000000000001', 'other', 'profile',
+  '{"schema": 1}');
+select is(pg_temp.detail('MOD', 'U-UNR') #>> '{reports,received}', '2', 'L1: a report on a trip the viewer does not ride counts');
+update public.trips set driver_id = pg_temp.uid('MOD') where id = 'a2800000-0000-4000-8000-000000000001';
+select is(pg_temp.detail('MOD', 'U-UNR') #>> '{reports,received}', '1', 'L1: a report on the viewer''s own trip does not');
+select is(pg_temp.detail('MOD', 'U-BLK') #>> '{reports,filed}', '1', 'L1: nor in the reporter''s filed count (the trip report)');
+update public.trips set driver_id = pg_temp.uid('U-DRV') where id = 'a2800000-0000-4000-8000-000000000001';
 insert into public.reliability_events (user_id, role, kind, trip_id, status, created_at)
 values (pg_temp.uid('U-BLK'), 'driver', 'late_cancel', 'a2800000-0000-4000-8000-000000000001', 'confirmed', now()),
   (pg_temp.uid('U-BLK'), 'driver', 'no_show', 'a2800000-0000-4000-8000-000000000001', 'pending', now()),
