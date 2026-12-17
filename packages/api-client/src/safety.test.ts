@@ -5,6 +5,8 @@ import { describe, expect, it } from 'vitest';
 import {
   blockUser,
   createReport,
+  getBlockEffects,
+  listBlockedUsers,
   listMyReports,
   unblockUser,
   type SafetyClient,
@@ -243,6 +245,73 @@ describe('unblockUser', () => {
     );
     expect(failed.error).toMatchObject({ code: 'account_inactive' });
     expect(await unblockUser(rpcClient(ok({})).client, MEMBER, signal)).toEqual({
+      data: null,
+      error: MALFORMED,
+    });
+  });
+});
+
+describe('getBlockEffects', () => {
+  const booking = {
+    trip_id: REPORT,
+    departure_at: '2026-12-18T06:30:00+00:00',
+    direction: 'to_campus',
+    campus_short_name: 'CST',
+  };
+
+  it('sends the member and reads the shared trips a block would cancel', async () => {
+    const { client, sent } = rpcClient(ok({ bookings: [booking] }));
+    const signal = new AbortController().signal;
+    const result = await getBlockEffects(client, MEMBER, signal);
+    expect(sent).toEqual([{ name: 'get_block_effects', args: { p_user_id: MEMBER }, signal }]);
+    expect(result).toEqual({
+      data: [
+        {
+          tripId: REPORT,
+          departureAt: '2026-12-18T06:30:00+00:00',
+          direction: 'to_campus',
+          campusShortName: 'CST',
+        },
+      ],
+      error: null,
+    });
+  });
+
+  it('keeps the parsed error and refuses a malformed answer', async () => {
+    const signal = new AbortController().signal;
+    const failed = await getBlockEffects(
+      rpcClient(refused('not_found', 404, { field: 'user_id' })).client,
+      MEMBER,
+      signal,
+    );
+    expect(failed.error).toMatchObject({ code: 'not_found', params: { field: 'user_id' } });
+    expect(await getBlockEffects(rpcClient(ok({ bookings: 1 })).client, MEMBER, signal)).toEqual({
+      data: null,
+      error: MALFORMED,
+    });
+  });
+});
+
+describe('listBlockedUsers', () => {
+  it('calls with no arguments and reads the blocked members', async () => {
+    const { client, sent } = rpcClient(
+      ok([
+        { user_id: MEMBER, display_name: 'Maya Khoury', blocked_at: '2026-12-17T10:00:00+00:00' },
+      ]),
+    );
+    const signal = new AbortController().signal;
+    const result = await listBlockedUsers(client, signal);
+    expect(sent).toEqual([{ name: 'list_blocked_users', args: undefined, signal }]);
+    expect(result).toEqual({
+      data: [
+        { userId: MEMBER, displayName: 'Maya Khoury', blockedAt: '2026-12-17T10:00:00+00:00' },
+      ],
+      error: null,
+    });
+  });
+
+  it('refuses a malformed answer', async () => {
+    expect(await listBlockedUsers(rpcClient(ok({})).client, new AbortController().signal)).toEqual({
       data: null,
       error: MALFORMED,
     });

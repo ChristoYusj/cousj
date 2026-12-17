@@ -347,6 +347,37 @@ export {
   type OpenContestInput,
   type TripIncidentClient,
 } from './src/trip-incident.ts';
+// B39: the report and block calls (file a report, the caller's reports, block and unblock a member, what a block
+// would end, the blocked list).
+export type {
+  BlockEffect,
+  BlockedUser,
+  MyReport,
+  ReportCategory,
+  ReportCreated,
+  ReportSource,
+  ReportStatus,
+  ReportTargetKind,
+  UserBlocked,
+  UserUnblocked,
+} from '@cousj/schemas';
+export {
+  REPORT_CATEGORIES,
+  REPORT_SOURCES,
+  REPORT_STATUSES,
+  REPORT_TARGET_KINDS,
+} from '@cousj/schemas';
+export {
+  blockUser,
+  createReport,
+  getBlockEffects,
+  listBlockedUsers,
+  listMyReports,
+  unblockUser,
+  type BlockUserInput,
+  type CreateReportInput,
+  type SafetyClient,
+} from './src/safety.ts';
 // B38: the trip day's two reads (the driver's stops left, M40's wrap-up).
 export type {
   NavigationStop,
