@@ -1,12 +1,27 @@
 // ops-health's wiring (design 01 §14.4, §14.5; B16a part 4): the function is served without the router's JWT
-// check (it checks its own header token), and the local function environment lists the token by name. The
-// compose environment, the release name in the host scripts and smoke.sh's check are a second PR (B16a part 4b).
+// check (it checks its own header token), the runtime gets the token, the environment and the release it
+// reports, every compose call of the host scripts tells it which release runs, and the local function
+// environment lists the token by name (B16a parts 4 and 4b; smoke.sh's check is tested in host-scripts.test.ts).
 import { describe, expect, it } from 'vitest';
 import { read } from './lib/repo.ts';
 
 describe('ops-health wiring', () => {
   it('is served without the router JWT check, like the other functions', () => {
     expect(read('supabase/config.toml')).toMatch(/\[functions\.ops-health\]\nverify_jwt = false\n/);
+  });
+
+  it('the functions container gets the token, the environment and the release', () => {
+    const compose = read('infra/compose/docker-compose.cousj.yml');
+    const functions = compose.slice(compose.indexOf('\n  functions:'), compose.indexOf('\n  db:'));
+    expect(functions).toContain('      OPS_HEALTH_TOKEN: ${OPS_HEALTH_TOKEN:-}');
+    expect(functions).toContain('      APP_ENV: ${APP_ENV:?}');
+    expect(functions).toContain('      COUSJ_RELEASE: ${COUSJ_RELEASE:-}');
+  });
+
+  it('every compose call of the host scripts names the release it runs', () => {
+    expect(read('infra/scripts/lib/common.sh')).toMatch(
+      /COUSJ_RELEASE="\$\{release##\*\/\}" docker compose --project-name cousj/,
+    );
   });
 
   it('the local function environment lists the token by name only', () => {
