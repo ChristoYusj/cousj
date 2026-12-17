@@ -189,9 +189,9 @@ describe('run', () => {
     });
     expect(run([], f.deps)).toBe(1);
     const text = f.out.join('\n');
-    expect(text).toContain(`renamed ${mig('20261217090000', 'b40_a')}`);
-    expect(text).not.toContain(`renamed ${mig('20261217090500', 'b40_b')}`);
-    expect(text).toContain(`could not rename ${mig('20261217090500', 'b40_b')}`);
+    expect(text).toContain(`renamed ${mig('20261217090500', 'b40_b')}`);
+    expect(text).not.toContain(`renamed ${mig('20261217090000', 'b40_a')}`);
+    expect(text).toContain(`could not rename ${mig('20261217090000', 'b40_a')}`);
   });
 
   it('never commits, pushes, merges or posts', () => {

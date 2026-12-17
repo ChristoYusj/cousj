@@ -62,7 +62,7 @@ const versionOf = (path: string): string | undefined =>
 
 const newest = (versions: string[]): string | undefined => [...versions].sort().at(-1);
 
-/** A 14-digit UTC timestamp as a Date, or null when it is not a real one (a month 13, a day 00, a year below 1000). */
+/** A 14-digit UTC timestamp as a Date, or null when it is not a real one (a month 13, a day 00, a year below 100). */
 function parseVersion(version: string): Date | null {
   const match = /^(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})$/.exec(version);
   if (match === null) return null;
@@ -109,7 +109,10 @@ export function planRenames(added: string[], baseVersions: string[]): Rename[] {
   const files = added
     .filter((path) => versionOf(path) !== undefined)
     .sort((a, b) => (versionOf(a) ?? '').localeCompare(versionOf(b) ?? '') || a.localeCompare(b));
-  const used = new Set(files.map((path) => versionOf(path) ?? ''));
+  // Any file that starts with a version holds it, whatever its extension's case (a .SQL file is refused, but it is there).
+  const used = new Set(
+    added.flatMap((path) => /^(\d{14})_/.exec(path.slice(path.lastIndexOf('/') + 1))?.[1] ?? []),
+  );
   let cursor = newest(baseVersions);
   const renames: Rename[] = [];
   for (const path of files) {
@@ -189,11 +192,11 @@ export function run(argv: string[], deps: Deps): number {
     );
   }
   if (renames.length === 0) log('  migrations: no rename needed');
-  for (const rename of renames) {
-    if (dryRun) {
-      log(`  would rename ${rename.from} -> ${rename.to}`);
-      continue;
-    }
+  if (dryRun) {
+    for (const rename of renames) log(`  would rename ${rename.from} -> ${rename.to}`);
+  }
+  // The last file first: a rename that fails partway then leaves the branch's own files in their order.
+  for (const rename of dryRun ? [] : [...renames].reverse()) {
     try {
       let tracked = true;
       try {
@@ -205,7 +208,7 @@ export function run(argv: string[], deps: Deps): number {
       else deps.rename(rename.from, rename.to);
     } catch (error) {
       log(
-        `  could not rename ${rename.from} -> ${rename.to} (${error instanceof Error ? error.message : 'failed'}); the renames after it were not tried`,
+        `  could not rename ${rename.from} -> ${rename.to} (${error instanceof Error ? error.message : 'failed'}); the renames still to do were not tried`,
       );
       return 1;
     }
