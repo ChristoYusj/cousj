@@ -4,7 +4,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(78);
+select plan(82);
 set local search_path = "$user", public, extensions;
 
 create function pg_temp.uid(p_code text) returns uuid
@@ -353,6 +353,35 @@ update public.bookings set passenger_id = pg_temp.uid('U-CXL') where id = 'a3300
 update public.trips set driver_id = pg_temp.uid('MOD') where id = 'a2800000-0000-4000-8000-000000000001';
 select is(pg_temp.msg(pg_temp.resolve('MOD', :'d15', 'void', 'completed', pg_temp.m('passenger', 'void'))),
   'self_action_forbidden', 'nor the trip''s driver');
+
+-- 11. DL-19 (review of 17 Dec, L2): a completion by BK-14 also earns the trip's driver the Verified milestone when the
+-- trip is completed and this seat, boarded by code, is its completed one; a seat without the code earns the driver nothing.
+update public.trips set driver_id = pg_temp.uid('U-DRV') where id = 'a2800000-0000-4000-8000-000000000001'; -- (put back after 9)
+select pg_temp.arrange('passenger_no_show', 'no_show', array['passenger'], true) as d17 \gset
+set local session_replication_role = replica;
+update public.trips set status = 'completed' where id = 'a2800000-0000-4000-8000-000000000001';
+update public.profiles set verified_at = null where id = pg_temp.uid('U-DRV');
+set local session_replication_role = origin;
+select pg_temp.resolve('MOD', :'d17', 'void', 'completed', pg_temp.m('passenger', 'void'),
+  p_key => 'c4200000-0000-4000-8000-0000000000f1') as r17 \gset
+select is((pg_temp.bk()).status::text, 'completed', 'L2: the booking completes');
+select is((select p.verified_at from public.profiles as p where p.id = pg_temp.uid('U-DRV')), (pg_temp.bk()).completed_at,
+  'L2: the driver of the completed trip earns the Verified milestone at the completion instant');
+select pg_temp.arrange('passenger_no_show', 'no_show', array['passenger'], false) as d18 \gset
+update public.profiles set verified_at = null where id = pg_temp.uid('U-DRV');
+select pg_temp.resolve('MOD', :'d18', 'void', 'completed', pg_temp.m('passenger', 'void'),
+  p_key => 'c4200000-0000-4000-8000-0000000000f2') as r18 \gset
+select ok((select p.verified_at is null from public.profiles as p where p.id = pg_temp.uid('U-DRV')),
+  'L2: a seat completed without the pickup code earns the driver nothing');
+select pg_temp.arrange('passenger_no_show', 'no_show', array['passenger'], true) as d19 \gset
+set local session_replication_role = replica;
+update public.trips set status = 'boarding' where id = 'a2800000-0000-4000-8000-000000000001';
+update public.profiles set verified_at = null where id = pg_temp.uid('U-DRV');
+set local session_replication_role = origin;
+select pg_temp.resolve('MOD', :'d19', 'void', 'completed', pg_temp.m('passenger', 'void'),
+  p_key => 'c4200000-0000-4000-8000-0000000000f3') as r19 \gset
+select ok((select p.verified_at is null from public.profiles as p where p.id = pg_temp.uid('U-DRV')),
+  'L2: a trip that is not completed earns its driver nothing');
 
 -- 10. The console's own path: admin_get_dispute's pending_marks is exactly what p_marks needs (two conflicting marks).
 -- (The case above made the moderator the trip's driver: put U-DRV back.)
