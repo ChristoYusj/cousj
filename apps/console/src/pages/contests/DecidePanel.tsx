@@ -1,0 +1,206 @@
+// The Decide panel of the contest detail (design 06 §9.4 Decision, with S0-136's right-hand panel): the decisions the
+// subject allows as a radio list, the booking's end state when the decision leaves a choice, one confirm button named
+// after the choice, and the ReasonDialog for the reason and the optional message to both members. The call is
+// admin_resolve_dispute through @cousj/api-client, with p_marks built from the contest's pending marks and no amount
+// (no money before X6). The dialog keeps one request id for its whole life (a retry replays the request, 03 §1.4) and
+// a refused decision keeps the dialog and its text. The server decides who may decide and checks every rule again
+// (R-3, R-15); this panel only keeps the moderator from sending what the server would refuse.
+import { adminResolveDispute, type DisputeDetail } from '@cousj/api-client';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { useConsoleClient } from '../../api/client-context';
+import { ErrorMessage } from '../../components/ErrorMessage';
+import { ReasonDialog, type ReasonResult } from '../../components/ReasonDialog';
+import { Button } from '../../components/ui/Button';
+import {
+  bookingEndsFor,
+  decisionsFor,
+  marksFor,
+  type BookingEnd,
+  type DecisionValue,
+} from './decide';
+import { contestLabel } from './labels';
+
+// Long enough for a slow link, short enough that a stuck call frees the dialog; the request id makes a retry safe.
+const CALL_LIMIT_MS = 20_000;
+
+class DecisionFailed extends Error {}
+
+function Choice({
+  name,
+  value,
+  label,
+  checked,
+  onSelect,
+}: {
+  name: string;
+  value: string;
+  label: string;
+  checked: boolean;
+  onSelect: () => void;
+}) {
+  return (
+    <label className="flex min-h-12 items-center gap-3">
+      <input type="radio" name={name} value={value} checked={checked} onChange={onSelect} />
+      {label}
+    </label>
+  );
+}
+
+export function DecidePanel({ d }: { d: DisputeDetail }) {
+  const { t } = useTranslation();
+  const client = useConsoleClient();
+  const queryClient = useQueryClient();
+  const [decision, setDecision] = useState<DecisionValue | null>(null);
+  const [end, setEnd] = useState<BookingEnd | null>(null);
+  const [open, setOpen] = useState(false);
+  const [done, setDone] = useState(false);
+  // True from the click to the answer: the mutation's own pending flag reaches the screen a tick later.
+  const inFlight = useRef(false);
+  const [reference] = useState(() => crypto.randomUUID().slice(0, 8));
+
+  const decisions = decisionsFor(d.subject);
+  const ends = decision === null ? [] : bookingEndsFor(d.subject, decision);
+  const chosenEnd =
+    ends.length === 1 ? (ends[0] ?? null) : end !== null && ends.includes(end) ? end : null;
+
+  const decide = useMutation({
+    mutationFn: async (result: ReasonResult) => {
+      if (decision === null || chosenEnd === null) throw new DecisionFailed('invalid_input');
+      const answer = await adminResolveDispute(
+        client,
+        {
+          disputeId: d.id,
+          decision,
+          bookingStatus: chosenEnd,
+          marks: marksFor(decision, d.pending_marks),
+          reason: result.reason,
+          userMessage: result.userMessage,
+          clientRequestId: result.clientRequestId,
+        },
+        AbortSignal.timeout(CALL_LIMIT_MS),
+      );
+      if (answer.error !== null) throw new DecisionFailed(answer.error.code);
+      return answer.data;
+    },
+    onSuccess: async () => {
+      setDone(true);
+      setOpen(false);
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['contest', d.id] }),
+        queryClient.invalidateQueries({ queryKey: ['contests'] }),
+      ]);
+    },
+  });
+
+  const title = t('console.contests.decide.title');
+  let body;
+  if (done) {
+    body = <p role="status">{t('console.contests.decide.done')}</p>;
+  } else if (decisions.length === 0 || d.booking === null) {
+    body = <p>{t('console.contests.decide.unsupported')}</p>;
+  } else {
+    const chosenLabel = decision === null ? null : contestLabel(t, 'decision', decision);
+    body = (
+      <>
+        <fieldset className="grid gap-1">
+          <legend className="font-medium">{t('console.contests.decide.choice')}</legend>
+          {decisions.map((value) => (
+            <Choice
+              key={value}
+              name="decision"
+              value={value}
+              label={contestLabel(t, 'decision', value)}
+              checked={decision === value}
+              onSelect={() => {
+                setDecision(value);
+                setEnd(null);
+              }}
+            />
+          ))}
+        </fieldset>
+        {ends.length < 2 ? null : (
+          <fieldset className="grid gap-1">
+            <legend className="font-medium">{t('console.contests.decide.bookingEnd')}</legend>
+            {ends.map((value) => (
+              <Choice
+                key={value}
+                name="booking-end"
+                value={value}
+                label={t(`console.contests.bookingEnd.${value}`)}
+                checked={end === value}
+                onSelect={() => setEnd(value)}
+              />
+            ))}
+          </fieldset>
+        )}
+        <Button
+          disabled={decision === null || chosenEnd === null}
+          onClick={() => {
+            decide.reset();
+            setOpen(true);
+          }}
+        >
+          {chosenLabel === null
+            ? t('console.contests.decide.button.idle')
+            : t('console.contests.decide.button.chosen', { decision: chosenLabel })}
+        </Button>
+        <ReasonDialog
+          open={open}
+          onOpenChange={setOpen}
+          title={t('console.contests.decide.dialogTitle')}
+          confirmLabel={
+            chosenLabel === null
+              ? t('console.contests.decide.button.idle')
+              : t('console.contests.decide.button.chosen', { decision: chosenLabel })
+          }
+          allowUserMessage
+          pending={decide.isPending}
+          consequence={
+            <div className="grid gap-1">
+              {chosenLabel === null || chosenEnd === null ? null : (
+                <>
+                  <p>{t('console.contests.decide.summary', { decision: chosenLabel })}</p>
+                  <p>
+                    {t('console.contests.decide.endsAs', {
+                      end: t(`console.contests.bookingEnd.${chosenEnd}`),
+                    })}
+                  </p>
+                  <p>{t('console.contests.decide.marks', { count: d.pending_marks.length })}</p>
+                </>
+              )}
+              <p>{t('console.contests.decide.informed')}</p>
+              {decide.error === null ? null : (
+                <ErrorMessage
+                  code={decide.error instanceof DecisionFailed ? decide.error.message : 'unknown'}
+                  reference={reference}
+                />
+              )}
+            </div>
+          }
+          onConfirm={(result) => {
+            if (inFlight.current) return;
+            inFlight.current = true;
+            decide.mutate(result, {
+              onSettled: () => {
+                inFlight.current = false;
+              },
+            });
+          }}
+        />
+      </>
+    );
+  }
+  return (
+    <section
+      aria-labelledby="decide-title"
+      className="grid gap-4 rounded-md border border-border p-4"
+    >
+      <h2 id="decide-title" className="text-lg font-semibold">
+        {title}
+      </h2>
+      {body}
+    </section>
+  );
+}
