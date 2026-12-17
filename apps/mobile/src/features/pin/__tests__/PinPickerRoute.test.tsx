@@ -20,6 +20,9 @@ const mockDismissTo = jest.fn<undefined, [string]>();
 const mockEaseTo = jest.fn();
 const mockOpenSettings = jest.fn(() => Promise.resolve());
 const mockRpcs: { name: string; args: unknown }[] = [];
+/** What get_my_recent_pins answers (the server's own shape, newest first); a function for a late or failed read. */
+let mockRecent: () => Promise<{ data: unknown; error: unknown }>;
+let mockRecentReads = 0;
 /** How many of the next consent calls fail. */
 const mockConsentFailures = { remaining: 0 };
 /** The phone's location, as the map's ports see it. */
@@ -72,6 +75,10 @@ jest.mock('../../../map/map-config', () => ({
 jest.mock('../../../lib/supabase', () => ({
   getSupabase: () => ({
     rpc: (name: string, args: unknown) => {
+      if (name === 'get_my_recent_pins') {
+        mockRecentReads += 1;
+        return { abortSignal: () => mockRecent() };
+      }
       mockRpcs.push({ name, args });
       const failing = mockConsentFailures.remaining > 0;
       mockConsentFailures.remaining = Math.max(0, mockConsentFailures.remaining - 1);
@@ -164,6 +171,8 @@ beforeEach(() => {
   mockDismissTo.mockClear();
   mockEaseTo.mockClear();
   mockRpcs.length = 0;
+  mockRecentReads = 0;
+  mockRecent = () => Promise.resolve({ data: [], error: null });
   mockConsentFailures.remaining = 0;
   Object.assign(mockLoc, {
     asked: true,
@@ -516,4 +525,57 @@ describe('returnTo', () => {
       expect(mockBack).toHaveBeenCalledTimes(1);
     },
   );
+});
+
+describe('the newest recent pin as the start point', () => {
+  const recent = (label: string, lat: number, lng: number) => ({
+    label,
+    point: { lat, lng },
+    last_used_at: '2026-12-16T07:30:00+02:00',
+  });
+
+  it('centres the map on the newest of the member’s recent pins when nothing else is held', async () => {
+    mockRecent = () =>
+      Promise.resolve({
+        data: [recent('Kaslik', 33.98, 35.61), recent('Zouk', 33.97, 35.6)],
+        error: null,
+      });
+    await open();
+    await settle();
+    await settle();
+    expect(mockRecentReads).toBe(1);
+    expect(mockEaseTo).toHaveBeenCalledWith({ center: [35.61, 33.98], duration: 300 });
+    expect(mockEaseTo).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not read the recent pins when a caller held a confirmed point', async () => {
+    setPinStart('departure', { lat: 33.97512, lng: 35.61234 });
+    await open();
+    await settle();
+    expect(mockRecentReads).toBe(0);
+    expect(mockEaseTo).not.toHaveBeenCalled();
+  });
+
+  it('leaves the map where the member already moved it', async () => {
+    let answer: (value: { data: unknown; error: unknown }) => void = () => undefined;
+    mockRecent = () => new Promise((resolve) => (answer = resolve));
+    await open();
+    await rested(33.99, 35.64);
+    answer({ data: [recent('Kaslik', 33.98, 35.61)], error: null });
+    await settle();
+    await settle();
+    expect(mockEaseTo).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['none', () => Promise.resolve({ data: [], error: null })],
+    ['a failed read', () => Promise.resolve({ data: null, error: { message: 'Failed to fetch' } })],
+  ])('keeps the first start and shows nothing for %s', async (_name, read) => {
+    mockRecent = read;
+    await open();
+    await settle();
+    await settle();
+    expect(mockEaseTo).not.toHaveBeenCalled();
+    expect(screen.queryByText(/Something went wrong|connection/i)).toBeNull();
+  });
 });
