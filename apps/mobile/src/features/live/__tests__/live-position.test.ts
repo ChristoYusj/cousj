@@ -123,6 +123,48 @@ describe('the start zone and a noisy fix (review round 1)', () => {
   });
 });
 
+describe('a stale or impossible fix cannot become the start (security review)', () => {
+  it('drops a cached fix older than 30 s when the caller gives the wall clock', () => {
+    const throttle = createThrottle({});
+    const day = 86_400_000;
+    // a last-known fix from yesterday, 10 km away, is dropped and does not set the zone
+    expect(throttle.consider(fix(north(10_000), { timestamp: 0 }), 0, day)).toBeNull();
+    expect(throttle.consider(fix(HOME, { timestamp: day }), day, day)).toEqual({
+      status: 'starting',
+    });
+    expect(
+      throttle.consider(fix(HOME, { timestamp: day + 40_000 }), day + 40_000, day + 40_000),
+    ).toEqual({
+      status: 'starting',
+    });
+  });
+  it('accepts a fix 30 s old and refuses one stamped more than 30 s ahead', () => {
+    const throttle = createThrottle({});
+    expect(throttle.consider(fix(HOME, { timestamp: 70_000 }), 70_000, 100_000)).toEqual({
+      status: 'starting',
+    });
+    expect(throttle.consider(fix(HOME, { timestamp: 200_000 }), 200_000, 100_000)).toBeNull();
+  });
+  it.each([
+    ['(0, 0), a known glitch', { latitude: 0, longitude: 0 }],
+    ['a latitude over 90', { latitude: 91, longitude: 35.5 }],
+    ['a longitude under -180', { latitude: 33.9, longitude: -181 }],
+    ['a huge number', { latitude: 1e308, longitude: 35.5 }],
+  ])('drops %s, and it does not set the zone', (_name, at) => {
+    const throttle = createThrottle({});
+    expect(throttle.consider(fix(at), 0)).toBeNull();
+    throttle.consider(fix(HOME), 1000);
+    expect(throttle.consider(fix(north(300)), 40_000)).toMatchObject({ status: 'moving' });
+  });
+  it('omits a heading that is not a finite number', () => {
+    const throttle = createThrottle({});
+    throttle.consider(fix(HOME), 0);
+    const sent = throttle.consider(fix(north(400), { heading: Infinity }), 40_000);
+    expect(sent).toMatchObject({ status: 'moving' });
+    expect(sent).not.toHaveProperty('hdg');
+  });
+});
+
 describe('the throttle (04 §5.4)', () => {
   const settled = () => {
     // a throttle whose car has already left the start zone: first fix 400 m north of nothing is not needed,
