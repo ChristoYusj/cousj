@@ -7,6 +7,9 @@ the purge test, while 02's own comment ("not purged yet"), 08 §6.4 (2) and BUIL
 the higher text and 02 is to be aligned in a design pass. On a purged thread, `send_message` (a replay or a write) now
 answers `not_found`, since the thread is hidden.
 
+Follow-up: `private.report_conversation_member` must honour `purge_after` (coordinator decision 17 Dec): a purged thread
+cannot be reported and answers `not_found`, the same as a deleted one, so nothing leaks. Not in this change.
+
 ## CHANGELOG
 
 ### Fixed
