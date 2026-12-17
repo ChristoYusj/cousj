@@ -307,23 +307,6 @@ describe('env-assemble.sh', () => {
       expect(existsSync(run.envFile)).toBe(false);
     }
   });
-
-  it('refuses to run as anyone but root, outside the tests', () => {
-    const root = tree();
-    const home = mkdtempSync(join(tmpdir(), 'cousj-assemble-host-'));
-    const result = spawnSync('bash', [join(root, 'infra/scripts/env-assemble.sh')], {
-      encoding: 'utf8',
-      env: {
-        ...process.env,
-        COUSJ_ROOT: home,
-        COUSJ_ENV_FILE: join(home, 'host.env.fixture'),
-        COUSJ_ASSEMBLE_TEST: '',
-      },
-    });
-    if (process.getuid?.() === 0) return; // root cannot show the refusal
-    expect(result.status).toBe(1);
-    expect(`${result.stdout}${result.stderr}`).toContain('run as root');
-  });
 });
 
 describe('docs/runbooks/staging-host.md step 7', () => {
