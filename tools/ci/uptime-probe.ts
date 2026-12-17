@@ -3,8 +3,9 @@
 // Always probed: the keyless health URL `https://api.<d>/healthz` (Caddy, Envoy and Auth answer) and the identity
 // provider's discovery document. STAGING_PROBES names the others once they exist, so a service not built yet
 // cannot turn the watchdog red: console, tiles, www, ops-health (REST and Realtime are owed, see the B17 note). Every probed host's certificate
-// must have at least 14 days left. `ops-health` is read with the header `x-ops-token`; its `idle_margin` check
-// counts only on the first run of the day and on a manual run (01 §5.4.6).
+// must have at least 14 days left. `ops-health` is read with the header `x-ops-token`. On option (a) the probe
+// name `idle-margin` adds the idle watch of 01 §5.4.6: on the first run of the day and on a manual run,
+// `checks.idle_margin.ok` must be true.
 // It prints a name and a status or an error class, never a URL, a header or an error message. Imports node: modules only: the job installs nothing.
 // Usage (the probe step's env): STAGING_PUBLIC_DOMAIN STAGING_PROBES OPS_HEALTH_TOKEN EVENT_NAME
 //   node tools/ci/uptime-probe.ts
@@ -16,7 +17,7 @@ const RETRY_PAUSE_MS = 10_000;
 const DAY_MS = 86_400_000;
 const FIRST_RUN_HOURS_UTC = 2;
 
-const OPTIONAL = ['console', 'tiles', 'www', 'ops-health'] as const;
+const OPTIONAL = ['console', 'tiles', 'www', 'ops-health', 'idle-margin'] as const;
 type Optional = (typeof OPTIONAL)[number];
 
 /** A host name only: lowercase labels, no scheme, port, path or space; it is put into URLs. */
@@ -63,11 +64,11 @@ export function parseConfig(env: Record<string, string | undefined>): Config {
   const unknown = named.filter((name) => !(OPTIONAL as readonly string[]).includes(name));
   if (unknown.length > 0)
     throw new Error(
-      `STAGING_PROBES names no such probe: ${unknown.join(', ')} (known: ${OPTIONAL.join(', ')})`,
+      `STAGING_PROBES names ${String(unknown.length)} unknown probe(s); known: ${OPTIONAL.join(', ')}`,
     );
   const probes = OPTIONAL.filter((name) => named.includes(name));
   const opsToken = env['OPS_HEALTH_TOKEN'] ?? '';
-  if (probes.includes('ops-health') && opsToken === '')
+  if ((probes.includes('ops-health') || probes.includes('idle-margin')) && opsToken === '')
     throw new Error('the ops-health probe needs OPS_HEALTH_TOKEN');
   return { domain, probes, opsToken };
 }
@@ -88,18 +89,22 @@ export function monitors(config: Config): Monitor[] {
     url: `https://${host}${path}`,
     ...extra,
   });
+  const ops = get('ops-health', api, '/functions/v1/ops-health', {
+    headers: { 'x-ops-token': opsToken },
+  });
   const optional: Record<Optional, Monitor> = {
     console: get('console', `console.${domain}`, '/'),
     tiles: get('tiles', `tiles.${domain}`, '/style.json', { method: 'HEAD' }),
     www: get('www', `www.${domain}`, '/'),
-    'ops-health': get('ops-health', api, '/functions/v1/ops-health', {
-      headers: { 'x-ops-token': opsToken },
-    }),
+    'ops-health': ops,
+    'idle-margin': ops,
   };
+  // `idle-margin` (option a, Oracle, only) reads the same answer as `ops-health`: one request serves both.
+  const wanted = [...new Set(config.probes.map((name) => optional[name]))];
   return [
     get('api healthz', api, '/healthz'),
     get('idp discovery', `idp.${domain}`, '/realms/usj-dev/.well-known/openid-configuration'),
-    ...config.probes.map((name) => optional[name]),
+    ...wanted,
   ];
 }
 
@@ -109,11 +114,14 @@ export function certDaysLeft(validTo: string, now: Date): number {
   return Number.isNaN(end) ? -Infinity : Math.floor((end - now.getTime()) / DAY_MS);
 }
 
+/** A check name is printed only if it looks like one: a server must not inject a log line. */
+const SAFE_NAME = /^[a-z0-9_]{1,40}$/;
+
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null;
 
 /** What is wrong in an `ops-health` answer. It names checks, never their content (no PII, 01 §14.5). */
-export function evaluateOpsHealth(body: unknown, firstRunOfDay: boolean): string[] {
+export function evaluateOpsHealth(body: unknown, requireIdleMargin: boolean): string[] {
   if (!isRecord(body) || body['ok'] !== true) {
     const checks = isRecord(body) && isRecord(body['checks']) ? body['checks'] : {};
     const failed = Object.entries(checks)
@@ -121,12 +129,13 @@ export function evaluateOpsHealth(body: unknown, firstRunOfDay: boolean): string
         ([name, value]) =>
           name !== 'idle_margin' && (value === false || (isRecord(value) && value['ok'] === false)),
       )
-      .map(([name]) => name);
+      .map(([name]) => (SAFE_NAME.test(name) ? name : '?'));
     return [`ops-health ok is false${failed.length > 0 ? ` (${failed.join(', ')})` : ''}`];
   }
   const idle = isRecord(body['checks']) ? body['checks']['idle_margin'] : undefined;
-  if (firstRunOfDay && isRecord(idle) && idle['ok'] === false)
-    return ['ops-health idle_margin: the host memory margin is gone'];
+  // Option (a) only: a margin that is gone, missing or malformed is a failure, never a pass (01 §14.4).
+  if (requireIdleMargin && !(isRecord(idle) && idle['ok'] === true))
+    return ['ops-health idle_margin: the host memory margin is gone or not reported'];
   return [];
 }
 
@@ -156,7 +165,9 @@ async function check(monitor: Monitor, config: Config, deps: Deps): Promise<stri
     return 'not JSON';
   }
   const firstRun = config.manual === true || deps.now().getUTCHours() < FIRST_RUN_HOURS_UTC;
-  return evaluateOpsHealth(body, firstRun).join('; ') || null;
+  return (
+    evaluateOpsHealth(body, firstRun && config.probes.includes('idle-margin')).join('; ') || null
+  );
 }
 
 async function certificate(host: string, deps: Deps): Promise<string | null> {

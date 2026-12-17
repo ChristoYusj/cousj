@@ -59,13 +59,13 @@ describe('parseConfig', () => {
   });
 
   it('refuses an unknown probe name: a typo must not switch a probe off silently', () => {
-    expect(() => parseConfig({ ...base, STAGING_PROBES: 'tiles,consol' })).toThrow(/consol/);
+    const bad = { ...base, STAGING_PROBES: 'tiles,x::add-mask::y' };
+    expect(() => parseConfig(bad)).toThrow(/1 unknown probe/);
+    expect(() => parseConfig(bad)).not.toThrow(/add-mask/);
   });
 
-  it('ops-health needs the token', () => {
-    expect(() => parseConfig({ ...base, STAGING_PROBES: 'ops-health' })).toThrow(
-      /OPS_HEALTH_TOKEN/,
-    );
+  it.each(['ops-health', 'idle-margin'])('%s needs the token', (name) => {
+    expect(() => parseConfig({ ...base, STAGING_PROBES: name })).toThrow(/OPS_HEALTH_TOKEN/);
   });
 });
 
@@ -91,6 +91,13 @@ describe('monitors', () => {
     ]);
   });
 
+  it('idle-margin reads the ops-health answer: one request, even when both are named', () => {
+    for (const named of ['idle-margin', 'ops-health,idle-margin']) {
+      const env = { ...base, STAGING_PROBES: named, OPS_HEALTH_TOKEN: TOKEN };
+      expect(list(env).map((m) => m.name)).toEqual(['api healthz', 'idp discovery', 'ops-health']);
+    }
+  });
+
   it('only ops-health carries the token, in the x-ops-token header, never in a URL', () => {
     for (const m of list(all)) {
       expect(m.headers?.['x-ops-token']).toBe(m.name === 'ops-health' ? TOKEN : undefined);
@@ -114,9 +121,12 @@ describe('certDaysLeft', () => {
 });
 
 describe('evaluateOpsHealth', () => {
-  it('passes a healthy answer, and one with no idle_margin (option a only)', () => {
-    expect(evaluateOpsHealth({ ok: true, checks: { db: { ok: true } } }, true)).toEqual([]);
-    expect(evaluateOpsHealth({ ok: true }, true)).toEqual([]);
+  it('passes a healthy answer, and one with no idle_margin unless the margin is required', () => {
+    expect(evaluateOpsHealth({ ok: true, checks: { db: { ok: true } } }, false)).toEqual([]);
+    expect(evaluateOpsHealth({ ok: true }, false)).toEqual([]);
+    expect(evaluateOpsHealth({ ok: true, checks: { idle_margin: { ok: true } } }, true)).toEqual(
+      [],
+    );
   });
 
   it('fails on ok:false and names the failed checks, never their content', () => {
@@ -126,16 +136,28 @@ describe('evaluateOpsHealth', () => {
     ]);
   });
 
+  it('prints a check name only if it looks like one: a server cannot inject a log line', () => {
+    const checks = { 'db\n::warning::injected': false, ok_name: false };
+    expect(evaluateOpsHealth({ ok: false, checks }, false)).toEqual([
+      'ops-health ok is false (?, ok_name)',
+    ]);
+  });
+
   it.each([{}, { ok: 'true' }, null, 'x'])('fails when ok is not the boolean true: %j', (body) => {
     expect(evaluateOpsHealth(body, false)).toHaveLength(1);
   });
 
-  it('reads idle_margin only on the first run of the day (01 §5.4.6)', () => {
-    const idle = { ok: true, checks: { idle_margin: { ok: false } } };
-    expect(evaluateOpsHealth(idle, false)).toEqual([]);
-    expect(evaluateOpsHealth(idle, true)).toEqual([
-      'ops-health idle_margin: the host memory margin is gone',
-    ]);
+  it('when the margin is required, a gone, missing or malformed idle_margin fails (01 §14.4)', () => {
+    const margins = [{ ok: false }, { ok: null }, { ok: 'false' }, false, {}, undefined];
+    for (const idle of margins)
+      expect(evaluateOpsHealth({ ok: true, checks: { idle_margin: idle } }, true)).toEqual([
+        'ops-health idle_margin: the host memory margin is gone or not reported',
+      ]);
+    expect(evaluateOpsHealth({ ok: true, checks: {} }, true)).toHaveLength(1);
+    expect(evaluateOpsHealth({ ok: true }, true)).toHaveLength(1);
+    expect(evaluateOpsHealth({ ok: true, checks: { idle_margin: { ok: false } } }, false)).toEqual(
+      [],
+    );
   });
 });
 
@@ -263,18 +285,21 @@ describe('probe', () => {
 
   it('reads idle_margin on the first run of the day (00:00 and 01:00 UTC) and on a manual run only', async () => {
     const idle = '{"ok":true,"checks":{"idle_margin":{"ok":false}}}';
-    const at = async (iso: string, manual = false): Promise<boolean> => {
+    const at = async (iso: string, probes: string, manual = false): Promise<boolean> => {
       const deps = setup({
         now: () => new Date(iso),
         fetch: (url) => Promise.resolve(new Response(url.includes('ops-health') ? idle : '{}')),
       }).deps;
-      return (await probe({ ...parseConfig(all), manual }, deps)).failed;
+      const config = parseConfig({ ...all, STAGING_PROBES: probes });
+      return (await probe({ ...config, manual }, deps)).failed;
     };
-    expect(await at('2026-12-20T00:05:00Z')).toBe(true);
-    expect(await at('2026-12-20T01:40:00Z')).toBe(true);
-    expect(await at('2026-12-20T02:05:00Z')).toBe(false);
-    expect(await at('2026-12-20T13:05:00Z')).toBe(false);
-    expect(await at('2026-12-20T13:05:00Z', true)).toBe(true);
+    expect(await at('2026-12-20T00:05:00Z', 'idle-margin')).toBe(true);
+    expect(await at('2026-12-20T01:40:00Z', 'ops-health,idle-margin')).toBe(true);
+    expect(await at('2026-12-20T02:05:00Z', 'idle-margin')).toBe(false);
+    expect(await at('2026-12-20T13:05:00Z', 'idle-margin')).toBe(false);
+    expect(await at('2026-12-20T13:05:00Z', 'idle-margin', true)).toBe(true);
+    // Not option (a): the margin is never read.
+    expect(await at('2026-12-20T00:05:00Z', 'ops-health', true)).toBe(false);
   });
 
   it('never prints the token or a URL', async () => {

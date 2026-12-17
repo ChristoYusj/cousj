@@ -5,7 +5,7 @@
 # `staging-probe`, not `staging` (a deploy key, a reviewer) and not `staging-e2e` (the reset key and the ZAP key):
 # it holds only OPS_HEALTH_TOKEN, and its deployment branches are main alone (docs/runbooks/uptime-probe.md).
 # The job is skipped, which counts as a pass and sends no e-mail, until the student sets STAGING_DEPLOY to `on`
-# (the switch deploy-staging uses). No step prints a URL or a value, and no run line holds an expression.
+# (a repository variable; deploy-staging reads the same one). No step prints a URL or a value, and no run line holds an expression.
 name: uptime-probe
 
 on:
