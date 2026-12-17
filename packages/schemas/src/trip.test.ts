@@ -147,7 +147,95 @@ describe('parseDriverTrip', () => {
         },
       ],
       pendingRequestsCount: 0,
+      boardingAt: null,
+      startedAt: null,
+      arrivedAt: null,
+      seats: [],
     });
+  });
+
+  // B38 (get_trip's trip-day state, 20261217090000): the clock marks and one entry per seat.
+  const BOOKING = '3d1f6a1e-0000-4000-8000-000000000001';
+  const seatAnswer = {
+    booking_id: BOOKING,
+    status: 'confirmed',
+    pickup_seq: 1,
+    at_pickup_at: null,
+    boarded_at: null,
+    here_opens_at: '2026-12-16T05:26:00+00:00',
+    absent_opens_at: '2026-12-16T05:46:00+00:00',
+  };
+
+  it("reads the trip day's clock marks and each seat", () => {
+    const parsed = parseDriverTrip({
+      ...answer,
+      boarding_at: '2026-12-16T05:15:00+00:00',
+      started_at: '2026-12-16T05:31:00+00:00',
+      arrived_at: null,
+      seats: [
+        seatAnswer,
+        {
+          ...seatAnswer,
+          booking_id: '3d1f6a1e-0000-4000-8000-000000000002',
+          status: 'no_show',
+          pickup_seq: null,
+          at_pickup_at: '2026-12-16T05:41:00+00:00',
+        },
+      ],
+    });
+    expect(parsed).toMatchObject({
+      boardingAt: '2026-12-16T05:15:00+00:00',
+      startedAt: '2026-12-16T05:31:00+00:00',
+      arrivedAt: null,
+    });
+    expect(parsed?.seats).toEqual([
+      {
+        bookingId: BOOKING,
+        status: 'confirmed',
+        pickupSeq: 1,
+        atPickupAt: null,
+        boardedAt: null,
+        hereOpensAt: '2026-12-16T05:26:00+00:00',
+        absentOpensAt: '2026-12-16T05:46:00+00:00',
+      },
+      {
+        bookingId: '3d1f6a1e-0000-4000-8000-000000000002',
+        status: 'no_show',
+        pickupSeq: null,
+        atPickupAt: '2026-12-16T05:41:00+00:00',
+        boardedAt: null,
+        hereOpensAt: '2026-12-16T05:26:00+00:00',
+        absentOpensAt: '2026-12-16T05:46:00+00:00',
+      },
+    ]);
+  });
+
+  it('is null for a malformed trip-day key, and drops a seat key the screens do not use', () => {
+    for (const bad of [
+      { ...answer, boarding_at: 'soon' },
+      { ...answer, started_at: 7 },
+      { ...answer, seats: [{ ...seatAnswer, status: 'flying' }] },
+      { ...answer, seats: [{ ...seatAnswer, booking_id: 'b1' }] },
+      { ...answer, seats: [{ ...seatAnswer, here_opens_at: null }] },
+      { ...answer, seats: [{ ...seatAnswer, absent_opens_at: undefined }] },
+      { ...answer, seats: [{ ...seatAnswer, pickup_seq: -1 }] },
+      { ...answer, seats: 'one' },
+    ]) {
+      expect(parseDriverTrip(bad)).toBeNull();
+    }
+    const parsed = parseDriverTrip({
+      ...answer,
+      seats: [{ ...seatAnswer, lat: 1, lng: 2, passenger_id: BOOKING }],
+    });
+    expect(Object.keys(parsed?.seats[0] ?? {})).toEqual([
+      'bookingId',
+      'status',
+      'pickupSeq',
+      'atPickupAt',
+      'boardedAt',
+      'hereOpensAt',
+      'absentOpensAt',
+    ]);
   });
 
   it('reads a trip from the campus, with no promise and no route yet', () => {
