@@ -231,6 +231,44 @@ rpcs:
       the_admin_filed_the_report_or_drives_or_rides_its_trip: involved_party
       report_not_actioned_or_dismissed: invalid_state
     audit: report.reopen
+  # B40 part 3 (06 §9.3, §10; 03 §4.9): the sanctions, drafted by Claude from those rows. What each does is proven by
+  # supabase/tests/database/55-sanctions.test.sql.
+  admin_preview_sanction: # 06 §9.3 Preview: moderator or admin with MFA; nothing is written, so nothing is audited
+    call: "public.admin_preview_sanction(:U-UNR, 'suspend_7d')"
+    allow: [MOD, ADM]
+    deny:
+      anon: '42501'
+      U-SUS: forbidden
+      MOD_aal1: mfa_required
+      ADM_aal1: mfa_required
+      svc: '42501'
+    others: forbidden
+    rules:
+      unknown_step_or_ban: invalid_input
+      the_staff_member_is_the_target: self_action_forbidden
+      unknown_member: not_found
+      banned_or_deleting_member: invalid_state
+      a_moderator_previews_staff: forbidden
+  admin_apply_sanction: # 06 §9.3: warn (suspend and ban are the next parts); moderator, staff targets an admin's
+    call: "public.admin_apply_sanction(:U-UNR, 'warn', 'matrix check of the warning')"
+    allow: [MOD, ADM]
+    deny:
+      anon: '42501'
+      U-SUS: forbidden
+      MOD_aal1: mfa_required
+      ADM_aal1: mfa_required
+      svc: '42501'
+    others: forbidden
+    rules:
+      reason_outside_10_to_500: reason_required
+      unknown_step_ban_or_long_message: invalid_input
+      the_staff_member_is_the_target: self_action_forbidden
+      unknown_member_or_report: not_found
+      banned_or_deleting_member_or_report_not_in_review: invalid_state
+      a_moderator_sanctions_staff_or_closes_an_escalated_report: forbidden
+      the_staff_member_filed_the_report_or_drives_or_rides_its_trip: involved_party
+      same_key_other_arguments: idempotency_key_reused
+    audit: moderation.warn
   # B42 part 1 (06 §9.4, §10): the contests' two reads, drafted by Claude from 06 §10's rows (cells that follow
   # the design are Claude's, the hand-over of Tue 15 Dec 2026). What each answers is proven by the hand-written
   # supabase/tests/database/51-console-disputes.test.sql.
@@ -1761,6 +1799,14 @@ private:
     - private.is_report_party(uuid, uuid, uuid, uuid) # B40 part 1b, 06 R-11: the reporter, the target, the driver or a passenger of the trip
     - private.refuse_report_party(uuid, uuid, uuid, uuid) # B40 part 2, 06 §5.3: self_action_forbidden for the target, involved_party for any other party
     - private.report_action_dto(uuid) # B40 part 2, 06 §9.3: the state and the assignee a triage action returns
+    - private.sanction_days(text) # B40 part 3, 06 §9.3: the step a p_action names; a ban is not available yet
+    - private.sanction_suggestion(uuid, timestamp with time zone) # the ladder's next step from the last 12 months
+    - private.sanction_target(uuid, uuid, boolean) # the target's checks: not the actor, active or suspended, staff only for an admin
+    - private.sanction_trips(uuid, timestamp with time zone) # the trips a suspension ending then cancels
+    - private.sanction_seats(uuid, timestamp with time zone) # the seats it cancels
+    - private.sanction_impact(uuid, timestamp with time zone) # the preview's counts
+    - private.suspend_effects(uuid, timestamp with time zone, timestamp with time zone) # a suspension's effects on rides, series, live sharing and the account (FC1b; refuses until then)
+    - private.sanction_notify(text, uuid, jsonb, text) # a notice sent as the system's own (no acting member)
     - private.is_dispute_party(uuid, uuid, uuid, uuid) # audit L2, 06 R-11: the contester, the other side, the driver or a passenger of the trip
     - private.report_context(uuid, uuid)
     - private.report_conversation_member(uuid, uuid)

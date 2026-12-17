@@ -132,11 +132,8 @@ services:
       # Verifies the ES256 tokens in upstream's router (01 §6.2), as its commented-out setting would.
       SUPABASE_JWKS: ${JWT_JWKS:-}
       SUPABASE_SECRET_KEY: ${SUPABASE_SECRET_KEY}
-      # ops-health's header token, the environment and the commit it reports (01 §14.5); deploy.sh's compose
-      # calls set COUSJ_RELEASE to the release they run (infra/scripts/lib/common.sh).
+      # ops-health's header token (01 §14.5).
       OPS_HEALTH_TOKEN: ${OPS_HEALTH_TOKEN:-}
-      APP_ENV: ${APP_ENV:?}
-      COUSJ_RELEASE: ${COUSJ_RELEASE:-}
       EXPO_ACCESS_TOKEN: ${EXPO_ACCESS_TOKEN:-}
       EXPO_PUSH_URL: ${EXPO_PUSH_URL:-}
       INTERNAL_FUNCTIONS_SECRET: ${INTERNAL_FUNCTIONS_SECRET:?}
