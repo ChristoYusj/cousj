@@ -8,7 +8,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(56);
+select plan(58);
 set local search_path = "$user", public, extensions;
 
 create function pg_temp.uid(p_code text) returns uuid
@@ -156,6 +156,16 @@ select is(pg_temp.msgs(pg_temp.live_topic(), 'live.ended'), 0, 'deferred: nothin
 select pg_temp.settle();
 select is(pg_temp.msgs(pg_temp.live_topic(), 'live.ended'), 1, 'a cancelled seat: live.ended');
 select is(pg_temp.msgs(pg_temp.drv_topic(), 'live.restart'), 1, 'and live.restart');
+
+-- 4b. A session whose driver is gone (null driver_id, forced by hand: no path writes it on a running trip) still tells
+-- its watchers and never raises, so a seat change commits.
+select pg_temp.t1_running();
+select pg_temp.reset($$ update public.live_sessions set driver_id = null where id = 'a3a00000-0000-4000-8000-000000000001' $$);
+update public.bookings set status = 'cancelled_by_driver', cancelled_at = now() where id = 'a3300000-0000-4000-8000-000000000001';
+select is(pg_temp.try('select pg_temp.settle()'), 'ok', 'a roster change on a session with no driver commits');
+select is(pg_temp.msgs(pg_temp.live_topic(), 'live.ended'), 1, 'and the watchers are told');
+select pg_temp.reset($$ update public.live_sessions set driver_id = (select driver_id from public.trips where id = 'a2800000-0000-4000-8000-000000000001')
+  where id = 'a3a00000-0000-4000-8000-000000000001' $$);
 
 -- 5. The trip's own ends: live.ended, and NO live.restart (there is nothing to restart).
 select pg_temp.t1_running();

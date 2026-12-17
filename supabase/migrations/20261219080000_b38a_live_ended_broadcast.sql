@@ -140,7 +140,8 @@ as $$
 begin
   perform private.broadcast('live:' || p_session_id::text, 'live.ended',
     jsonb_build_object('session_id', p_session_id, 'reason', 'ended'));
-  if p_reason = 'roster_changed' then
+  -- A null driver (his account gone) has no app to restart; the watchers' live.ended above is all there is to send.
+  if p_reason = 'roster_changed' and p_driver_id is not null then
     perform private.broadcast('user:' || p_driver_id::text, 'live.restart',
       jsonb_build_object('session_id', p_session_id));
   end if;
