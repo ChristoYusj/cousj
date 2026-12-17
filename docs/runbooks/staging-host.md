@@ -35,9 +35,11 @@ fail2ban chrony unattended-upgrades`, then Docker Engine and the Compose plugin 
 7. **SSH** (`/etc/ssh/sshd_config.d/10-cousj.conf`): `PasswordAuthentication no`,
    `KbdInteractiveAuthentication no`, `PermitRootLogin no`, `AllowUsers deploy admin`; then
    `sudo systemctl reload ssh`. Keep the browser window open until a new sign-in works.
-8. **The layout.** `sudo mkdir -p /opt/cousj/bin /opt/cousj/data /opt/cousj/releases` (01 §5.4.2), then copy the
-   host scripts of the commit being deployed, root-owned and read-only for others:
-   `sudo cp -r infra/scripts/deploy.sh infra/scripts/lib /opt/cousj/bin/ && sudo chown -R root:root /opt/cousj/bin && sudo chmod -R go-w /opt/cousj/bin`.
+8. **The layout.** `sudo mkdir -p /opt/cousj/bin /opt/cousj/data /opt/cousj/releases` (01 §5.4.2), then, once,
+   copy the host scripts of a commit that has `infra/scripts/lib/host-install.sh`, root-owned and read-only for
+   others:
+   `sudo cp -r infra/scripts/deploy.sh infra/scripts/dns-update.sh infra/scripts/lib /opt/cousj/bin/ && sudo chown -R root:root /opt/cousj/bin && sudo chmod -R go-w /opt/cousj/bin`.
+   This first copy is the last one made by hand: from the first deploy on, `deploy.sh` replaces it (step 13).
 9. **The deploy key on the host.** The public part of the deploy key goes on one line of
    `/home/deploy/.ssh/authorized_keys` (owned by `deploy`, mode 0600):
    `command="sudo -n /opt/cousj/bin/deploy.sh \"$SSH_ORIGINAL_COMMAND\"",no-port-forwarding,no-agent-forwarding,no-X11-forwarding,no-pty ssh-ed25519 <public key>`
@@ -47,7 +49,7 @@ fail2ban chrony unattended-upgrades`, then Docker Engine and the Compose plugin 
 10. **The DuckDNS name.** The student makes a new DuckDNS token (the old one was shown once) and points
     `cousj-staging` at the VM's external IP on duckdns.org.
 11. **The values.** Create `/opt/cousj/.env` with `sudo`, then `sudo chown root:root /opt/cousj/.env && sudo chmod 600 /opt/cousj/.env`.
-    Every name is listed in `infra/compose/.env.example` (names only). Fill it in as follows:
+    Every name is listed in `infra/compose/.env.example` (names only). Fill it in as follows. One value per line; quote with single quotes if it has spaces; no comments after a value; no backslash in a value. `preflight.sh` (and `deploy.sh`) refuses any other line and names its number and variable, never the value.
     - **Plain settings, no secret:** `APP_ENV=staging`, `PUBLIC_BASE_DOMAIN=cousj-staging.duckdns.org`,
       `PUBLIC_HOST_MODE=subdomains`, `COMPOSE_PROFILES=core,pooler,studio,edge,idp-dev`, `CADDY_IDP_SITE=on`,
       `COUSJ_DATA_DIR=/opt/cousj/data`, `AUTH_PROVIDER=keycloak`, `KEYCLOAK_ENABLED=true`, `AZURE_ENABLED=false`,
@@ -62,6 +64,7 @@ fail2ban chrony unattended-upgrades`, then Docker Engine and the Compose plugin 
       upstream's `utils/generate-keys.sh`, then `utils/add-new-auth-keys.sh`, in a scratch copy of
       `infra/supabase-docker` on the host (`/root/keys-scratch`; they need node 16 or later, or Docker), copy the
       values over, then delete the copy.
+      `JWT_KEYS` and `JWT_JWKS` are JSON: write each as `JWT_KEYS='[...]'` and `JWT_JWKS='{...}'`, in single quotes.
     - **Typed by the student:** `DUCKDNS_TOKEN`, `EXPO_ACCESS_TOKEN` (the push-send token from Expo) and
       `ACME_EMAIL`. Every value goes into the password manager too.
     - **Backups:** the backup names (the restic repository and password, and the Azure storage account name with a
@@ -69,8 +72,20 @@ fail2ban chrony unattended-upgrades`, then Docker Engine and the Compose plugin 
     - **Google Cloud:** no key file and no `GOOGLE_*` secret is needed for the VM itself.
 12. **The name.** From a checkout of the commit, `sudo infra/scripts/dns-update.sh` once the token is in the file,
     and again whenever the VM's address changes.
-13. **Later changes to `deploy.sh` or `lib/`** are not picked up by themselves: after one lands, repeat step 8 (the
-    release notes of that change say so).
+13. **The host keeps its own scripts current.** After a release's smoke test passes, `deploy.sh` copies the release's
+    host scripts (`deploy.sh`, `lib/`, `dns-update.sh`, `backup.sh`, `restore.sh`, `restore-drill.sh`,
+    `demo-reset.sh`, and nothing else) into a new folder `/opt/cousj/bin-releases/<sha>` and makes `/opt/cousj/bin` a
+    link to it with one rename; the folder you copied in step 8 is kept as `bin-releases/initial`, and the five
+    newest folders stay for a rollback. It also installs the systemd units of `infra/systemd` (a `.service` and
+    its `.timer`: `cousj-dns-update` every 5 minutes, `cousj-backup` at 00:30 UTC (02:30 in Beirut in winter, 03:30 in summer), `cousj-restore-drill` monthly) into `/etc/systemd/system`,
+    reloads systemd and enables the timers; a unit is installed only once its script exists in the release. A
+    file outside those lists, a link, a script with a syntax error or a service without its timer refuses the
+    deploy before anything changes; a failure after the swap puts the previous scripts and units back, with the
+    release. A new copy runs from the _next_ deploy, and the installed copy decides what a release may carry: a new
+    script, lib file or unit name goes into the lists of `lib/host-install.sh` in one commit, and the file itself in
+    a later one. A commit from before this change (no `lib/host-install.sh`) can no longer be deployed. If a bad
+    `deploy.sh` ever blocks every deploy, run `sudo rm /opt/cousj/bin` (it is only a link) and repeat step 8 from a
+    good commit.
 
 ## Verification
 
@@ -78,6 +93,9 @@ fail2ban chrony unattended-upgrades`, then Docker Engine and the Compose plugin 
   the variables to fix, never a value.
 - After the first deploy (B16c): `sudo infra/scripts/host-audit.sh` prints `host-audit: OK`, and the deploy
   run's `smoke.sh` lines all read PASS.
+- After the first deploy of a commit with `infra/scripts/lib/host-install.sh`: `ls -l /opt/cousj/bin` shows a link
+  into `bin-releases/`, and `systemctl list-timers 'cousj-*'` lists the DNS timer (the backup and drill timers once
+  their scripts exist).
 
 ## Rollback
 
