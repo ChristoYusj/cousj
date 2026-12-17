@@ -415,6 +415,8 @@
   "request.acceptLate.title": "Accept anyway?",
   "request.actions.accept": "Accept",
   "request.actions.decline": "Decline",
+  "request.closed.back": "Back to requests",
+  "request.closed.text": "This request is no longer open.",
   "request.detail.asksForSeat": "asks for a seat",
   "request.detail.effect": "Adds {{minutes}} min · at {{campusCode}} {{time}}, your promise {{promise}}",
   "request.detail.invitesYou": "invites you",

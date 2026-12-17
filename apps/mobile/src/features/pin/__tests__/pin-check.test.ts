@@ -6,6 +6,7 @@ import { act, renderHook } from '@testing-library/react-native';
 import {
   PIN_CHECK_DEBOUNCE_MS as WAIT,
   PIN_CHECK_LIMIT_MS as LIMIT,
+  isRetryable,
   usePinCheck,
   type PinCheckRequest,
   type PinQuoter,
@@ -111,5 +112,38 @@ describe('usePinCheck', () => {
     await unmount();
     expect(asks).toHaveLength(1);
     expect(asks[0]?.signal.aborted).toBe(true);
+  });
+});
+
+describe('a failed check, asked again', () => {
+  beforeEach(() => jest.useFakeTimers());
+  afterEach(() => jest.useRealTimers());
+
+  it('a new attempt number asks again for the same point, after the same 400 ms', async () => {
+    const { quoter, asks } = deferred();
+    const { result, rerender } = await renderHook(
+      ({ attempt }: { attempt: number }) => usePinCheck(quoter, REQUEST, attempt),
+      { initialProps: { attempt: 0 } },
+    );
+    await act(() => jest.advanceTimersByTime(WAIT));
+    await act(() => asks[0]?.answer({ data: null, error: TIMEOUT }));
+    expect(result.current).toEqual({ status: 'error', error: TIMEOUT });
+    await rerender({ attempt: 1 });
+    expect(result.current).toEqual({ status: 'checking' });
+    await act(() => jest.advanceTimersByTime(WAIT));
+    expect(asks.map((a) => a.request)).toEqual([REQUEST, REQUEST]);
+    await act(() => asks[1]?.answer(ok(QUOTE)));
+    expect(result.current).toMatchObject({ status: 'ready' });
+  });
+
+  it('only a network, timeout or unknown failure is worth asking again, never a refusal', () => {
+    expect(isRetryable({ code: 'network', params: {} })).toBe(true);
+    expect(isRetryable({ code: 'timeout', params: {} })).toBe(true);
+    expect(isRetryable({ code: 'unknown', params: {} })).toBe(true);
+    expect(isRetryable({ code: 'edge_blocked', params: {} })).toBe(true);
+    expect(isRetryable({ code: 'rate_limited', params: {} })).toBe(true);
+    expect(isRetryable({ code: 'pin_off_road', params: {} })).toBe(false);
+    expect(isRetryable({ code: 'pin_out_of_area', params: {} })).toBe(false);
+    expect(isRetryable({ code: 'invalid_input', params: {} })).toBe(false);
   });
 });

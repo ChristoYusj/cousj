@@ -28,6 +28,8 @@ export interface RequestAnswerProps {
   onDecline: () => void;
   /** The decline being sent: its button is busy and Accept disabled. */
   declining?: boolean;
+  /** Why the last Decline was refused: shown as a refused Accept is, above the bar, until the next answer. */
+  declineError?: AppError;
   quoter: InsertQuoter;
 }
 
@@ -39,6 +41,7 @@ export function RequestAnswer({
   accept,
   onDecline,
   declining = false,
+  declineError,
   quoter,
 }: RequestAnswerProps) {
   const { state, retry, requote } = useInsertQuote(quoter, request.id);
@@ -89,7 +92,7 @@ export function RequestAnswer({
     <RequestDetailScreen
       detail={detail}
       stale={stale}
-      acceptError={refused ?? undefined}
+      acceptError={refused ?? declineError}
       onRetryQuote={retry}
       busy={accepting ? 'accept' : declining ? 'decline' : undefined}
       onAccept={onAccept}
