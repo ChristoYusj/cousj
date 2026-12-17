@@ -4,9 +4,12 @@
 // refresh only) or when the screen asks a search again. Each read is numbered, so another search's rows or error,
 // or this search's older answer, are never shown under the current one; a read left behind (another search, the
 // screen gone) is aborted and its answer dropped. The rows stay in the server's order, never re-sorted (05 M23).
-// useRecentCampuses reads get_my_recent_campuses once per mount, for M22's first rows.
+// useRecentCampuses reads get_my_recent_campuses once per mount, for M22's first rows. useRecentPickup reads
+// get_my_recent_pins once per mount, for M22's pre-filled point (05 M22 Accept); like M17's Recent list it is an
+// optional tool, so a failed, malformed or empty read is silent.
 import {
   getMyRecentCampuses,
+  getMyRecentPins,
   searchTrips,
   type RecentCampus,
   type RpcResult,
@@ -16,6 +19,7 @@ import {
 import { useCallback, useEffect, useState } from 'react';
 import type { AppError } from '../../lib/errors';
 import { getSupabase } from '../../lib/supabase';
+import type { FindPlace } from './form';
 
 export const SEARCH_READ_TIMEOUT_MS = 10_000;
 
@@ -148,4 +152,29 @@ export function useRecentCampuses(): { query: RecentCampusesQuery; retry: () => 
     setAttempt((count) => count + 1);
   }, []);
   return { query, retry };
+}
+
+/**
+ * The member's newest recent point (get_my_recent_pins, newest first), as M22's pickup or drop-off: no Home point
+ * exists yet (02 has no row for it), so the last used point is what 05 M22 Accept prefills. Null while it reads,
+ * for a failed read and for a member with none. Personal data: state only, never logged.
+ */
+export function useRecentPickup(): FindPlace | null {
+  const [place, setPlace] = useState<FindPlace | null>(null);
+  useEffect(
+    () =>
+      startRead(
+        (signal) =>
+          getMyRecentPins(getSupabase(), signal).then(
+            (result) => (result.error === null ? (result.data[0] ?? null) : null),
+            () => null,
+          ),
+        (pin) =>
+          setPlace(
+            pin === null ? null : { label: pin.label, lat: pin.point.lat, lng: pin.point.lng },
+          ),
+      ),
+    [],
+  );
+  return place;
 }
