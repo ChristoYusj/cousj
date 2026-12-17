@@ -33,6 +33,7 @@ env_get() {
 compose() {
   local release="$1"
   shift
-  docker compose --project-name cousj --env-file "$ENV_FILE" \
+  # The release folder is named by its commit; ops-health reports it (01 §14.5).
+  COUSJ_RELEASE="${release##*/}" docker compose --project-name cousj --env-file "$ENV_FILE" \
     -f "$release/infra/compose/docker-compose.yml" "$@"
 }

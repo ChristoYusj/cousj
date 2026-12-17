@@ -50,7 +50,7 @@ select is((svc.ops_health('2026-12-15 18:00:00+00') ->> 'outbox_lag_s')::numeric
 select pg_temp.push_row('b16a:dead-new', 'dead', '2026-12-15 10:00:00+00', '2026-12-15 10:00:00+00');
 select pg_temp.push_row('b16a:dead-old', 'dead', '2026-12-13 10:00:00+00', '2026-12-13 10:00:00+00');
 select is((svc.ops_health('2026-12-15 18:00:00+00') ->> 'outbox_failed_24h')::int, 1,
-  'one push row gave up in the last 24 hours (the older one is not counted)');
+  'one push row created in the last 24 hours has given up (the older one is not counted)');
 
 -- 3. The jobs: every pg_cron job with its schedule; the last success and the failures come from job_runs.
 delete from private.job_runs;
