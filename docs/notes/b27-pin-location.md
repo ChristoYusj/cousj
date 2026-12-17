@@ -6,7 +6,7 @@
 
 - B27 (part 2b, "Use my location"): the pin picker's button reads one foreground position and centres the map on it,
   with the explainer first and the S-PERM sheet (Open settings) when the phone refuses; the "Approximate location"
-  and "Turn on location services" notices; the `location_pin` consent is recorded on the first grant.
+  and "Turn on location services" notices.
 
 ## AI-USAGE
 
