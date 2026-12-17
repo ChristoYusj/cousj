@@ -65,6 +65,7 @@ function stagingEnv(overrides: Record<string, string> = {}): Record<string, stri
     POOLER_MAX_CLIENT_CONN: '100',
     POOLER_DB_POOL_SIZE: '5',
     AUTH_PROVIDER: 'keycloak',
+    AZURE_ENABLED: 'false',
     AUTH_ALLOWED_PROVIDERS: 'keycloak',
     AUTH_ALLOWED_TIDS: TENANT,
     AUTH_ALLOWED_EMAIL_DOMAINS: 'demo.usj.test',
@@ -286,6 +287,183 @@ describe('preflight.sh (01 §5.4.4)', () => {
       stagingEnv({ TRUSTED_PROXY_CIDRS: '10.0.0.0/8 192.168.1.10/32 2001:db8::/32' }),
     ).run('preflight.sh');
     expect(status).toBe(0);
+  });
+});
+
+describe('preflight.sh: the Entra test directory (AT-1; 01 §8.3, §8.5)', () => {
+  const ENTRA_TID = '11111111-2222-4333-8444-555555555555';
+  const ENTRA_APP = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee';
+  /** Staging with Keycloak as the default login and the test directory switched on, as the runbook fills it. */
+  function azureEnv(overrides: Record<string, string> = {}): Record<string, string> {
+    return stagingEnv({
+      AZURE_ENABLED: 'true',
+      AZURE_CLIENT_ID: ENTRA_APP,
+      AZURE_SECRET: `${SECRET}-entra`,
+      AZURE_TENANT_URL: `https://login.microsoftonline.com/${ENTRA_TID}`,
+      AUTH_ALLOWED_PROVIDERS: 'keycloak,azure',
+      AUTH_ALLOWED_TIDS: `${TENANT},${ENTRA_TID}`,
+      ...overrides,
+    });
+  }
+  const run = (values: Record<string, string>) => host(values).run('preflight.sh');
+
+  it('accepts staging with Keycloak and the test directory both on, and prints no value', () => {
+    const { status, out } = run(azureEnv());
+    expect(out).toContain('preflight: OK');
+    expect(status).toBe(0);
+    for (const value of [SECRET, ENTRA_TID, ENTRA_APP]) expect(out).not.toContain(value);
+  });
+
+  it('accepts the switch itself: AUTH_PROVIDER=azure on staging, Keycloak still allowed', () => {
+    expect(run(azureEnv({ AUTH_PROVIDER: 'azure' })).status).toBe(0);
+  });
+
+  it('does not look at the AZURE_* values while the test directory is off', () => {
+    const { status } = run(stagingEnv({ AZURE_ENABLED: 'false', AZURE_TENANT_URL: 'nonsense' }));
+    expect(status).toBe(0);
+  });
+
+  it('refuses an AZURE_ENABLED that is neither true nor false (the first line of a typo)', () => {
+    const { status, out } = run(stagingEnv({ AZURE_ENABLED: 'yes' }));
+    expect(status).toBe(1);
+    expect(out).toContain('AZURE_ENABLED must be true or false');
+  });
+
+  it('refuses AUTH_PROVIDER=azure while GoTrue has the Azure provider off', () => {
+    const { out } = run(azureEnv({ AZURE_ENABLED: 'false', AUTH_PROVIDER: 'azure' }));
+    expect(out).toContain('AUTH_PROVIDER=azure needs AZURE_ENABLED=true');
+  });
+
+  it.each(['AZURE_CLIENT_ID', 'AZURE_SECRET', 'AZURE_TENANT_URL'])(
+    'refuses an empty %s',
+    (name) => {
+      const { status, out } = run(azureEnv({ [name]: '' }));
+      expect(status).toBe(1);
+      expect(out).toContain(`${name} is empty`);
+    },
+  );
+
+  it('refuses a client id that is not a GUID', () => {
+    const { out } = run(azureEnv({ AZURE_CLIENT_ID: 'cousj-staging' }));
+    expect(out).toContain('AZURE_CLIENT_ID must be the application (client) ID, a GUID');
+    expect(out).not.toContain('cousj-staging');
+  });
+
+  it('refuses the secret ID in place of the secret value (the usual portal mix-up)', () => {
+    const { out } = run(azureEnv({ AZURE_SECRET: ENTRA_APP }));
+    expect(out).toContain('AZURE_SECRET looks like the secret ID, not the secret value');
+    expect(out).not.toContain(ENTRA_APP);
+  });
+
+  it('refuses a placeholder secret', () => {
+    const { out } = run(azureEnv({ AZURE_SECRET: 'your-entra-secret-here' }));
+    expect(out).toContain('AZURE_SECRET still holds a placeholder');
+  });
+
+  it.each([
+    [
+      'the /v2.0 suffix (GoTrue adds its own paths, so the sign-in page would 404)',
+      `https://login.microsoftonline.com/${ENTRA_TID}/v2.0`,
+    ],
+    ['a trailing slash', `https://login.microsoftonline.com/${ENTRA_TID}/`],
+    ['plain http', `http://login.microsoftonline.com/${ENTRA_TID}`],
+    ['the common tenant (any directory could sign in)', 'https://login.microsoftonline.com/common'],
+    ['the organizations tenant', 'https://login.microsoftonline.com/organizations'],
+    ['another host', `https://login.example.test/${ENTRA_TID}`],
+    ['an upper-case tenant id', `https://login.microsoftonline.com/${ENTRA_TID.toUpperCase()}`],
+  ])('refuses a tenant URL with %s, naming the variable only', (_why, url) => {
+    const { status, out } = run(azureEnv({ AZURE_TENANT_URL: url }));
+    expect(status).toBe(1);
+    expect(out).toContain('AZURE_TENANT_URL must be https://login.microsoftonline.com/<tenant-id>');
+    expect(out).not.toContain(url);
+    expect(out).not.toContain(ENTRA_TID);
+  });
+
+  it('tells the student how the /v2.0 mistake is fixed', () => {
+    const { out } = run(
+      azureEnv({ AZURE_TENANT_URL: `https://login.microsoftonline.com/${ENTRA_TID}/v2.0` }),
+    );
+    expect(out).toContain('without /v2.0');
+  });
+
+  it('refuses a tenant that AUTH_ALLOWED_TIDS does not list, or lists only as a part of another', () => {
+    for (const tids of [
+      TENANT,
+      `${TENANT},${ENTRA_TID.replace('1111', '9999')}`,
+      `${ENTRA_TID}0`,
+    ]) {
+      const { status, out } = run(azureEnv({ AUTH_ALLOWED_TIDS: tids }));
+      expect(status).toBe(1);
+      expect(out).toContain("AZURE_TENANT_URL's tenant is not in AUTH_ALLOWED_TIDS");
+      expect(out).not.toContain(ENTRA_TID);
+    }
+  });
+
+  it('refuses azure missing from AUTH_ALLOWED_PROVIDERS, or only inside another word', () => {
+    for (const providers of ['keycloak', 'keycloak,azure2', 'xazure']) {
+      const { out } = run(azureEnv({ AUTH_ALLOWED_PROVIDERS: providers }));
+      expect(out).toContain('AUTH_ALLOWED_PROVIDERS must include azure while AZURE_ENABLED=true');
+    }
+  });
+
+  it('keeps production on azure alone, with a real directory behind it', () => {
+    const production = {
+      APP_ENV: 'production',
+      COMPOSE_PROFILES: 'core,edge',
+      CADDY_IDP_SITE: 'off',
+      KEYCLOAK_ENABLED: 'false',
+      AUTH_PROVIDER: 'azure',
+      AUTH_ALLOWED_PROVIDERS: 'azure',
+      AUTH_ALLOWED_TIDS: ENTRA_TID,
+    };
+    expect(run(azureEnv(production)).status).toBe(0);
+    expect(run(azureEnv({ ...production, AZURE_ENABLED: 'false' })).out).toContain(
+      'AUTH_PROVIDER=azure needs AZURE_ENABLED=true',
+    );
+  });
+});
+
+describe('docs/runbooks/entra-test-directory.md (AT-1)', () => {
+  const runbook = () => read('docs/runbooks/entra-test-directory.md');
+  const names = parseEnvNames(read('infra/compose/.env.example'));
+
+  it('names the redirect URIs and the tenant URL the way preflight and Compose read them', () => {
+    const text = runbook();
+    expect(text).toContain('https://api.cousj-staging.duckdns.org/auth/v1/callback');
+    expect(text).toContain('https://console.cousj-staging.duckdns.org/login');
+    expect(text).toContain('https://login.microsoftonline.com/<tenant-id>');
+    expect(text).not.toMatch(/login\.microsoftonline\.com\/<[^>]+>\/v2\.0/);
+  });
+
+  it('asks only for the scopes of 08 §5.2 and no Graph permission', () => {
+    const text = runbook();
+    expect(text).toContain('openid profile email');
+    expect(text).toMatch(/no `offline_access`/i);
+    expect(text).toMatch(/remove[^.]*`User\.Read`/i);
+  });
+
+  it('names every .env variable it tells the student to fill, and each exists in .env.example', () => {
+    const text = runbook();
+    const filled = [...text.matchAll(/`([A-Z][A-Z0-9_]+)=/g)].map((match) => match[1] ?? '');
+    for (const name of [
+      'AZURE_ENABLED',
+      'AZURE_CLIENT_ID',
+      'AZURE_SECRET',
+      'AZURE_TENANT_URL',
+      'AUTH_ALLOWED_PROVIDERS',
+      'AUTH_ALLOWED_TIDS',
+      'AUTH_ALLOWED_EMAIL_DOMAINS',
+    ]) {
+      expect(filled).toContain(name);
+    }
+    for (const name of filled) expect(names).toContain(name);
+  });
+
+  it('keeps Keycloak the default login, and never asks for a real person or the USJ tenant', () => {
+    const text = runbook();
+    expect(text).toContain('AUTH_PROVIDER=keycloak');
+    expect(text).not.toContain('2ad96934');
+    expect(text).not.toMatch(/@(net\.)?usj\.edu\.lb/);
   });
 });
 
