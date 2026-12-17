@@ -1386,6 +1386,8 @@ describe(
         ['a named pipe', [...goodConsole('2'), { name: './pipe', kind: 'fifo' }]],
         ['a name with a space', [...goodConsole('2'), { name: './a b.js' }]],
         ['a name with a newline', [...goodConsole('2'), { name: './a\nb.js' }]],
+        ['a name with a leading space', [...goodConsole('2'), { name: './ a.js' }]],
+        ['a name with a trailing space', [...goodConsole('2'), { name: './a.js ' }]],
         ['a name with a quote', [...goodConsole('2'), { name: "./a'b.js" }]],
         ['a "." component', [...goodConsole('2'), { name: './a/./b.js' }]],
         ['no index.html', [{ name: './assets/', kind: 'dir' }, { name: './assets/a.js' }]],
@@ -1447,6 +1449,15 @@ describe(
         0,
       );
       expect(readFileSync(join(live, 'config.js'), 'utf8')).toContain('host: true');
+      // The host's config.js also stays when the build ships none.
+      const third = consoleHost();
+      mkdirSync(third.live, { recursive: true });
+      writeFileSync(join(third.live, 'config.js'), 'window.__COUSJ_CONFIG__ = {host: true};\n');
+      const noStub = goodConsole('1').filter((entry) => entry.name !== './config.js');
+      expect(
+        third.h.run('deploy.sh', [`console ${third.commit}`], third.env, makeTar(noStub)).status,
+      ).toBe(0);
+      expect(readFileSync(join(third.live, 'config.js'), 'utf8')).toContain('host: true');
       // A host with no config.js yet gets the build's own.
       const second = consoleHost();
       expect(

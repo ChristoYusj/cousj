@@ -71,22 +71,27 @@ app_env="$(env_get APP_ENV)"
 # Then the live folder's contents are copied to $COUSJ_ROOT/console-previous and replaced. Caddy mounts the
 # folder itself, so the folder is never renamed (a rename would leave Caddy on the old inode): its contents change
 # in place, and a failed copy puts the saved contents back. The host's own config.js (write_console_config, #494)
-# stays over the build's stub, so the order of a deploy and a console install does not matter.
+# stays in place, with or without a stub in the build, so the order of a deploy and a console install does not matter.
 CONSOLE_MAX_BYTES="${COUSJ_CONSOLE_MAX_BYTES:-52428800}"
 CONSOLE_MAX_UNPACKED="${COUSJ_CONSOLE_MAX_UNPACKED:-209715200}"
 CONSOLE_MAX_FILES="${COUSJ_CONSOLE_MAX_FILES:-5000}"
 
 # console_scan TARFILE: refuses the archive unless every member is safe (see above).
 console_scan() {
-  local tarfile="$1" size count=0 total=0 listing mode bytes name part parts
+  local tarfile="$1" size count=0 total=0 listing line mode bytes name part parts
   size="$(wc -c <"$tarfile")"
   ((size > 0)) || die 'the console archive is empty'
   ((size <= CONSOLE_MAX_BYTES)) || die "the console archive is over $CONSOLE_MAX_BYTES bytes"
   [[ "$(head -c 262 "$tarfile" | tail -c 5)" == ustar ]] || die 'the console archive is not a plain tar file'
   listing="$(tar -tvf "$tarfile" --quoting-style=escape)" || die 'the console archive could not be read'
-  while read -r mode _ bytes _ _ name; do
-    [[ "$mode" =~ ^[-d] ]] || die "the console archive holds a member that is not a file or a folder: ${name:-?}"
-    [[ "$bytes" =~ ^[0-9]+$ ]] || die 'the console archive listing is not readable'
+  while IFS= read -r line; do
+    # mode, owner/group, size, date, time, then the name exactly as listed (nothing trimmed: a space at either end is refused below)
+    [[ "$line" =~ ^([^\ ]+)\ +[^\ ]+\ +([0-9]+)\ +[^\ ]+\ +[^\ ]+\ (.*)$ ]] ||
+      die 'the console archive listing is not readable'
+    mode="${BASH_REMATCH[1]}"
+    bytes="${BASH_REMATCH[2]}"
+    name="${BASH_REMATCH[3]}"
+    [[ "$mode" =~ ^[-d] ]] || die "the console archive holds a member that is not a file or a folder: $name"
     count=$((count + 1))
     ((count <= CONSOLE_MAX_FILES)) || die "the console archive holds more than $CONSOLE_MAX_FILES members"
     total=$((total + bytes))
@@ -110,7 +115,7 @@ console_swap() {
   rm -rf "$prev.new"
   mkdir -p "$prev.new"
   cp -a "$live/." "$prev.new/" || die 'the live console could not be saved: nothing was changed'
-  if [[ -f "$live/config.js" && -f "$src/config.js" ]]; then cp -f "$live/config.js" "$src/config.js"; fi
+  if [[ -f "$live/config.js" ]]; then cp -f "$live/config.js" "$src/config.js"; fi
   if ! { find "$live" -mindepth 1 -delete && cp -a "$src/." "$live/"; }; then
     find "$live" -mindepth 1 -delete || true
     cp -a "$prev.new/." "$live/" || log 'the previous console could not be put back: install it again'
