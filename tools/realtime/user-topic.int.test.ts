@@ -852,7 +852,8 @@ describe('the conversation: topic, live (B35; 02 §7.2; 08 §6.8 :650, PT-RT-01 
 /**
  * B38a part 2: a confirmed seat for the passenger on a planted trip of the driver, and the trip's active live session,
  * written as the owner as start_live_session would (the app's start needs a started trip and a consent). Returns
- * the session's id and the undo, which deletes the session, the seat and the trip.
+ * the session's id and the undo, which deletes the session, the seat and the trip. The trip runs and the flag is on
+ * while it exists (the join checks both), and the flag is put back off.
  */
 function plantLiveSession(
   driverId: string,
@@ -873,6 +874,8 @@ function plantLiveSession(
     select '${bookingId}', t.id, '${passengerId}', t.driver_id, 'confirmed', 'Kaslik', t.departure_at, t.window_end_at, 1
     from public.trips as t where t.id = '${tripId}';
     select coalesce(string_agg(user_id::text, ','), '') from onboarded_now;
+    update public.trips set status = 'in_progress', started_at = now(), driver_started_at = now() where id = '${tripId}';
+    update public.app_settings set value = 'true'::jsonb where key = 'features.live_location';
     insert into public.live_sessions (id, trip_id, driver_id, consent_version, started_at, expires_at)
     values ('${sessionId}', '${tripId}', '${driverId}', 'live_location@v2', now(), now() + interval '2 hours');\n`,
     encoding: 'utf8',
@@ -888,6 +891,7 @@ function plantLiveSession(
       execFileSync('docker', [...PSQL, '-v', 'ON_ERROR_STOP=1'], {
         input: `delete from realtime.messages where topic = 'live:${sessionId}';
         delete from public.live_sessions where id = '${sessionId}';
+        update public.app_settings set value = 'false'::jsonb where key = 'features.live_location';
         delete from public.blocks where blocker_id in ('${driverId}', '${passengerId}')
           and blocked_id in ('${driverId}', '${passengerId}');
         delete from public.bookings where id = '${bookingId}';
@@ -960,16 +964,36 @@ describe('the live: topic, live (B38a part 2; 02 §7.2; 08 §6.8, L-3, PT-LIVE-0
     await expect(join(karim, topic)).rejects.toThrow(/^CHANNEL_ERROR: .*Unauthorized/);
   });
 
+  // The topic's own block check, proven behind the trigger: the row is planted with the triggers off, so the session
+  // stays active and only rls_live_topic can refuse the blocked passenger.
   it('a block refuses the passenger a new join at once; the driver still joins (PT-RT-03)', async () => {
     const { sessionId, undo } = plantLiveSession(karimId, mayaId);
     onTestFinished(undo);
     const topic = `live:${sessionId}`;
     execFileSync('docker', [...PSQL, '-v', 'ON_ERROR_STOP=1'], {
-      input: `insert into public.blocks (blocker_id, blocked_id) values ('${mayaId}', '${karimId}');\n`,
+      input: `set session_replication_role = replica;
+        insert into public.blocks (blocker_id, blocked_id) values ('${mayaId}', '${karimId}');\n`,
       stdio: ['pipe', 'ignore', 'pipe'],
     });
     await expect(join(maya, topic)).rejects.toThrow(/^CHANNEL_ERROR: .*Unauthorized/);
     const driver = await join(karim, topic);
     await karim.removeChannel(driver.channel);
+  });
+
+  // B38a EB2: a block really ends the session (live_ends_block), so the old topic refuses everyone, the driver too:
+  // the driver's app starts a new session on a new topic (the roster change, PT-LIVE-04).
+  it('a block ends the session with roster_changed: the old topic refuses both (PT-LIVE-04)', async () => {
+    const { sessionId, undo } = plantLiveSession(karimId, mayaId);
+    onTestFinished(undo);
+    const topic = `live:${sessionId}`;
+    const ended = execFileSync('docker', [...PSQL, '-v', 'ON_ERROR_STOP=1'], {
+      input: `insert into public.blocks (blocker_id, blocked_id) values ('${mayaId}', '${karimId}');
+        select end_reason from public.live_sessions where id = '${sessionId}';\n`,
+      encoding: 'utf8',
+      stdio: ['pipe', 'pipe', 'pipe'],
+    });
+    expect(ended).toContain('roster_changed');
+    await expect(join(maya, topic)).rejects.toThrow(/^CHANNEL_ERROR: .*Unauthorized/);
+    await expect(join(karim, topic)).rejects.toThrow(/^CHANNEL_ERROR: .*Unauthorized/);
   });
 });

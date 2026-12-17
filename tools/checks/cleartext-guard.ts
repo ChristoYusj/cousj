@@ -84,19 +84,22 @@ function androidManifest(config: unknown): Manifest | undefined {
     ?.manifest?.manifest;
 }
 
-// 08 §16.2's permission list, as far as the steps so far need it: the foreground service joins with its step
-// (review round 1). Foreground location, fine and coarse, joined with B14b: MapLibre's own manifest asks for
+// 08 §16.2's permission list, as far as the steps so far need it. Foreground location, fine and coarse, joined with B14b: MapLibre's own manifest asks for
 // both, and the app asks the member the first time a map opens (Q8b, the student's answer of Wed 9 Dec 2026).
 // Background location never joins (08 L-2). The network state joined with B14b too (the student's answer of
 // Tue 15 Dec 2026, option A): MapLibre's connectivity check reads it; its Wi-Fi state does not join and
 // app.config.ts removes it. B25 adds push (08 §16.2, amended Wed 9 Dec 2026 with the student's yes): the
 // notification prompt, and the three that Firebase Cloud Messaging's library declares to receive pushes
-// (the network state among them, already on the list).
+// (the network state among them, already on the list). The foreground service and its location type joined
+// with B38a (the student's answer of Thu 17 Dec 2026): live car sharing shows a visible notification while the
+// driver shares. They are exactly these two; background location stays out.
 export const ALLOWED_PERMISSIONS = new Set([
   'android.permission.INTERNET',
   'android.permission.ACCESS_FINE_LOCATION',
   'android.permission.ACCESS_COARSE_LOCATION',
   'android.permission.ACCESS_NETWORK_STATE',
+  'android.permission.FOREGROUND_SERVICE',
+  'android.permission.FOREGROUND_SERVICE_LOCATION',
   'android.permission.POST_NOTIFICATIONS',
   'android.permission.WAKE_LOCK',
   'com.google.android.c2dm.permission.RECEIVE',
