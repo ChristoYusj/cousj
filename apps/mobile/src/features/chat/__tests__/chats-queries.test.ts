@@ -4,6 +4,7 @@
 // when the screen goes is aborted and its answer dropped. lib/supabase is a fake ConversationListClient.
 import type { ConversationListClient } from '@cousj/api-client';
 import { act, renderHook, waitFor } from '@testing-library/react-native';
+import { getTabCounts, resetTabCounts } from '../../../lib/tab-count-store';
 import { CHATS_READ_TIMEOUT_MS, useChats } from '../queries';
 
 type Answer = { data: unknown; error: unknown; status: number };
@@ -74,6 +75,7 @@ const ok = (data: unknown): Answer => ({ data, error: null, status: 200 });
 
 beforeEach(() => {
   calls.length = 0;
+  resetTabCounts();
 });
 
 describe('useChats (B35 3b)', () => {
@@ -191,5 +193,26 @@ describe('useChats (B35 3b)', () => {
     });
     await settleCall(() => calls[1]?.answer({ data: null, error: { message: 'x' }, status: 0 }));
     expect(result.current.query.status).toBe('ready');
+  });
+});
+
+describe('useChats: the Chats badge (05 §3.3)', () => {
+  it('publishes how many threads have something unread, and the new count after a refresh', async () => {
+    const { result } = await renderHook(() => useChats());
+    await settleCall(() =>
+      calls[0]?.answer(ok([rawThread, { ...rawThread, id: ids.member, unread_count: 0 }])),
+    );
+    await waitFor(() => expect(getTabCounts().chats).toBe(1));
+    await act(() => {
+      result.current.refresh();
+    });
+    await settleCall(() => calls[1]?.answer(ok([])));
+    await waitFor(() => expect(getTabCounts().chats).toBe(0));
+  });
+
+  it('leaves the count alone when the read fails', async () => {
+    await renderHook(() => useChats());
+    await settleCall(() => calls[0]?.fail(new Error('boom')));
+    expect(getTabCounts().chats).toBe(0);
   });
 });
