@@ -63,14 +63,14 @@ jest.mock('../lib/supabase', () => ({
   ...jest.requireActual<object>('../lib/supabase'),
   getSupabase: () => withNoChatsOrTrips(mockBoot().client),
 }));
-// M14 reads `list_conversations` (B35 3b) and M12 `list_my_trips` (B36 4b): the member of these tests has no chat
-// and no trip, so both answer [].
+// M14 reads `list_conversations` (B35 3b), M12 `list_my_trips` (B36 4b) and M13 `list_ride_requests` (B33): the
+// member of these tests has no chat, no trip and no request, so each answers [].
 const withNoChatsOrTrips = <C extends object>(client: C): C => {
   const { rpc } = client as unknown as { rpc: (name: string) => unknown };
   return {
     ...client,
     rpc: (name: string) =>
-      name === 'list_conversations' || name === 'list_my_trips'
+      name === 'list_conversations' || name === 'list_my_trips' || name === 'list_ride_requests'
         ? { abortSignal: () => Promise.resolve({ data: [], error: null, status: 200 }) }
         : rpc(name),
   };

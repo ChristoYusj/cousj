@@ -34,6 +34,9 @@ jest.mock('../../../lib/supabase', () => ({
   }),
 }));
 
+// The key of each write: a fixed uuid, since the native module is absent under Jest.
+jest.mock('expo-crypto', () => ({ randomUUID: () => '00000001-0000-4000-8000-000000000000' }));
+
 const TRIP = {
   id: '6f1c2d3e-4b5a-4c6d-8e7f-9a0b1c2d3e4f',
   status: 'scheduled',
@@ -194,7 +197,7 @@ describe('RequestsTab (M13) wired to list_ride_requests', () => {
     const call = mockCalls.find((c) => c.name === 'withdraw_ride_request');
     expect(call?.args).toEqual({
       p_request_id: SENT_ID,
-      p_client_request_id: expect.stringMatching(/^[0-9a-f-]{36}$/),
+      p_client_request_id: '00000001-0000-4000-8000-000000000000',
     });
     expect(mockCalls.filter((c) => c.name === 'list_ride_requests').length).toBeGreaterThan(
       readsBefore,

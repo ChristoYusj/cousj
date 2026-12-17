@@ -122,6 +122,20 @@ describe('ToAnswerCard (S0-107, S0-109)', () => {
     expect(screen.queryByTestId('to-answer-req-2-late-icon', hidden)).toBeNull();
   });
 
+  it('to a campus with no effect yet (the list has none): the asked line only, no effect line', async () => {
+    const listed: ToAnswerItem = {
+      kind: 'request',
+      id: 'req-1',
+      otherMember: MAYA.otherMember,
+      trip: MAYA.trip,
+    };
+    await renderWithI18n(<ToAnswerCard item={listed} onOpen={jest.fn()} />);
+    expect(
+      screen.getByRole('button', { name: /^Maya Khoury, Verified, Asks for a seat/ }),
+    ).toBeOnTheScreen();
+    expect(screen.queryByText(/Adds|after your/)).toBeNull();
+  });
+
   it('an invite from a campus: "Leaves CST 17:30", read with the campus name, no pickup range', async () => {
     await renderWithI18n(
       <ToAnswerCard item={{ ...RITA, trip: fromCst('2026-10-13T14:30:00Z') }} onOpen={jest.fn()} />,

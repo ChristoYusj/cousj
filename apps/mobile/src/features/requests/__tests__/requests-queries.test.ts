@@ -69,7 +69,12 @@ describe('toRequestsState', () => {
         kind: 'request',
         id: 'r2',
         otherMember: { name: 'Maya Khoury', verified: true },
-        trip: expect.objectContaining({ campusCode: 'CST', direction: 'to_campus' }),
+        trip: {
+          departureAt: TRIP.departureAt,
+          campusCode: 'CST',
+          campus: 'CST Mar Roukoz',
+          direction: 'to_campus',
+        },
       },
     ]);
   });

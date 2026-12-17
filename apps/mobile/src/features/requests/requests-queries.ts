@@ -1,0 +1,145 @@
+// M13's read (05 M13 Reads, §4.4, §7.2; B33 Z2): list_ride_requests through @cousj/api-client for the three
+// boxes, To answer, Sent and History, in parallel under 05 §4.4's 10 s. The rows are mapped to the typed rows
+// the screen takes (types.ts). A read left behind (the page gone) is aborted and its answer dropped; refetch()
+// reads again, and an error stays, retrying, until the new answer comes (07 ErrorState), as useMyTrips does. The
+// tab stays mounted, so it reads again each time it comes back into view (after a request, an accept or a
+// withdraw), keeping the shown rows until the new answer (05 §4.4 S-STALE: the screen never keeps an old answer
+// over a new one).
+import { listRideRequests, type RpcResult } from '@cousj/api-client';
+import type { RideRequestBox, RideRequestRow } from '@cousj/schemas';
+import { useFocusEffect } from 'expo-router';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { getSupabase } from '../../lib/supabase';
+import type {
+  HistoryItem,
+  OtherMember,
+  RequestsState,
+  SentItem,
+  ToAnswerItem,
+  TripRef,
+} from './types';
+
+export const RIDE_REQUESTS_TIMEOUT_MS = 10_000;
+
+export interface RideRequestBoxes {
+  toAnswer: readonly RideRequestRow[];
+  sent: readonly RideRequestRow[];
+  history: readonly RideRequestRow[];
+}
+
+type Member = NonNullable<RideRequestRow['otherMember']>;
+
+const member = ({ firstName, lastName, verified }: Member): OtherMember => ({
+  name: `${firstName} ${lastName}`,
+  verified,
+});
+
+const tripRef = ({ trip }: RideRequestRow): TripRef => ({
+  departureAt: trip.departureAt,
+  campusCode: trip.campus.code,
+  campus: trip.campus.shortName,
+  direction: trip.direction,
+});
+
+/** The outcome the copy has words for (decisions log, B33); null for the others, which wait for their sentence. */
+function outcomeOf(row: RideRequestRow): HistoryItem['outcome'] | null {
+  if (row.status === 'expired') return 'expired';
+  if (row.role !== 'passenger') return null;
+  if (row.status === 'accepted') return 'acceptedByThem';
+  if (row.status === 'withdrawn' && row.closedReason === 'sibling_accepted') return 'withdrawnAuto';
+  return null;
+}
+
+/**
+ * M13's state from the three boxes. A row whose other member the server hides has no name to show and is left
+ * out. A To answer row carries no effect: the detour and the campus arrival come with the insert quote on M29.
+ */
+export function toRequestsState(
+  boxes: RideRequestBoxes,
+): Extract<RequestsState, { status: 'ready' }> {
+  const toAnswer: ToAnswerItem[] = [];
+  for (const row of boxes.toAnswer) {
+    if (row.otherMember !== null) {
+      toAnswer.push({
+        kind: 'request',
+        id: row.id,
+        otherMember: member(row.otherMember),
+        trip: tripRef(row),
+      });
+    }
+  }
+  const sent: SentItem[] = [];
+  for (const row of boxes.sent) {
+    if (row.otherMember !== null) {
+      sent.push({
+        kind: 'request',
+        id: row.id,
+        otherMember: member(row.otherMember),
+        trip: tripRef(row),
+      });
+    }
+  }
+  const history: HistoryItem[] = [];
+  for (const row of boxes.history) {
+    const outcome = outcomeOf(row);
+    if (row.otherMember !== null && outcome !== null && row.decidedAt !== null) {
+      history.push({
+        id: row.id,
+        otherMember: member(row.otherMember),
+        outcome,
+        at: row.decidedAt,
+      });
+    }
+  }
+  return { status: 'ready', toAnswer, sent, history };
+}
+
+function settled(
+  toAnswer: RpcResult<RideRequestRow[]>,
+  sent: RpcResult<RideRequestRow[]>,
+  history: RpcResult<RideRequestRow[]>,
+): RequestsState {
+  if (toAnswer.error !== null || sent.error !== null || history.error !== null) {
+    return { status: 'error' };
+  }
+  return toRequestsState({ toAnswer: toAnswer.data, sent: sent.data, history: history.data });
+}
+
+export function useRideRequests(): { state: RequestsState; refetch: () => void } {
+  const [state, setState] = useState<RequestsState>({ status: 'loading' });
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    let live = true;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), RIDE_REQUESTS_TIMEOUT_MS);
+    const client = getSupabase();
+    const read = (box: RideRequestBox) => listRideRequests(client, box, controller.signal);
+    void Promise.all([read('to_answer'), read('sent'), read('history')])
+      .then(
+        ([toAnswer, sent, history]) => settled(toAnswer, sent, history),
+        (): RequestsState => ({ status: 'error' }),
+      )
+      .then((next) => {
+        if (live) setState(next);
+      })
+      .finally(() => clearTimeout(timer));
+    return () => {
+      live = false;
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [attempt]);
+  const refetch = useCallback(() => {
+    setState((last) => (last.status === 'error' ? { status: 'error', retrying: true } : last));
+    setAttempt((count) => count + 1);
+  }, []);
+  // The first focus is the first read's; each later one reads again.
+  const focused = useRef(false);
+  useFocusEffect(
+    useCallback(() => {
+      if (focused.current) setAttempt((count) => count + 1);
+      focused.current = true;
+    }, []),
+  );
+  return { state, refetch };
+}
