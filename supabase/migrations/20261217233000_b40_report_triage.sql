@@ -137,6 +137,7 @@ declare
   v_reason constant text := private.require_reason(p_reason);
   v_now constant timestamptz := now();
   v_report public.reports;
+  v_audit bigint;
   v_claims text;
 begin
   select r.* into v_report from public.reports as r where r.id = p_report_id for update;
@@ -155,7 +156,7 @@ begin
 
   update public.reports as r set status = 'dismissed', closed_by = v_actor, closed_at = v_now, resolution_reason = v_reason
   where r.id = v_report.id;
-  perform private.audit(v_actor, 'report.dismiss', 'report', v_report.id::text,
+  v_audit := private.audit(v_actor, 'report.dismiss', 'report', v_report.id::text,
     jsonb_build_object('status', jsonb_build_array(v_report.status, 'dismissed')), v_reason);
   if v_report.reporter_id is not null then
     -- private.emit skips a recipient who blocked the acting member and staff are members: the outcome is sent as the
@@ -163,7 +164,7 @@ begin
     v_claims := current_setting('request.jwt.claims', true);
     perform pg_catalog.set_config('request.jwt.claims', '', true);
     perform private.emit('report.closed', v_report.reporter_id, jsonb_build_object('report_id', v_report.id),
-      'report.closed:' || v_report.id::text || ':' || extract(epoch from v_now)::text);
+      'report.closed:' || v_report.id::text || ':' || v_audit::text);
     perform pg_catalog.set_config('request.jwt.claims', coalesce(v_claims, ''), true);
   end if;
   return private.report_action_dto(v_report.id);
@@ -183,9 +184,9 @@ as $$
 declare
   v_actor constant uuid := private.require_staff('moderator');
   v_reason constant text := private.require_reason(p_reason);
-  v_now constant timestamptz := now();
   v_report public.reports;
   v_admin uuid;
+  v_audit bigint;
   v_claims text;
 begin
   select r.* into v_report from public.reports as r where r.id = p_report_id for update;
@@ -199,7 +200,7 @@ begin
   end if;
 
   update public.reports as r set status = 'escalated' where r.id = v_report.id;
-  perform private.audit(v_actor, 'report.escalate', 'report', v_report.id::text,
+  v_audit := private.audit(v_actor, 'report.escalate', 'report', v_report.id::text,
     jsonb_build_object('status', jsonb_build_array('in_review', 'escalated')), v_reason);
   -- As the system's own notice (see admin_dismiss_report): a block between an admin and the moderator never hides it.
   v_claims := current_setting('request.jwt.claims', true);
@@ -211,7 +212,7 @@ begin
     order by ur.user_id
   loop
     perform private.emit('staff.report_escalated', v_admin, jsonb_build_object('report_id', v_report.id),
-      'staff.report_escalated:' || v_report.id::text || ':' || v_admin::text || ':' || extract(epoch from v_now)::text);
+      'staff.report_escalated:' || v_report.id::text || ':' || v_audit::text || ':' || v_admin::text);
   end loop;
   perform pg_catalog.set_config('request.jwt.claims', coalesce(v_claims, ''), true);
   return private.report_action_dto(v_report.id);

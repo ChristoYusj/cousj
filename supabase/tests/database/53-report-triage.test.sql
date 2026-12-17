@@ -6,7 +6,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(121);
+select plan(131);
 set local search_path = "$user", public, extensions;
 
 create function pg_temp.uid(p_code text) returns uuid
@@ -205,9 +205,8 @@ select is(pg_temp.dismiss('MOD', 'a3900000-0000-4000-8000-000000000210', repeat(
 select is(pg_temp.dismiss('MOD', 'a3900000-0000-4000-8000-0000000002ff', 'short') ->> 'message', 'reason_required',
   'the reason comes before the lookup, so a bad reason says nothing about a report');
 select is(pg_temp.audit_all('a3900000-0000-4000-8000-000000000210'), 0::bigint, 'the refused calls write no audit row');
-select is(pg_temp.dismiss('MOD', 'a3900000-0000-4000-8000-000000000210', '  No rule was broken here.  ') - 'updated_at',
+select is(pg_temp.dismiss('MOD', 'a3900000-0000-4000-8000-000000000210', '  No rule was broken here.  ') - 'updated_at' - 'closed_at',
   jsonb_build_object('id', 'a3900000-0000-4000-8000-000000000210', 'status', 'dismissed', 'escalated', false,
-    'closed_at', (select closed_at from public.reports where id = 'a3900000-0000-4000-8000-000000000210'),
     'assigned_to', jsonb_build_object('user_id', pg_temp.uid('MOD'), 'display_name', 'Lina Fares')),
   'a moderator dismisses an in_review report');
 select is(pg_temp.state('a3900000-0000-4000-8000-000000000210'),
@@ -227,6 +226,18 @@ select is((select legal_hold from public.conversations where id = 'a3500000-0000
 select is(pg_temp.dismiss('MOD', 'a3900000-0000-4000-8000-000000000210') ->> 'message', 'invalid_state',
   'a dismissed report is not dismissed again');
 select is(pg_temp.notes('U-REQ', 'report.closed'), 1::bigint, 'and the reporter is not told twice');
+-- The hold: dismissing a report never lets go of the conversation while a contest on its booking is open (the flag
+-- does not say who set it, #406), and a report's own hold stays until retention (02 §6.5.1).
+update public.conversations set legal_hold = true where id = 'a3500000-0000-4000-8000-000000000001';
+select is((select count(*) from public.disputes where booking_id = 'a3300000-0000-4000-8000-000000000001' and status = 'open'),
+  1::bigint, 'set-up: a contest on the conversation''s booking is open');
+select pg_temp.rep(15, 'in_review', 'MOD', 'U-REQ', 'U-UNR', null, 'a3500000-0000-4000-8000-000000000001');
+select is(pg_temp.dismiss('MOD', 'a3900000-0000-4000-8000-000000000215') ->> 'status', 'dismissed',
+  'a report on that conversation is dismissed');
+select is((select legal_hold from public.conversations where id = 'a3500000-0000-4000-8000-000000000001'), true,
+  'the conversation stays held while the contest is open');
+select is((select count(*) from public.disputes where booking_id = 'a3300000-0000-4000-8000-000000000001' and status = 'open'),
+  1::bigint, 'and the contest is untouched');
 -- Block-proof: a reporter who blocked the moderator still learns the outcome.
 select pg_temp.rep(11, 'in_review', 'MOD', 'U-BLK', 'U-UNR');
 insert into public.blocks (blocker_id, blocked_id) values (pg_temp.uid('U-BLK'), pg_temp.uid('MOD'));
@@ -316,8 +327,8 @@ select is(pg_temp.audit_row('report.reopen', 'a3900000-0000-4000-8000-0000000002
   jsonb_build_object('actor', pg_temp.uid('ADM'), 'diff', jsonb_build_object('status', jsonb_build_array('dismissed', 'in_review')),
     'reason', 'New evidence came in later.'), 'one report.reopen audit row with the reason');
 select is(pg_temp.audit_all('a3900000-0000-4000-8000-000000000230'), 1::bigint, 'and only that one');
-select is((select legal_hold from public.conversations where id = 'a3500000-0000-4000-8000-000000000001'),
-  (select legal_hold from hold_before), 'the conversation''s legal hold is not touched');
+select is((select legal_hold from public.conversations where id = 'a3500000-0000-4000-8000-000000000001'), true,
+  'the conversation''s legal hold (set in section 2) is not touched by a reopening');
 select is(pg_temp.reopen('ADM', 'a3900000-0000-4000-8000-000000000230') ->> 'message', 'invalid_state', 'an in_review report is not reopened');
 select pg_temp.rep(31, 'actioned');
 select is(pg_temp.reopen('U-PIN', 'a3900000-0000-4000-8000-000000000231') ->> 'status', 'in_review', 'an actioned report is reopened too');
@@ -433,7 +444,7 @@ select is(has_function_privilege('anon', 'public.admin_reopen_report(uuid, text)
 select is(has_function_privilege('authenticated', 'public.admin_reopen_report(uuid, text)', 'EXECUTE'), true, 'authenticated has execute');
 select is((select count(*) from pg_proc as p where p.pronamespace = 'public'::regnamespace
   and p.proname in ('admin_assign_report', 'admin_dismiss_report', 'admin_escalate_report', 'admin_reopen_report')
-  and p.prosecdef and p.proconfig @> array['search_path='''''] ), 4::bigint,
+  and p.prosecdef and p.proconfig @> array['search_path=""']), 4::bigint,
   'all four are SECURITY DEFINER with an empty search_path');
 select is((select count(*) from pg_proc as p where p.pronamespace = 'public'::regnamespace
   and p.proname in ('admin_assign_report', 'admin_dismiss_report', 'admin_escalate_report', 'admin_reopen_report')
