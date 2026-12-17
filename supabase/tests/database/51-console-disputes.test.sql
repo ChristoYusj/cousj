@@ -6,7 +6,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(84);
+select plan(88);
 set local search_path = "$user", public, extensions;
 -- The fixtures are written by hand below (as the owner), past the triggers; the reads run with them on again.
 set local session_replication_role = replica;
@@ -99,7 +99,10 @@ values
    now() - interval '20 minutes', array['too_early']::public.arrival_flag[],
    '{"dist_bucket": "le150", "acc_bucket": "le20", "dwell_s": 30, "live_share": true, "app_version": "1.0.0"}'),
   ('a2800000-0000-4000-8000-000000000002', null, 'interrupted', 'driver_tap', pg_temp.uid('U-DRV'),
-   now() - interval '10 minutes', '{}', '{}');
+   now() - interval '10 minutes', '{}', '{}'),
+  -- U-CXL's seat B2 on the same trip: its « I'm here » must show in neither contest's timeline.
+  ('a2800000-0000-4000-8000-000000000001', 'a3300000-0000-4000-8000-000000000002', 'at_pickup', 'driver_tap',
+   pg_temp.uid('U-DRV'), now() - interval '45 minutes', '{}', '{}');
 
 set local session_replication_role = origin;
 
@@ -184,6 +187,18 @@ select is(pg_temp.list(p_cursor => '{"id": "d4200000-0000-4000-8000-000000000001
   'a cursor without its time is refused');
 select is(pg_temp.list(p_cursor => '{"opened_at": "x", "id": "y"}') ->> 'message', 'invalid_input', 'a malformed cursor is refused');
 select is(pg_temp.list(p_cursor => '"x"') ->> 'message', 'invalid_input', 'a cursor that is not an object is refused');
+-- Two contests opened in the same instant: the id breaks the tie, so each shows once across the page boundary.
+insert into public.disputes (id, subject, trip_id, opened_role, window_ends_at, status, opened_at)
+values ('d4200000-0000-4000-8000-0000000000a1', 'passenger_no_show', 'a2800000-0000-4000-8000-000000000002', 'passenger',
+    now(), 'withdrawn', now() - interval '2000 hours'),
+  ('d4200000-0000-4000-8000-0000000000a2', 'passenger_no_show', 'a2800000-0000-4000-8000-000000000002', 'passenger',
+    now(), 'withdrawn', now() - interval '2000 hours');
+create temp table tie1 as select pg_temp.list('{"status": "withdrawn"}', p_limit => '1') as dto;
+create temp table tie2 as select pg_temp.list('{"status": "withdrawn"}',
+  p_cursor => (select (dto -> 'next_cursor')::text from tie1), p_limit => '1') as dto;
+select is((select dto from tie1) #>> '{rows,0,id}', 'd4200000-0000-4000-8000-0000000000a1', 'a tie: the first page holds the lower id');
+select is((select dto from tie2) #>> '{rows,0,id}', 'd4200000-0000-4000-8000-0000000000a2', 'the next page holds the other, not a skip');
+select is((select dto from tie2) #>> '{rows,0,opened_at}', (select dto from tie1) #>> '{rows,0,opened_at}', 'at the same instant');
 insert into public.disputes (subject, trip_id, opened_role, window_ends_at, status, opened_at)
 select 'passenger_no_show', 'a2800000-0000-4000-8000-000000000002', 'passenger', now(), 'withdrawn',
   now() - interval '1 day' + g * interval '1 minute'
@@ -210,7 +225,9 @@ select is((select dto from d1) ->> 'note', 'I was at the corner.', 'and note');
 select is((select dto from d1) #>> '{contester,display_name}', 'Maya Khoury', 'the contester');
 select is((select dto from d1) #>> '{other_party,display_name}', 'Karim Haddad', 'the other party');
 select is((select dto from d1) #>> '{trip,campus_code}', 'CST', 'the campus comes from its table');
-select is((select dto from d1) #>> '{booking,pickup_label}', 'Zouk Mosbeh roundabout', 'the booking is shown');
+select is((select dto from d1) #>> '{booking,status}', 'confirmed', 'the booking is shown');
+select ok(not ((select dto from d1) -> 'booking' ?| array['pickup_label', 'status_before_dispute', 'passenger_id', 'driver_id']),
+  'with its times and status only: no pickup place, no ids');
 select is((select dto from d1) #>> '{reliability_event,kind}', 'no_show', 'the contested mark is shown');
 select is((select dto from d1) #>> '{contester_history}', '{"opened": 2, "received": 0, "decided_for": 1, "decided_against": 0}',
   'the contester''s 12-month history leaves the contest out');
@@ -231,12 +248,12 @@ select is((select dto from d1) #>> '{at_pickup_before_absent}', 'true', '« I''m
 select ok((select dto::text from d1) !~ '@' and (select dto::text from d1) !~* '(email|actor|lat"|lng"|point|badge)',
   'the detail holds no e-mail, actor id, coordinate or role');
 set local session_replication_role = replica;
-delete from public.arrival_events where kind = 'at_pickup';
+delete from public.arrival_events where kind = 'at_pickup' and booking_id = 'a3300000-0000-4000-8000-000000000001';
 set local session_replication_role = origin;
 select is(pg_temp.get('d4200000-0000-4000-8000-000000000001') #>> '{at_pickup_before_absent}', 'false',
   'without « I''m here », it did not come before « Absent »');
 set local session_replication_role = replica;
-delete from public.arrival_events where kind = 'absent_marked';
+delete from public.arrival_events where kind = 'absent_marked' and booking_id = 'a3300000-0000-4000-8000-000000000001';
 set local session_replication_role = origin;
 select is(pg_temp.get('d4200000-0000-4000-8000-000000000001') #>> '{at_pickup_before_absent}', null,
   'with no « Absent » there is nothing to compare');

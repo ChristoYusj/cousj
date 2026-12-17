@@ -3611,7 +3611,8 @@ entries:
     purpose: "the booking's state (03 §3.5)"
     sensitivity: M
     source: system
-    visible_to: [self (the passenger), the trip's driver]
+    visible_to:
+      [self (the passenger), the trip's driver, 'staff (through admin_get_dispute, from B42)']
     legal_basis: membership
     retention: 'kept; after 12 months passenger_id and driver_id are set null (02 §6.4.5)'
     retention_job: 'private.job_privacy_retention, its pseudonymisation sub-step (08 §20.7; B43)'
@@ -3666,7 +3667,8 @@ entries:
     purpose: "the trip's departure at confirmation (the overlap exclusion's snapshot)"
     sensitivity: M
     source: system
-    visible_to: [self (the passenger), the trip's driver]
+    visible_to:
+      [self (the passenger), the trip's driver, 'staff (through admin_get_dispute, from B42)']
     legal_basis: membership
     retention: 'kept; after 12 months passenger_id and driver_id are set null (02 §6.4.5)'
     retention_job: 'private.job_privacy_retention, its pseudonymisation sub-step (08 §20.7; B43)'
@@ -3677,7 +3679,8 @@ entries:
     purpose: "the trip's window end at confirmation (the overlap exclusion's snapshot)"
     sensitivity: M
     source: system
-    visible_to: [self (the passenger), the trip's driver]
+    visible_to:
+      [self (the passenger), the trip's driver, 'staff (through admin_get_dispute, from B42)']
     legal_basis: membership
     retention: 'kept; after 12 months passenger_id and driver_id are set null (02 §6.4.5)'
     retention_job: 'private.job_privacy_retention, its pseudonymisation sub-step (08 §20.7; B43)'
@@ -3688,7 +3691,8 @@ entries:
     purpose: 'when the seat was confirmed'
     sensitivity: M
     source: system
-    visible_to: [self (the passenger), the trip's driver]
+    visible_to:
+      [self (the passenger), the trip's driver, 'staff (through admin_get_dispute, from B42)']
     legal_basis: membership
     retention: 'kept; after 12 months passenger_id and driver_id are set null (02 §6.4.5)'
     retention_job: 'private.job_privacy_retention, its pseudonymisation sub-step (08 §20.7; B43)'
@@ -4188,7 +4192,7 @@ entries:
         the trip's driver,
         the booking's passenger (own),
         the trip's passengers (trip-level events),
-        'admins (through admin_get_dispute, from B42)',
+        'staff (through admin_get_dispute, from B42)',
       ]
     legal_basis: membership
     retention: '30 days after the trip ends unless a dispute or report holds it (02 §6.10.2)'
@@ -4205,7 +4209,7 @@ entries:
         the trip's driver,
         the booking's passenger (own),
         the trip's passengers (trip-level events),
-        'admins (through admin_get_dispute, from B42)',
+        'staff (through admin_get_dispute, from B42)',
       ]
     legal_basis: membership
     retention: '30 days after the trip ends unless a dispute or report holds it (02 §6.10.2)'
@@ -4222,7 +4226,7 @@ entries:
         the trip's driver,
         the booking's passenger (own),
         the trip's passengers (trip-level events),
-        'admins (through admin_get_dispute, from B42)',
+        'staff (through admin_get_dispute, from B42)',
       ]
     legal_basis: membership
     retention: '30 days after the trip ends unless a dispute or report holds it (02 §6.10.2)'
@@ -4239,7 +4243,7 @@ entries:
         the trip's driver,
         the booking's passenger (own),
         the trip's passengers (trip-level events),
-        'admins (through admin_get_dispute, from B42)',
+        'staff (through admin_get_dispute, from B42)',
       ]
     legal_basis: membership
     retention: '30 days after the trip ends unless a dispute or report holds it (02 §6.10.2)'
@@ -4256,7 +4260,7 @@ entries:
         the trip's driver,
         the booking's passenger (own),
         the trip's passengers (trip-level events),
-        'admins (through admin_get_dispute, from B42)',
+        'staff (through admin_get_dispute, from B42)',
       ]
     legal_basis: membership
     retention: '30 days after the trip ends unless a dispute or report holds it (02 §6.10.2)'
@@ -4273,7 +4277,7 @@ entries:
         the trip's driver,
         the booking's passenger (own),
         the trip's passengers (trip-level events),
-        'admins (through admin_get_dispute, from B42)',
+        'staff (through admin_get_dispute, from B42)',
       ]
     legal_basis: membership
     retention: '30 days after the trip ends unless a dispute or report holds it (02 §6.10.2)'
@@ -4290,7 +4294,7 @@ entries:
         the trip's driver,
         the booking's passenger (own),
         the trip's passengers (trip-level events),
-        'admins (through admin_get_dispute, from B42)',
+        'staff (through admin_get_dispute, from B42)',
       ]
     legal_basis: membership
     retention: '30 days after the trip ends unless a dispute or report holds it (02 §6.10.2)'
@@ -4307,7 +4311,7 @@ entries:
         the trip's driver,
         the booking's passenger (own),
         the trip's passengers (trip-level events),
-        'admins (through admin_get_dispute, from B42)',
+        'staff (through admin_get_dispute, from B42)',
       ]
     legal_basis: membership
     retention: '30 days after the trip ends unless a dispute or report holds it (02 §6.10.2)'
@@ -4324,7 +4328,7 @@ entries:
         the trip's driver,
         the booking's passenger (own),
         the trip's passengers (trip-level events),
-        'admins (through admin_get_dispute, from B42)',
+        'staff (through admin_get_dispute, from B42)',
       ]
     legal_basis: membership
     retention: '30 days after the trip ends unless a dispute or report holds it (02 §6.10.2)'
@@ -4341,7 +4345,7 @@ entries:
         the trip's driver,
         the booking's passenger (own),
         the trip's passengers (trip-level events),
-        'admins (through admin_get_dispute, from B42)',
+        'staff (through admin_get_dispute, from B42)',
       ]
     legal_basis: membership
     retention: '30 days after the trip ends unless a dispute or report holds it (02 §6.10.2)'
@@ -4358,7 +4362,7 @@ entries:
         the trip's driver,
         the booking's passenger (own),
         the trip's passengers (trip-level events),
-        'admins (through admin_get_dispute, from B42)',
+        'staff (through admin_get_dispute, from B42)',
       ]
     legal_basis: membership
     retention: '30 days after the trip ends unless a dispute or report holds it (02 §6.10.2)'
@@ -4375,7 +4379,7 @@ entries:
         the trip's driver,
         the booking's passenger (own),
         the trip's passengers (trip-level events),
-        'admins (through admin_get_dispute, from B42)',
+        'staff (through admin_get_dispute, from B42)',
       ]
     legal_basis: membership
     retention: '30 days after the trip ends unless a dispute or report holds it (02 §6.10.2)'

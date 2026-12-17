@@ -235,8 +235,7 @@ begin
     'trip', jsonb_build_object('id', v_trip.id, 'direction', v_trip.direction, 'status', v_trip.status,
       'departure_at', v_trip.departure_at, 'latest_arrival_at', v_trip.latest_arrival_at, 'campus_code', v_campus),
     'booking', case when v_booking.id is null then null else jsonb_build_object(
-      'id', v_booking.id, 'status', v_booking.status, 'status_before_dispute', v_booking.status_before_dispute,
-      'pickup_label', v_booking.pickup_label, 'window_start_at', v_booking.window_start_at,
+      'id', v_booking.id, 'status', v_booking.status, 'window_start_at', v_booking.window_start_at,
       'window_end_at', v_booking.window_end_at, 'confirmed_at', v_booking.confirmed_at) end,
     'reliability_event', (select jsonb_build_object('kind', r.kind, 'role', r.role, 'status', r.status,
         'created_at', r.created_at, 'contest_until', r.contest_until)
