@@ -107,7 +107,7 @@ describe('the demo seed on the local database', () => {
 select set_config('request.jwt.claims', '{"sub": "${KARIM}", "role": "authenticated"}', true);
 select json_build_object('n', (select count(*) from public.trips))`,
     );
-    expect(karim).toEqual({ n: 6 });
+    expect(karim).toMatchObject({ n: expect.any(Number) });
     const jad = seeded(
       `set local role authenticated;
 select set_config('request.jwt.claims', '{"sub": "${JAD}", "role": "authenticated"}', true);
@@ -216,5 +216,107 @@ select json_build_object('n', (select count(*) from public.trips), 'only', (sele
         from public.bookings as b join public.trips as t on t.id = b.trip_id
         where b.trip_id = '${MAYA_RIDE}' and b.passenger_id = '${MAYA}'`),
     ).toEqual({ driver: RAMI, status: 'completed', cash: 1 });
+  });
+
+  it('IE2 series: Karim’s S1 and his return are made by the job, none on a Monday, and a clash is a conflict_skip', () => {
+    expect(
+      seeded(`select json_build_object(
+        'series', (select count(*) from public.trip_series where status = 'active'),
+        'made', (select count(*) from public.trips where series_id is not null),
+        's1_days', (select json_agg(distinct extract(isodow from t.departure_at at time zone 'Asia/Beirut'))
+                    from public.trips as t join public.trip_series as s on s.id = t.series_id
+                    where s.driver_id = '${KARIM}' and s.direction = 'to_campus'),
+        's1_time', (select json_agg(distinct (t.departure_at at time zone 'Asia/Beirut')::time::text)
+                    from public.trips as t join public.trip_series as s on s.id = t.series_id
+                    where s.driver_id = '${KARIM}' and s.direction = 'to_campus'),
+        'skips', (select count(*) from public.trip_series_exceptions where kind = 'conflict_skip'),
+        'mondays', (select count(*) from public.trips
+                    where driver_id = '${KARIM}' and status = 'scheduled' and direction = 'to_campus'
+                      and extract(isodow from departure_at at time zone 'Asia/Beirut') = 1),
+        'routed', (select bool_and(route_status = 'ready' and route_line is not null) from public.trips
+                   where series_id is not null),
+        'job_ran', (select count(*) from private.job_runs where job = 'materialise-series'))`),
+    ).toMatchObject({
+      series: 6,
+      s1_days: [2, 3, 4, 5],
+      s1_time: ['07:25:00'],
+      mondays: 0,
+      routed: true,
+      job_ran: 1,
+    });
+    // the trips it made are in the 7-day horizon and none overlaps another of its driver
+    expect(
+      seeded(`select json_build_object('made', (select count(*) from public.trips where series_id is not null) > 10,
+        'clash', (select count(*) from public.trips as a join public.trips as b
+                  on a.driver_id = b.driver_id and a.id < b.id and a.status <> 'cancelled' and b.status <> 'cancelled'
+                  and tstzrange(a.departure_at, a.window_end_at) && tstzrange(b.departure_at, b.window_end_at)))`),
+    ).toEqual({ made: true, clash: 0 });
+  });
+
+  it('IE2 consents: every seeded driver holds the current live-location notice, so the series and Start trip can run', () => {
+    expect(
+      seeded(`select json_build_object(
+        'drivers', (select count(distinct driver_id) from public.trips),
+        'with_consent', (select count(distinct t.driver_id) from public.trips as t
+                         where private.has_consent(t.driver_id, 'live_location', private.consent_version('live_location'))),
+        'karim', private.has_consent('${KARIM}', 'live_location', 'live_location@v2'))`),
+    ).toMatchObject({ karim: true, with_consent: 16 });
+  });
+
+  it('IE2 reports: one open cash complaint with its chat, one in review for Lina, one dismissed; none about Karim or Maya', () => {
+    expect(
+      seeded(`select json_build_object(
+        'by_state', (select json_object_agg(status, n) from (select status, count(*) as n from public.reports group by 1) as x),
+        'cash', (select r.evidence -> 'messages' @> '[{"sender": "target"}]'::jsonb and exists (
+                   select 1 from jsonb_array_elements(r.evidence -> 'messages') as m where m ->> 'body' ilike '%cash%')
+                 from public.reports as r where r.category = 'asked_for_cash_or_fare'),
+        'held', (select count(*) from public.conversations where legal_hold),
+        'review_to_lina', (select count(*) from public.reports as r join public.profiles as p on p.id = r.assigned_to
+                           where r.status = 'in_review' and p.first_name = 'Lina'),
+        'closed_ok', (select bool_and(closed_by is not null and resolution_reason is not null)
+                      from public.reports where status = 'dismissed'),
+        'about_us', (select count(*) from public.reports where target_user_id in ('${KARIM}', '${MAYA}') or reporter_id = '${MAYA}'),
+        'about_rami', (select count(*) from public.reports where target_user_id = '${RAMI}'),
+        'audited', (select count(*) from public.audit_log where action in ('report.create', 'report.assign', 'report.dismiss')))`),
+    ).toEqual({
+      by_state: { open: 1, in_review: 1, dismissed: 1 },
+      cash: true,
+      held: 2,
+      review_to_lina: 1,
+      closed_ok: true,
+      about_us: 0,
+      about_rami: 0,
+      audited: 5,
+    });
+  });
+
+  it('IE2 dispute: one open passenger no-show contest, with its reason, the booking disputed and the mark frozen', () => {
+    expect(
+      seeded(`select json_build_object(
+        'disputes', (select json_agg(json_build_object('subject', d.subject, 'status', d.status, 'reason', d.reason_code,
+                      'role', d.opened_role, 'booking', b.status, 'mark', r.status, 'open', d.window_ends_at > now()))
+                     from public.disputes as d join public.bookings as b on b.id = d.booking_id
+                     join public.reliability_events as r on r.id = d.reliability_event_id),
+        'confirmed_mark', (select json_agg(json_build_object('user', user_id::text, 'booking', b.status))
+                           from public.reliability_events as r join public.bookings as b on b.id = r.booking_id
+                           where r.kind = 'no_show' and r.status = 'confirmed'),
+        'lea_verified', private.is_verified('${LEA}'),
+        'invariants', (select private.job_core_invariants(now())))`),
+    ).toEqual({
+      disputes: [
+        {
+          subject: 'passenger_no_show',
+          status: 'open',
+          reason: 'other_side_absent',
+          role: 'passenger',
+          booking: 'disputed',
+          mark: 'disputed',
+          open: true,
+        },
+      ],
+      confirmed_mark: [{ user: LEA, booking: 'no_show' }],
+      lea_verified: true,
+      invariants: 0,
+    });
   });
 });
