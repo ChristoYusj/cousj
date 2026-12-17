@@ -320,6 +320,8 @@ describe('lib/common.sh env_lint: one strict subset that preflight and Compose r
     expect(lint('JWT_KEYS=[{"kty":"EC"}]\n').out).toContain('single quotes');
   });
 
+  // Vitest's 5 s default timed out in CI on 17 Dec: `docker compose config` starts the Compose binary, which is slow
+  // on a loaded runner. The test holds no wait or retry, so only the limit grows (30 s, as RUN_MS); no assertion changes.
   it('agrees with docker compose on every value of an accepted file (when Docker Compose is installed)', () => {
     const compose = spawnSync('docker', ['compose', 'version', '--short'], { encoding: 'utf8' });
     if (compose.status !== 0) {
@@ -388,7 +390,7 @@ describe('lib/common.sh env_lint: one strict subset that preflight and Compose r
       expect(seen[name]).toBe(values[name]);
       expect(mine[index]).toBe(values[name]);
     });
-  });
+  }, 30_000);
 });
 
 describe('env_lint runs first in preflight.sh and deploy.sh', () => {
