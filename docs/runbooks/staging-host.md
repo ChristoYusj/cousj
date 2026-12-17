@@ -28,12 +28,15 @@ fail2ban chrony unattended-upgrades`, then Docker Engine and the Compose plugin 
    `deploy ALL=(root) NOPASSWD: /opt/cousj/bin/deploy.sh`. The private part goes only into GitHub (B16b's
    secret names), then is deleted from the PC.
 7. **The values.** Copy `infra/compose/.env.example` to `/opt/cousj/.env`, then
-   `sudo chown root:root /opt/cousj/.env && sudo chmod 600 /opt/cousj/.env`. Fill it in by hand:
+   `sudo chown root:root /opt/cousj/.env && sudo chmod 600 /opt/cousj/.env`. Fill it in by hand: one value per
+   line; quote with single quotes if it has spaces; no comments after a value. `preflight.sh` (and `deploy.sh`)
+   refuses any other line and names its number and variable, never the value.
    - `infra/scripts/gen-secrets.sh` prints fresh random values on the terminal for the names it lists.
    - The Supabase key set (`JWT_SECRET`, `ANON_KEY`, `SERVICE_ROLE_KEY`, `SUPABASE_PUBLISHABLE_KEY`,
      `SUPABASE_SECRET_KEY`, `JWT_KEYS`, `JWT_JWKS`, `ANON_KEY_ASYMMETRIC`, `SERVICE_ROLE_KEY_ASYMMETRIC`):
      run upstream's `utils/generate-keys.sh`, then `utils/add-new-auth-keys.sh`, in a scratch copy of
      `infra/supabase-docker` on the host (`/root/keys-scratch`), copy the values over, then delete the copy.
+     `JWT_KEYS` and `JWT_JWKS` are JSON: write each as `JWT_KEYS='[...]'` and `JWT_JWKS='{...}'`, in single quotes.
    - Staging's plain settings: `APP_ENV=staging`, `PUBLIC_BASE_DOMAIN=cousj-staging.duckdns.org`,
      `PUBLIC_HOST_MODE=subdomains`, `COMPOSE_PROFILES=core,pooler,studio,edge,idp-dev`,
      `CADDY_IDP_SITE=on`, `COUSJ_DATA_DIR=/opt/cousj/data`, `AUTH_PROVIDER=keycloak`,

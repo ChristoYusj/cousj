@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # preflight.sh (design 01 §5.4.4; B16a): refuses to start the stack on a host whose environment file is
 # unsafe or incomplete. deploy.sh runs it before anything changes. It fails when:
+# - a line of the environment file is outside the strict subset that Compose and env_get read alike (env_lint);
 # - APP_ENV is not staging or production, or production turns on idp-dev, mockwallet or waf, serves the idp
 #   site, signs in with anything but USJ's Entra (azure), or skips TLS on a URL;
 # - a required variable is empty (the profile's own ones too), or a secret still holds an upstream or local
@@ -14,6 +15,12 @@ set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=lib/common.sh
 . "$SCRIPT_DIR/lib/common.sh"
+
+# Before anything reads a value: a line Compose could read differently from env_get is refused (QG).
+env_lint || {
+  printf 'preflight: refused (design 01 §5.4.4)\n  - the environment file is not in the strict subset (lines above)\n' >&2
+  exit 1
+}
 
 findings=()
 refuse() { findings+=("$1"); }

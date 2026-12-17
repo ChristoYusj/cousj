@@ -292,7 +292,7 @@ describe('lib/common.sh env_lint: one strict subset that preflight and Compose r
     const content = [
       '# a comment',
       '',
-      `PLAIN=${values['PLAIN']}`,
+      'PLAIN=ab+cd/ef==',
       `JWT=${JWT}`,
       'DOUBLE="two words"',
       "SINGLE='three four'",
@@ -446,7 +446,7 @@ describe('preflight.sh (01 §5.4.4)', () => {
         SITE_URL: 'http://localhost:3000',
         KEYCLOAK_ISSUER_URL: 'https://idp.example.test/realms/usj-dev',
         ENABLE_EMAIL_SIGNUP: 'true',
-        TRUSTED_PROXY_CIDRS: '10.0.0.0/8 0.0.0.0/0',
+        TRUSTED_PROXY_CIDRS: "'10.0.0.0/8 0.0.0.0/0'",
         PUBLIC_HOST_MODE: 'single',
         OPENAI_API_KEY: SECRET,
       }),
@@ -469,7 +469,7 @@ describe('preflight.sh (01 §5.4.4)', () => {
   it.each(['0.0.0.0/1', '::/1', '10.0.0.0/007', '10.0.0.0', 'anywhere', '2001:db8::/15'])(
     'refuses %s in TRUSTED_PROXY_CIDRS (only /8 or narrower, /16 for IPv6)',
     (cidr) => {
-      const { status, out } = host(stagingEnv({ TRUSTED_PROXY_CIDRS: `10.0.0.0/8 ${cidr}` })).run(
+      const { status, out } = host(stagingEnv({ TRUSTED_PROXY_CIDRS: `'10.0.0.0/8 ${cidr}'` })).run(
         'preflight.sh',
       );
       expect(status).toBe(1);
@@ -498,7 +498,7 @@ describe('preflight.sh (01 §5.4.4)', () => {
 
   it('accepts narrow proxy lists', () => {
     const { status } = host(
-      stagingEnv({ TRUSTED_PROXY_CIDRS: '10.0.0.0/8 192.168.1.10/32 2001:db8::/32' }),
+      stagingEnv({ TRUSTED_PROXY_CIDRS: "'10.0.0.0/8 192.168.1.10/32 2001:db8::/32'" }),
     ).run('preflight.sh');
     expect(status).toBe(0);
   });

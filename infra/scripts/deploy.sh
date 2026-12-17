@@ -33,6 +33,9 @@ sha="${BASH_REMATCH[1]}"
 exec 9>"$COUSJ_ROOT/deploy.lock"
 flock -n 9 || die 'another deploy is running'
 
+# The first read of the environment file: refuse a line that Compose could read differently from env_get.
+env_lint || die 'the environment file is not in the strict subset (lines above): nothing was changed'
+
 app_env="$(env_get APP_ENV)"
 [[ "$app_env" == staging || "$app_env" == production ]] || die 'APP_ENV must be staging or production'
 # The single-name layout of the PC host (01 §7.1, option c) is not built (Caddyfile.tmpl, ADR 0017).
