@@ -21,25 +21,28 @@
    button (a browser window; no key needed for this step).
 3. **Get the code.** `git clone https://github.com/christoyaz/cousj.git ~/cousj && cd ~/cousj` (the `main` branch).
 4. **Make two key pairs on the student's PC.** One for `deploy` (GitHub Actions) and one for `admin` (you):
-   `ssh-keygen -t ed25519 -N '' -f cousj-deploy -C cousj-deploy` and `ssh-keygen -t ed25519 -f cousj-admin -C cousj-admin`
+   in Git Bash or WSL: `ssh-keygen -t ed25519 -N '' -f cousj-deploy -C cousj-deploy` and `ssh-keygen -t ed25519 -f cousj-admin -C cousj-admin`
    (a passphrase for this one). Upload only the two public files, `cousj-deploy.pub` and `cousj-admin.pub`, with the SSH
-   window's "Upload file" button. The deploy private file goes into GitHub later (step 8 of the student's list) and is
+   window's "Upload file" button. The deploy private file goes into GitHub later (the GitHub secrets part of your Friday list) and is
    then deleted from the PC; never add either key through `gcloud compute ssh` or the instance's SSH-key metadata
    (Google's guest agent would add an unrestricted key and extra groups to `deploy` or `admin`).
 5. **Run the bootstrap** (steps 5 to 9 in one run, as root; it can be run again and changes nothing already right):
 
    ```
-   sudo infra/scripts/bootstrap-host.sh --deploy-key-file ~/cousj-deploy.pub --admin-key-file ~/cousj-admin.pub
+   cd ~/cousj && sudo infra/scripts/bootstrap-host.sh --deploy-key-file ~/cousj-deploy.pub --admin-key-file ~/cousj-admin.pub
    ```
 
-   Use a checkout of `main` that has `infra/scripts/lib/host-install.sh` (B16b): from the first deploy on, `deploy.sh`
-   keeps `bin` and the timers current itself, `bin` becomes a link to its copy, and running the script again leaves it
-   alone. The script never writes `/opt/cousj/.env` and prints no value. It stops before it changes SSH if `admin` would
+   It works on any checkout of `main`. Once `infra/scripts/lib/host-install.sh` is on `main` (B16b), the first deploy
+   makes `bin` a link to its own copy and keeps it and the timers current, and running the script again leaves `bin`
+   alone; until then, run the script again after a change to the host scripts. The script never writes `/opt/cousj/.env` and prints no value. It stops before it changes SSH if `admin` would
    have no key, so always pass `--admin-key-file` (the console's "SSH in browser" keys expire, and the script ignores
    them). **Keep the browser window open** until you have signed in as `admin` from a second terminal
-   (`ssh -i cousj-admin admin@<host>`). If you are locked out, use that button's gear menu, "Change Linux username",
+   (`ssh -i cousj-admin admin@<external IP of step 1>`). If you are locked out, use that button's gear menu, "Change Linux username",
    and enter `admin` (never `deploy`), then delete the key it adds. Keep both `.pub` files: a re-run needs them again.
-   What it does, in order, is steps 5 to 9 below.
+   In order it does: packages (6), users (7), layout and deploy key (9), the DuckDNS timer (12), and SSH last (8).
+   **From here on, work as `admin`** (the browser window's own user can no longer sign in): sign in from the PC, then
+   `git clone https://github.com/christoyaz/cousj.git ~/cousj && cd ~/cousj` again, since steps 10 to 12 and the
+   verification run scripts from a checkout.
 
 6. **Packages** (done by the script). `ca-certificates curl gnupg git python3 postgresql-client fail2ban chrony
 unattended-upgrades`, then Docker Engine and the Compose plugin from Docker's own apt repository (its key is accepted
@@ -59,8 +62,8 @@ unattended-upgrades`, then Docker Engine and the Compose plugin from Docker's ow
    `deploy`, mode 0600), its comment dropped:
    `command="sudo -n /opt/cousj/bin/deploy.sh \"$SSH_ORIGINAL_COMMAND\"",no-port-forwarding,no-agent-forwarding,no-X11-forwarding,no-pty ssh-ed25519 <public key>`
    and one sudoers file, `/etc/sudoers.d/cousj-deploy` (checked with `visudo -cf`):
-   `deploy ALL=(root) NOPASSWD: /opt/cousj/bin/deploy.sh`. The private part goes only into GitHub (step 8 of the
-   student's list), then is deleted from the PC.
+   `deploy ALL=(root) NOPASSWD: /opt/cousj/bin/deploy.sh`. The private part goes only into GitHub (the GitHub secrets part of
+   your Friday list), then is deleted from the PC.
 10. **The DuckDNS name.** The student makes a new DuckDNS token (the old one was shown once) and points
     `cousj-staging` at the VM's external IP on duckdns.org.
 11. **The values.** Create `/opt/cousj/.env` with `sudo`, then `sudo chown root:root /opt/cousj/.env && sudo chmod 600 /opt/cousj/.env`.
@@ -88,8 +91,9 @@ unattended-upgrades`, then Docker Engine and the Compose plugin from Docker's ow
     `dns-update.sh`, which reads the token from `/opt/cousj/.env` itself (no token on any command line) and does
     nothing until that file exists. Run `sudo infra/scripts/dns-update.sh` once by hand after the token is in the file,
     to see its answer; `journalctl -u cousj-dns-update` shows the last timer run.
-13. **Later changes to `deploy.sh`, `dns-update.sh` or `lib/`** reach the host with the next deploy (B16b); run the
-    script again only to repeat steps 5 to 9 on a rebuilt host, not for the scripts.
+13. **Later changes to `deploy.sh`, `dns-update.sh` or `lib/`** reach the host with the next deploy once B16b is on
+    `main` (until then, run the script again from a checkout of the new commit); run it again also to repeat steps 5 to
+    9 on a rebuilt host.
 
 ## Verification
 
@@ -102,6 +106,6 @@ unattended-upgrades`, then Docker Engine and the Compose plugin from Docker's ow
 
 ## Rollback
 
-Nothing here changes data. Running the script again puts every file it owns back as it should be. A wrong value: fix the file and deploy the same commit again. A lost or leaked key:
+Nothing here changes data. Running the script again puts every file it owns back as it should be (not `bin`, once deploys keep it). A wrong value: fix the file and deploy the same commit again. A lost or leaked key:
 remove its `authorized_keys` line, make a new pair (step 4) and replace the GitHub secret. The trial VM can be
 stopped and its data kept; do not delete it without the student's yes.

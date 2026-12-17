@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# bootstrap-host.sh (design 01 §5.4.1 to §5.4.3, docs/runbooks/staging-host.md steps 1 to 3 and 5; B16a): turns a
+# bootstrap-host.sh (design 01 §5.4.1 to §5.4.3, docs/runbooks/staging-host.md steps 5 to 9; B16a): turns a
 # bare Ubuntu 24.04 VM into the staging host, in one idempotent run as root:
 #   sudo infra/scripts/bootstrap-host.sh --deploy-key-file PATH [--admin-key-file PATH]
 # Order: checks (nothing changes before they pass) → packages and Docker's repository (its key must have Docker's
@@ -242,4 +242,4 @@ rm -f "$conf.previous"
 systemctl reload ssh || systemctl reload sshd
 
 log 'bootstrap-host: done. Keep this session open and, in a second terminal, sign in as admin (and check that'
-log 'deploy gets no shell) before closing it. Next: the environment file of the host (runbook step 7), then dns-update.sh and preflight.sh.'
+log 'deploy gets no shell) before closing it. Next: the environment file of the host (runbook step 11), then dns-update.sh and preflight.sh.'

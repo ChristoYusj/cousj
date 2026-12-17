@@ -715,10 +715,10 @@ describe('gen-secrets.sh (01 §6.4)', () => {
   });
 });
 
-// bootstrap-host.sh (01 §5.4.1 to §5.4.3, runbook steps 1 to 3 and 5; B16a). It runs as root on a real host, so
+// bootstrap-host.sh (01 §5.4.1 to §5.4.3, runbook steps 5 to 9; B16a). It runs as root on a real host, so
 // the tests run it against a scratch folder (COUSJ_ROOT, COUSJ_HOST_PREFIX for /etc and /home) with stub commands
 // first on PATH: nothing real is installed, started or written outside the scratch folder.
-describe('bootstrap-host.sh (01 §5.4; runbook steps 1 to 3, 5)', { timeout: RUN_MS }, () => {
+describe('bootstrap-host.sh (01 §5.4; runbook steps 5 to 9)', { timeout: RUN_MS }, () => {
   const KEY = 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIJQOqfxOrX6SkIPem6S5tDVNaqtogy5DHTG/44v3RNsM';
   const FINGERPRINT = '9DC858229FC7DD38854AE2D88D81803C0EBFCD88';
   const SENTINEL = 'sentinel-secret-value-do-not-print-9f3a';
@@ -1085,7 +1085,7 @@ if [ "$1" = -nG ]; then echo "\${FAKE_GROUPS:-deploy}"; exit 0; fi
     expect(result.status).toBe(0);
   });
 
-  it('is the runbook: its steps 1 to 3 and 5 and the timer point at the script', () => {
+  it('is the runbook: its steps 5 to 9 and the timer point at the script', () => {
     const runbook = read('docs/runbooks/staging-host.md');
     expect(runbook).toContain('infra/scripts/bootstrap-host.sh --deploy-key-file');
     expect(runbook).not.toMatch(/--provider/);
