@@ -8,7 +8,8 @@
 // getMyRecentCampuses); B25 adds the push token writes (registerPushToken, unregisterPushToken); B28 the active
 // campuses, the publish write, the driver's trip page and the live-location grant (listCampuses, publishTrip,
 // getTrip, recordConsent); B31 the requester's trip page and the request writes (createRideRequest,
-// withdrawRideRequest); B19 the console's staff calls (adminWhoami, adminSessionStart).
+// withdrawRideRequest); B19 the console's staff calls (adminWhoami, adminSessionStart); B27 the pin picker's check
+// (quotePin).
 import { createClient as createSupabaseClient } from '@supabase/supabase-js';
 
 export type {
@@ -170,10 +171,14 @@ export {
   type CreateRideRequestInput,
   type RideRequestClient,
 } from './src/ride-requests.ts';
+export type { PinQuotePlace } from '@cousj/schemas';
 export {
   quoteInsert,
+  quotePin,
   quotePublish,
   type InsertQuote,
+  type PinQuote,
+  type PinQuoteInput,
   type PublishQuote,
   type PublishQuoteInput,
   type TripQuoteClient,

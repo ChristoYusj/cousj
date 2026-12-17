@@ -1,5 +1,5 @@
 {
-  "//": "Design 09 §2.5: the base with the DOM and JSX (06 §3.1); the .mjs build scripts are type-checked from their JSDoc. allowImportingTsExtensions (B18b): the shared packages are Node-style TypeScript whose relative imports end in .ts, as in the app. `pnpm typecheck` runs it with --noEmit.",
+  "//": "Design 09 §2.5: the base with the DOM and JSX (06 §3.1); the .mjs build scripts are type-checked from their JSDoc. allowImportingTsExtensions (B18b): the shared packages are Node-style TypeScript whose relative imports end in .ts, as in the app. `pnpm typecheck` runs it with --noEmit. e2e (B18b): the Playwright specs.",
   "extends": "@cousj/config/tsconfig.base.json",
   "compilerOptions": {
     "jsx": "react-jsx",
@@ -9,6 +9,6 @@
     "checkJs": true,
     "allowImportingTsExtensions": true
   },
-  "include": ["src", "scripts", "*.ts"],
+  "include": ["src", "scripts", "e2e", "*.ts"],
   "exclude": ["node_modules", "dist"]
 }

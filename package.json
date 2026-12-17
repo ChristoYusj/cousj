@@ -29,6 +29,7 @@
     "mobile:dev": "node tools/expo.ts development start --dev-client --localhost",
     "android:device": "node tools/expo.ts development run:android --variant debug",
     "e2e:android": "node tools/e2e-android.ts",
+    "e2e:console": "node tools/e2e-console.ts",
     "mobile:bundle": "node tools/expo.ts staging export --platform android --output-dir ../../node_modules/.cache/mobile-export",
     "console:dev": "pnpm --filter @cousj/console dev",
     "console:build": "pnpm --filter @cousj/console build",
