@@ -172,9 +172,9 @@ select is(pg_temp.try('U-PIN', '{"p_expected_price_minor": "500"}'), 'invalid_in
 select is(pg_temp.try('U-PIN', '{"p_trip_id": "gen_random_uuid()"}'), 'not_found', 'an unknown trip');
 select is(pg_temp.try('U-PIN', '{"p_trip_id": "null"}'), 'not_found', 'no trip');
 select is(pg_temp.try('U-DRV'), 'invalid_input own_trip', 'the driver cannot ask for a seat on its own trip (05 §4.4; round 1)');
-select is(pg_temp.try('U-BLK'), 'not_found', 'a member the driver blocked: not_found, the block never revealed (T-RQ-4)');
+select is(pg_temp.try('U-BLK'), 'not_found', 'T-BLK-03: a member the driver blocked: not_found, the block never revealed (T-RQ-4)');
 insert into public.blocks (blocker_id, blocked_id) values (pg_temp.uid('U-PAST'), pg_temp.uid('U-DRV'));
-select is(pg_temp.try('U-PAST'), 'not_found', 'nor a member who blocked the driver');
+select is(pg_temp.try('U-PAST'), 'not_found', 'T-BLK-03: nor a member who blocked the driver');
 delete from public.blocks where blocker_id = pg_temp.uid('U-PAST');
 create temp table cx as select pg_temp.trip('U-PIN', now() + interval '3 days', 'cancelled') as id;
 select is(pg_temp.try('U-UNR', jsonb_build_object('p_trip_id', quote_literal((select id from cx)))), 'not_found', 'a cancelled trip');

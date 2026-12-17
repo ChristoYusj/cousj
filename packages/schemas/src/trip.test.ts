@@ -33,9 +33,38 @@ describe('parsePublishedTrip', () => {
       { ...answer, first_departure_at: 'tomorrow' },
       { ...answer, series_id: 'series-1' },
       { trip_ids: [TRIP], first_departure_at: answer.first_departure_at },
+      // A one-off publish has its one trip and its departure.
+      { ...answer, first_departure_at: null },
+      { ...answer, trip_ids: [TRIP, DRIVER] },
+      // A departure with no trip, or a trip with no departure, is not an answer of the server.
+      { series_id: CAMPUS, trip_ids: [], first_departure_at: answer.first_departure_at },
+      { series_id: CAMPUS, trip_ids: [TRIP], first_departure_at: null },
+      // One trip per date: the same trip twice is not an answer.
+      { series_id: CAMPUS, trip_ids: [TRIP, TRIP], first_departure_at: answer.first_departure_at },
     ]) {
       expect(parsePublishedTrip(bad)).toBeNull();
     }
+  });
+
+  // B29 P3b: a weekly repeat names its series; its trips are the dates inside the horizon, which may be none.
+  it('reads a weekly publish: the series, its trips and the first departure', () => {
+    expect(
+      parsePublishedTrip({
+        series_id: CAMPUS,
+        trip_ids: [TRIP, DRIVER],
+        first_departure_at: '2026-12-21T05:25:00+00:00',
+      }),
+    ).toEqual({
+      seriesId: CAMPUS,
+      tripIds: [TRIP, DRIVER],
+      firstDepartureAt: '2026-12-21T05:25:00+00:00',
+    });
+  });
+
+  it('reads a series that starts later: no trip yet and no first departure', () => {
+    expect(
+      parsePublishedTrip({ series_id: CAMPUS, trip_ids: [], first_departure_at: null }),
+    ).toEqual({ seriesId: CAMPUS, tripIds: [], firstDepartureAt: null });
   });
 });
 

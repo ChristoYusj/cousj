@@ -4,7 +4,13 @@
 // an id that is not a UUID is notFound with no call. A read left behind (another id, the page gone) is
 // aborted and its answer dropped. refetch() reads again and keeps the shown trip until the new answer comes
 // (after a request is sent or withdrawn, B31); an error stays, retrying, until then (07 ErrorState).
-import { getTrip, type DriverTrip, type RequesterTrip, type RpcResult } from '@cousj/api-client';
+import {
+  getTrip,
+  type DriverTrip,
+  type PassengerTrip,
+  type RequesterTrip,
+  type RpcResult,
+} from '@cousj/api-client';
 import { useCallback, useEffect, useState } from 'react';
 import type { AppError } from '../../lib/errors';
 import { getSupabase } from '../../lib/supabase';
@@ -15,7 +21,7 @@ export type TripQuery =
   | { status: 'loading' }
   | { status: 'notFound' }
   | { status: 'error'; error: AppError; retrying: boolean }
-  | { status: 'ready'; trip: DriverTrip | RequesterTrip };
+  | { status: 'ready'; trip: DriverTrip | PassengerTrip | RequesterTrip };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const FAILED: TripQuery = {
@@ -24,7 +30,7 @@ const FAILED: TripQuery = {
   retrying: false,
 };
 
-function tripQuery(result: RpcResult<DriverTrip | RequesterTrip>): TripQuery {
+function tripQuery(result: RpcResult<DriverTrip | PassengerTrip | RequesterTrip>): TripQuery {
   if (result.error === null) return { status: 'ready', trip: result.data };
   if (result.error.code === 'not_found') return { status: 'notFound' };
   return { status: 'error', error: result.error, retrying: false };

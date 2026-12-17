@@ -172,10 +172,13 @@ export type {
 export {
   getTrip,
   listCampuses,
+  publishSeries,
   publishTrip,
   recordConsent,
   withdrawConsent,
   type ConsentClient,
+  type PublishRepeat,
+  type PublishSeriesInput,
   type PublishTripClient,
   type PublishTripInput,
   type TripClient,
@@ -183,7 +186,11 @@ export {
 // B31: the requester's trip page (through getTrip) and the request writes.
 // B33 part 2: the request reads for M13 and M29.
 export type {
+  MyBooking,
   MyRideRequest,
+  PassengerTrip,
+  PassengerTripPerson,
+  PassengerTripStop,
   RequesterTrip,
   RequesterTripEnd,
   RideRequestAccepted,
