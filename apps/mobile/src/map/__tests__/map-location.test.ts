@@ -158,4 +158,25 @@ describe('locateMe', () => {
     });
     await expect(locateMe(p, explain)).resolves.toMatchObject({ approximate: true });
   });
+
+  it('shares one OS request with the map’s open-time ask, so Android is never asked twice at once', async () => {
+    let release: (granted: boolean) => void = () => undefined;
+    let requests = 0;
+    const { p, explain } = ports({
+      check: () => Promise.resolve(false),
+      request: () => {
+        requests += 1;
+        return new Promise<boolean>((resolve) => (release = resolve));
+      },
+    });
+    const open = locationOnMapOpen(p, explain);
+    const tap = locateMe(p, explain);
+    for (let i = 0; i < 20; i += 1) await Promise.resolve();
+    release(true);
+    await expect(Promise.all([open, tap])).resolves.toMatchObject([
+      'granted',
+      { kind: 'found', fresh: true },
+    ]);
+    expect(requests).toBe(1);
+  });
 });

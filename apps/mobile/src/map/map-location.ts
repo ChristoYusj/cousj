@@ -26,6 +26,17 @@ export type MapLocationPorts = {
 
 // Two maps that open together share one answer, so the member sees one prompt.
 const pending = new WeakMap<MapLocationPorts, Promise<MapLocationAccess>>();
+// The OS prompt is one at a time (Android answers a second, overlapping request as denied): asks that reach it
+// together, the map's open and the button, share one request.
+const requesting = new WeakMap<MapLocationPorts, Promise<boolean>>();
+
+function requestOnce(ports: MapLocationPorts): Promise<boolean> {
+  const inFlight = requesting.get(ports);
+  if (inFlight) return inFlight;
+  const answer = ports.request().finally(() => requesting.delete(ports));
+  requesting.set(ports, answer);
+  return answer;
+}
 
 /** The in-app explainer: true once the member taps Continue, false for Not now. */
 export type ExplainLocation = () => Promise<boolean>;
@@ -40,7 +51,7 @@ async function ask(
     // Recorded before the explainer shows, so a crash or a second map never asks twice
     await ports.markAsked();
     if (!(await explain())) return 'refused';
-    if (!(await ports.request())) return 'refused';
+    if (!(await requestOnce(ports))) return 'refused';
     onGranted?.();
     return 'granted';
   } catch {
@@ -79,7 +90,7 @@ export async function locateMe(
     let fresh = false;
     if (!(await ports.check())) {
       if (!(await explain())) return { kind: 'declined' };
-      if (!(await ports.request())) return { kind: 'off' };
+      if (!(await requestOnce(ports))) return { kind: 'off' };
       fresh = true;
     }
     const fix = await ports.position();
