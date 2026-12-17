@@ -164,6 +164,8 @@ describe('parseBlockEffects (get_block_effects)', () => {
     expect(parseBlockEffects({ bookings: [{ ...booking, direction: 'x' }] })).toBeNull();
     expect(parseBlockEffects({ bookings: [{ ...booking, departure_at: 'soon' }] })).toBeNull();
     expect(parseBlockEffects({ bookings: [{ ...booking, trip_id: 3 }] })).toBeNull();
+    expect(parseBlockEffects({ bookings: [{ ...booking, trip_id: 'not-a-uuid' }] })).toBeNull();
+    expect(parseBlockEffects({})).toBeNull();
     expect(parseBlockEffects({ bookings: null })).toBeNull();
     expect(parseBlockEffects([])).toBeNull();
   });
