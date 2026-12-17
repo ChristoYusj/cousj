@@ -58,6 +58,7 @@
     "db:advisors": "node tools/checks/advisors.ts",
     "rls:gen": "node security/rls-gen.ts",
     "db:types": "node tools/db/types.ts",
+    "db:ready": "node tools/db/ready-to-land.ts",
     "realm:gen": "node tools/keycloak/realm.ts",
     "idp:test": "pnpm --filter @cousj/tools exec vitest run --config vitest.idp.config.ts",
     "int:test": "pnpm --filter @cousj/tools exec vitest run --config vitest.int.config.ts"
