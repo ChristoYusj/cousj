@@ -14,6 +14,7 @@ import { ContestsPage } from './ContestsPage';
 
 const t = consoleI18n.t.bind(consoleI18n);
 const AT = new Date(Date.now() - 3 * 3_600_000).toISOString().replace('Z', '+00:00');
+const DETAIL = 'The contest page';
 const TRIP = '2026-12-17T06:30:00+00:00';
 
 function row(n: number, extra: Record<string, unknown> = {}) {
@@ -50,7 +51,7 @@ function setup(answers: (args: Record<string, unknown>) => Answer) {
   const router = createMemoryRouter(
     [
       { path: '/contests', element: <ContestsPage /> },
-      { path: '/contests/:id', element: <p>detail page</p> },
+      { path: '/contests/:id', element: <p>{DETAIL}</p> },
     ],
     { initialEntries: ['/contests'] },
   );
@@ -75,6 +76,12 @@ const ok = (rows: unknown[], next: unknown = null): Answer => ({
 
 afterEach(cleanup);
 
+function rowAt(rows: HTMLElement[], index: number): HTMLElement {
+  const found = rows[index];
+  if (found === undefined) throw new Error(`no row ${String(index)}`);
+  return found;
+}
+
 describe('ContestsPage', () => {
   it('asks for the open queue first and lists each contest with its two parties and a link', async () => {
     const { calls } = setup(() => ok([row(1)]));
@@ -96,14 +103,13 @@ describe('ContestsPage', () => {
     setup(() =>
       ok([row(1, { overdue: true, contester: null }), row(2, { subject: 'conflicting_no_show' })]),
     );
-    const rows = within(await screen.findByRole('table'))
-      .getAllByRole('row')
-      .slice(1);
-    expect(within(rows[0]!).getByText(t('console.contests.overdue'))).toBeTruthy();
-    expect(within(rows[0]!).getByText(t('console.member.deleted'))).toBeTruthy();
-    expect(within(rows[1]!).queryByText(t('console.contests.overdue'))).toBeNull();
+    await screen.findAllByRole('link');
+    const rows = within(screen.getByRole('table')).getAllByRole('row').slice(1);
+    expect(within(rowAt(rows, 0)).getByText(t('console.contests.overdue'))).toBeTruthy();
+    expect(within(rowAt(rows, 0)).getByText(t('console.member.deleted'))).toBeTruthy();
+    expect(within(rowAt(rows, 1)).queryByText(t('console.contests.overdue'))).toBeNull();
     expect(
-      within(rows[1]!).getByRole('link', {
+      within(rowAt(rows, 1)).getByRole('link', {
         name: t('console.contests.subject.conflicting_no_show'),
       }),
     ).toBeTruthy();
@@ -116,15 +122,14 @@ describe('ContestsPage', () => {
         row(2, { subject: 'payment', status: 'archived' }),
       ]),
     );
-    const rows = within(await screen.findByRole('table'))
-      .getAllByRole('row')
-      .slice(1);
-    expect(within(rows[0]!).getByText(t('console.contests.decision.void'))).toBeTruthy();
-    expect(within(rows[0]!).getByText(t('console.contests.status.decided'))).toBeTruthy();
+    await screen.findAllByRole('link');
+    const rows = within(screen.getByRole('table')).getAllByRole('row').slice(1);
+    expect(within(rowAt(rows, 0)).getByText(t('console.contests.decision.void'))).toBeTruthy();
+    expect(within(rowAt(rows, 0)).getByText(t('console.contests.status.decided'))).toBeTruthy();
     expect(
-      within(rows[1]!).getByRole('link', { name: t('console.contests.subject.payment') }),
+      within(rowAt(rows, 1)).getByRole('link', { name: t('console.contests.subject.payment') }),
     ).toBeTruthy();
-    expect(within(rows[1]!).getByText(t('console.contests.status.unknown'))).toBeTruthy();
+    expect(within(rowAt(rows, 1)).getByText(t('console.contests.status.unknown'))).toBeTruthy();
   });
 
   it('asks again with the chosen filters, every status as a JSON null', async () => {
@@ -155,12 +160,11 @@ describe('ContestsPage', () => {
       args['p_cursor'] === undefined ? ok([row(1)], cursor) : ok([]),
     );
     await screen.findByRole('table');
-    await waitFor(() =>
+    await waitFor(() => {
       expect(
-        (screen.getByRole('button', { name: t('console.table.next') }) as HTMLButtonElement)
-          .disabled,
-      ).toBe(false),
-    );
+        screen.getByRole('button', { name: t('console.table.next') }).hasAttribute('disabled'),
+      ).toBe(false);
+    });
     fireEvent.click(screen.getByRole('button', { name: t('console.table.next') }));
     expect(await screen.findByText(t('console.contests.empty'))).toBeTruthy();
     expect(calls.at(-1)).toMatchObject({ p_cursor: cursor });
