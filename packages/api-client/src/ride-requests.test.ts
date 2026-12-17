@@ -5,7 +5,9 @@
 // no price (X3), no scope (B37), no passenger pin (B32).
 import { describe, expect, it } from 'vitest';
 import {
+  acceptRideRequest,
   createRideRequest,
+  declineRideRequest,
   getTrip,
   withdrawRideRequest,
   type CreateRideRequestInput,
@@ -195,6 +197,156 @@ describe('withdrawRideRequest', () => {
   it("keeps the server's refusal", async () => {
     const { client } = rpcClient(refused('invalid_state', 409, { field: 'status' }));
     const result = await withdrawRideRequest(
+      client,
+      { requestId: REQUEST, clientRequestId: IDEMPOTENCY },
+      new AbortController().signal,
+    );
+    expect(result.error).toMatchObject({ code: 'invalid_state' });
+  });
+});
+
+const QUOTE = '6b5c4d3e-2f1a-4b0c-9d8e-7f6a5b4c3d2e';
+const BOOKING = '5a4b3c2d-1e0f-4a9b-8c7d-6e5f4a3b2c1d';
+
+describe('acceptRideRequest', () => {
+  it('sends the request, the quote, the late-risk answer and a key, and nothing else', async () => {
+    const { client, sent } = rpcClient(
+      ok({ outcome: 'accepted', booking_id: BOOKING, price_locked_minor: null }),
+    );
+    const signal = new AbortController().signal;
+    const result = await acceptRideRequest(
+      client,
+      { requestId: REQUEST, routeQuoteId: QUOTE, ackLateRisk: true, clientRequestId: IDEMPOTENCY },
+      signal,
+    );
+    expect(sent).toEqual([
+      {
+        name: 'accept_ride_request',
+        args: {
+          p_request_id: REQUEST,
+          p_route_quote_id: QUOTE,
+          p_ack_late_risk: true,
+          p_client_request_id: IDEMPOTENCY,
+        },
+        signal,
+      },
+    ]);
+    expect(result).toEqual({
+      data: { outcome: 'accepted', bookingId: BOOKING, priceLockedMinor: null },
+      error: null,
+    });
+  });
+
+  it('sends no price and no fuel figure, whatever the caller passes in', async () => {
+    const { client, sent } = rpcClient(ok({ outcome: 'expired' }));
+    const input = {
+      requestId: REQUEST,
+      routeQuoteId: QUOTE,
+      ackLateRisk: false,
+      clientRequestId: IDEMPOTENCY,
+      price: 1,
+      fuel: 2,
+    };
+    await acceptRideRequest(client, input, new AbortController().signal);
+    expect(Object.keys(sent[0]?.args as object).sort()).toEqual([
+      'p_ack_late_risk',
+      'p_client_request_id',
+      'p_request_id',
+      'p_route_quote_id',
+    ]);
+  });
+
+  it('reads an expired request and an unavailable passenger as outcomes, not errors', async () => {
+    for (const outcome of ['expired', 'unavailable'] as const) {
+      const { client } = rpcClient(ok({ outcome }));
+      const result = await acceptRideRequest(
+        client,
+        {
+          requestId: REQUEST,
+          routeQuoteId: QUOTE,
+          ackLateRisk: false,
+          clientRequestId: IDEMPOTENCY,
+        },
+        new AbortController().signal,
+      );
+      expect(result).toEqual({ data: { outcome }, error: null });
+    }
+  });
+
+  it('hands back route_changed, quote_expired and the other refusals as codes', async () => {
+    const codes = [
+      [409, 'route_changed'],
+      [409, 'quote_expired'],
+      [409, 'seat_unavailable'],
+      [409, 'booking_conflict'],
+      [409, 'late_risk_not_acknowledged'],
+      [409, 'invalid_state'],
+      [404, 'not_found'],
+    ] as const;
+    for (const [status, code] of codes) {
+      const { client } = rpcClient(refused(code, status, {}));
+      const result = await acceptRideRequest(
+        client,
+        {
+          requestId: REQUEST,
+          routeQuoteId: QUOTE,
+          ackLateRisk: false,
+          clientRequestId: IDEMPOTENCY,
+        },
+        new AbortController().signal,
+      );
+      expect(result.data).toBeNull();
+      expect(result.error).toMatchObject({ code });
+    }
+  });
+
+  it('turns a malformed answer into the unknown error', async () => {
+    const { client } = rpcClient(ok({ outcome: 'accepted' }));
+    const result = await acceptRideRequest(
+      client,
+      { requestId: REQUEST, routeQuoteId: QUOTE, ackLateRisk: false, clientRequestId: IDEMPOTENCY },
+      new AbortController().signal,
+    );
+    expect(result).toEqual({ data: null, error: { code: 'unknown', params: {}, hint: null } });
+  });
+});
+
+describe('declineRideRequest', () => {
+  it('sends the request and the key, and reads each status', async () => {
+    for (const status of ['declined', 'expired', 'cancelled'] as const) {
+      const { client, sent } = rpcClient(ok({ request_id: REQUEST, status }));
+      const signal = new AbortController().signal;
+      const result = await declineRideRequest(
+        client,
+        { requestId: REQUEST, clientRequestId: IDEMPOTENCY },
+        signal,
+      );
+      expect(sent).toEqual([
+        {
+          name: 'decline_ride_request',
+          args: { p_request_id: REQUEST, p_client_request_id: IDEMPOTENCY },
+          signal,
+        },
+      ]);
+      expect(result).toEqual({ data: { requestId: REQUEST, status }, error: null });
+    }
+  });
+
+  it('refuses the answer for another request', async () => {
+    const { client } = rpcClient(
+      ok({ request_id: '1b2c3d4e-5f6a-4b7c-8d9e-0f1a2b3c4d5e', status: 'declined' }),
+    );
+    const result = await declineRideRequest(
+      client,
+      { requestId: REQUEST, clientRequestId: IDEMPOTENCY },
+      new AbortController().signal,
+    );
+    expect(result).toEqual({ data: null, error: { code: 'unknown', params: {}, hint: null } });
+  });
+
+  it("keeps the server's refusal", async () => {
+    const { client } = rpcClient(refused('invalid_state', 409, { state: 'accepted' }));
+    const result = await declineRideRequest(
       client,
       { requestId: REQUEST, clientRequestId: IDEMPOTENCY },
       new AbortController().signal,
