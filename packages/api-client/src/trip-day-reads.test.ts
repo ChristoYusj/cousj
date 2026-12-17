@@ -177,4 +177,25 @@ describe('getTripWrapUp', () => {
     );
     expect(early.error).toMatchObject({ code: 'invalid_state', params: { state: 'scheduled' } });
   });
+
+  it('matches the trip id whatever its letter case, on either side', async () => {
+    const asked = await getTripWrapUp(
+      rpcClient(ok(wrapUp())).client,
+      TRIP.toUpperCase(),
+      new AbortController().signal,
+    );
+    expect(asked.error).toBeNull();
+    const answered = await getTripWrapUp(
+      rpcClient(ok(wrapUp({ trip_id: TRIP.toUpperCase() }))).client,
+      TRIP,
+      new AbortController().signal,
+    );
+    expect(answered.error).toBeNull();
+    const stopsAnswered = await getNavigationStops(
+      rpcClient(ok(stops({ trip_id: TRIP.toUpperCase() }))).client,
+      TRIP,
+      new AbortController().signal,
+    );
+    expect(stopsAnswered.error).toBeNull();
+  });
 });

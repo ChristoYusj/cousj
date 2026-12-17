@@ -213,4 +213,34 @@ describe('parseTripWrapUp (get_trip_wrap_up)', () => {
     );
     expect(parseTripWrapUp(wrapUp({ bookings: nine }))).toBeNull();
   });
+
+  it('reads the offset form Postgres sends, and keeps only an arrival’s two keys', () => {
+    const read = parseTripWrapUp(
+      wrapUp({
+        arrived_at: '2026-12-18T08:10:00.123456+02:00',
+        bookings: [
+          seat({ arrival: { at: '2026-12-18T06:10:00+00:00', source: 'cron', extra: 1 } }),
+        ],
+      }),
+    );
+    expect(read?.arrivedAt).toBe('2026-12-18T08:10:00.123456+02:00');
+    expect(read?.bookings[0]?.arrival).toEqual({ at: '2026-12-18T06:10:00+00:00', source: 'cron' });
+  });
+
+  it('refuses a no-show mark whose instant is not an instant', () => {
+    const mark = { by: 'driver', at: 'soon', contest_until: null, status: 'pending' };
+    expect(parseTripWrapUp(wrapUp({ bookings: [seat({ no_show: mark })] }))).toBeNull();
+  });
+});
+
+describe('parseNavigationStops (bounds)', () => {
+  it('refuses a coordinate past either bound, and a sequence that is not a whole number from 0', () => {
+    expect(parseNavigationStops(stops({ stops: [stop({ lat: -91 })] }))).toBeNull();
+    expect(parseNavigationStops(stops({ stops: [stop({ lng: 181 })] }))).toBeNull();
+    expect(parseNavigationStops(stops({ stops: [stop({ seq: -1 })] }))).toBeNull();
+    expect(parseNavigationStops(stops({ stops: [stop({ seq: 1.5 })] }))).toBeNull();
+    expect(
+      parseNavigationStops(stops({ stops: [stop({ lat: -90, lng: 180, seq: 0 })] })),
+    ).not.toBeNull();
+  });
 });
