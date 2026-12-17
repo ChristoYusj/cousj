@@ -228,6 +228,8 @@
   "live.consent.accept": "Share my location",
   "live.consent.body.a11y": "About live location",
   "live.consent.title": "Live location while you drive",
+  "live.service.body": "Until you arrive (2 hours at most). Tap to open the trip.",
+  "live.service.title": "Sharing your location with your passengers",
   "person.actions.block": "Block",
   "person.actions.report": "Report",
   "person.drivesThisTrip": "Drives this trip every {{days}}",
