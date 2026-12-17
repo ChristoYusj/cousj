@@ -223,8 +223,12 @@ grant execute on function public.admin_escalate_report(uuid, text) to authentica
 comment on function public.admin_escalate_report(uuid, text) is
   'Escalates an in_review report to the admins (06 §9.3, §12): moderator or admin with MFA, a reason of 10 to 500 characters, never the report''s target or another party; every admin who is no party gets staff.report_escalated; audited report.escalate.';
 
--- 06 §9.3 Reopen: an admin brings an actioned or dismissed report back to in_review, with a reason. The closing is
--- cleared (the earlier decision stays in its audit row); the assignee is kept. The legal hold is not touched.
+-- 06 §9.3 Reopen: an admin brings an actioned or dismissed report back, with a reason: to in_review, or to escalated
+-- when it was escalated before it closed ("from then only an admin decides", 06 §9.3; Opus critique, round 1: a
+-- reopened escalated case must not fall back to any moderator). Whether it was ever escalated is read from the trail
+-- (a report.escalate row): no RPC takes a report out of escalated except to close it, and a reopen returns it there,
+-- so once escalated it stays an admin's. The closing is cleared (the earlier decision stays in its audit row); the
+-- assignee is kept. The legal hold is not touched.
 create function public.admin_reopen_report(p_report_id uuid, p_reason text) returns jsonb
 language plpgsql volatile security definer set search_path = ''
 as $$
@@ -232,6 +236,7 @@ declare
   v_actor constant uuid := private.require_staff('admin');
   v_reason constant text := private.require_reason(p_reason);
   v_report public.reports;
+  v_to public.report_status;
 begin
   select r.* into v_report from public.reports as r where r.id = p_report_id for update;
   if not found then
@@ -244,14 +249,22 @@ begin
       hint = 'errors.invalid_state';
   end if;
 
+  v_to := case when exists (select 1 from private.audit_log as a
+      where a.entity = 'report' and a.entity_id = v_report.id::text and a.action = 'report.escalate')
+    then 'escalated' else 'in_review' end;
+
+  -- Closed to in_review, then on to escalated: each step is an edge of 02's report_status (the reports_status trigger).
   update public.reports as r set status = 'in_review', closed_by = null, closed_at = null, resolution_reason = null
   where r.id = v_report.id;
+  if v_to = 'escalated' then
+    update public.reports as r set status = 'escalated' where r.id = v_report.id;
+  end if;
   perform private.audit(v_actor, 'report.reopen', 'report', v_report.id::text,
-    jsonb_build_object('status', jsonb_build_array(v_report.status, 'in_review')), v_reason);
+    jsonb_build_object('status', jsonb_build_array(v_report.status, v_to)), v_reason);
   return private.report_action_dto(v_report.id);
 end;
 $$;
 revoke all on function public.admin_reopen_report(uuid, text) from public, anon, service_role;
 grant execute on function public.admin_reopen_report(uuid, text) to authenticated;
 comment on function public.admin_reopen_report(uuid, text) is
-  'Reopens an actioned or dismissed report as in_review (06 §9.3): admin with MFA, a reason of 10 to 500 characters, never the report''s target or another party; audited report.reopen.';
+  'Reopens an actioned or dismissed report (06 §9.3): admin with MFA, a reason of 10 to 500 characters, never the report''s target or another party; back to in_review, or to escalated when it was escalated before it closed; audited report.reopen.';

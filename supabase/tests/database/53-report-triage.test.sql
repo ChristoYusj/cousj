@@ -6,7 +6,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(131);
+select plan(144);
 set local search_path = "$user", public, extensions;
 
 create function pg_temp.uid(p_code text) returns uuid
@@ -104,6 +104,10 @@ $$;
 insert into public.user_roles (user_id, role, granted_by, reason) values
   (pg_temp.uid('U-PAST'), 'moderator', pg_temp.uid('ADM'), 'a second moderator for the triage tests'),
   (pg_temp.uid('U-PIN'), 'admin', pg_temp.uid('ADM'), 'a second admin for the triage tests');
+-- A suspended and a banned member who still hold a staff role (a sanction does not delete the role row): they hold no power.
+insert into public.user_roles (user_id, role, granted_by, reason) values
+  (pg_temp.uid('U-SUS'), 'moderator', pg_temp.uid('ADM'), 'a suspended moderator, for the triage tests'),
+  (pg_temp.uid('U-BAN'), 'admin', pg_temp.uid('ADM'), 'a banned admin, for the triage tests');
 select set_config('app.staff_mfa_required', 'off', true);
 
 -- ================================================================================================================
@@ -347,6 +351,26 @@ select is(pg_temp.reopen('ADM', 'a3900000-0000-4000-8000-000000000234') ->> 'sta
 select is(pg_temp.dismiss('ADM', 'a3900000-0000-4000-8000-000000000234') ->> 'status', 'dismissed', 'and dismissed a third time');
 select is(pg_temp.notes('U-INV', 'report.closed'), 2::bigint, 'each dismissal tells the reporter (a repeat never swallows the next)');
 
+-- A reopened escalated report goes back to the admins (06 §9.3: from escalation on, only an admin decides).
+select pg_temp.rep(35, 'in_review', 'MOD', 'U-INV', 'U-UNR');
+select is(pg_temp.escalate('MOD', 'a3900000-0000-4000-8000-000000000235') ->> 'status', 'escalated', 'an escalated report (set-up)');
+select is(pg_temp.dismiss('ADM', 'a3900000-0000-4000-8000-000000000235') ->> 'status', 'dismissed', 'dismissed by an admin');
+select is(pg_temp.reopen('ADM', 'a3900000-0000-4000-8000-000000000235') ->> 'status', 'escalated',
+  'reopened: it is escalated again, not in_review');
+select is(pg_temp.audit_row('report.reopen', 'a3900000-0000-4000-8000-000000000235') -> 'diff',
+  jsonb_build_object('status', jsonb_build_array('dismissed', 'escalated')), 'the audit row says so');
+select is(pg_temp.dismiss('U-PAST', 'a3900000-0000-4000-8000-000000000235') ->> 'message', 'forbidden',
+  'a moderator cannot dismiss it again');
+select is(pg_temp.dismiss('ADM', 'a3900000-0000-4000-8000-000000000235') ->> 'status', 'dismissed', 'an admin can');
+select is(pg_temp.reopen('ADM', 'a3900000-0000-4000-8000-000000000235') ->> 'status', 'escalated', 'and the next reopening is escalated too');
+select is(pg_temp.state('a3900000-0000-4000-8000-000000000235') - 'resolution_reason',
+  jsonb_build_object('status', 'escalated', 'assigned_to', pg_temp.uid('MOD'), 'closed_by', null, 'closed', false),
+  'the closing is cleared and the assignee kept');
+-- A report that was never escalated reopens to in_review, even when another report was.
+select pg_temp.rep(36, 'dismissed', 'MOD', 'U-INV', 'U-UNR');
+select is(pg_temp.reopen('ADM', 'a3900000-0000-4000-8000-000000000236') ->> 'status', 'in_review', 'a never-escalated report reopens to in_review');
+select is(pg_temp.dismiss('U-PAST', 'a3900000-0000-4000-8000-000000000236') ->> 'status', 'dismissed', 'and a moderator may dismiss it');
+
 -- ================================================================================================================
 -- 5. Parties and self-actions are refused by every RPC (06 §5.3): the target is a self-action, the reporter, the
 -- trip's driver and a passenger of the trip are involved parties. Nothing changes, nothing is audited or sent.
@@ -434,7 +458,10 @@ select is(pg_temp.run_as('MOD', $$select public.admin_dismiss_report('a3900000-0
 select is(pg_temp.run_as('ADM', $$select public.admin_reopen_report('a3900000-0000-4000-8000-000000000290', 'New evidence came in later.')$$, true)
   ->> 'message', 'mfa_required', 'so is an admin');
 select is(pg_temp.run_as('U-SUS', $$select public.admin_escalate_report('a3900000-0000-4000-8000-000000000290', 'Needs an admin to look at it.')$$)
-  ->> 'message', 'forbidden', 'a suspended member holds no staff power');
+  ->> 'message', 'forbidden', 'a suspended moderator holds no staff power');
+select is(pg_temp.dismiss('U-SUS', 'a3900000-0000-4000-8000-000000000290') ->> 'message', 'forbidden', 'nor can they dismiss');
+select is(pg_temp.assign('U-SUS', 'a3900000-0000-4000-8000-000000000290', pg_temp.uid('U-SUS')::text) ->> 'message', 'forbidden', 'or take a report');
+select is(pg_temp.reopen('U-BAN', 'a3900000-0000-4000-8000-000000000290') ->> 'message', 'forbidden', 'a banned admin cannot reopen');
 select is(pg_temp.run_as('anon', $$select public.admin_assign_report('a3900000-0000-4000-8000-000000000290', null)$$) ->> 'state',
   '42501', 'anon cannot call it');
 select is(pg_temp.state('a3900000-0000-4000-8000-000000000290') ->> 'status', 'in_review', 'the report is as it was');
