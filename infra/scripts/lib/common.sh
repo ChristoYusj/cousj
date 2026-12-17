@@ -31,7 +31,7 @@ env_lint() {
   local -i n=0 bad=0
   local line name value inner label why
   local re_line='^([A-Z][A-Z0-9_]*)=(.*)$' re_export='^export[[:space:]]+([A-Z][A-Z0-9_]*)=' re_single="^'([^']*)'\$"
-  local re_double='^"([^"]*)"$' re_print='^[[:print:]]*$' re_graph='^[[:graph:]]*$'
+  local backtick='`' re_double='^"([^"]*)"$' re_print='^[[:print:]]*$' re_graph='^[[:graph:]]*$'
   complain() {
     bad=1
     printf 'env_lint: line %d%s: %s\n' "$n" "$label" "$why" >&2
@@ -75,11 +75,11 @@ env_lint() {
       [[ "$inner" =~ $re_print && "$inner" != *\\* ]] && continue
     elif [[ "$value" =~ $re_double ]]; then
       inner="${BASH_REMATCH[1]}"
-      [[ "$inner" =~ $re_print && "$inner" != *[\$\\\`]* ]] && continue
-    elif [[ "$value" =~ $re_graph && "$value" != *[\#\$\"\'\\]* ]]; then
+      [[ "$inner" =~ $re_print && "$inner" != *\$* && "$inner" != *\\* && "$inner" != *"$backtick"* ]] && continue
+    elif [[ "$value" =~ $re_graph && "$value" != *\#* && "$value" != *\$* && "$value" != *\"* && "$value" != *\'* && "$value" != *\\* ]]; then
       continue
     fi
-    why="the value is not allowed: no space, #, \$, quote or backslash unless it is wholly in single quotes (JSON, spaces), on one line, with no ' inside"
+    why="the value is not allowed: no space, #, \$, quote or backslash unless it is wholly in single quotes (JSON, spaces; no ' or backslash inside) or in double quotes (no \", \$, backslash or backtick inside), on one line"
     complain
   done <"$ENV_FILE"
   return "$bad"
