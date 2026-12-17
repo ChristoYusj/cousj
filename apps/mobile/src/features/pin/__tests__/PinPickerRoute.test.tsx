@@ -3,8 +3,10 @@
 import type { Campus } from '@cousj/api-client';
 import type { Ref } from 'react';
 import { act, fireEvent, screen } from '@testing-library/react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Linking } from 'react-native';
 import { takePinResult } from '../../../lib/pin-result';
+import { setPinStart } from '../pin-start';
 import { renderWithI18n, visibleTexts } from '../../../test/render';
 import { PinPickerRoute } from '../screens/PinPickerRoute';
 
@@ -14,8 +16,12 @@ type Answer = { data: unknown; error: unknown; response?: Response };
 const mockCalls: Call[] = [];
 let mockRespond: (call: Call) => Promise<Answer>;
 const mockBack = jest.fn<undefined, []>();
+const mockDismissTo = jest.fn<undefined, [string]>();
 const mockEaseTo = jest.fn();
 const mockOpenSettings = jest.fn(() => Promise.resolve());
+const mockRpcs: { name: string; args: unknown }[] = [];
+/** How many of the next consent calls fail. */
+const mockConsentFailures = { remaining: 0 };
 /** The phone's location, as the map's ports see it. */
 const mockLoc = {
   asked: true,
@@ -30,6 +36,9 @@ const mockLoc = {
 let mockParams: Record<string, string> = {};
 let mockCampuses: { status: 'ready'; campuses: Campus[] } | { status: 'loading' };
 
+jest.mock('@react-native-async-storage/async-storage', () =>
+  jest.requireActual<object>('@react-native-async-storage/async-storage/jest/async-storage-mock'),
+);
 jest.mock('../../../map/map-location-ports', () => ({
   platformLocationPorts: {
     wasAsked: () => Promise.resolve(mockLoc.asked),
@@ -62,6 +71,19 @@ jest.mock('../../../map/map-config', () => ({
 }));
 jest.mock('../../../lib/supabase', () => ({
   getSupabase: () => ({
+    rpc: (name: string, args: unknown) => {
+      mockRpcs.push({ name, args });
+      const failing = mockConsentFailures.remaining > 0;
+      mockConsentFailures.remaining = Math.max(0, mockConsentFailures.remaining - 1);
+      return {
+        abortSignal: () =>
+          Promise.resolve(
+            failing
+              ? { data: null, error: { message: 'Failed to fetch' } }
+              : { data: { purpose: 'location_pin', action: 'grant', recorded: true }, error: null },
+          ),
+      };
+    },
     functions: {
       invoke: (name: string, options: { body: Record<string, unknown>; signal: AbortSignal }) => {
         const call = { name, body: options.body, signal: options.signal };
@@ -76,7 +98,7 @@ jest.mock('../../campuses', () => ({
 }));
 jest.mock('expo-router', () => ({
   ...jest.requireActual<object>('expo-router'),
-  useRouter: () => ({ back: mockBack }),
+  useRouter: () => ({ back: mockBack, dismissTo: mockDismissTo }),
   useLocalSearchParams: () => mockParams,
 }));
 
@@ -139,7 +161,10 @@ beforeEach(() => {
   jest.useFakeTimers();
   mockCalls.length = 0;
   mockBack.mockClear();
+  mockDismissTo.mockClear();
   mockEaseTo.mockClear();
+  mockRpcs.length = 0;
+  mockConsentFailures.remaining = 0;
   Object.assign(mockLoc, {
     asked: true,
     granted: true,
@@ -151,6 +176,9 @@ beforeEach(() => {
   mockRespond = () => Promise.resolve(answer());
   takePinResult('departure');
   takePinResult('pickup');
+  setPinStart('departure', null);
+  setPinStart('pickup', null);
+  return AsyncStorage.clear();
 });
 afterEach(() => {
   jest.useRealTimers();
@@ -274,7 +302,7 @@ describe('the link and the rest of the screen', () => {
 });
 
 const USE = () => screen.getByRole('button', { name: 'Use my location' });
-const press = async (name: string) => {
+const press = async (name: string | RegExp) => {
   await fireEvent.press(screen.getByRole('button', { name }));
   await settle();
   await settle();
@@ -292,26 +320,51 @@ describe('Use my location (05 §10.1; 08 L-2)', () => {
     expect(USE()).toBeEnabled();
   });
 
-  it('asks the map for the position when it opens (the one explainer), and the button still works after', async () => {
+  // Review round 1 (M2): a consent that failed, or a permission given in the OS settings, is still recorded.
+  it('records the consent at the first use even with the permission already there, again at the next use if that failed, then no more', async () => {
+    mockConsentFailures.remaining = 1;
+    await open();
+    await fireEvent.press(USE());
+    await settle();
+    await settle();
+    expect(mockRpcs).toHaveLength(1);
+    await fireEvent.press(USE());
+    await settle();
+    await settle();
+    expect(mockRpcs).toHaveLength(2);
+    await fireEvent.press(USE());
+    await settle();
+    await settle();
+    expect(mockRpcs).toHaveLength(2);
+  });
+
+  it('asks the map for the position when it opens (the one explainer), and records the consent once on the first grant', async () => {
     Object.assign(mockLoc, { asked: false, granted: false });
     await open();
     await settle();
     await settle();
     expect(screen.getByTestId('map-location-explainer', HIDDEN)).toBeOnTheScreen();
     await press('Continue');
+    expect(mockRpcs).toEqual([
+      {
+        name: 'record_consent',
+        args: { p_purpose: 'location_pin', p_text_version: 'location_pin@v1', p_action: 'grant' },
+      },
+    ]);
     await fireEvent.press(USE());
     await settle();
     await settle();
-    expect(mockEaseTo).toHaveBeenCalledTimes(1);
+    expect(mockRpcs).toHaveLength(1);
   });
 
-  it('after a refusal at the door, a tap on the button explains again, and centres on a grant', async () => {
+  it('after a refusal at the door, a tap on the button explains again and records the consent on a grant', async () => {
     Object.assign(mockLoc, { asked: true, granted: false });
     await open();
     await fireEvent.press(USE());
     await settle();
     await press('Continue');
     expect(mockEaseTo).toHaveBeenCalledTimes(1);
+    expect(mockRpcs.map((r) => r.name)).toEqual(['record_consent']);
   });
 
   it('says when the position is only approximate, and still centres', async () => {
@@ -338,6 +391,7 @@ describe('Use my location (05 §10.1; 08 L-2)', () => {
       ),
     ).toBeOnTheScreen();
     expect(mockEaseTo).not.toHaveBeenCalled();
+    expect(mockRpcs).toHaveLength(0);
     await press('Open settings');
     expect(mockOpenSettings).toHaveBeenCalledTimes(1);
     await press('Close');
@@ -368,4 +422,98 @@ describe('Use my location (05 §10.1; 08 L-2)', () => {
     expect(sent).not.toContain('33.9,');
     expect(sent).not.toContain('accuracy');
   });
+});
+
+describe('the privacy tip', () => {
+  const HINT = /Choose a nearby corner or landmark/;
+
+  it('is open the first 3 times for a purpose, then the About this point row', async () => {
+    for (let i = 0; i < 3; i += 1) {
+      const view = await open();
+      await settle();
+      await settle();
+      expect(screen.getByText(HINT)).toBeOnTheScreen();
+      await view.unmount();
+    }
+    await open();
+    await settle();
+    await settle();
+    expect(screen.queryByText(HINT)).toBeNull();
+    await press('About this point');
+    expect(screen.getByText(HINT)).toBeOnTheScreen();
+  });
+});
+
+describe('where the map opens', () => {
+  it('opens on the confirmed point the caller held for this purpose, and checks that point', async () => {
+    setPinStart('departure', { lat: 33.97512, lng: 35.61234 });
+    await open();
+    await wait(400);
+    expect(nth(mockCalls, 0).body).toMatchObject({ point: { lat: 33.97512, lng: 35.61234 } });
+  });
+
+  it('takes the held point once, and not for another purpose', async () => {
+    setPinStart('pickup', { lat: 33.97512, lng: 35.61234 });
+    await open();
+    await wait(400);
+    expect(nth(mockCalls, 0).body).toMatchObject({ point: { lat: 33.8938, lng: 35.5018 } });
+  });
+
+  it('never opens on the device position unasked', async () => {
+    await open();
+    await wait(400);
+    expect(nth(mockCalls, 0).body).toMatchObject({ point: { lat: 33.8938, lng: 35.5018 } });
+    expect(mockEaseTo).not.toHaveBeenCalled();
+  });
+});
+
+describe('Try again after a failed check', () => {
+  it('shows Try again for a network failure and asks again for the same point', async () => {
+    mockRespond = (call) =>
+      Promise.resolve(
+        call === mockCalls[0] ? { data: null, error: { message: 'Failed to fetch' } } : answer(),
+      );
+    await open();
+    await wait(400);
+    await settle();
+    expect(screen.getByRole('button', { name: /Try again/ })).toBeOnTheScreen();
+    await press(/Try again/);
+    await wait(400);
+    await settle();
+    expect(mockCalls).toHaveLength(2);
+    expect(nth(mockCalls, 1).body).toEqual(nth(mockCalls, 0).body);
+    expect(screen.getByText('Near Zouk Mosbeh')).toBeOnTheScreen();
+  });
+
+  it('offers no Try again for a refused point', async () => {
+    mockRespond = () => Promise.resolve(refusal('pin_off_road'));
+    await open();
+    await wait(400);
+    await settle();
+    expect(screen.queryByRole('button', { name: /Try again/ })).toBeNull();
+  });
+});
+
+describe('returnTo', () => {
+  it('goes to the app path after Confirm, instead of back', async () => {
+    await open({ ...DEPARTURE, returnTo: '/publish' });
+    await wait(400);
+    await settle();
+    await press('Confirm this point');
+    expect(mockDismissTo).toHaveBeenCalledWith('/publish');
+    expect(mockBack).not.toHaveBeenCalled();
+    expect(takePinResult('departure')).not.toBeNull();
+  });
+
+  it.each(['https://evil.test/x', '//evil.test', 'javascript:alert(1)', '/pin'])(
+    'falls back to going back for %s',
+    async (returnTo) => {
+      await open({ ...DEPARTURE, returnTo });
+      await wait(400);
+      await settle();
+      await press('Confirm this point');
+      expect(mockDismissTo).not.toHaveBeenCalled();
+      expect(mockBack).toHaveBeenCalledTimes(1);
+    },
+  );
 });

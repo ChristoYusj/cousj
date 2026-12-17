@@ -95,6 +95,19 @@ describe('locationOnMapOpen', () => {
   });
 });
 
+describe('locationOnMapOpen: the first grant', () => {
+  it('tells the caller once when the OS grant was given just now, and not when it was already there', async () => {
+    const fresh = jest.fn();
+    const a = ports();
+    await locationOnMapOpen(a.p, a.explain, fresh);
+    expect(fresh).toHaveBeenCalledTimes(1);
+    const later = jest.fn();
+    const b = ports({}, true);
+    await locationOnMapOpen(b.p, b.explain, later);
+    expect(later).not.toHaveBeenCalled();
+  });
+});
+
 // "Use my location" (05 §10.1): foreground, once, never stored or logged.
 describe('locateMe', () => {
   it('with the permission already given, reads the position and shows no explainer', async () => {
@@ -103,13 +116,14 @@ describe('locateMe', () => {
       kind: 'found',
       point: { lat: 33.9, lng: 35.5 },
       approximate: false,
+      fresh: false,
     });
     expect(calls).toEqual(['check', 'position']);
   });
 
-  it('without it, explains and asks', async () => {
+  it('without it, explains, asks, and says the grant is new', async () => {
     const { p, calls, explain } = ports({ check: () => Promise.resolve(false) });
-    await expect(locateMe(p, explain)).resolves.toMatchObject({ kind: 'found' });
+    await expect(locateMe(p, explain)).resolves.toMatchObject({ kind: 'found', fresh: true });
     expect(calls).toEqual(['explain', 'request', 'position']);
   });
 
@@ -159,7 +173,10 @@ describe('locateMe', () => {
     const tap = locateMe(p, explain);
     for (let i = 0; i < 20; i += 1) await Promise.resolve();
     release(true);
-    await expect(Promise.all([open, tap])).resolves.toMatchObject(['granted', { kind: 'found' }]);
+    await expect(Promise.all([open, tap])).resolves.toMatchObject([
+      'granted',
+      { kind: 'found', fresh: true },
+    ]);
     expect(requests).toBe(1);
   });
 });
