@@ -12,6 +12,7 @@ import {
   readFileSync,
   readlinkSync,
   rmSync,
+  statSync,
   symlinkSync,
   writeFileSync,
 } from 'node:fs';
@@ -101,7 +102,7 @@ interface Host {
     script: string,
     args?: string[],
     env?: Record<string, string>,
-    input?: string,
+    input?: string | Buffer,
   ) => { status: number | null; out: string };
 }
 
@@ -1235,3 +1236,284 @@ describe('gen-secrets.sh (01 §6.4)', () => {
     expect(out).toContain('gen-secrets: prints to a terminal only');
   });
 });
+
+/** One member of a crafted console archive (the job sends `tar -C dist -cf - .`; these are the hostile shapes). */
+interface TarEntry {
+  name: string;
+  kind?: 'file' | 'dir' | 'symlink' | 'hardlink' | 'chr' | 'fifo';
+  body?: string;
+  link?: string;
+}
+
+/** A tar archive, built with Python's tarfile so names such as `../x` and `/etc/x` and special members are possible. */
+function makeTar(entries: TarEntry[], gzip = false): Buffer {
+  const script = [
+    'import io, json, sys, tarfile',
+    'spec = json.loads(sys.argv[1])',
+    'buf = io.BytesIO()',
+    "t = tarfile.open(fileobj=buf, mode='w:gz' if spec['gzip'] else 'w', format=tarfile.GNU_FORMAT)",
+    "kinds = {'dir': tarfile.DIRTYPE, 'symlink': tarfile.SYMTYPE, 'hardlink': tarfile.LNKTYPE,",
+    "         'chr': tarfile.CHRTYPE, 'fifo': tarfile.FIFOTYPE}",
+    "for e in spec['entries']:",
+    "    kind = e.get('kind', 'file')",
+    "    body = e.get('body', 'x').encode()",
+    "    info = tarfile.TarInfo(e['name'])",
+    "    info.mode = 0o755 if kind == 'dir' else 0o644",
+    "    if kind == 'file':",
+    '        info.size = len(body)',
+    '        t.addfile(info, io.BytesIO(body))',
+    '    else:',
+    '        info.type = kinds[kind]',
+    "        info.linkname = e.get('link', '')",
+    '        t.addfile(info)',
+    't.close()',
+    'sys.stdout.buffer.write(buf.getvalue())',
+  ].join('\n');
+  const result = spawnSync('python3', ['-I', '-c', script, JSON.stringify({ entries, gzip })]);
+  if (result.status !== 0) throw new Error(`makeTar: ${String(result.stderr)}`);
+  return result.stdout;
+}
+
+const goodConsole = (version: string): TarEntry[] => [
+  { name: './', kind: 'dir' },
+  { name: './index.html', body: `<html>${version}</html>` },
+  { name: './assets/', kind: 'dir' },
+  { name: `./assets/index-${version}.js`, body: `console.log("${version}")` },
+  { name: './config.js', body: '// the build stub\n' },
+];
+
+describe(
+  "deploy.sh console: the built console put in Caddy's folder (B18c)",
+  { timeout: RUN_MS },
+  () => {
+    const sha = 'a'.repeat(40);
+
+    /** A host with one release of main, its data folder and a stub Docker that must never be called. */
+    function consoleHost(): { h: Host; env: Record<string, string>; live: string; commit: string } {
+      const repo = origin();
+      const commit = repo.commit('A');
+      const root = mkdtempSync(join(tmpdir(), 'cousj-console-'));
+      const h = host(stagingEnv({ COUSJ_DATA_DIR: join(root, 'data') }));
+      return { h, env: { COUSJ_REPO_URL: repo.dir }, live: join(root, 'data', 'console'), commit };
+    }
+    const files = (dir: string): string[] =>
+      existsSync(dir) ? readdirSync(dir, { recursive: true }).map(String).sort() : [];
+
+    it('takes "console <sha>" and "console-rollback" from the forced command, and nothing else', () => {
+      for (const request of [
+        `console ${sha}; rm -rf /`,
+        'console main',
+        `console  ${sha}`,
+        'console-rollback now',
+        'console',
+      ]) {
+        const { h } = consoleHost();
+        const { status, out } = h.run('deploy.sh', [request], {}, makeTar(goodConsole('1')));
+        expect(status).toBe(1);
+        expect(out).toContain('usage: deploy.sh <40-character commit sha>');
+        expect(existsSync(h.log)).toBe(false);
+      }
+    });
+
+    it('installs the build, keeps the previous one, and never calls Docker', () => {
+      const { h, env, live, commit } = consoleHost();
+      let run = h.run('deploy.sh', [`console ${commit}`], env, makeTar(goodConsole('1')));
+      expect(run.status).toBe(0);
+      expect(files(live)).toEqual(['assets', 'assets/index-1.js', 'config.js', 'index.html']);
+      expect(readFileSync(join(live, 'index.html'), 'utf8')).toBe('<html>1</html>');
+      expect(statSync(join(live, 'index.html')).mode & 0o777).toBe(0o644);
+      run = h.run('deploy.sh', [`console ${commit}`], env, makeTar(goodConsole('2')));
+      expect(run.status).toBe(0);
+      expect(files(live)).toEqual(['assets', 'assets/index-2.js', 'config.js', 'index.html']);
+      expect(readFileSync(join(h.root, 'console-previous', 'index.html'), 'utf8')).toBe(
+        '<html>1</html>',
+      );
+      expect(existsSync(h.log)).toBe(false);
+    });
+
+    it('accepts the archive the workflow makes: `tar -C dist -cf - .` of a Vite build folder', () => {
+      const { h, env, live, commit } = consoleHost();
+      const dist = mkdtempSync(join(tmpdir(), 'cousj-dist-'));
+      mkdirSync(join(dist, 'assets'));
+      writeFileSync(join(dist, 'index.html'), '<html>real</html>');
+      writeFileSync(join(dist, 'assets', 'index-Dk3_-xY9.js'), 'x');
+      writeFileSync(join(dist, 'assets', 'index-Dk3_-xY9.js.map'), 'x');
+      writeFileSync(join(dist, 'favicon.svg'), '<svg/>');
+      const tar = spawnSync('tar', ['-C', dist, '-cf', '-', '.']).stdout;
+      const run = h.run('deploy.sh', [`console ${commit}`], env, tar);
+      expect(run.status, run.out).toBe(0);
+      expect(files(live)).toEqual([
+        'assets',
+        'assets/index-Dk3_-xY9.js',
+        'assets/index-Dk3_-xY9.js.map',
+        'favicon.svg',
+        'index.html',
+      ]);
+    });
+
+    it('refuses a commit that is not on main, before it reads the archive', () => {
+      const { h, env, live } = consoleHost();
+      const { status, out } = h.run(
+        'deploy.sh',
+        [`console ${sha}`],
+        env,
+        makeTar(goodConsole('1')),
+      );
+      expect(status).toBe(1);
+      expect(out).toContain(`commit ${sha} is not on main`);
+      expect(files(live)).toEqual([]);
+    });
+
+    it('refuses every archive with an unsafe member, and changes nothing', () => {
+      const { h, env, live, commit } = consoleHost();
+      expect(h.run('deploy.sh', [`console ${commit}`], env, makeTar(goodConsole('1'))).status).toBe(
+        0,
+      );
+      const before = files(live);
+      const bad: Array<[string, TarEntry[], string?]> = [
+        ['a ../ member', [...goodConsole('2'), { name: '../evil.js' }]],
+        ['a member under ../', [...goodConsole('2'), { name: './a/../../evil.js' }]],
+        ['an absolute path', [...goodConsole('2'), { name: '/etc/cron.d/evil' }]],
+        [
+          'a symbolic link',
+          [...goodConsole('2'), { name: './link', kind: 'symlink', link: '/etc' }],
+        ],
+        [
+          'a hard link',
+          [...goodConsole('2'), { name: './hard', kind: 'hardlink', link: 'index.html' }],
+        ],
+        ['a device file', [...goodConsole('2'), { name: './dev', kind: 'chr' }]],
+        ['a named pipe', [...goodConsole('2'), { name: './pipe', kind: 'fifo' }]],
+        ['a name with a space', [...goodConsole('2'), { name: './a b.js' }]],
+        ['a name with a newline', [...goodConsole('2'), { name: './a\nb.js' }]],
+        ['a name with a quote', [...goodConsole('2'), { name: "./a'b.js" }]],
+        ['a "." component', [...goodConsole('2'), { name: './a/./b.js' }]],
+        ['no index.html', [{ name: './assets/', kind: 'dir' }, { name: './assets/a.js' }]],
+      ];
+      for (const [label, entries] of bad) {
+        const run = h.run('deploy.sh', [`console ${commit}`], env, makeTar(entries));
+        expect(run.status, label).toBe(1);
+        expect(run.out, label).toContain('error:');
+        expect(files(live), label).toEqual(before);
+        expect(readFileSync(join(live, 'index.html'), 'utf8'), label).toBe('<html>1</html>');
+      }
+      // Nothing was written outside the folder, whichever name the archive used.
+      expect(existsSync(join(h.root, 'evil.js'))).toBe(false);
+      expect(existsSync(join(h.root, '..', 'evil.js'))).toBe(false);
+    });
+
+    it('refuses an archive that is not a plain tar: gzip, text, empty', () => {
+      const { h, env, live, commit } = consoleHost();
+      for (const input of [
+        makeTar(goodConsole('1'), true),
+        Buffer.from('not a tar'),
+        Buffer.alloc(0),
+      ]) {
+        const run = h.run('deploy.sh', [`console ${commit}`], env, input);
+        expect(run.status).toBe(1);
+        expect(run.out).toContain('error:');
+        expect(files(live)).toEqual([]);
+      }
+    });
+
+    it('caps the archive, its unpacked size and its member count', () => {
+      const { h, env, live, commit } = consoleHost();
+      const tar = makeTar(goodConsole('1'));
+      for (const [name, limit, text] of [
+        ['COUSJ_CONSOLE_MAX_BYTES', String(tar.length - 1), 'is over'],
+        ['COUSJ_CONSOLE_MAX_UNPACKED', '10', 'unpacks to more than'],
+        ['COUSJ_CONSOLE_MAX_FILES', '2', 'more than 2 members'],
+      ] as const) {
+        const run = h.run('deploy.sh', [`console ${commit}`], { ...env, [name]: limit }, tar);
+        expect(run.status, name).toBe(1);
+        expect(run.out, name).toContain(text);
+        expect(files(live), name).toEqual([]);
+      }
+      // At the limit it passes.
+      const ok = h.run(
+        'deploy.sh',
+        [`console ${commit}`],
+        { ...env, COUSJ_CONSOLE_MAX_BYTES: String(tar.length) },
+        tar,
+      );
+      expect(ok.status).toBe(0);
+    });
+
+    it("keeps the host's config.js over the build's stub, whichever came first", () => {
+      const { h, env, live, commit } = consoleHost();
+      mkdirSync(live, { recursive: true });
+      writeFileSync(join(live, 'config.js'), 'window.__COUSJ_CONFIG__ = {host: true};\n');
+      expect(h.run('deploy.sh', [`console ${commit}`], env, makeTar(goodConsole('1'))).status).toBe(
+        0,
+      );
+      expect(readFileSync(join(live, 'config.js'), 'utf8')).toContain('host: true');
+      // A host with no config.js yet gets the build's own.
+      const second = consoleHost();
+      expect(
+        second.h.run(
+          'deploy.sh',
+          [`console ${second.commit}`],
+          second.env,
+          makeTar(goodConsole('1')),
+        ).status,
+      ).toBe(0);
+      expect(readFileSync(join(second.live, 'config.js'), 'utf8')).toContain('the build stub');
+    });
+
+    it('puts the previous console back when the copy fails half way', () => {
+      const { h, env, live, commit } = consoleHost();
+      expect(h.run('deploy.sh', [`console ${commit}`], env, makeTar(goodConsole('1'))).status).toBe(
+        0,
+      );
+      // A cp that fails once when it writes into the live folder, then works (for the restore).
+      const stub = join(h.bin, 'cp');
+      writeFileSync(
+        stub,
+        [
+          '#!/usr/bin/env bash',
+          'last="${*: -1}"',
+          'if [[ "$last" == */data/console/ && ! -e "$COUSJ_ROOT/cp-failed" ]]; then',
+          '  : > "$COUSJ_ROOT/cp-failed"; exit 1',
+          'fi',
+          'exec /bin/cp "$@"',
+        ].join('\n'),
+      );
+      chmodSync(stub, 0o755);
+      const run = h.run('deploy.sh', [`console ${commit}`], env, makeTar(goodConsole('2')));
+      expect(run.status).toBe(1);
+      expect(run.out).toContain('the previous one is back');
+      expect(files(live)).toEqual(['assets', 'assets/index-1.js', 'config.js', 'index.html']);
+    });
+
+    it('rolls back to the previous console, and rolling back again goes forward', () => {
+      const { h, env, live, commit } = consoleHost();
+      const refused = h.run('deploy.sh', ['console-rollback'], env);
+      expect(refused.status).toBe(1);
+      expect(refused.out).toContain('no earlier console');
+      for (const version of ['1', '2']) {
+        expect(
+          h.run('deploy.sh', [`console ${commit}`], env, makeTar(goodConsole(version))).status,
+        ).toBe(0);
+      }
+      // The first install had nothing before it: only the second one left a console to go back to.
+      expect(h.run('deploy.sh', ['console-rollback'], env).status).toBe(0);
+      expect(readFileSync(join(live, 'index.html'), 'utf8')).toBe('<html>1</html>');
+      expect(h.run('deploy.sh', ['console-rollback'], env).status).toBe(0);
+      expect(readFileSync(join(live, 'index.html'), 'utf8')).toBe('<html>2</html>');
+    });
+
+    it('runs every python3 of the host scripts isolated (python3 -I), so a file in the cwd is never imported', () => {
+      for (const script of ['deploy.sh', 'smoke.sh']) {
+        const calls = read(`infra/scripts/${script}`)
+          .split('\n')
+          .filter((line) => /\bpython3\b/.test(line) && !line.trimStart().startsWith('#'));
+        expect(calls.length, script).toBeGreaterThan(0);
+        for (const line of calls) expect(line, `${script}: ${line}`).toMatch(/python3 -I /);
+      }
+    });
+
+    it('names the right runbook step for the first by-hand copy of the host scripts', () => {
+      expect(read('infra/scripts/lib/host-install.sh')).toContain('(runbook step 8)');
+    });
+  },
+);
