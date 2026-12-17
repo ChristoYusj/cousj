@@ -14,6 +14,7 @@ import {
   parseRequesterTrip,
   parsePublishedTrip,
   type Campus,
+  type ConsentAction,
   type ConsentPurpose,
   type ConsentRecord,
   type DriverTrip,
@@ -116,17 +117,38 @@ export async function getTrip(
   });
 }
 
+/** Records a grant or a withdrawal at the text version named (03 §4.1; a repeat is a no-op). */
+async function changeConsent(
+  client: ConsentClient,
+  purpose: ConsentPurpose,
+  textVersion: string,
+  action: ConsentAction,
+  signal: AbortSignal,
+): Promise<RpcResult<ConsentRecord>> {
+  const answer = await client
+    .rpc('record_consent', { p_purpose: purpose, p_text_version: textVersion, p_action: action })
+    .abortSignal(signal);
+  return settle(answer, signal, (data) => parseConsentRecord(data, purpose, action));
+}
+
 /** Grants a consent at the text version shown (03 §4.1; a grant already on record is a no-op). */
-export async function recordConsent(
+export function recordConsent(
   client: ConsentClient,
   purpose: ConsentPurpose,
   textVersion: string,
   signal: AbortSignal,
 ): Promise<RpcResult<ConsentRecord>> {
-  const answer = await client
-    .rpc('record_consent', { p_purpose: purpose, p_text_version: textVersion, p_action: 'grant' })
-    .abortSignal(signal);
-  return settle(answer, signal, (data) => parseConsentRecord(data, purpose, 'grant'));
+  return changeConsent(client, purpose, textVersion, 'grant', signal);
+}
+
+/** Withdraws a consent, at the version its grant named (B43 M59; as easy as giving it, 08 §20.8). */
+export function withdrawConsent(
+  client: ConsentClient,
+  purpose: ConsentPurpose,
+  textVersion: string,
+  signal: AbortSignal,
+): Promise<RpcResult<ConsentRecord>> {
+  return changeConsent(client, purpose, textVersion, 'withdraw', signal);
 }
 
 /** The columns the picker reads (05 M22 Reads), never the location or the geofence. */
