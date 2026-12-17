@@ -1,15 +1,9 @@
--- B42 part 2 (design 06 §9.4 Decision, §10; 03 §3.12 Resolution, BK-14, DL-19; 02 §5.5; BUILD-STEPS B42):
--- admin_resolve_dispute. A moderator or an admin with MFA decides one open contest with a reason: the contest's
--- decision (02 dispute_decision), the booking's final state through check_transition (BK-14), each pending mark
--- confirmed or voided, the passenger's Verified milestone when the booking completes (private.mark_verified_all, which
--- keeps DL-19's pickup-code rule), contest.resolved to both members, the thread's legal hold released when nothing
--- else holds it, one audit row (dispute.resolve), idempotent on the client request id.
--- Money is X6: v1 takes no p_driver_amount_minor (a value is refused) and there is no money to settle, so a moderator
--- decides; X6 re-creates this function for held money (admin only, 06 AC-9) and widens the decision list with
--- release, refund and split. The C04 page is a later part. Decided by Claude (technical, B42 part 2), logged in the
--- note docs/notes/b42-resolve-dispute.md.
--- audit_catalogue is replaced whole: main's list when this lands (B41's and part 1's entries included) plus
--- dispute.resolve.
+-- B42 part 2 (06 §9.4 Decision, §10; 03 §3.12, BK-14, DL-19): admin_resolve_dispute. A moderator or an admin with MFA
+-- decides one open contest with a reason: the decision, the booking's final state (check_transition), each pending
+-- mark confirmed or voided, the passenger's Verified milestone on a completion (private.mark_verified_all keeps
+-- DL-19's pickup-code rule), contest.resolved to both members, the thread's hold released, one dispute.resolve audit
+-- row, idempotent on the client request id. Money is X6: v1 takes no amount; X6 re-creates this for held money.
+-- audit_catalogue is replaced whole: main's list plus dispute.resolve.
 
 create or replace function private.audit_catalogue() returns jsonb
 language sql immutable set search_path = ''
@@ -34,10 +28,9 @@ as $$
   }'::jsonb
 $$;
 
--- 06 §9.4 Decision. p_marks lists every pending mark of the booking as {event_id, decision} (confirm or void); the
--- decision fixes each one (uphold confirms, void and both_void void, passenger_absent and driver_absent confirm the
--- claimed role's mark and void the other), so the list must match exactly: a contradiction or a missing mark is
--- refused, never guessed.
+-- 06 §9.4 Decision. p_marks lists every pending mark of the booking as {event_id, decision}; the decision fixes each
+-- one (uphold confirms, void and both_void void, passenger_absent and driver_absent confirm the claimed role's mark
+-- and void the other), so the list must match exactly: a contradiction or a missing mark is refused, never guessed.
 create function public.admin_resolve_dispute(p_dispute_id uuid, p_decision public.dispute_decision,
   p_booking_status public.booking_status, p_driver_amount_minor integer, p_marks jsonb, p_reason text,
   p_user_message text, p_client_request_id uuid) returns jsonb
@@ -97,8 +90,7 @@ begin
   end if;
   select * into v_booking from public.bookings as b where b.id = d.booking_id;
   select t.driver_id into v_driver from public.trips as t where t.id = d.trip_id;
-  -- 06 §5.3 / the brief's self-action rule: a staff member who is a party (the contester, the other side, the seat's
-  -- passenger or the trip's driver) never decides it.
+  -- A staff member who is a party (contester, other side, the seat's passenger, the trip's driver) never decides.
   if v_actor in (d.opened_by, d.against_user_id, v_booking.passenger_id, v_driver) then
     raise exception using errcode = 'PT403', message = 'self_action_forbidden', hint = 'errors.self_action_forbidden';
   end if;
@@ -108,7 +100,7 @@ begin
   perform 1 from public.bookings as b where b.id = d.booking_id for update;
   select * into d from public.disputes as x where x.id = p_dispute_id for update;
   select * into v_booking from public.bookings as b where b.id = d.booking_id;
-  -- A decided contest is final in v1 (06 §9.4). A trip-level contest (no booking) comes with B38c's late arrival.
+  -- A decided contest is final in v1 (06 §9.4); a trip-level contest (no booking) comes with B38c.
   if d.status <> 'open' or d.booking_id is null or v_booking.status <> 'disputed' then
     raise exception using errcode = 'PT409', message = 'invalid_state',
       detail = json_build_object('state', d.status, 'booking', coalesce(v_booking.status::text, 'none'))::text,
@@ -154,8 +146,7 @@ begin
       resolved_at = v_now, resolved_by = v_actor
     where r.id = v_mark.id;
   end loop;
-  -- BK-14: the booking leaves 'disputed' (the transition trigger checks it again). Its seat and stop were settled
-  -- when the contested state began, so nothing is given back here.
+  -- BK-14: the booking leaves 'disputed' (its seat and stop were settled when the contested state began).
   update public.bookings as b set status = p_booking_status, status_before_dispute = null,
     completed_at = case when p_booking_status = 'completed' then v_now else b.completed_at end,
     cancelled_at = case when p_booking_status = 'cancelled_by_system' then v_now else b.cancelled_at end
@@ -164,8 +155,7 @@ begin
     perform private.mark_verified_all(array[v_booking.passenger_id], v_now); -- DL-19, 03 §1.8 level 10: last
   end if;
 
-  -- 03 §3.12: the thread's hold ends with the contest unless a report on it is still open or the booking has another
-  -- open contest. (B38's open_dispute does not set the hold yet: a follow-up; a hold a report set stays.)
+  -- 03 §3.12: the thread's hold ends with the contest unless a report on it is open or another contest is.
   update public.conversations as c set legal_hold = false
   where c.booking_id = d.booking_id and c.legal_hold
     and not exists (select 1 from public.reports as r where r.conversation_id = c.id
@@ -173,8 +163,7 @@ begin
     and not exists (select 1 from public.disputes as o where o.booking_id = d.booking_id and o.status = 'open'
       and o.id <> d.id);
 
-  -- 06 §9.4: both members get the outcome and the optional message, never the internal reason. A contest nobody
-  -- opened (the system's) has no side to accept or refuse: "decided".
+  -- 06 §9.4: both members get the outcome and the optional message, never the reason; a system contest is "decided".
   v_outcome := case when d.opened_by is null or d.subject not in ('passenger_no_show', 'driver_no_show') then 'decided'
     when p_decision = 'void' then 'accepted' else 'not_accepted' end;
   for v_user in select distinct u.id from (values (v_booking.passenger_id), (v_driver)) as u (id)

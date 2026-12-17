@@ -7,11 +7,9 @@ B42 part 2: `admin_resolve_dispute` (06 §9.4 Decision, §10; 03 §3.12, BK-14, 
 ### Added
 
 - B42 (part 2, 06 §9.4): `admin_resolve_dispute`. A moderator or an admin with MFA decides an open contest with a
-  reason of 10 to 500 characters. The decision, the booking's final state (BK-14) and each pending mark (confirmed or
-  voided) are fixed together; a resolution to `completed` records the passenger's Verified milestone (only for a seat
-  boarded by the pickup code, as DL-19 says); both members get `contest.resolved` with the optional message and never
-  the internal reason; the thread's legal hold ends unless a report on it is still open; one `dispute.resolve` audit
-  row; idempotent on the client request id. A staff member who is a party never decides.
+  reason. The decision, the booking's final state (BK-14) and each pending mark are fixed together; a completion
+  records the passenger's Verified milestone (DL-19's pickup-code rule); both members get `contest.resolved`; one
+  `dispute.resolve` audit row; idempotent on the client request id. A staff member who is a party never decides.
 
 ## AI-USAGE
 
