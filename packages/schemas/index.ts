@@ -27,3 +27,4 @@ export * from './src/trip-day.ts';
 export * from './src/chat.ts';
 export * from './src/home.ts';
 export * from './src/staff-whoami.ts';
+export * from './src/trip-arrival.ts';
