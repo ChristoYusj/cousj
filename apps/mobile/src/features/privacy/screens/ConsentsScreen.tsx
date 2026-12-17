@@ -1,0 +1,219 @@
+// M59, Consents (05 M59; the S11-Privacy board's Consents phone; 08 §20.9): a pure screen. One row per purpose,
+// in the server's order, each one button named by its title and its state (ListRow reads both): the charter
+// "Accepted v1 · <date>" and the privacy notice "Read v1 · <date>", which open their text; location for pins
+// and notifications given, withdrawn or not given; live location "Needed to offer rides" with when it was given
+// or withdrawn. A given location or live-location consent is withdrawn after a ConfirmSheet that says what it
+// costs (withdrawing stays as easy as giving, 08 §20.3 Art. 7(3)); notifications, and location not given, open
+// the phone's settings, since an app cannot change its own permission (05 M59's Accept); live location not
+// given is asked when the member offers a ride (B28, B38a), so its row is disabled. The OS permission states
+// (05 M59) join the rows once the app reads them (expo-location, expo-notifications: B27, B25). The wallet
+// terms (X6) show only while the server lists them. S-LOAD and S-ERR as 05 §4.1. What each action does is
+// the caller's.
+import type { Consent } from '@cousj/api-client';
+import { tk } from '@cousj/i18n';
+import { useEffect, useRef, useState } from 'react';
+import { ScrollView, View } from 'react-native';
+import { useTranslation } from 'react-i18next';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { formatDate } from '../../../lib/time';
+import { useAppTheme } from '../../../theme/theme';
+import { ConfirmSheet, ErrorState, ListRow, Skeleton } from '../../../ui';
+import { PrivacyBar } from '../components/PrivacyBar';
+
+export type ConsentsState =
+  | { status: 'loading' }
+  | { status: 'error'; /** The mapped message, already translated. */ text: string }
+  | { status: 'ready'; consents: Consent[] };
+
+/** Where a row leads: a legal text, or the phone's settings. */
+export type ConsentDestination = 'charter' | 'privacy_notice' | 'settings';
+
+export interface ConsentsScreenProps {
+  state: ConsentsState;
+  /** The purpose whose withdrawal is running, if any: its sheet shows busy. */
+  busy: Consent['purpose'] | null;
+  onOpen: (destination: ConsentDestination) => void;
+  /** Called once the member confirmed on the sheet. */
+  onWithdraw: (consent: Consent) => void;
+  onBack: () => void;
+  onRetry: () => void;
+  /** "Get help" on the error state opens M67 (05 §4.1; B26). */
+  onHelp: () => void;
+}
+
+/** The withdrawal sheets: the two consents a member withdraws here. */
+const SHEETS = {
+  location_pin: {
+    title: tk('privacy.consents.withdraw.pins.title'),
+    body: tk('privacy.consents.withdraw.pins.body'),
+    confirm: tk('privacy.consents.withdraw.pins.confirm'),
+  },
+  live_location: {
+    title: tk('privacy.consents.withdraw.live.title'),
+    body: tk('privacy.consents.withdraw.live.body'),
+    confirm: tk('privacy.consents.withdraw.live.confirm'),
+  },
+} as const;
+
+type Withdrawable = keyof typeof SHEETS;
+
+const TITLES = {
+  charter: tk('legal.charter.title'),
+  privacy_notice: tk('legal.doc.privacy_notice'),
+  location_pin: tk('privacy.consents.locationPins'),
+  live_location: tk('privacy.consents.live'),
+  notifications: tk('privacy.consents.notifications'),
+  wallet_terms: tk('privacy.consents.wallet'),
+} as const;
+
+/** "1" from "charter@v1": the number the member reads. */
+function shortVersion(version: string): string {
+  const at = version.lastIndexOf('@v');
+  return at === -1 ? version : version.slice(at + 2);
+}
+
+export function ConsentsScreen({
+  state,
+  busy,
+  onOpen,
+  onWithdraw,
+  onBack,
+  onRetry,
+  onHelp,
+}: ConsentsScreenProps) {
+  const theme = useAppTheme();
+  const { t } = useTranslation();
+  const { bottom } = useSafeAreaInsets();
+  const [asking, setAsking] = useState<Consent | null>(null);
+  const title = t('privacy.consents.title');
+  // The sheet closes once its withdrawal has run (busy back to null), whatever the answer.
+  const ran = useRef(busy);
+  useEffect(() => {
+    if (ran.current !== null && busy === null) setAsking(null);
+    ran.current = busy;
+  }, [busy]);
+
+  const supporting = (c: Consent): string => {
+    const date = c.at === null ? '' : formatDate(new Date(c.at));
+    const version = c.version === null ? '' : shortVersion(c.version);
+    switch (c.purpose) {
+      case 'charter':
+        return c.state === 'granted'
+          ? t('privacy.consents.accepted', { version, date })
+          : t('privacy.consents.notAccepted');
+      case 'privacy_notice':
+        return c.state === 'granted'
+          ? t('privacy.consents.read', { version, date })
+          : t('privacy.consents.notRead');
+      case 'live_location':
+        if (c.state === 'granted') return t('privacy.consents.live.given', { date });
+        if (c.state === 'withdrawn') return t('privacy.consents.live.withdrawn', { date });
+        return t('privacy.consents.live.notGiven');
+      case 'location_pin':
+        if (c.state === 'granted') return t('privacy.consents.given', { date });
+        return c.state === 'withdrawn'
+          ? t('privacy.consents.withdrawnSettings', { date })
+          : t('privacy.consents.notGivenSettings');
+      case 'notifications':
+        if (c.state === 'granted') return t('privacy.consents.givenSettings', { date });
+        return c.state === 'withdrawn'
+          ? t('privacy.consents.withdrawnSettings', { date })
+          : t('privacy.consents.notGivenSettings');
+      case 'wallet_terms':
+        return c.state === 'granted'
+          ? t('privacy.consents.accepted', { version, date })
+          : t('privacy.consents.notAccepted');
+    }
+  };
+
+  const press = (c: Consent): (() => void) | null => {
+    switch (c.purpose) {
+      case 'charter':
+        return () => onOpen('charter');
+      case 'privacy_notice':
+        return () => onOpen('privacy_notice');
+      case 'location_pin':
+        return c.state === 'granted' ? () => setAsking(c) : () => onOpen('settings');
+      case 'live_location':
+        return c.state === 'granted' ? () => setAsking(c) : null;
+      case 'notifications':
+        return () => onOpen('settings');
+      case 'wallet_terms':
+        return null;
+    }
+  };
+
+  const sheet =
+    asking !== null && asking.purpose in SHEETS ? SHEETS[asking.purpose as Withdrawable] : null;
+  const open = sheet !== null;
+
+  return (
+    <View testID="privacy-consents" style={{ flex: 1, backgroundColor: theme.colors.surface }}>
+      <View
+        style={{ flex: 1 }}
+        accessibilityElementsHidden={open}
+        importantForAccessibility={open ? 'no-hide-descendants' : 'auto'}
+      >
+        <PrivacyBar title={title} onBack={onBack} testID="privacy-consents-bar" />
+        {state.status === 'ready' ? (
+          <ScrollView
+            contentContainerStyle={{
+              paddingTop: theme.space['2'],
+              paddingBottom: bottom + theme.space['6'],
+            }}
+          >
+            {state.consents.map((c) => {
+              const action = press(c);
+              return (
+                <ListRow
+                  key={c.purpose}
+                  title={t(TITLES[c.purpose])}
+                  supporting={supporting(c)}
+                  onPress={action ?? (() => undefined)}
+                  disabled={action === null}
+                  testID={`privacy-consent-${c.purpose}`}
+                />
+              );
+            })}
+          </ScrollView>
+        ) : (
+          <View
+            style={{
+              flex: 1,
+              paddingHorizontal: theme.space['4'],
+              paddingTop: theme.space['2'],
+              paddingBottom: bottom + theme.space['4'],
+            }}
+          >
+            {state.status === 'loading' ? (
+              <Skeleton screen={title} rows={5} testID="privacy-consents-loading" />
+            ) : (
+              <ErrorState
+                text={state.text}
+                onRetry={onRetry}
+                onHelp={onHelp}
+                testID="privacy-consents-error"
+              />
+            )}
+          </View>
+        )}
+      </View>
+      <ConfirmSheet
+        visible={open}
+        title={sheet === null ? '' : t(sheet.title)}
+        body={sheet === null ? undefined : t(sheet.body)}
+        confirm={{
+          label: sheet === null ? '' : t(sheet.confirm),
+          destructive: true,
+          busy: asking !== null && busy === asking.purpose,
+          onPress: () => {
+            if (asking !== null) onWithdraw(asking);
+          },
+        }}
+        cancelLabel={t('common.cancel')}
+        onCancel={() => setAsking(null)}
+        testID="privacy-consents-withdraw"
+      />
+    </View>
+  );
+}
