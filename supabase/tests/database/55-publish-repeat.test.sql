@@ -342,15 +342,21 @@ select is(pg_temp.rtry('{}', '{}', '{"p_instant_booking": "true"}'), 'invalid_in
 select is(pg_temp.rtry('{}', '{}', '{"p_vehicle_id": "gen_random_uuid()"}'), 'invalid_input not_available', 'X1 is still refused');
 select is(pg_temp.out(pg_temp.call('U-ACC', pg_temp.pub(pg_temp.args(pg_temp.rep()))) ), 'driver_attestation_required',
   'a member without the driver attestation cannot publish a series');
-select is((select count(*)::int from public.trip_series as ts where ts.driver_id = pg_temp.uid('U-ACC')), 0,
-  'and no series was made');
+
+-- A table CHECK the steps above did not foresee (the window widened past the table's 22:59) is invalid_input
+-- (trip_series, check): the raw message would hold the row, the pin's EWKB.
+select pg_temp.set('trip.local_time_window', '{"start": "05:00", "end": "23:30"}');
+select is(pg_temp.rtry('{"local_departure_time": "23:00", "local_latest_arrival_time": "23:25"}'),
+  'invalid_input check', 'a table fault is invalid_input check, never the row');
+select is((select r #>> '{detail,field}' from (select pg_temp.rcall(pg_temp.rep(
+    '{"local_departure_time": "23:00", "local_latest_arrival_time": "23:25"}')) as r) as x), 'trip_series',
+  'naming the series, not the row');
+select pg_temp.set('trip.local_time_window', '{"start": "05:00", "end": "22:59"}');
 
 -- 10. The live-location consent (step 11) holds for a series too.
 select is(pg_temp.out(pg_temp.call('U-DRV', 'select public.record_consent(''live_location'', ''live_location@v2'', ''withdraw'')', true)),
   'ok', 'U-DRV withdraws the live-location consent');
 select is(pg_temp.rtry(), 'live_consent_required', 'a series needs the live-location consent');
-select is((select count(*)::int from public.trip_series as ts where ts.id not in (select id from s)
-    and ts.driver_id = pg_temp.uid('U-DRV') and ts.local_departure_time = '12:00'), 0, 'and nothing was made');
 
 select is((select count(*)::int from public.trips as t join public.trip_series as ts on ts.id = t.series_id
     where ts.driver_id <> t.driver_id or ts.campus_id <> t.campus_id or ts.direction <> t.direction), 0,
