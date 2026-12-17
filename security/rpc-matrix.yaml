@@ -93,6 +93,38 @@ rpcs:
       svc: '42501'
     others: forbidden
     audit: console.session_start
+  # B41 part 1 (06 §9.5, §6.5; AC-16, AC-20): the user reads; cells follow 06 §10's rows (moderator, audited).
+  # The rules rows are proven by supabase/tests/database/51-user-reads.test.sql.
+  admin_search_users: # 06 §9.5: an exact e-mail or a name fragment, at most 20 rows, audited with the ids
+    call: "public.admin_search_users('name', 'matrix check')"
+    allow: [MOD, ADM]
+    deny:
+      anon: '42501'
+      U-SUS: forbidden # a suspended member holds no staff power (02 §5.2)
+      MOD_aal1: mfa_required
+      ADM_aal1: mfa_required
+      svc: '42501'
+    others: forbidden
+    rules:
+      mode_not_email_or_name: invalid_input
+      name_under_3_characters: invalid_input # rule min_length
+      email_not_an_address: invalid_input # rule format
+      the_31st_call_in_10_minutes: rate_limited # 06 §6.5
+    audit: user.search
+  admin_get_user: # 06 §9.5: the member detail; the e-mail only for an admin; verified_on only here
+    call: 'public.admin_get_user(:U-UNR)'
+    allow: [MOD, ADM]
+    deny:
+      anon: '42501'
+      U-SUS: forbidden
+      MOD_aal1: mfa_required
+      ADM_aal1: mfa_required
+      svc: '42501'
+    others: forbidden
+    rules:
+      unknown_member: not_found
+      null_id: invalid_input
+    audit: user.view
   # B42 part 1 (06 §9.4, §10): the contests' two reads, drafted by Claude from 06 §10's rows (cells that follow
   # the design are Claude's, the hand-over of Tue 15 Dec 2026). What each answers is proven by the hand-written
   # supabase/tests/database/51-console-disputes.test.sql.
@@ -1361,6 +1393,7 @@ private:
     - private.require_staff(staff_role) # B19, 06 §5.2: every admin_* RPC but admin_whoami starts with it
     - private.console_user_chip(uuid) # B42, 06 §6.3: UserChip's data, display_name only
     - private.console_dispute_history(uuid, uuid) # B42, 06 §9.4: a party's 12-month dispute counts
+    - private.months_before(timestamp with time zone, integer) # B41, 06 §9.5: the reliability window in Beirut calendar months
     # B10 pass 2 (F3): every other private function, so each has its EXECUTE rights asserted. B03a's default
     # revoke left them with the owner only, which is the design: the CHECK helpers (02 §1.4), the triggers
     # and the transition check (02 §13.2), the settings validation (02 §6.11.8, 06) and the audit log (02 §6.13.5,

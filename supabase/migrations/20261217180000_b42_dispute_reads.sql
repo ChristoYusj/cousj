@@ -6,7 +6,8 @@
 -- admin_get_dispute: one dispute's DTO with the timeline of its booking (06 §9.4 Detail), audited as dispute.view,
 -- one row per call. No e-mail, no member role and no coordinate in either DTO: the evidence keeps only its three
 -- buckets (02 DM-10, 08 §12.2).
--- audit_catalogue is replaced whole: main's list when this lands plus dispute.view.
+-- audit_catalogue is replaced whole: main's list when this lands (B41's user.search and user.view included) plus
+-- dispute.view.
 
 create or replace function private.audit_catalogue() returns jsonb
 language sql immutable set search_path = ''
@@ -24,6 +25,8 @@ as $$
     "block.system_cancel": {"fields": ["trip_id", "booking_id"], "reason": false},
     "console.access_denied": {"fields": ["cause"], "reason": false},
     "console.session_start": {"fields": [], "reason": false},
+    "user.search": {"fields": ["mode", "query_length", "result_ids"], "reason": false},
+    "user.view": {"fields": [], "reason": false},
     "dispute.view": {"fields": ["subject"], "reason": false}
   }'::jsonb
 $$;

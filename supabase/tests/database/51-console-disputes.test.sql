@@ -6,7 +6,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(88);
+select plan(89);
 set local search_path = "$user", public, extensions;
 -- The fixtures are written by hand below (as the owner), past the triggers; the reads run with them on again.
 set local session_replication_role = replica;
@@ -125,6 +125,12 @@ select ok((select p.prosecdef and p.proconfig = array['search_path=""'] from pg_
 select ok((select p.prosecdef and p.proconfig = array['search_path=""'] from pg_proc as p
   where p.oid = 'public.admin_list_disputes(jsonb, jsonb, integer)'::regprocedure),
   'admin_list_disputes is SECURITY DEFINER with an empty search_path');
+
+-- The catalogue is replaced whole by this migration: it must still hold every earlier entry, B41's included.
+select ok(private.audit_catalogue() ?& array['role.grant', 'role.revoke', 'role.bootstrap', 'consent.grant',
+  'consent.withdraw', 'trip.publish', 'trip.edit', 'booking.create', 'report.create', 'block.system_cancel',
+  'console.access_denied', 'console.session_start', 'user.search', 'user.view', 'dispute.view'],
+  'the audit catalogue keeps every earlier action and adds dispute.view');
 
 -- 2. Who may call (06 §5.2): staff with MFA only.
 select is(pg_temp.list(p_code => 'U-UNR') ->> 'message', 'forbidden', 'a member may not list the contests');

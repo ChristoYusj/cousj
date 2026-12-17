@@ -20,6 +20,12 @@ allow:
     cache_key: authenticated_security_definer_function_executable_public_admin_session_start_
     reason: the staff session start (06 §4.2 step 5); it begins with private.require_staff('moderator') (a live staff role, good standing, aal2 MFA), so any other caller gets forbidden or mfa_required, proved by the same pgTAP file (B19)
   - name: authenticated_security_definer_function_executable
+    cache_key: authenticated_security_definer_function_executable_public_admin_search_users_p_mode text, p_query text
+    reason: the staff user search (06 §9.5, AC-16); it begins with private.require_staff('moderator') (a live staff role, good standing, aal2 MFA), so any other caller gets forbidden or mfa_required; 30 calls in 10 minutes, at most 20 rows, audited with the ids, proved by supabase/tests/database/51-user-reads.test.sql (B41)
+  - name: authenticated_security_definer_function_executable
+    cache_key: authenticated_security_definer_function_executable_public_admin_get_user_p_user_id uuid
+    reason: the staff member detail (06 §9.5); it begins with private.require_staff('moderator'), the e-mail only for an admin, no badge and no location, audited as user.view, proved by the same pgTAP file (B41)
+  - name: authenticated_security_definer_function_executable
     cache_key: authenticated_security_definer_function_executable_public_admin_list_staff_
     reason: the Staff page's list (06 §9.6, §10); it begins with private.require_staff('admin') (a live admin role, good standing, aal2 MFA), so any other caller gets forbidden or mfa_required, and it returns names, roles and times only, proved by supabase/tests/database/51-console-staff-list.test.sql (B41)
   - name: authenticated_security_definer_function_executable
