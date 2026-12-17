@@ -57,10 +57,10 @@ export type ChipImage = {
 /** A campus as the chips need it: its `campuses.code` and `short_name`, in display order (02 `campuses.sort`). */
 export type ChipCampus = { readonly code: string; readonly shortName: string };
 
-/** f = min(OS font scale, 1.5), rounded to 0.1 and never below 1; r = the pixel ratio; b = Bold Text. */
+/** f = min(OS font scale, 1.5), rounded to 0.1 (07 §6.4 "Sizes"); r = the pixel ratio; b = Bold Text. */
 export function chipScale(osFontScale: number, pixelRatio: number, boldText: boolean): ChipScale {
-  const os = Number.isFinite(osFontScale) ? osFontScale : 1;
-  const fontScale = Math.max(1, Math.round(Math.min(os, MAX_CHIP_FONT_SCALE) * 10) / 10);
+  const os = Number.isFinite(osFontScale) && osFontScale > 0 ? osFontScale : 1;
+  const fontScale = Math.round(Math.min(os, MAX_CHIP_FONT_SCALE) * 10) / 10;
   return {
     fontScale,
     pixelRatio: Number.isFinite(pixelRatio) && pixelRatio > 0 ? pixelRatio : 1,
@@ -134,18 +134,24 @@ export function campusChipRuns(campus: ChipCampus): readonly ChipRun[] {
 /**
  * A cluster chip: the count (bold) and, while there are three campuses or fewer, their codes in display order,
  * read from the mask so the order never depends on how the source merged them ("3 campuses · CSM, CSH, CIS").
- * `countLabel` is the app's i18n copy ("{n} campuses"); the mask's bit i is the campus at index i. Arithmetic, not
- * bit operators, so a list past 32 campuses reads right.
+ * `copy` is the app's i18n copy: the count's words ("{n} campuses") and the codes' text (" · CSM, CSH, CIS", with
+ * the language's own separators). The mask's bit i is the campus at index i. Arithmetic, not bit operators, so a
+ * list past 32 campuses reads right.
  */
+export type ClusterChipCopy = {
+  readonly count: (count: number) => string;
+  readonly codes: (codes: readonly string[]) => string;
+};
+
 export function clusterChipRuns(
   mask: number,
   campuses: readonly ChipCampus[],
-  countLabel: (count: number) => string,
+  copy: ClusterChipCopy,
 ): readonly ChipRun[] {
   const members = campuses.filter((_, i) => Math.floor(mask / 2 ** i) % 2 === 1);
-  const count = { text: countLabel(members.length), bold: true } as const;
+  const count = { text: copy.count(members.length), bold: true } as const;
   if (members.length > 3) return [count];
-  return [count, { text: ` · ${members.map((campus) => campus.code).join(', ')}` }];
+  return [count, { text: copy.codes(members.map((campus) => campus.code)) }];
 }
 
 export type ChipGeometry = {
@@ -205,6 +211,8 @@ export type ChipImageCache = {
   get(id: string): ChipImage | undefined;
   has(id: string): boolean;
   size(): number;
+  /** Forgets every image (a language change; the caller resets MapLibre's `<Images>` too). Files are removed. */
+  clear(): void;
   /** The drawn images among `ids`, in the shape of MapLibre's `<Images>`; ids not drawn yet are left out. */
   images(ids: readonly string[]): Record<string, ChipImageSource>;
 };
@@ -215,8 +223,8 @@ export function createChipImageCache(options: ChipImageCacheOptions): ChipImageC
   // A Map keeps its insertion order: the first key is the least recently used one.
   const entries = new Map<string, ChipImage>();
   const pending = new Map<string, Promise<ChipImage>>();
-  const keyOf = (id: string, version: number) => `${platform}|${version}|${id}`;
-  const lookup = (id: string) => keyOf(id, CHIP_STYLE_VERSION);
+  // The drawing version is a constant of the build, so it is part of every key without the caller passing it.
+  const lookup = (id: string) => `${platform}|${CHIP_STYLE_VERSION}|${id}`;
 
   const touch = (key: string, image: ChipImage) => {
     entries.delete(key);
@@ -234,17 +242,19 @@ export function createChipImageCache(options: ChipImageCacheOptions): ChipImageC
 
   return {
     ensure(id, spec) {
-      const key = keyOf(id, spec.styleVersion);
+      const key = lookup(id);
       const inflight = pending.get(key);
       if (inflight !== undefined) return inflight;
       const run = (async () => {
         const hit = entries.get(key);
         if (hit !== undefined) {
+          // A use first: while the file check is awaited, a parallel draw must not evict this image.
+          touch(key, hit);
           if (exists === undefined || (await exists(hit.uri))) {
-            touch(key, hit);
-            return hit;
+            if (entries.get(key) === hit) return hit;
+          } else if (entries.get(key) === hit) {
+            entries.delete(key);
           }
-          entries.delete(key);
         }
         const image = await render(spec);
         entries.set(key, image);
@@ -266,6 +276,11 @@ export function createChipImageCache(options: ChipImageCacheOptions): ChipImageC
     },
     has: (id) => entries.has(lookup(id)),
     size: () => entries.size,
+    clear() {
+      const gone = [...entries.values()];
+      entries.clear();
+      if (remove !== undefined) for (const image of gone) remove(image.uri).catch(() => undefined);
+    },
     images(ids) {
       const out: Record<string, ChipImageSource> = {};
       for (const id of ids) {

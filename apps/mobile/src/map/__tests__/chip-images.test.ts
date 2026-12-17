@@ -30,7 +30,10 @@ const CAMPUSES: readonly ChipCampus[] = [CSM, CSH, CIS, CST];
 
 const DEFAULT_SCALE = chipScale(1, 3, false);
 // The app's own i18n copy stands in here: the helper takes the count's words from its caller.
-const countLabel = (n: number) => `${n} campuses`;
+const copy = {
+  count: (n: number) => `${n} campuses`,
+  codes: (codes: readonly string[]) => ` · ${codes.join(', ')}`,
+};
 
 describe('chipScale and scaleSuffix', () => {
   it('follows the OS text size up to 1.5, rounded to 0.1', () => {
@@ -42,8 +45,10 @@ describe('chipScale and scaleSuffix', () => {
     expect(chipScale(3.5, 3, false).fontScale).toBe(1.5);
   });
 
-  it('never goes below 1 or takes a broken font scale', () => {
-    expect(chipScale(0.85, 3, false).fontScale).toBe(1);
+  it('follows a smaller text size too (07 §6.4: f = min(OS scale, 1.5)) and takes no broken font scale', () => {
+    expect(chipScale(0.85, 3, false).fontScale).toBe(0.9);
+    expect(chipScale(0, 3, false).fontScale).toBe(1);
+    expect(chipScale(-2, 3, false).fontScale).toBe(1);
     expect(chipScale(Number.NaN, 3, false).fontScale).toBe(1);
     expect(chipScale(Number.POSITIVE_INFINITY, 3, false).fontScale).toBe(1);
   });
@@ -157,33 +162,36 @@ describe('campus and cluster ids', () => {
 
 describe('cluster chip text', () => {
   it('reads the codes from the mask in display order, whatever order the cluster merged them in', () => {
-    expect(clusterChipRuns(0b0111, CAMPUSES, countLabel)).toEqual([
+    expect(clusterChipRuns(0b0111, CAMPUSES, copy)).toEqual([
       { text: '3 campuses', bold: true },
       { text: ' · CSM, CSH, CIS' },
     ]);
-    expect(clusterChipRuns(0b1010, CAMPUSES, countLabel)).toEqual([
+    expect(clusterChipRuns(0b1010, CAMPUSES, copy)).toEqual([
       { text: '2 campuses', bold: true },
       { text: ' · CSH, CST' },
     ]);
   });
 
+  it("takes the codes' separators from the caller's copy", () => {
+    const arabic = { ...copy, codes: (codes: readonly string[]) => ` ـ ${codes.join('، ')}` };
+    expect(clusterChipRuns(0b0011, CAMPUSES, arabic)[1]).toEqual({ text: ' ـ CSM، CSH' });
+  });
+
   it('gives only the count above three campuses', () => {
-    expect(clusterChipRuns(0b1111, CAMPUSES, countLabel)).toEqual([
-      { text: '4 campuses', bold: true },
-    ]);
+    expect(clusterChipRuns(0b1111, CAMPUSES, copy)).toEqual([{ text: '4 campuses', bold: true }]);
   });
 
   it('counts bits beyond the 32nd without a wrong answer', () => {
     const many = Array.from({ length: 40 }, (_, i) => ({ code: `C${i}`, shortName: `C${i} x` }));
     const mask = 2 ** 35 + 2 ** 2;
-    expect(clusterChipRuns(mask, many, countLabel)).toEqual([
+    expect(clusterChipRuns(mask, many, copy)).toEqual([
       { text: '2 campuses', bold: true },
       { text: ' · C2, C35' },
     ]);
   });
 
   it('ignores a bit that names no campus, and lets the caller word the count', () => {
-    expect(clusterChipRuns(0b10001, CAMPUSES.slice(0, 3), countLabel)).toEqual([
+    expect(clusterChipRuns(0b10001, CAMPUSES.slice(0, 3), copy)).toEqual([
       { text: '1 campuses', bold: true },
       { text: ' · CSM' },
     ]);
@@ -386,5 +394,66 @@ describe('createChipImageCache', () => {
     expect(cache.images(['id-a', 'id-missing'])).toEqual({
       'id-a': { source: { uri: 'file:///cache/chips/1.png', scale: 3 } },
     });
+  });
+
+  it('does not hand out an image evicted while its file check was running', async () => {
+    const { render } = fakeRenderer();
+    const removed: string[] = [];
+    let release: (found: boolean) => void = () => undefined;
+    const exists = jest
+      .fn<Promise<boolean>, [string]>()
+      .mockImplementationOnce(
+        () =>
+          new Promise<boolean>((resolve) => {
+            release = resolve;
+          }),
+      )
+      .mockResolvedValue(true);
+    const cache = createChipImageCache({
+      render,
+      platform: 'android',
+      maxFiles: 2,
+      exists,
+      remove: (uri) => {
+        removed.push(uri);
+        return Promise.resolve();
+      },
+    });
+    await cache.ensure('A', TIME_SPEC('a'));
+    await cache.ensure('B', TIME_SPEC('b'));
+    const again = cache.ensure('A', TIME_SPEC('a'));
+    await cache.ensure('C', TIME_SPEC('c'));
+    await cache.ensure('D', TIME_SPEC('d'));
+    release(true);
+    const image = await again;
+    expect(removed).not.toContain(image.uri);
+    expect(cache.size()).toBeLessThanOrEqual(2);
+  });
+
+  it("keys a draw on the build's drawing version, so what it drew can always be listed", async () => {
+    const { render } = fakeRenderer();
+    const cache = createChipImageCache({ render, platform: 'ios' });
+    await cache.ensure('X', { ...TIME_SPEC('x'), styleVersion: CHIP_STYLE_VERSION + 1 });
+    expect(cache.has('X')).toBe(true);
+    expect(Object.keys(cache.images(['X']))).toEqual(['X']);
+  });
+
+  it('forgets every image on clear and removes their files', async () => {
+    const { render } = fakeRenderer();
+    const removed: string[] = [];
+    const cache = createChipImageCache({
+      render,
+      platform: 'android',
+      remove: (uri) => {
+        removed.push(uri);
+        return Promise.resolve();
+      },
+    });
+    await cache.ensure('A', TIME_SPEC('a'));
+    await cache.ensure('B', TIME_SPEC('b'));
+    cache.clear();
+    expect(cache.size()).toBe(0);
+    expect(cache.has('A')).toBe(false);
+    expect(removed).toHaveLength(2);
   });
 });
