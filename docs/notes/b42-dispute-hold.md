@@ -1,0 +1,23 @@
+# b42-dispute-hold
+
+B42 follow-up: a contest holds the conversation, and its end releases only that hold (03 §3.12, 02 §6.5.1), database only.
+
+## CHANGELOG
+
+### Fixed
+
+- B42 (03 §3.12): a contest now keeps its conversation past the purge date. Opening one (a member's or the system's)
+  sets the hold; withdrawing it or deciding it (`admin_resolve_dispute`) ends it, unless a report names the same
+  conversation, whose hold stays as 02 §6.5.1 says.
+
+## AI-USAGE
+
+| Date            | Step | What was done                                                                                          |
+| --------------- | ---- | ------------------------------------------------------------------------------------------------------ |
+| Thu 17 Dec 2026 | B42  | Cloud thread (Claude Sonnet): the contest's conversation hold and its release, tests first (database). |
+
+## decisions-log
+
+| Date            | Id  | Decision                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            | Source            |
+| --------------- | --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------- |
+| Thu 17 Dec 2026 | B42 | Decided by Claude (technical; B42 follow-up). The hold is set in `private.open_dispute`, not in `open_contest`, so the system paths (a conflicting no-show, an interrupted trip) hold the thread too, as 03 §3.12 says of every contest. Who set a hold is read, not stored, so no column is added: only `create_report` and a dispute set `conversations.legal_hold`, and a report that holds a thread always names it in `reports.conversation_id`. A contest's end (`withdraw_contest`, `admin_resolve_dispute`) clears the flag only when no report row names the conversation, whatever that report's status (a closed report's hold stays until retention, 02 §6.5.1). A booking has one open contest at a time (`disputes_open_booking_key`), so a thread is never held by two at once. The lock order is 03 §1.8: the booking, then the conversation (level 6½), then the dispute row. A report's insert already holds its conversation `FOR KEY SHARE` through the foreign key, which the release's `FOR UPDATE` waits for, so no trigger is added and `create_report` is not re-created (two sessions proved it; a release with no `FOR UPDATE` loses the flag while a report lands). `audit_catalogue` is not changed: the hold changes no audited fact. | 03 §3.12 as built |

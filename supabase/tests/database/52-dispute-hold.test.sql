@@ -2,11 +2,11 @@
 -- hold. private.open_dispute (every dispute: open_contest and the system paths) sets conversations.legal_hold;
 -- withdraw_contest and admin_resolve_dispute release it unless a report still names the conversation (a report's hold
 -- stays until its 30 days after it closes, 02 §6.5.1); every function that sets or releases it locks the conversation
--- first (03 §1.8, level 6½), and so does a report's insert. Fictitious personas; rolled back.
+-- first (03 §1.8, level 6½), and a report's insert holds it FOR KEY SHARE (its foreign key). Fictitious personas; rolled back.
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(40);
+select plan(39);
 set local search_path = "$user", public, extensions;
 
 create function pg_temp.uid(p_code text) returns uuid
@@ -104,9 +104,11 @@ select ok(coalesce((select not has_function_privilege('authenticated', f.p, 'exe
     and not has_function_privilege('anon', f.p, 'execute')
   from (select to_regprocedure('private.release_dispute_hold(uuid)') as p) as f where f.p is not null), false),
   'no member or visitor runs it');
-select ok(exists (select 1 from pg_trigger as t where t.tgrelid = 'public.reports'::regclass
-  and t.tgname = 'reports_lock_conversation' and t.tgtype & 2 = 2 and t.tgtype & 4 = 4 and t.tgtype & 1 = 1),
-  'a before-insert row trigger on reports takes the conversation''s lock');
+select ok(exists (select 1 from pg_constraint as c where c.conrelid = 'public.reports'::regclass and c.contype = 'f'
+  and c.confrelid = 'public.conversations'::regclass
+  and c.conkey = array[(select a.attnum from pg_attribute as a where a.attrelid = 'public.reports'::regclass
+    and a.attname = 'conversation_id')]),
+  'a report''s insert holds its conversation FOR KEY SHARE (the foreign key), which the release''s FOR UPDATE waits for');
 select is((select count(*)::int from public.conversations where legal_hold), 0, 'no thread is held at first');
 
 -- 2. A contest holds the conversation (03 §3.12), and a replay changes nothing.
@@ -179,9 +181,6 @@ select ok((select p.prosrc ~ 'conversations[^;]*for update[\s\S]*from public\.di
 select ok((select p.prosrc ~ 'conversations[^;]*for update' from pg_proc as p
   where p.proname = 'open_dispute' and p.pronamespace = 'private'::regnamespace),
   'private.open_dispute locks it');
-select ok((select p.prosrc ~ 'conversations[^;]*for update' from pg_proc as p
-  where p.proname = 'reports_lock_conversation' and p.pronamespace = 'private'::regnamespace),
-  'and so does the report''s insert trigger');
 
 -- 7. Nothing else changed: the audit trail still names dispute.resolve once per decision, and a withdrawal none.
 select is((select count(*)::int from private.audit_log as a where a.action = 'dispute.resolve'), 5,
