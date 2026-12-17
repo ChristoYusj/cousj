@@ -182,7 +182,9 @@ begin
     select * from public.trip_series as s
     where s.status = 'active'
        or (s.status = 'paused' and s.paused_until is not null and s.paused_until <= (p_now at time zone s.tz)::date)
-    order by s.id
+    -- Review round 1 (Opus): the drivers' advisory locks are taken in ascending driver id (03 §1.8), as
+    -- accept_ride_request takes its two, so the job and an accept never wait on each other in a cycle.
+    order by s.driver_id, s.id
     for update skip locked
   loop
     begin
