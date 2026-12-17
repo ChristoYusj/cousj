@@ -34,10 +34,26 @@ interface Entry {
   type?: string;
   body?: Buffer | string;
   link?: string;
+  /** Extended (PAX) header records written before the entry, as a tar writer does for a sparse file. */
+  pax?: Record<string, string>;
 }
 
 /** One 512-byte ustar header and the padded body of an entry (enough of the format for the script's reader). */
-function tarEntry({ name, type = '0', body = '', link = '' }: Entry): Buffer {
+function tarEntry({ name, type = '0', body = '', link = '', pax }: Entry): Buffer {
+  if (pax) {
+    const records = Buffer.concat(
+      Object.entries(pax).map(([key, value]) => {
+        const rest = ` ${key}=${value}\n`;
+        let length = Buffer.byteLength(rest) + 1;
+        while (Buffer.byteLength(`${String(length)}${rest}`) !== length) length += 1;
+        return Buffer.from(`${String(length)}${rest}`);
+      }),
+    );
+    return Buffer.concat([
+      tarEntry({ name: 'PaxHeader/x', type: 'x', body: records }),
+      tarEntry({ name, type, body, link }),
+    ]);
+  }
   const data = Buffer.from(body);
   const header = Buffer.alloc(512);
   header.write(name, 0, 100, 'utf8');
@@ -186,7 +202,7 @@ describe('deploy.sh mapdata: a good tiles set', () => {
     expect(existsSync(join(h.root, 'docker.log'))).toBe(false);
   });
 
-  it('keeps the two newest archives, replaces fonts and sprites, and can run again for the same date', () => {
+  it('keeps this archive and the one the previous run installed, and replaces fonts and sprites', () => {
     const h = host();
     for (const date of ['20261117', '20261217', '20270117']) {
       const archive = tar(goodEntries(date, date));
@@ -207,10 +223,35 @@ describe('deploy.sh mapdata: a good tiles set', () => {
       'lebanon-20270117.pmtiles',
       'sprites',
     ]);
-    const again = tar(goodEntries('20270117', 'again'));
-    expect(h.run(ask('20270117', sha256(again)), again).status).toBe(0);
+  });
+
+  it('never deletes the archive the previous run installed, even when an older date arrives', () => {
+    const h = host();
+    for (const date of ['20261101', '20261201', '20261015']) {
+      const archive = tar(goodEntries(date, date));
+      expect(h.run(ask(date, sha256(archive)), archive).status).toBe(0);
+    }
+    // The setting may still name 20261201: it stays with the new one; the middle date of the three goes.
+    expect(
+      readdirSync(h.tiles)
+        .filter((name) => name.endsWith('.pmtiles'))
+        .sort(),
+    ).toEqual(['lebanon-20261015.pmtiles', 'lebanon-20261201.pmtiles']);
+  });
+
+  it('runs again for the same date with the same bytes, and refuses the same date with other bytes', () => {
+    const h = host();
+    const first = tar(goodEntries('20270117', 'first'));
+    expect(h.run(ask('20270117', sha256(first)), first).status).toBe(0);
+    expect(h.run(ask('20270117', sha256(first)), first).status).toBe(0);
+    const other = tar(goodEntries('20270117', 'other'));
+    const before = tree(h.tiles);
+    const { status, out } = h.run(ask('20270117', sha256(other)), other);
+    expect(status).toBe(1);
+    expect(out).toContain('other bytes');
+    expect(tree(h.tiles)).toEqual(before);
     expect(readFileSync(join(h.tiles, 'fonts/Noto Sans Regular/0-255.pbf'), 'utf8')).toBe(
-      'again:Noto Sans Regular:0-255',
+      'first:Noto Sans Regular:0-255',
     );
   });
 });
@@ -240,6 +281,17 @@ describe('deploy.sh mapdata: every refusal happens before the served folder chan
   const without = (name: string): Entry[] => goodEntries().filter((entry) => entry.name !== name);
   const instead = (name: string, entry: Entry): Entry[] =>
     goodEntries().map((e) => (e.name === name ? entry : e));
+
+  it('refuses an environment file outside the strict subset, and changes nothing', () => {
+    const { h, before } = served();
+    writeFileSync(join(h.root, '.env'), `${readFileSync(join(h.root, '.env'), 'utf8')}X = y\n`);
+    const archive = tar(goodEntries());
+    const { status, out } = h.run(ask(DATE, sha256(archive)), archive);
+    expect(status).toBe(1);
+    expect(out).toContain('strict subset');
+    expect(tree(h.tiles)).toEqual(before);
+    expect(out).not.toContain(SECRET);
+  });
 
   it('refuses an archive whose digest is not the one asked for', () => {
     const { h, before } = served();
@@ -307,6 +359,27 @@ describe('deploy.sh mapdata: every refusal happens before the served folder chan
     'refuses a name a tiles build never writes (the sources cache, a stray file)',
     tar([...goodEntries(), { name: 'sources/lebanon.osm.pbf', body: 'x' }]),
     /not a name of a tiles build/,
+  );
+  refused(
+    'refuses a PAX sparse member that claims 2 GB for the archive',
+    tar([
+      ...without(`lebanon-${DATE}.pmtiles`),
+      {
+        // sparse format 1.0: the data area opens with the map (one 8-byte piece at offset 0), then the bytes.
+        name: 'GNUSparseFile.0/x',
+        pax: {
+          'GNU.sparse.major': '1',
+          'GNU.sparse.minor': '0',
+          'GNU.sparse.name': `lebanon-${DATE}.pmtiles`,
+          'GNU.sparse.realsize': String(2 * 1024 ** 3),
+        },
+        body: Buffer.concat([
+          Buffer.from('1\n0\n8\n'.padEnd(512, '\0'), 'latin1'),
+          Buffer.from('PMTiles\x03'),
+        ]),
+      },
+    ]),
+    /sparse member is not accepted/,
   );
   refused(
     'refuses a member twice',

@@ -127,6 +127,18 @@ console-rollback` swaps the live and previous console (again to go forward). The
     The host needs `registry-1.docker.io` (the node image, once) and `registry.npmjs.org` (the packages, by the
     lockfile's hashes) and some 1 GB of disk for the store and the build. The first deploy after a change to this step
     runs the previous `deploy.sh` (step 13); the console is built from the deploy after it.
+15. **Map data (B15, RD).** The monthly map files (the tiles archive, glyphs and sprite) reach the host over the deploy
+    key, as one tar on standard input, so the host needs no registry, token or download tool. The build workflow
+    sends it with `ssh ... "mapdata tiles <yyyymmdd> <sha256 of the tar>" < tiles.tar`; `deploy.sh` accepts only that
+    request and only a tar that holds exactly the files `pnpm tiles:build` writes for that date (the glyph ranges of
+    the three fonts, the four sprite files, `lebanon-<date>.pmtiles` as PMTiles version 3; never `sources/`), at most
+    256 MiB, with the digest asked for. Anything else is refused before the served folder changes. Caddy serves
+    `/opt/cousj/data/tiles/`; this archive and the one the previous run installed stay. A new archive reaches members only when the setting
+    `map.tiles_url` names it (`pmtiles://https://tiles.<domain>/lebanon-<date>.pmtiles`, printed at the end of the
+    run); the setting is changed in the console, not here. `/opt/cousj/mapdata.log` lists every run. By hand (an
+    administrator on the host, with the tar from `tar -cf tiles.tar -C .tiles lebanon-<date>.pmtiles fonts sprites`):
+    `sudo /opt/cousj/bin/deploy.sh "mapdata tiles <date> $(sha256sum tiles.tar | cut -d' ' -f1)" < tiles.tar`.
+    The sub-command exists from the first deploy of a commit that has it (step 13).
 
 ## Verification
 
@@ -139,6 +151,8 @@ console-rollback` swaps the live and previous console (again to go forward). The
 - After the first deploy of a commit with `infra/scripts/lib/host-install.sh`: `ls -l /opt/cousj/bin` shows a link
   into `bin-releases/`, and `systemctl list-timers 'cousj-*'` lists the DNS timer (the backup and drill timers once
   their scripts exist).
+- After the first map data run (step 15): `/opt/cousj/mapdata.log` has a line for it, and
+  `curl -sI https://tiles.<domain>/lebanon-<date>.pmtiles` answers 200 with `accept-ranges: bytes`.
 
 ## Rollback
 

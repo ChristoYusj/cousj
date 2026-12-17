@@ -7,6 +7,8 @@
 # so the request arrives as one argument, "deploy <40-hex sha>". An administrator may run `deploy.sh <sha>`.
 # One more request uses the same key and line (B18c): "console-rollback" puts the previous console back. The console
 # itself is built by a deploy, on the host, from the commit (see build_console below).
+# The same key may also send "mapdata tiles <yyyymmdd> <sha256>" with a tar on standard input: the monthly map files
+# (B15, RD; see mapdata_main below). Nothing else is accepted.
 #
 # Steps: fetch the commit and refuse it unless it is on main → preflight.sh → check its host files → build its console
 # → a pre-deploy dump → the
@@ -30,7 +32,134 @@ REPO_URL="${COUSJ_REPO_URL:-https://github.com/ChristoYusj/cousj.git}"
 KEEP_RELEASES=5
 KEEP_DUMPS=5
 
+# --- mapdata: the monthly map files arrive over the deploy key (B15; design 01 §9.3; RD) ---
+# `mapdata tiles <yyyymmdd> <sha256>` reads ONE tar from standard input (the files of tools/tiles/build.ts: the
+# archive, the glyphs and the sprite, never its sources/ cache) and puts them where Caddy serves tiles.<domain>. The
+# host holds no registry login, token or download tool: the build workflow runs from main in the `staging`
+# environment and sends the tar over the same SSH key that deploys. The digest is checked against the one in the
+# request (it catches a cut stream; who may send is the key's business, as for a deploy). Everything is refused before
+# the served folder changes unless: the stream is at most MAPDATA_MAX_BYTES, the digest matches, it is an
+# uncompressed tar whose members are all regular files or folders, every name is one of the exact names a tiles build
+# writes for that date (so no `..`, absolute, link, device or stray name can exist), none is repeated, and the set is
+# complete (the archive, 3 x 256 glyph ranges, 4 sprite files). The files are written by the script's own reader,
+# never extracted by tar. Fonts and sprites are swapped in by two renames, the dated archive by one, last; this
+# archive and the one the previous run installed stay (the app reads the one `map.tiles_url` names). A sparse member is refused;
+# the same date with other bytes is refused.
+MAPDATA_MAX_BYTES="${COUSJ_MAPDATA_MAX_BYTES:-268435456}"
+MAPDATA_WORK=''
+
+mapdata_main() {
+  local date="$1" want="$2" data_dir domain tiles size got part new old others keep previous
+  [[ "$(date -u -d "${date:0:4}-${date:4:2}-${date:6:2}" +%Y%m%d 2>/dev/null)" == "$date" ]] ||
+    die 'usage: deploy.sh mapdata tiles <yyyymmdd of a real day> <sha256 of the tar>'
+  exec 9>"$COUSJ_ROOT/deploy.lock"
+  flock -n 9 || die 'another deploy is running'
+  env_lint || die 'the environment file is not in the strict subset (lines above): nothing was changed'
+  data_dir="$(env_get COUSJ_DATA_DIR)"
+  [[ "$data_dir" == /* ]] || die 'COUSJ_DATA_DIR must be an absolute path'
+  domain="$(env_get PUBLIC_BASE_DOMAIN)"
+  [[ "$domain" =~ ^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$ ]] || die 'PUBLIC_BASE_DOMAIN must be a plain lower-case host name'
+  umask 022
+  # A date already installed is never replaced by other bytes (the archive name is meant to be immutable: 01 §9.3).
+  if [[ -f "$COUSJ_ROOT/mapdata.log" ]] &&
+    awk -v d="$date" -v h="$want" '$2 == "tiles" && $3 == d && $4 != h { found = 1 } END { exit !found }' \
+      "$COUSJ_ROOT/mapdata.log"; then
+    die "tiles $date was installed with other bytes: send a new date (nothing was changed)"
+  fi
+  previous=''
+  [[ ! -f "$COUSJ_ROOT/mapdata.log" ]] ||
+    previous="$(awk '$2 == "tiles" { d = $3 } END { print d }' "$COUSJ_ROOT/mapdata.log")"
+  tiles="$data_dir/tiles"
+  mkdir -p "$tiles"
+  MAPDATA_WORK="$(mktemp -d "$data_dir/.mapdata.XXXXXX")"
+  trap 'rm -rf "$MAPDATA_WORK"' EXIT
+
+  head -c "$((MAPDATA_MAX_BYTES + 1))" >"$MAPDATA_WORK/in.tar"
+  size="$(stat -c %s "$MAPDATA_WORK/in.tar")"
+  ((size <= MAPDATA_MAX_BYTES)) || die "the stream is larger than $MAPDATA_MAX_BYTES bytes: nothing was changed"
+  got="$(sha256sum <"$MAPDATA_WORK/in.tar")"
+  [[ "${got%% *}" == "$want" ]] || die 'the archive digest is not the one asked for: nothing was changed'
+
+  # Check every member against the exact list, then write the files into a new folder, all in one reader.
+  python3 -I - "$MAPDATA_WORK/in.tar" "$MAPDATA_WORK/set" "$date" <<'PY' ||
+import shutil, sys, tarfile, os
+tar_path, out, date = sys.argv[1], sys.argv[2], sys.argv[3]
+FONTS = ("Noto Sans Regular", "Noto Sans Italic", "Noto Sans Bold")
+SPRITE_DIR = "sprites/ofm_f384"
+SPRITES = ("ofm.json", "ofm.png", "ofm@2x.json", "ofm@2x.png")
+ARCHIVE = f"lebanon-{date}.pmtiles"
+files = {ARCHIVE}
+files |= {f"fonts/{f}/{i * 256}-{i * 256 + 255}.pbf" for f in FONTS for i in range(256)}
+files |= {f"{SPRITE_DIR}/{n}" for n in SPRITES}
+dirs = {"fonts", "sprites", SPRITE_DIR} | {f"fonts/{f}" for f in FONTS}
+
+def fail(why):
+    sys.exit("mapdata: " + why)
+
+try:
+    tf = tarfile.open(tar_path, "r:")
+except (tarfile.TarError, OSError, EOFError):
+    fail("not a tar archive (a plain, uncompressed one is expected)")
+seen, total, regular = set(), 0, []
+try:
+    for m in tf:
+        if m.type not in (tarfile.REGTYPE, tarfile.AREGTYPE, tarfile.DIRTYPE):
+            fail("a member is not a plain file or folder: " + ascii(m.name)[:80])
+        if m.sparse is not None or any(k.startswith("GNU.sparse") for k in m.pax_headers):
+            fail("a sparse member is not accepted: " + ascii(m.name)[:80])
+        if m.name not in (dirs if m.isdir() else files):
+            fail("not a name of a tiles build: " + ascii(m.name)[:80])
+        if m.name in seen:
+            fail("a member appears twice: " + ascii(m.name)[:80])
+        seen.add(m.name)
+        if m.isreg():
+            total += m.size
+            regular.append(m)
+except (tarfile.TarError, EOFError):
+    fail("not a tar archive (a plain, uncompressed one is expected)")
+if total > os.path.getsize(tar_path):
+    fail("the members claim more bytes than the stream holds")
+if not files <= seen:
+    fail("incomplete: %d of %d files" % (len(files & seen), len(files)))
+head = tf.extractfile(ARCHIVE).read(8)
+if head[:7] != b"PMTiles" or head[7:8] != b"\x03":
+    fail(ARCHIVE + " is not a PMTiles version 3 archive")
+for m in regular:
+    dest = os.path.join(out, m.name)
+    os.makedirs(os.path.dirname(dest), exist_ok=True)
+    fd = os.open(dest, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o644)
+    with os.fdopen(fd, "wb") as dst, tf.extractfile(m) as src:
+        shutil.copyfileobj(src, dst)
+print("mapdata: %d files, %d bytes checked" % (len(regular), total), file=sys.stderr)
+PY
+    die 'the archive was refused: nothing was changed'
+
+  for part in fonts sprites; do
+    new="$MAPDATA_WORK/set/$part"
+    old="$tiles/$part.old"
+    rm -rf "$old"
+    [[ ! -e "$tiles/$part" ]] || mv -T "$tiles/$part" "$old"
+    if ! mv -T "$new" "$tiles/$part"; then
+      [[ ! -e "$old" ]] || mv -T "$old" "$tiles/$part"
+      die "could not install $part: the previous one was put back"
+    fi
+    rm -rf "$old"
+  done
+  mv -T "$MAPDATA_WORK/set/lebanon-$date.pmtiles" "$tiles/lebanon-$date.pmtiles"
+  # Keep this archive and the one the previous run installed (the setting may still name it); drop the rest.
+  mapfile -t others < <(find "$tiles" -maxdepth 1 -type f -name 'lebanon-????????.pmtiles' \
+    ! -name "lebanon-$date.pmtiles" ! -name "lebanon-$previous.pmtiles" -printf '%f\n')
+  for keep in "${others[@]}"; do rm -f "$tiles/$keep"; done
+  printf '%s tiles %s %s %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$date" "$want" "$size" >>"$COUSJ_ROOT/mapdata.log"
+  log "tiles $date installed (lebanon-$date.pmtiles, glyphs, sprites)"
+  log "the app reads it once the setting map.tiles_url is pmtiles://https://tiles.$domain/lebanon-$date.pmtiles"
+}
+
 request="${SSH_ORIGINAL_COMMAND:-${1:-}}"
+if [[ "$request" =~ ^mapdata\ tiles\ ([0-9]{8})\ ([0-9a-f]{64})$ ]]; then
+  mapdata_main "${BASH_REMATCH[1]}" "${BASH_REMATCH[2]}"
+  exit 0
+fi
 [[ "$request" =~ ^[0-9a-f]{40}$ ]] && request="deploy $request"
 mode=''
 sha=''
