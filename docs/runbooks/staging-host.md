@@ -27,8 +27,6 @@ sudo infra/scripts/bootstrap-host.sh --provider oracle --deploy-key-file /tmp/de
   locked to `deploy` and `admin`.
 - **Keep your current session open** until you have signed in as `admin` from a second terminal. The script tests the
   new SSH settings (`sshd -t`) before it reloads them, and puts the old ones back if the test fails.
-- It adds Docker's apt repository only after checking the repository key's published fingerprint, and stops if the
-  Compose version is below 2.24.4.
 
 ## Steps
 
@@ -57,7 +55,7 @@ unattended-upgrades`, then Docker Engine and the Compose plugin from Docker's ow
      `command="sudo -n /opt/cousj/bin/deploy.sh \"$SSH_ORIGINAL_COMMAND\"",no-port-forwarding,no-agent-forwarding,no-X11-forwarding,no-pty ssh-ed25519 <public key>`
      and one sudoers file, `/etc/sudoers.d/cousj-deploy` (checked with `visudo -cf`):
      `deploy ALL=(root) NOPASSWD: /opt/cousj/bin/deploy.sh`.
-   - By hand: the private part goes only into GitHub (B16b's secret names), then is deleted from the PC and the host.
+   - By hand: the private part goes only into GitHub (B16b's secret names), then is deleted from the PC.
 7. **The values.** Copy `infra/compose/.env.example` to `/opt/cousj/.env`, then
    `sudo chown root:root /opt/cousj/.env && sudo chmod 600 /opt/cousj/.env`. Fill it in by hand:
    - `infra/scripts/gen-secrets.sh` prints fresh random values on the terminal for the names it lists.
@@ -76,7 +74,7 @@ unattended-upgrades`, then Docker Engine and the Compose plugin from Docker's ow
    `/opt/cousj/bin/dns-update.sh` as root, which reads the token from `/opt/cousj/.env` itself (no token on any
    command line), and it does nothing until that file exists. Run `sudo infra/scripts/dns-update.sh` once by hand
    after the token is in the file, to see its answer; the timer then follows the VM's address by itself.
-   `systemctl list-timers cousj-dns-update.timer` shows the next run; `journalctl -u cousj-dns-update` the last one.
+   `journalctl -u cousj-dns-update` shows the last run.
 9. **Later changes to `deploy.sh`, `dns-update.sh` or `lib/`** are not picked up by themselves: after one lands, run the
    script again from a checkout of the new commit (the release notes of that change say so).
 

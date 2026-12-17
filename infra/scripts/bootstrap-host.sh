@@ -1,23 +1,16 @@
 #!/usr/bin/env bash
-# bootstrap-host.sh (design 01 §5.4.1 to §5.4.3, docs/runbooks/staging-host.md steps 1 to 3 and 5; B16a):
-# turns a bare Ubuntu 24.04 VM into the staging host, in one idempotent run, as root:
+# bootstrap-host.sh (design 01 §5.4.1 to §5.4.3, docs/runbooks/staging-host.md steps 1 to 3 and 5; B16a): turns a
+# bare Ubuntu 24.04 VM into the staging host, in one idempotent run as root:
 #   sudo infra/scripts/bootstrap-host.sh --provider oracle|azure --deploy-key-file PATH [--admin-key-file PATH]
-# It does, in this order:
-#   1. packages (the runbook's list, Docker Engine and Compose from Docker's own apt repository, whose signing
-#      key must have Docker's published fingerprint), and Oracle's host firewall rule for 80 and 443;
-#   2. two accounts: `admin` (the sudo group, key only) and `deploy` (no group but its own);
-#   5. the layout /opt/cousj/{bin,data,releases} and root-owned copies of deploy.sh, dns-update.sh and lib/;
-#   6. the deploy key: the forced-command line of `deploy`'s authorized_keys and the one sudoers line;
-#   3. the SSH settings (key only, no root, AllowUsers deploy admin), tested with `sshd -t` before the reload;
-#   and a systemd timer that runs dns-update.sh every 5 minutes.
-# Provider: `oracle` also opens 80 and 443 in the host's iptables (Oracle's Ubuntu image lets in only SSH) and
-# saves them; `azure` has no host firewall, so its NSG alone is the firewall (runbook step 4).
-# The deploy key is read from a file (a public key: one `ssh-ed25519` line, nothing else). The admin account
-# gets the keys of --admin-key-file, or else of the account that ran sudo (SUDO_USER), so the first sign-in
-# as `admin` works before SSH is locked to `deploy admin`; with no usable key it stops first (a lock-out).
+# Order: checks (nothing changes before they pass) → packages and Docker's repository (its key must have Docker's
+# published fingerprint) → the accounts `admin` (sudo, key only) and `deploy` (no group but its own) → the layout and
+# root-owned scripts → the deploy key (forced-command line, one sudoers entry) → the DuckDNS timer → SSH settings,
+# tested with `sshd -t` before the reload. `oracle` also opens 80 and 443 in the host's iptables (its Ubuntu image
+# lets in only SSH); `azure` has no host firewall (its NSG is the firewall, runbook step 4).
+# The deploy key file holds one `ssh-ed25519` public key line. `admin` gets the keys of --admin-key-file or of the
+# account that ran sudo, and with none the script stops first (SSH is then locked to deploy and admin).
 # It never writes /opt/cousj/.env, never reads it (the timer only checks that it exists) and prints no value.
-# Tests set COUSJ_ROOT and COUSJ_HOST_PREFIX (a folder standing for / in /etc and /home) and put stub commands
-# first on PATH; nothing else changes the paths.
+# Tests set COUSJ_ROOT and COUSJ_HOST_PREFIX (a folder standing for / in /etc and /home) with stub commands on PATH.
 set -euo pipefail
 shopt -s inherit_errexit
 umask 022
