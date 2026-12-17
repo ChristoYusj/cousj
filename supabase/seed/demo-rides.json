@@ -59,7 +59,26 @@
     {
       "trip": "P05",
       "passenger": "hiba.zein",
-      "pickup": "Jal el Dib"
+      "pickup": "Jal el Dib",
+      "chat": [
+        {
+          "from": "driver",
+          "text": "Hi {first}, I will be at {pickup} around {time}.",
+          "at": "c+10"
+        },
+        { "from": "passenger", "text": "Great, thank you. I will be there.", "at": "c+17" },
+        { "from": "passenger", "quick": "at_pickup", "at": "e-2" },
+        {
+          "from": "driver",
+          "text": "Bring some cash for the fuel on top of the share, please.",
+          "at": "e+3"
+        },
+        {
+          "from": "passenger",
+          "text": "I paid the share in the app. Is cash really needed?",
+          "at": "a+0"
+        }
+      ]
     },
     {
       "trip": "P06",
