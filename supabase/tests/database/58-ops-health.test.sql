@@ -5,7 +5,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(12);
+select plan(13);
 set local search_path = "$user", public, extensions;
 
 create function pg_temp.job(p_snapshot jsonb, p_job text) returns jsonb
@@ -70,6 +70,18 @@ select is((pg_temp.job(svc.ops_health('2026-12-15 18:00:00+00'), 'push-receipts'
   'the last success is the newest finished run with no error, up to p_now (an unfinished run is not one)');
 select is((pg_temp.job(svc.ops_health('2026-12-15 18:00:00+00'), 'push-receipts') ->> 'failed_24h')::int, 1,
   'one failed run in the last 24 hours');
+
+-- pg_cron's own record: a job that raised an uncaught error rolled back its job_runs row, so this is the only
+-- trace. One failed run inside 24 hours counts (on top of the job_runs one above), an older one and a succeeded one
+-- do not.
+insert into cron.job_run_details (jobid, runid, status, start_time, end_time)
+select j.jobid, 9000000 + n, v.status, v.started, v.started + interval '1 second'
+from cron.job as j,
+  (values (1, 'failed', '2026-12-15 17:30:00+00'::timestamptz), (2, 'failed', '2026-12-14 10:00:00+00'::timestamptz),
+    (3, 'succeeded', '2026-12-15 17:31:00+00'::timestamptz)) as v(n, status, started)
+where j.jobname = 'push-receipts';
+select is((pg_temp.job(svc.ops_health('2026-12-15 18:00:00+00'), 'push-receipts') ->> 'failed_24h')::int, 2,
+  'a failed pg_cron run of the last 24 hours counts too (an older or a succeeded one does not)');
 
 -- 4. Nothing about a member: only these keys, and no job command text.
 select is((select array_agg(k order by k) from jsonb_object_keys(svc.ops_health('2026-12-15 18:00:00+00')) as k),

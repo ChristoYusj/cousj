@@ -27,5 +27,5 @@ The watchdog's status endpoint, `ops-health`, and its database snapshot `svc.ops
 steps:
   B16a:
     status: in-progress
-    notes: 'part 1: the production compose (upstream self-host compose vendored at d65dacdb, our override with every image pinned), the Caddy edge with rate limits, the host scripts (deploy with rollback, preflight, smoke, host-audit, dns-update, gen-secrets), compose-guard and ADR 0017; part 4: ops-health and svc.ops_health (the watchdog probe reads it); the config check staging rules to come'
+    notes: 'part 1: the production compose (upstream self-host compose vendored at d65dacdb, our override with every image pinned), the Caddy edge with rate limits, the host scripts (deploy with rollback, preflight, smoke, host-audit, dns-update, gen-secrets), compose-guard and ADR 0017; part 4: ops-health and svc.ops_health (the watchdog probe reads it); the stack first boots on the real host at B16c; the config check staging rules to come'
 ```

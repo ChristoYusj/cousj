@@ -62,8 +62,16 @@ export function cronPeriodSeconds(schedule: string): number {
   const numeric = (field: string): boolean => /^\d{1,2}$/.test(field);
   if (hour === '*' && dow === '*') {
     if (minute === '*') return 60;
-    const step = /^(?:\*|\d{1,2}-\d{1,2})\/(\d{1,2})$/.exec(minute);
-    if (step) return Number(step[1]) * 60;
+    const every = /^\*\/(\d{1,2})$/.exec(minute);
+    if (every) return Number(every[1]) * 60;
+    // a-b/n: the longest gap is n, or the wrap from the last run of one hour to the first of the next
+    const range = /^(\d{1,2})-(\d{1,2})\/(\d{1,2})$/.exec(minute);
+    if (range) {
+      const [from, to, n] = [Number(range[1]), Number(range[2]), Number(range[3])];
+      if (n < 1 || to < from) return DAY_S;
+      const last = from + Math.floor((to - from) / n) * n;
+      return Math.max(n, 60 - (last - from)) * 60;
+    }
     if (numeric(minute)) return 3600;
     return DAY_S;
   }

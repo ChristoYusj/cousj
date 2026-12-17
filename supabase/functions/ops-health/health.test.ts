@@ -38,6 +38,8 @@ Deno.test('a cron schedule gives its period; an unknown shape counts as daily', 
   assert.equal(cronPeriodSeconds('* * * * *'), 60);
   assert.equal(cronPeriodSeconds('*/5 * * * *'), 300);
   assert.equal(cronPeriodSeconds('11-59/15 * * * *'), 900);
+  assert.equal(cronPeriodSeconds('2-59/5 * * * *'), 5 * 60); // 57 -> 02 of the next hour is 5 min too
+  assert.equal(cronPeriodSeconds('0-10/5 * * * *'), 50 * 60); // a range that stops short: 10 -> 00 is 50 min
   assert.equal(cronPeriodSeconds('7 * * * *'), 3600);
   assert.equal(cronPeriodSeconds('30 2 * * *'), 86_400);
   assert.equal(cronPeriodSeconds('0 3 * * 1'), 86_400 * 7);
@@ -159,15 +161,12 @@ Deno.test('with no token configured, or a short one, nothing is answered', async
   }
 });
 
-Deno.test(
-  'HEAD answers like GET without a body; the header name is matched in any case',
-  async () => {
-    const head = await handler().serve(get({ 'X-OPS-TOKEN': TOKEN }, 'HEAD'));
-    assert.equal(head.status, 200);
-    assert.equal(head.headers.get('cache-control'), 'no-store');
-    await head.body?.cancel();
-  },
-);
+Deno.test('HEAD answers like GET; the header name is matched in any case', async () => {
+  const head = await handler().serve(get({ 'X-OPS-TOKEN': TOKEN }, 'HEAD'));
+  assert.equal(head.status, 200);
+  assert.equal(head.headers.get('cache-control'), 'no-store');
+  await head.body?.cancel();
+});
 
 Deno.test('only GET and HEAD', async () => {
   const response = await handler().serve(get({ 'x-ops-token': TOKEN }, 'POST'));
