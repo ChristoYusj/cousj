@@ -9,5 +9,19 @@ import { defineConfig } from 'vite';
 export default defineConfig({
   plugins: [react(), tailwindcss()],
   html: { cspNonce: 'CSP_NONCE' },
-  build: { modulePreload: { polyfill: false }, assetsInlineLimit: 0 },
+  build: {
+    modulePreload: { polyfill: false },
+    assetsInlineLimit: 0,
+    rolldownOptions: {
+      output: {
+        // zod and its jitless switch share a chunk, so the switch runs before any chunk that builds a schema
+        // (06 R-7); otherwise a shared chunk builds schemas first and zod probes for eval (CSP violation).
+        codeSplitting: {
+          groups: [
+            { name: 'zod', test: /[\\/](node_modules[\\/]zod[\\/]|src[\\/]zod-jitless\.ts)/ },
+          ],
+        },
+      },
+    },
+  },
 });
