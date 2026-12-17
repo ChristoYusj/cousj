@@ -119,7 +119,7 @@ select ok(
     select 1 from jsonb_each(pg_temp.run_as('ADM', 'select public.admin_whoami()') -> 'flags') as f
     where jsonb_typeof(f.value) <> 'boolean'),
   'every flag is a boolean');
--- A member: no role, routed to /no-access, audited once per call (06 §4.2 step 5, §9.1).
+-- A member: no role, routed to /no-access, audited at most once per 10 minutes (06 §4.2 step 5, §4.6, §9.1).
 select is(
   pg_temp.run_as('U-UNR', 'select public.admin_whoami()') -> 'roles', '[]'::jsonb, 'a member holds no role');
 select is(pg_temp.audits('console.access_denied', pg_temp.uid('U-UNR')), 1::bigint, 'the member is audited as denied');
