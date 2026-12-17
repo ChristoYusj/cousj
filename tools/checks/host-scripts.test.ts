@@ -164,7 +164,10 @@ describe('lib/common.sh env_get: reads the file, never runs it', () => {
 });
 
 /** Runs lib/common.sh's env_lint on a file with exactly this content (raw, so CR, tabs and odd lines are kept). */
-function lint(content: string): { status: number | null; out: string } {
+function lint(
+  content: string,
+  env: Record<string, string> = {},
+): { status: number | null; out: string } {
   const h = host({});
   writeFileSync(join(h.root, '.env'), content);
   const script = join(h.root, 'lint.sh');
@@ -172,7 +175,7 @@ function lint(content: string): { status: number | null; out: string } {
   const result = spawnSync(bash(), [script], {
     encoding: 'utf8',
     cwd: h.root,
-    env: { ...process.env, COUSJ_ROOT: h.root },
+    env: { ...process.env, COUSJ_ROOT: h.root, ...env },
   });
   return { status: result.status, out: `${result.stdout}${result.stderr}` };
 }
@@ -247,6 +250,10 @@ describe('lib/common.sh env_lint: one strict subset that preflight and Compose r
     ['a hash inside an unquoted value', 'A=one#two\n', 'line 1', 'A'],
     ['raw JSON, unquoted', 'JWT_JWKS={"keys":[]}\n', 'line 1', 'JWT_JWKS'],
     ['a lower-case name', 'a=one\n', 'line 1', ''],
+    ['a colon form (NAME: value)', 'A: one\n', 'line 1', ''],
+    ['a backslash inside single quotes', "A='on\\e'\n", 'line 1', 'A'],
+    // Compose reads \' as an escaped quote, so this value would run on into the lines below it (hides B)
+    ['a single-quoted value ending in a backslash', "A='x\\'\nB=weak\n# '\n", 'line 1', 'A'],
     ['a name with no equals sign', 'justaword\n', 'line 1', ''],
     ['a non-ASCII value', 'A=caf\u00e9\n', 'line 1', 'A'],
     ['a control character', 'A=on\u0001e\n', 'line 1', 'A'],
@@ -259,6 +266,32 @@ describe('lib/common.sh env_lint: one strict subset that preflight and Compose r
     for (const leaked of ['weak', 'three', 'pa$$word', 'justaword', 'one#two', 'keys']) {
       expect(out).not.toContain(leaked);
     }
+  });
+
+  it('refuses non-ASCII bytes whatever the locale of the caller (C.UTF-8 is the usual one on Ubuntu)', () => {
+    for (const content of [
+      'A=caf\u00e9\n',
+      "A='caf\u00e9'\n",
+      'A="caf\u00e9"\n',
+      "A='on\u0001e'\n",
+    ]) {
+      expect(lint(content, { LC_ALL: 'C.UTF-8' }).status).toBe(1);
+    }
+  });
+
+  it('refuses a directory in place of the file', () => {
+    const h = host({});
+    const script = join(h.root, 'dir.sh');
+    writeFileSync(
+      script,
+      `. "${join(SCRIPTS, 'lib/common.sh').split('\\').join('/')}"\nenv_lint\n`,
+    );
+    mkdirSync(join(h.root, 'adir'));
+    const result = spawnSync(bash(), [script], {
+      encoding: 'utf8',
+      env: { ...process.env, COUSJ_ROOT: h.root, COUSJ_ENV_FILE: join(h.root, 'adir') },
+    });
+    expect(result.status).toBe(1);
   });
 
   it('refuses a NUL byte, and says every bad line at once', () => {
@@ -480,7 +513,7 @@ describe('preflight.sh (01 §5.4.4)', () => {
   it('refuses a psql-bound secret or the Keycloak role name with characters that could end their quotes', () => {
     const { status, out } = host(
       stagingEnv({
-        KC_DB_PASSWORD: "'pa ss word'",
+        KC_DB_PASSWORD: '"pa\'ss word"',
         BAN_HASH_KEY: `'${SECRET};x'`,
         KC_DB_USERNAME: "'Keycloak; drop'",
       }),
@@ -748,7 +781,7 @@ describe('deploy.sh: the whole run, with a stub Docker (01 §5.4.5)', { timeout:
   it('refuses a secret that could end its quotes, before psql runs', () => {
     const repo = origin();
     const a = repo.commit('A');
-    const h = deployHost({ BAN_HASH_KEY: "'abc; drop table x; --'" });
+    const h = deployHost({ BAN_HASH_KEY: '"abc\'; drop table x; --"' });
     const run = h.run('deploy.sh', [a], { COUSJ_REPO_URL: repo.dir });
     expect(run.status).toBe(1);
     expect(run.out).toContain('BAN_HASH_KEY must hold letters, digits and ._~+/=- only');

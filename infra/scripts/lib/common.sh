@@ -19,13 +19,13 @@ die() {
 # preflight.sh checked could be another one at run time; a file in the subset has one reading. Every line is:
 #   - blank, or a full-line comment (`# ...`);
 #   - NAME=value, the value of printable ASCII with no space, `#`, `$`, quote or backslash (it may be empty);
-#   - NAME='value' on one line, printable ASCII, no `'` inside (the form for JSON and for spaces);
+#   - NAME='value' on one line, printable ASCII, no `'` or backslash inside (the form for JSON and for spaces);
 #   - NAME="value" on one line, printable ASCII, no `"`, `$`, backslash or backtick inside.
 # NAME is upper case (A-Z, 0-9, _), given once. No CR, no NUL, no `export `, no indent, no space around `=`.
 # It prints one line per refused line, naming the line number and the variable only (never a value), and
 # returns 1; it prints nothing when the file is clean. Run it before the first env_get.
 env_lint() {
-  [[ -r "$ENV_FILE" ]] || die "cannot read the environment file $ENV_FILE"
+  [[ -f "$ENV_FILE" && -r "$ENV_FILE" ]] || die "cannot read the environment file $ENV_FILE"
   local LC_ALL=C
   local -A seen=()
   local -i n=0 bad=0
@@ -71,7 +71,8 @@ env_lint() {
     seen[$name]="$n"
     if [[ "$value" =~ $re_single ]]; then
       inner="${BASH_REMATCH[1]}"
-      [[ "$inner" =~ $re_print ]] && continue
+      # no backslash: Compose reads \' as an escaped quote, so the value would run on into the next lines
+      [[ "$inner" =~ $re_print && "$inner" != *\\* ]] && continue
     elif [[ "$value" =~ $re_double ]]; then
       inner="${BASH_REMATCH[1]}"
       [[ "$inner" =~ $re_print && "$inner" != *[\$\\\`]* ]] && continue

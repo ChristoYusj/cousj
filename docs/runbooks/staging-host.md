@@ -29,7 +29,7 @@ fail2ban chrony unattended-upgrades`, then Docker Engine and the Compose plugin 
    secret names), then is deleted from the PC.
 7. **The values.** Copy `infra/compose/.env.example` to `/opt/cousj/.env`, then
    `sudo chown root:root /opt/cousj/.env && sudo chmod 600 /opt/cousj/.env`. Fill it in by hand: one value per
-   line; quote with single quotes if it has spaces; no comments after a value. `preflight.sh` (and `deploy.sh`)
+   line; quote with single quotes if it has spaces; no comments after a value; no backslash anywhere in a value. `preflight.sh` (and `deploy.sh`)
    refuses any other line and names its number and variable, never the value.
    - `infra/scripts/gen-secrets.sh` prints fresh random values on the terminal for the names it lists.
    - The Supabase key set (`JWT_SECRET`, `ANON_KEY`, `SERVICE_ROLE_KEY`, `SUPABASE_PUBLISHABLE_KEY`,
