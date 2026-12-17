@@ -25,14 +25,15 @@
    (step 5) and the password manager, never into GitHub, chat or the repository. If the SAS cannot be made, use the
    storage account's key instead (Security + networking, Access keys, Show, copy `key1`) and name it
    `AZURE_ACCOUNT_KEY` in step 5. Rotating the account key later also kills a SAS signed with it: make a new SAS.
-4. **The restic password.** On the host, in a terminal: `sudo /opt/cousj/current/infra/scripts/gen-secrets.sh`
-   prints a line `RESTIC_PASSWORD=…` among the others. Put that line's value into the password manager now. **A
-   lost password means every backup is unreadable**, so the password manager is the second copy.
-5. **The names in `/opt/cousj/.env`** (root-only file; one line each, no quotes, no spaces):
-   `RESTIC_REPOSITORY=azure:cousj-backups:/staging`, `RESTIC_PASSWORD=<the password>`,
-   `AZURE_ACCOUNT_NAME=<the account's name>` and `AZURE_ACCOUNT_SAS=<the SAS token>` (or `AZURE_ACCOUNT_KEY=<key1>`
-   instead of the SAS; when both are set the SAS is used). The script refuses a missing or badly shaped one, naming
-   the variable only.
+4. **The restic password.** If the host's file was made by `env-assemble.sh` (staging-host runbook, step 11), the
+   file already holds a fresh `RESTIC_PASSWORD`: read it once with `sudo grep ^RESTIC_PASSWORD= /opt/cousj/.env` and
+   put its value into the password manager now. (A later rotation by hand: `sudo infra/scripts/gen-secrets.sh` prints
+   a fresh `RESTIC_PASSWORD=…` line; a new password needs a new repository.) **A lost password means every backup is
+   unreadable**, so the password manager is the second copy.
+5. **The typed names in `/opt/cousj/.env`** (root-only file; one line each, no quotes, no spaces; `env-assemble.sh`
+   leaves them blank): `RESTIC_REPOSITORY=azure:cousj-backups:/staging`, `AZURE_ACCOUNT_NAME=<the account's name>` and
+   `AZURE_ACCOUNT_SAS=<the SAS token>` (or `AZURE_ACCOUNT_KEY=<key1>` instead of the SAS; when both are set the SAS is
+   used). The script refuses a missing or badly shaped one, naming the variable only.
 6. **The first backup.** `sudo /opt/cousj/current/infra/scripts/backup.sh`. It ends with `backup: done`; before that it
    prints `snapshot <id> saved`. In the Azure portal the container now holds `config`, `data`, `index`, `keys` and
    `snapshots` under `staging`. (The first run creates the repository; a later run only adds a snapshot.)
