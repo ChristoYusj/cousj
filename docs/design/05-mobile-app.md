@@ -179,8 +179,8 @@
 | `@expo/vector-icons` | SDK 57 set (15.1.1; *added Wed 11 Nov 2026, B05b; ADR 0010*) | Material Design Icons for `AppIcon` and Paper's icon props (07 UI-6, §4) | Core |
 | `react-native-svg` | SDK 57 set | route sketches, icons | Core |
 | `expo-font` + `@expo-google-fonts/inter` | SDK 57 set, 0.4.2 (07 §3.3 [V]) | the **one embedded font**, `Inter_800ExtraBold`, embedded at build time by the `expo-font` config plugin, for brand moments only (S0-40); app text uses the system fonts (SF Pro on iOS, Roboto on Android), never bundled | Core |
-| `expo-location` | 57.0.20 | just-in-time position; the driver's live task (S0-58) | Core |
-| `expo-task-manager` | SDK 57 | the driver's live-location task (Core since S0-58) | Core |
+| `expo-location` | 57.0.24 | just-in-time position; the driver's live task (S0-58) | Core |
+| `expo-task-manager` | 57.0.24 | the driver's live-location task (Core since S0-58) | Core |
 | `expo-notifications`, `expo-device` | 57.0.21, … | push token, channels, badge, responses | Core |
 | `@react-native-community/datetimepicker` | SDK 57 set | date and time pickers *(Sat 28 Nov 2026, B28: 9.1.0, Expo SDK 57's pin, ADR 0012; 07 §5.2's 9.2.1 was npm's latest on 27 Sep 2026)* | Core |
 | `react-hook-form` + `@hookform/resolvers` + `zod` | …, …, 4.6.x | forms with the shared zod schemas | Core |
