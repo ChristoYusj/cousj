@@ -8,7 +8,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(83);
+select plan(85);
 set local search_path = "$user", public, extensions;
 
 create function pg_temp.uid(p_code text) returns uuid
@@ -191,6 +191,16 @@ select is(pg_temp.call('U-PIN', format('select to_jsonb(p.passenger_request_id) 
   pg_temp.k('ia'))) -> 'ok', to_jsonb(pg_temp.k('r2')::text), 'the passenger reads which pin it was invited from');
 select is(pg_temp.call('U-UNR', format('select count(*)::int from public.passenger_requests where id = %L',
   pg_temp.k('r2'))) -> 'ok', '0'::jsonb, 'a member who did not invite reads no pin');
+-- The invite's note is the driver's own: a report the driver files about the invited member never shows it as the
+-- member's request note (audits/review-reports, 17 Dec; create_report reads requests only).
+update public.ride_requests set note = 'Driver invite note' where id = pg_temp.k('iv1');
+create temp table rep as select pg_temp.run('U-DRV', format($q$select public.create_report('member', %L, 'other',
+  'profile', null, false, null)$q$, pg_temp.uid('U-INV')::text)) as v;
+grant all on rep to public;
+select ok((select exists (select 1 from public.reports as x where x.id = (rep.v ->> 'report_id')::uuid
+    and x.evidence ? 'request_note') from rep), 'the driver''s report about the invited member is filed with a request_note key');
+select is((select x.evidence -> 'request_note' from rep join public.reports as x on x.id = (rep.v ->> 'report_id')::uuid),
+  'null'::jsonb, 'and the key is null: the driver''s invite note is not the member''s request note');
 -- The search now lists R2 as invited (M28's "Invited" row).
 select is((select jsonb_object_agg(e ->> 'passenger_request_id', e -> 'invited')
            from jsonb_array_elements(pg_temp.call('U-DRV', format('select public.search_passenger_requests(%L)',

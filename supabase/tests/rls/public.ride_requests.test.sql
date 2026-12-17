@@ -3,7 +3,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(182);
+select plan(198);
 
 select ok((select c.relrowsecurity from pg_catalog.pg_class as c where c.oid = 'public.ride_requests'::regclass), 'RLS is enabled on public.ride_requests');
 select tests.check_select('anon', 'public.ride_requests', 'true', false, 'anon reads no row of public.ride_requests');
@@ -122,6 +122,22 @@ select matches(tests.call_as('U-BAN', $$select campus_eta_at from public.ride_re
 select matches(tests.call_as('MOD', $$select campus_eta_at from public.ride_requests where false$$), '^42501:', 'MOD may not select public.ride_requests.campus_eta_at');
 select matches(tests.call_as('ADM', $$select campus_eta_at from public.ride_requests where false$$), '^42501:', 'ADM may not select public.ride_requests.campus_eta_at');
 select matches(tests.call_as('svc', $$select campus_eta_at from public.ride_requests where false$$), '^42501:', 'svc may not select public.ride_requests.campus_eta_at');
+select matches(tests.call_as('anon', $$select breaks_promise from public.ride_requests where false$$), '^42501:', 'anon may not select public.ride_requests.breaks_promise');
+select matches(tests.call_as('U-DRV', $$select breaks_promise from public.ride_requests where false$$), '^42501:', 'U-DRV may not select public.ride_requests.breaks_promise');
+select matches(tests.call_as('U-ACC', $$select breaks_promise from public.ride_requests where false$$), '^42501:', 'U-ACC may not select public.ride_requests.breaks_promise');
+select matches(tests.call_as('U-REQ', $$select breaks_promise from public.ride_requests where false$$), '^42501:', 'U-REQ may not select public.ride_requests.breaks_promise');
+select matches(tests.call_as('U-INV', $$select breaks_promise from public.ride_requests where false$$), '^42501:', 'U-INV may not select public.ride_requests.breaks_promise');
+select matches(tests.call_as('U-PIN', $$select breaks_promise from public.ride_requests where false$$), '^42501:', 'U-PIN may not select public.ride_requests.breaks_promise');
+select matches(tests.call_as('U-UNR', $$select breaks_promise from public.ride_requests where false$$), '^42501:', 'U-UNR may not select public.ride_requests.breaks_promise');
+select matches(tests.call_as('U-BLK', $$select breaks_promise from public.ride_requests where false$$), '^42501:', 'U-BLK may not select public.ride_requests.breaks_promise');
+select matches(tests.call_as('U-SUS', $$select breaks_promise from public.ride_requests where false$$), '^42501:', 'U-SUS may not select public.ride_requests.breaks_promise');
+select matches(tests.call_as('U-PAST', $$select breaks_promise from public.ride_requests where false$$), '^42501:', 'U-PAST may not select public.ride_requests.breaks_promise');
+select matches(tests.call_as('U-CXL', $$select breaks_promise from public.ride_requests where false$$), '^42501:', 'U-CXL may not select public.ride_requests.breaks_promise');
+select matches(tests.call_as('U-NEW', $$select breaks_promise from public.ride_requests where false$$), '^42501:', 'U-NEW may not select public.ride_requests.breaks_promise');
+select matches(tests.call_as('U-BAN', $$select breaks_promise from public.ride_requests where false$$), '^42501:', 'U-BAN may not select public.ride_requests.breaks_promise');
+select matches(tests.call_as('MOD', $$select breaks_promise from public.ride_requests where false$$), '^42501:', 'MOD may not select public.ride_requests.breaks_promise');
+select matches(tests.call_as('ADM', $$select breaks_promise from public.ride_requests where false$$), '^42501:', 'ADM may not select public.ride_requests.breaks_promise');
+select matches(tests.call_as('svc', $$select breaks_promise from public.ride_requests where false$$), '^42501:', 'svc may not select public.ride_requests.breaks_promise');
 select matches(tests.call_as('anon', $$select invite_quote_id from public.ride_requests where false$$), '^42501:', 'anon may not select public.ride_requests.invite_quote_id');
 select matches(tests.call_as('U-DRV', $$select invite_quote_id from public.ride_requests where false$$), '^42501:', 'U-DRV may not select public.ride_requests.invite_quote_id');
 select matches(tests.call_as('U-ACC', $$select invite_quote_id from public.ride_requests where false$$), '^42501:', 'U-ACC may not select public.ride_requests.invite_quote_id');

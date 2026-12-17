@@ -1441,10 +1441,12 @@ export type Database = {
           driver_id: string | null;
           expires_at: string;
           id: string;
+          invite_quote_id: string | null;
           kind: Database['public']['Enums']['ride_request_kind'];
           latest_quote_id: string | null;
           note: string | null;
           passenger_id: string | null;
+          passenger_request_id: string | null;
           pickup_eta_at: string | null;
           pickup_label: string;
           pickup_point: unknown;
@@ -1466,10 +1468,12 @@ export type Database = {
           driver_id?: string | null;
           expires_at: string;
           id?: string;
+          invite_quote_id?: string | null;
           kind: Database['public']['Enums']['ride_request_kind'];
           latest_quote_id?: string | null;
           note?: string | null;
           passenger_id?: string | null;
+          passenger_request_id?: string | null;
           pickup_eta_at?: string | null;
           pickup_label: string;
           pickup_point?: unknown;
@@ -1490,10 +1494,12 @@ export type Database = {
           driver_id?: string | null;
           expires_at?: string;
           id?: string;
+          invite_quote_id?: string | null;
           kind?: Database['public']['Enums']['ride_request_kind'];
           latest_quote_id?: string | null;
           note?: string | null;
           passenger_id?: string | null;
+          passenger_request_id?: string | null;
           pickup_eta_at?: string | null;
           pickup_label?: string;
           pickup_point?: unknown;
@@ -1522,6 +1528,13 @@ export type Database = {
             columns: ['passenger_id'];
             isOneToOne: false;
             referencedRelation: 'profiles';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'ride_requests_passenger_request_id_fkey';
+            columns: ['passenger_request_id'];
+            isOneToOne: false;
+            referencedRelation: 'passenger_requests';
             referencedColumns: ['id'];
           },
           {
@@ -2097,6 +2110,17 @@ export type Database = {
       confirm_age_18: { Args: { p_is_adult: boolean }; Returns: Json };
       confirm_arrival: {
         Args: { p_booking_id: string; p_client_event_id: string; p_client_ts?: string };
+        Returns: Json;
+      };
+      create_invite: {
+        Args: {
+          p_ack_late_risk?: boolean;
+          p_client_request_id?: string;
+          p_note?: string;
+          p_passenger_request_id: string;
+          p_route_quote_id?: string;
+          p_trip_id: string;
+        };
         Returns: Json;
       };
       create_passenger_request: {

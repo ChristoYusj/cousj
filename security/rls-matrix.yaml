@@ -314,6 +314,7 @@ tables:
       detour_s: { select: [] }
       pickup_eta_at: { select: [] }
       campus_eta_at: { select: [] }
+      breaks_promise: { select: [] }
       invite_quote_id: { select: [] } # B32 part 3a: the invite's quote, like latest_quote_id (02 §6.4.3)
   # B32 part 1 (02 §6.4.1, §12.2 rows "passenger_requests (R1)" and "(R2, R3)"; 08 §6.3, V-3): drafted by Claude from
   # 02 §12.2. Drivers find pins only as areas, through search_passenger_requests (S0-96). Part 3a adds U-DRV's
