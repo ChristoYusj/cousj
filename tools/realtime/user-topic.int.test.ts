@@ -852,7 +852,8 @@ describe('the conversation: topic, live (B35; 02 §7.2; 08 §6.8 :650, PT-RT-01 
 /**
  * B38a part 2: a confirmed seat for the passenger on a planted trip of the driver, and the trip's active live session,
  * written as the owner as start_live_session would (the app's start needs a started trip and a consent). Returns
- * the session's id and the undo, which deletes the session, the seat and the trip.
+ * the session's id and the undo, which deletes the session, the seat and the trip. The trip runs and the flag is on
+ * while it exists (the join checks both), and the flag is put back off.
  */
 function plantLiveSession(
   driverId: string,
@@ -873,6 +874,8 @@ function plantLiveSession(
     select '${bookingId}', t.id, '${passengerId}', t.driver_id, 'confirmed', 'Kaslik', t.departure_at, t.window_end_at, 1
     from public.trips as t where t.id = '${tripId}';
     select coalesce(string_agg(user_id::text, ','), '') from onboarded_now;
+    update public.trips set status = 'in_progress', started_at = now(), driver_started_at = now() where id = '${tripId}';
+    update public.app_settings set value = 'true'::jsonb where key = 'features.live_location';
     insert into public.live_sessions (id, trip_id, driver_id, consent_version, started_at, expires_at)
     values ('${sessionId}', '${tripId}', '${driverId}', 'live_location@v2', now(), now() + interval '2 hours');\n`,
     encoding: 'utf8',
@@ -888,6 +891,7 @@ function plantLiveSession(
       execFileSync('docker', [...PSQL, '-v', 'ON_ERROR_STOP=1'], {
         input: `delete from realtime.messages where topic = 'live:${sessionId}';
         delete from public.live_sessions where id = '${sessionId}';
+        update public.app_settings set value = 'false'::jsonb where key = 'features.live_location';
         delete from public.blocks where blocker_id in ('${driverId}', '${passengerId}')
           and blocked_id in ('${driverId}', '${passengerId}');
         delete from public.bookings where id = '${bookingId}';

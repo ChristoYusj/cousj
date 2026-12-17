@@ -198,3 +198,41 @@ revoke all on function public.start_trip(uuid) from public, anon, service_role;
 grant execute on function public.start_trip(uuid) to authenticated;
 comment on function public.start_trip(uuid) is
   'B38 part 2a, B38a EB2, 03 §4.7 TR-3, T-START-1: the driver''s Start trip; sets driver_started_at once and sends trip.started once.';
+
+-- Defence in depth (security audit F1): a new join or send also needs the kill switch on and the session's trip in
+-- progress, so a session row the triggers above somehow missed still fails closed. It sits in the two Realtime
+-- wrappers, not in rls_can_watch_live, which also feeds the live_sessions_select policy (the matrix's cell, 02 §5.3).
+create function private.rls_live_open(p_session uuid) returns boolean
+language sql stable security definer set search_path = ''
+as $$
+  select private.feature('live_location')
+    and exists (select 1 from public.live_sessions as s join public.trips as t on t.id = s.trip_id
+                where s.id = p_session and t.status = 'in_progress')
+$$;
+revoke all on function private.rls_live_open(uuid) from public, anon, service_role;
+grant execute on function private.rls_live_open(uuid) to authenticated;
+
+create or replace function private.rls_live_topic(p_topic text) returns boolean
+language sql stable security definer set search_path = ''
+as $$
+  select coalesce(
+    private.is_active_member((select auth.uid())) and private.rls_live_open(t.id)
+    and (private.rls_can_send_live(t.id)
+         or (private.rls_can_watch_live(t.id)
+             and not exists (select 1 from public.live_sessions as s
+                             where s.id = t.id and private.is_blocked_between(s.driver_id, (select auth.uid()))))),
+    false)
+  from (select private.topic_uuid(p_topic) as id) as t
+$$;
+
+create or replace function private.rls_live_send_topic(p_topic text) returns boolean
+language sql stable security definer set search_path = ''
+as $$
+  select coalesce(private.is_active_member((select auth.uid()))
+    and private.rls_live_open(private.topic_uuid(p_topic)) and private.rls_can_send_live(private.topic_uuid(p_topic)),
+    false)
+$$;
+revoke all on function private.rls_live_topic(text) from public, anon, service_role;
+grant execute on function private.rls_live_topic(text) to authenticated;
+revoke all on function private.rls_live_send_topic(text) from public, anon, service_role;
+grant execute on function private.rls_live_send_topic(text) to authenticated;

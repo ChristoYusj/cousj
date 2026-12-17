@@ -9,7 +9,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(77);
+select plan(88);
 set local search_path = "$user", public, extensions;
 
 create function pg_temp.uid(p_code text) returns uuid
@@ -90,6 +90,25 @@ begin
     get stacked diagnostics v_state = returned_sqlstate, v_message = message_text;
   end;
   return case when v_state = 'P0U01' then v_message else v_state end;
+end;
+$$;
+
+-- What a persona's client send does, as Realtime's write check does (49-live-topic's helper): 'ok' or the SQLSTATE.
+create function pg_temp.sends(p_code text, p_topic text) returns text
+language plpgsql as $$
+declare
+  v_state text;
+begin
+  begin
+    perform tests.authenticate_as(p_code);
+    perform pg_catalog.set_config('realtime.topic', p_topic, true);
+    insert into realtime.messages (topic, extension, event, payload, private)
+    values (p_topic, 'broadcast', 'pos', '{}', true);
+    raise exception using errcode = 'P0U01', message = 'ok';
+  exception when others then
+    get stacked diagnostics v_state = returned_sqlstate;
+  end;
+  return case when v_state = 'P0U01' then 'ok' else v_state end;
 end;
 $$;
 
@@ -280,7 +299,30 @@ select is((select count(*)::int from public.reliability_events where trip_id = '
 select is(pg_temp.run_as('U-DRV', $$select public.start_trip('a2800000-0000-4000-8000-000000000001')$$), 'ok', 'a repeat');
 select is((select count(*)::int from public.notifications where type = 'trip.started'), 1, 'tells nobody again');
 
--- 13. Nothing here stores a position (T-GEO-1): no coordinate-like column was added to live_sessions.
+-- 13. Defence in depth for new joins and sends (security audit F1): the topic helpers also ask that the kill switch is
+-- on and the session's trip is in progress, so a session the triggers somehow missed still fails closed.
+select pg_temp.t1_running();
+select pg_temp.reset($$ update public.app_settings set value = 'false'::jsonb where key = 'features.live_location' $$);
+select is(pg_temp.reads('U-ACC', 'live:a3a00000-0000-4000-8000-000000000001'), '0', 'flag off: the passenger joins nothing');
+select is(pg_temp.reads('U-DRV', 'live:a3a00000-0000-4000-8000-000000000001'), '0', 'flag off: the driver joins nothing');
+select is(pg_temp.sends('U-DRV', 'live:a3a00000-0000-4000-8000-000000000001'), '42501', 'flag off: the driver sends nothing');
+select pg_temp.reset($$ update public.app_settings set value = 'true'::jsonb where key = 'features.live_location' $$);
+select is(pg_temp.reads('U-ACC', 'live:a3a00000-0000-4000-8000-000000000001'), '1', 'flag on, trip running: the passenger joins');
+select is(pg_temp.reads('U-DRV', 'live:a3a00000-0000-4000-8000-000000000001'), '1', 'and the driver joins');
+select is(pg_temp.sends('U-DRV', 'live:a3a00000-0000-4000-8000-000000000001'), 'ok', 'and the driver sends');
+select is(pg_temp.sends('U-ACC', 'live:a3a00000-0000-4000-8000-000000000001'), '42501', 'a passenger never sends (PT-LIVE-03)');
+select pg_temp.reset($$ update public.trips set status = 'arrived', arrived_at = now(), arrival_source = 'driver_tap'
+  where id = 'a2800000-0000-4000-8000-000000000001' $$);
+select is(pg_temp.reads('U-ACC', 'live:a3a00000-0000-4000-8000-000000000001'), '0',
+  'the trip arrived and the session row is (as if the trigger missed it) still active: the passenger joins nothing');
+select is(pg_temp.reads('U-DRV', 'live:a3a00000-0000-4000-8000-000000000001'), '0', 'the driver joins nothing');
+select is(pg_temp.sends('U-DRV', 'live:a3a00000-0000-4000-8000-000000000001'), '42501', 'and sends nothing');
+select pg_temp.reset($$ update public.trips set status = 'cancelled', cancelled_at = now()
+  where id = 'a2800000-0000-4000-8000-000000000001' $$);
+select is(pg_temp.sends('U-DRV', 'live:a3a00000-0000-4000-8000-000000000001'), '42501', 'a cancelled trip: the driver sends nothing');
+select pg_temp.reset($$ update public.app_settings set value = 'false'::jsonb where key = 'features.live_location' $$);
+
+-- 14. Nothing here stores a position (T-GEO-1): no coordinate-like column was added to live_sessions.
 select is((select count(*)::int from information_schema.columns as c
     where c.table_schema = 'public' and c.table_name = 'live_sessions'
       and (c.udt_name in ('geography', 'geometry') or c.column_name ~ '^(lat|lng|lon|coord)')), 0,

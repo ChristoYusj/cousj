@@ -111,6 +111,14 @@ select is(pg_temp.asks('U-DRV', $$ select private.rls_live_topic('live:not-a-uui
   'a malformed topic: false, no error');
 select is(pg_temp.asks('U-DRV', $$ select private.rls_live_topic(null)::text $$), 'false', 'a null topic: false');
 
+-- The join and send checks also need the kill switch on and the trip running (B38a EB2's defence in depth, 52-live-ends):
+-- the fixtures have the flag off and T1 scheduled, so this file turns them on without the stop triggers (replica role).
+set local session_replication_role = replica;
+update public.app_settings set value = 'true'::jsonb where key = 'features.live_location';
+update public.trips set status = 'in_progress', started_at = now(), driver_started_at = now()
+where id = 'a2800000-0000-4000-8000-000000000001';
+set local session_replication_role = origin;
+
 -- 4. The live: branch of realtime_select (PT-LIVE-01, PT-LIVE-02): the session's driver and its confirmed or boarded
 -- passengers while it is active; no one else, no staff branch (DM-9, 04 PV-5).
 select is(pg_temp.reads('U-DRV', 'live:a3a00000-0000-4000-8000-000000000001'), '1', 'the driver joins live:<LS1>');

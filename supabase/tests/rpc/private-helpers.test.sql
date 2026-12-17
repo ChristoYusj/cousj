@@ -3,7 +3,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(485);
+select plan(488);
 
 select ok(not has_function_privilege('anon', 'private.is_active_member(uuid)', 'execute'), 'anon may not execute private.is_active_member(uuid)');
 select ok(not has_function_privilege('authenticated', 'private.is_active_member(uuid)', 'execute'), 'authenticated may not execute private.is_active_member(uuid)');
@@ -479,6 +479,9 @@ select ok(not has_function_privilege('service_role', 'private.rls_live_topic(tex
 select ok(has_function_privilege('authenticated', 'private.rls_live_send_topic(text)', 'execute'), 'authenticated may execute private.rls_live_send_topic(text)');
 select ok(not has_function_privilege('anon', 'private.rls_live_send_topic(text)', 'execute'), 'anon may not execute private.rls_live_send_topic(text)');
 select ok(not has_function_privilege('service_role', 'private.rls_live_send_topic(text)', 'execute'), 'service_role may not execute private.rls_live_send_topic(text)');
+select ok(has_function_privilege('authenticated', 'private.rls_live_open(uuid)', 'execute'), 'authenticated may execute private.rls_live_open(uuid)');
+select ok(not has_function_privilege('anon', 'private.rls_live_open(uuid)', 'execute'), 'anon may not execute private.rls_live_open(uuid)');
+select ok(not has_function_privilege('service_role', 'private.rls_live_open(uuid)', 'execute'), 'service_role may not execute private.rls_live_open(uuid)');
 select ok(has_function_privilege('authenticated', 'private.rls_conversation_topic(text)', 'execute'), 'authenticated may execute private.rls_conversation_topic(text)');
 select ok(not has_function_privilege('anon', 'private.rls_conversation_topic(text)', 'execute'), 'anon may not execute private.rls_conversation_topic(text)');
 select ok(not has_function_privilege('service_role', 'private.rls_conversation_topic(text)', 'execute'), 'service_role may not execute private.rls_conversation_topic(text)');

@@ -1694,6 +1694,7 @@ private:
     - private.rls_can_send_live(uuid)
     - private.rls_live_topic(text)
     - private.rls_live_send_topic(text)
+    - private.rls_live_open(uuid)
     # B35 part 1b, 02 §5.1, §7.2 (the trip: branch's form, B28 part 2b): the conversation: branch of realtime_select,
     # which runs as the joining member (topic_uuid itself is the owner's).
     - private.rls_conversation_topic(text)
