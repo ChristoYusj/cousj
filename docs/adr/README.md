@@ -32,6 +32,7 @@ An ADR is required for:
 | [0014](0014-push-notifications.md)                | Push notifications: expo-notifications and expo-device, their Android permissions, the DeviceID, the project id                                   | accepted, Wed 9 Dec 2026  | B25                    |
 | [0019](0019-live-location-task.md)                | The driver's live-location task: expo-location and expo-task-manager 57.0.24, foreground only on both platforms                                   | accepted, Thu 17 Dec 2026 | B38a                   |
 | [0021](0021-restic-backups.md)                    | Encrypted staging backups with restic 0.19.1 (a container pinned by digest) to Azure Blob; scratch-database restores; the restore drill           | accepted, Thu 17 Dec 2026 | B17                    |
+| [0022](0022-key-script-node-image.md)             | The node image that makes the host's Supabase keys: `node:24.23.0-alpine3.23`, pinned by digest, run once with no network                         | accepted, Thu 17 Dec 2026 | B16a                   |
 
 ## Named by the design, not written yet
 

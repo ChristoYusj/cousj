@@ -2018,6 +2018,17 @@ export type Database = {
         Args: { p_booking_id: string; p_edit_seq: number };
         Returns: Json;
       };
+      admin_apply_sanction: {
+        Args: {
+          p_action: string;
+          p_client_request_id?: string;
+          p_reason: string;
+          p_report_ids?: string[];
+          p_user_id: string;
+          p_user_message?: string;
+        };
+        Returns: Json;
+      };
       admin_assign_report: { Args: { p_assignee?: string; p_report_id: string }; Returns: Json };
       admin_dismiss_report: { Args: { p_reason: string; p_report_id: string }; Returns: Json };
       admin_escalate_report: { Args: { p_reason: string; p_report_id: string }; Returns: Json };
@@ -2041,6 +2052,7 @@ export type Database = {
         Returns: Json;
       };
       admin_list_staff: { Args: Record<PropertyKey, never>; Returns: Json };
+      admin_preview_sanction: { Args: { p_action: string; p_user_id: string }; Returns: Json };
       admin_reopen_report: { Args: { p_reason: string; p_report_id: string }; Returns: Json };
       admin_resolve_dispute: {
         Args: {
