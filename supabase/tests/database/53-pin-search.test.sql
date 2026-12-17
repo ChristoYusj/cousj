@@ -6,7 +6,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(55);
+select plan(58);
 set local search_path = "$user", public, extensions;
 
 create function pg_temp.uid(p_code text) returns uuid
@@ -291,11 +291,22 @@ update public.app_settings set value = '15' where key = 'request.expiry_before_d
 select is(jsonb_array_length(pg_temp.search('U-DRV', pg_temp.k('t1')) -> 'ok'), 2, 'two pins are on offer before the cap');
 update public.app_settings set value = '1' where key = 'match.max_results';
 select is(jsonb_array_length(pg_temp.search('U-DRV', pg_temp.k('t1')) -> 'ok'), 1, 'match.max_results = 1 gives one row');
+-- and it is the nearest one: R1 pushed to a larger detour bucket, R2 alone is kept.
+update public.passenger_requests set pin = 'SRID=4326;POINT(35.6150 33.9468)' where id = pg_temp.k('r1');
+select is(pg_temp.ids('U-DRV', pg_temp.k('t1')), array[pg_temp.k('r2')::text], 'at the cap the pin with the smaller detour is the one kept');
+update public.passenger_requests set pin = 'SRID=4326;POINT(35.6078 33.9468)' where id = pg_temp.k('r1');
 update public.app_settings set value = '20' where key = 'match.max_results';
 -- The early side of the window: T1 promises 07:55; 07:25 is exactly 30 min before it (in), 07:24 is 31 (out).
 update public.passenger_requests set local_time = '07:25', needed_at = needed_at - interval '35 minutes',
   expires_at = expires_at - interval '35 minutes' where id = pg_temp.k('r2');
 select ok(pg_temp.k('r2')::text = any (pg_temp.ids('U-DRV', pg_temp.k('t1'))), 'a pin needed exactly 30 min before the promise is in');
+select is((select (e ->> 'time_delta_s')::int from jsonb_array_elements(pg_temp.search('U-DRV', pg_temp.k('t1')) -> 'ok') as e
+           where e ->> 'passenger_request_id' = pg_temp.k('r2')::text), -1800, 'an early pin has a negative time_delta_s');
+-- Within one bucket the smaller |time delta| goes first, even against an older pin: R2 (-30 min, an hour older) after R1 (+5 min).
+update public.passenger_requests set created_at = created_at - interval '1 hour' where id = pg_temp.k('r2');
+select is(pg_temp.ids('U-DRV', pg_temp.k('t1')), array[pg_temp.k('r1')::text, pg_temp.k('r2')::text],
+  'in one bucket the pin nearer in time goes first, before the older one');
+update public.passenger_requests set created_at = created_at + interval '1 hour' where id = pg_temp.k('r2');
 update public.passenger_requests set local_time = '07:24', needed_at = needed_at - interval '1 minute',
   expires_at = expires_at - interval '1 minute' where id = pg_temp.k('r2');
 select ok(not (pg_temp.k('r2')::text = any (pg_temp.ids('U-DRV', pg_temp.k('t1')))), 'and one needed 31 min before it is out');
