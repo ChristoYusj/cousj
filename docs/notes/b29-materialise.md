@@ -2,6 +2,8 @@
 
 B29 part P2: the hourly job that makes a weekly series' dates (03 §3.2, §6), on main's tables from #334 and #370. The repeat path of `publish_trip` (P3) and the series RPCs come next.
 
+Notes as built: the job's loop orders by `driver_id, id`, not `id` as 03 §3.2's algorithm block writes it, so the drivers' advisory locks, held until the run commits, are taken in ascending id as 03 §1.8 asks (the design block is a rule file and waits for its own change).
+
 ## CHANGELOG
 
 ### Added
