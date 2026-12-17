@@ -1443,7 +1443,7 @@ describe(
 
     it('refuses a member size that could wrap the running total', () => {
       const { h, env, live, commit } = consoleHost();
-      // A fake `tar` that lists members of 9223372036854775800 and 300 bytes, as the listing of a sparse archive.
+      // A fake `tar` that lists members of 9223372036854775807 and 300 bytes, as the listing of a sparse archive.
       const tar = makeTar(goodConsole('1'));
       writeFileSync(
         join(h.bin, 'tar'),
@@ -1451,7 +1451,7 @@ describe(
           '#!/usr/bin/env bash',
           'if [[ "$1" == -tvf ]]; then',
           "  printf '%s\\n' '-rw-r--r-- 0/0 1 2026-12-17 19:00 ./index.html' \\",
-          "    '-rw-r--r-- 0/0 9223372036854775800 2026-12-17 19:00 ./big.bin' \\",
+          "    '-rw-r--r-- 0/0 9223372036854775807 2026-12-17 19:00 ./big.bin' \\",
           "    '-rw-r--r-- 0/0 300 2026-12-17 19:00 ./more.bin'",
           '  exit 0',
           'fi',

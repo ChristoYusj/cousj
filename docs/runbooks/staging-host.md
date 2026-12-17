@@ -96,7 +96,7 @@ console <sha>` refuses a commit that is not on main, an archive over 50 MB, one 
     `ssh deploy@<host> console-rollback` swaps the two back (again to go forward). The host's `config.js` is kept
     over the build's stub. A crash between the two renames that end an install can lose the rollback copy (the live console is fine); a
     failed install that could not restore the old console leaves it in `/opt/cousj/console-previous.new` for a hand
-    copy. The subcommand exists from the _next_ deploy after the commit that adds it (step 13).
+    copy (do that before any further `console` or `console-rollback`, which would replace it). The subcommand exists from the _next_ deploy after the commit that adds it (step 13).
 
 ## Verification
 
