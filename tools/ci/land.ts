@@ -481,7 +481,7 @@ async function compare(api: Api, repo: string, base: string, head: string): Prom
     // An answer without the file list or the commit count is not a diff we can read: it must not pass as an empty one.
     if (
       typeof got.total_commits !== 'number' ||
-      (got.status !== 'identical' && !Array.isArray(got.files))
+      (page === 1 && got.status !== 'identical' && !Array.isArray(got.files))
     ) {
       throw new Error('GitHub answered a comparison without its files or its commit count');
     }
@@ -506,10 +506,10 @@ const plainName = (name: string): string => `\`${name.replace(/[^\w./-]/g, '?').
 
 // A rule file or a place that changes what a check or a hook does is always critical: never carried over.
 const RULE_PATHS = [
-  /^CLAUDE\.md$/,
-  /^CONTRIBUTING\.md$/,
-  /^docs\/(?:design|concept|presentation|runbooks)\//,
-  /^\.(?:github|claude|githooks|husky)\//,
+  /^CLAUDE\.md$/i,
+  /^CONTRIBUTING\.md$/i,
+  /^docs\/(?:design|concept|presentation|runbooks)\//i,
+  /^\.(?:github|claude|githooks|husky)\//i,
 ];
 // The Markdown of design 09's "small" review tier: the root README and CHANGELOG, `evidence/` and `docs/`. A README in
 // a security-critical folder, SECURITY.md, the demo script (the student's acceptance spec) and the runbooks (commands
@@ -531,17 +531,20 @@ function commentOnly(file: ApiFile): boolean {
 
 const MIGRATION = /^supabase\/migrations\/\d{14}_([\w.-]+\.sql)$/;
 
-/** The migrations of a commit in the order `supabase` runs them, by name without the version. */
+/**
+ * The migrations of a commit in the order `supabase` runs them, each as its name without the version and its blob id:
+ * two migrations of one slug can swap places, and a file Git treats as binary reports 0 changes whatever it says.
+ */
 async function migrationOrder(api: Api, repo: string, ref: string): Promise<string[] | undefined> {
   const listed = (await api('GET', `/repos/${repo}/contents/supabase/migrations?ref=${ref}`)) as {
     name: string;
+    sha: string;
   }[];
   if (!Array.isArray(listed) || listed.length >= 1000) return undefined;
   return listed
-    .map((entry) => entry.name)
-    .filter((name) => /^\d{14}_.+\.sql$/.test(name))
-    .sort()
-    .map((name) => name.slice(15));
+    .filter((entry) => /^\d{14}_.+\.sql$/.test(entry.name))
+    .sort((a, b) => (a.name < b.name ? -1 : 1))
+    .map((entry) => `${entry.name.slice(15)}:${entry.sha}`);
 }
 
 /** A migration renamed to another version with the file unchanged (git's 100% similarity). */

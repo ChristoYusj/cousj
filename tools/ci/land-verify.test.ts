@@ -139,7 +139,10 @@ describe('verifyCarryOver: rename', () => {
 
   // The migrations at both heads: `supabase` runs them in version order, so a rename must keep the order.
   const listing = (ref: string, names: string[]): Record<string, unknown> => ({
-    [`GET /repos/o/r/contents/supabase/migrations?ref=${ref}`]: names.map((name) => ({ name })),
+    [`GET /repos/o/r/contents/supabase/migrations?ref=${ref}`]: names.map((name) => ({
+      name,
+      sha: name.slice(15), // the blob id: one per content (the slug here)
+    })),
   });
   const migrations = (other: string, version: string): Record<string, unknown> => ({
     ...listing(OLD, ['20261217018000_b29_x.sql', '20261217019000_b29_y.sql', 'README.md']),
@@ -163,6 +166,34 @@ describe('verifyCarryOver: rename', () => {
       ok: false,
       why: 'a migration rename changes the order the migrations run in',
     });
+  });
+
+  it('refuses a rename past a migration of the same slug, and one that changes a file Git calls binary', async () => {
+    const same = (name: string, sha: string) => ({ name, sha });
+    const at = (
+      ref: string,
+      entries: { name: string; sha: string }[],
+    ): Record<string, unknown> => ({
+      [`GET /repos/o/r/contents/supabase/migrations?ref=${ref}`]: entries,
+    });
+    const moved = renamed({
+      filename: 'supabase/migrations/20261217020000_b29_x.sql',
+      previous_filename: 'supabase/migrations/20261217010000_b29_x.sql',
+    });
+    const swap = {
+      ...one(moved),
+      ...at(OLD, [same('20261217010000_b29_x.sql', 'A'), same('20261217015000_b29_x.sql', 'B')]),
+      ...at(SHA, [same('20261217015000_b29_x.sql', 'B'), same('20261217020000_b29_x.sql', 'A')]),
+    };
+    expect((await verify(swap, kinds)).why).toBe(
+      'a migration rename changes the order the migrations run in',
+    );
+    const edited = {
+      ...one(renamed()),
+      ...at(OLD, [same('20261217018000_b29_x.sql', 'A')]),
+      ...at(SHA, [same('20261217020000_b29_x.sql', 'Z')]),
+    };
+    expect((await verify(edited, kinds)).ok).toBe(false);
   });
 
   it('refuses an answer without its file list or commit count instead of reading it as empty', async () => {
