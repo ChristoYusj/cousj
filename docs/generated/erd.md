@@ -4,7 +4,7 @@
 
 > Source: the local database's `information_schema` (the foreign keys from `pg_catalog.pg_constraint`, which also sees the ones into `auth`), after `pnpm db:reset`. Regenerate it with `node tools/docs/erd.ts`; the `db` job and `pnpm verify` run it with `--check` and fail on any difference (design 09 §9.3, §9.4).
 
-36 tables in the schemas `public`, `private`, `svc` and `wallet`, 65 foreign keys. A table outside them (`auth.users`) appears only as the end of a foreign key.
+37 tables in the schemas `public`, `private`, `svc` and `wallet`, 68 foreign keys. A table outside them (`auth.users`) appears only as the end of a foreign key.
 
 ```mermaid
 erDiagram
@@ -314,6 +314,24 @@ erDiagram
     timestamptz read_at "nullable"
     timestamptz created_at
   }
+  public_passenger_requests {
+    uuid id PK
+    uuid passenger_id FK
+    uuid campus_id FK
+    trip_direction direction
+    geography pin
+    text pin_label
+    time_kind time_kind
+    date local_date
+    time local_time
+    timestamptz needed_at
+    text note "nullable"
+    passenger_request_status status
+    uuid matched_booking_id FK "nullable"
+    timestamptz expires_at
+    timestamptz created_at
+    timestamptz updated_at
+  }
   public_places {
     uuid id PK
     text name
@@ -556,6 +574,9 @@ erDiagram
   public_conversations ||--o{ public_messages : "messages_conversation_id_fkey"
   public_profiles |o--o{ public_messages : "messages_sender_id_fkey"
   public_profiles ||--o{ public_notifications : "notifications_user_id_fkey"
+  public_campuses ||--o{ public_passenger_requests : "passenger_requests_campus_id_fkey"
+  public_bookings |o--o{ public_passenger_requests : "passenger_requests_matched_booking_id_fkey"
+  public_profiles ||--o{ public_passenger_requests : "passenger_requests_passenger_id_fkey"
   public_campuses |o--o{ public_places : "places_campus_id_fkey"
   public_profiles ||--o| public_profile_private : "profile_private_user_id_fkey"
   public_faculties |o--o{ public_profiles : "profiles_faculty_code_fkey"

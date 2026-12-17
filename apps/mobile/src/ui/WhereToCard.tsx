@@ -5,6 +5,7 @@
 // The next ride and what needs attention sit on top of it later (S0-86, S0-87: they read get_home). It takes
 // handlers only and calls no server.
 import { tokens } from '@cousj/design-tokens';
+import type { ReactNode } from 'react';
 import { View, type ViewStyle } from 'react-native';
 import { TouchableRipple } from 'react-native-paper';
 import { useTranslation } from 'react-i18next';
@@ -30,10 +31,17 @@ export interface WhereToCardProps {
   onWhereTo: () => void;
   /** Opens the publish flow (M16), which sends a member who has not attested to M08 first. */
   onOffer: () => void;
+  /** What sits on top of the field: the attention line, then the next ride (S0-87, S0-86). */
+  children?: ReactNode;
   testID?: string;
 }
 
-export function WhereToCard({ onWhereTo, onOffer, testID = 'home.card' }: WhereToCardProps) {
+export function WhereToCard({
+  onWhereTo,
+  onOffer,
+  children,
+  testID = 'home.card',
+}: WhereToCardProps) {
   const theme = useAppTheme();
   const { t } = useTranslation();
   const ripple = withAlpha(theme.colors.onSurface, RIPPLE);
@@ -51,6 +59,7 @@ export function WhereToCard({ onWhereTo, onOffer, testID = 'home.card' }: WhereT
         boxShadow: UP_SHADOW,
       }}
     >
+      {children}
       <TouchableRipple
         onPress={onWhereTo}
         rippleColor={ripple}

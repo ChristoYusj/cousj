@@ -168,6 +168,20 @@ select 'a3100000-0000-4000-8000-000000000001', 'request', t.id, p.user_id, t.dri
 from public.trips as t join tests.personas as p on p.code = 'U-REQ'
 where t.id = 'a2800000-0000-4000-8000-000000000001';
 
+-- B32 part 1a (02 §12.1): the pins R1 (U-INV), R2 (U-PIN) and R3 (U-BLK), all to CST tomorrow, arrive by 08:00,
+-- each at a public corner along T1's line (never a home), open until 15 min before their time (03 DL-11).
+insert into public.passenger_requests (id, passenger_id, campus_id, direction, pin, pin_label, time_kind, local_date,
+  local_time, needed_at, expires_at)
+select v.id::uuid, p.user_id, c.id, 'to_campus', v.pin::extensions.geography, v.label, 'arrive_by', d.day, time '08:00',
+  (d.day + time '08:00') at time zone 'Asia/Beirut', (d.day + time '07:45') at time zone 'Asia/Beirut'
+from (values ('a3200000-0000-4000-8000-000000000001', 'U-INV', 'SRID=4326;POINT(35.6078 33.9468)', 'Zouk Mikael highway bridge'),
+             ('a3200000-0000-4000-8000-000000000002', 'U-PIN', 'SRID=4326;POINT(35.5951 33.9235)', 'Jal el Dib roundabout'),
+             ('a3200000-0000-4000-8000-000000000003', 'U-BLK', 'SRID=4326;POINT(35.5825 33.9003)', 'Antelias square'))
+  as v (id, code, pin, label)
+cross join lateral (select (now() at time zone 'Asia/Beirut')::date + 1 as day) as d
+join tests.personas as p on p.code = v.code
+join public.campuses as c on c.code = 'CST';
+
 -- B33 part 1a (02 §12.1, §6.4.5): B1, U-ACC's confirmed seat on T1, picked up at a public corner (Zouk Mosbeh's
 -- roundabout, never a home) at seq 1 with its promised time, the campus moved to seq 2; T1 then has one seat
 -- booked and route version 2 (the insertion's bump, 03 §3.7). And U-CXL's seat on T1, cancelled by the passenger
