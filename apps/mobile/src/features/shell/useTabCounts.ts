@@ -9,9 +9,14 @@ import { listConversations, listRideRequests } from '@cousj/api-client';
 import { useEffect } from 'react';
 import { AppState } from 'react-native';
 import { getSupabase } from '../../lib/supabase';
-import { publishTabCount, resetTabCounts, useStoredTabCounts } from '../../lib/tab-count-store';
-import { unreadChatCount } from '../chat';
-import { toAnswerCount } from '../requests';
+import {
+  beginTabRead,
+  publishTabCount,
+  resetTabCounts,
+  useStoredTabCounts,
+} from '../../lib/tab-count-store';
+import { unreadChatCount } from '../chat/chat-rows';
+import { toAnswerCount } from '../requests/requests-queries';
 import type { TabCounts } from '../../ui';
 
 export const TAB_COUNTS_TIMEOUT_MS = 10_000;
@@ -19,16 +24,17 @@ export const TAB_COUNTS_TIMEOUT_MS = 10_000;
 /** One read of both counts, aborted at `signal`; each count is published only when its read answered. */
 async function readCounts(signal: AbortSignal, live: () => boolean): Promise<void> {
   const client = getSupabase();
+  const ticket = beginTabRead();
   const [requests, chats] = await Promise.allSettled([
     listRideRequests(client, 'to_answer', signal),
     listConversations(client, signal),
   ]);
   if (!live()) return;
   if (requests.status === 'fulfilled' && requests.value.error === null) {
-    publishTabCount('requests', toAnswerCount(requests.value.data));
+    publishTabCount('requests', toAnswerCount(requests.value.data), ticket);
   }
   if (chats.status === 'fulfilled' && chats.value.error === null) {
-    publishTabCount('chats', unreadChatCount(chats.value.data));
+    publishTabCount('chats', unreadChatCount(chats.value.data), ticket);
   }
 }
 

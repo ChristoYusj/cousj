@@ -10,7 +10,7 @@ import type { RideRequestBox, RideRequestRow } from '@cousj/schemas';
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { getSupabase } from '../../lib/supabase';
-import { publishTabCount } from '../../lib/tab-count-store';
+import { beginTabRead, publishTabCount } from '../../lib/tab-count-store';
 import type {
   HistoryItem,
   OtherMember,
@@ -118,6 +118,7 @@ export function useRideRequests(): { state: RequestsState; refetch: () => void }
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     let live = true;
+    const ticket = beginTabRead();
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), RIDE_REQUESTS_TIMEOUT_MS);
     const client = getSupabase();
@@ -128,7 +129,11 @@ export function useRideRequests(): { state: RequestsState; refetch: () => void }
         (): RequestsState => ({ status: 'error' }),
       )
       .then((next) => {
-        if (live) setState(next);
+        if (live) {
+          // The Requests badge follows the To answer list on screen; a failed read leaves it as it was.
+          if (next.status === 'ready') publishTabCount('requests', next.toAnswer.length, ticket);
+          setState(next);
+        }
       })
       .finally(() => clearTimeout(timer));
     return () => {
@@ -141,10 +146,6 @@ export function useRideRequests(): { state: RequestsState; refetch: () => void }
     setState((last) => (last.status === 'error' ? { status: 'error', retrying: true } : last));
     setAttempt((count) => count + 1);
   }, []);
-  // The Requests badge follows the To answer list on screen; a failed read leaves it as it was.
-  useEffect(() => {
-    if (state.status === 'ready') publishTabCount('requests', state.toAnswer.length);
-  }, [state]);
   // The first focus is the first read's; each later one reads again.
   const focused = useRef(false);
   useFocusEffect(

@@ -14,6 +14,12 @@ export interface StoredTabCounts {
 
 const ZERO: StoredTabCounts = { trips: 0, requests: 0, chats: 0 };
 let counts: StoredTabCounts = ZERO;
+// Every read takes a ticket when it starts; an answer applies only if no newer read of its tab has applied and
+// no reset came after it, so a slow older answer never overwrites a newer one, and a read begun by a member
+// who has since gone out cannot show their count to the next (reset raises the floor).
+let nextTicket = 0;
+let floor = 0;
+const applied: Record<PublishedTab, number> = { requests: 0, chats: 0 };
 const listeners = new Set<() => void>();
 
 function set(next: StoredTabCounts): void {
@@ -25,14 +31,28 @@ export function getTabCounts(): StoredTabCounts {
   return counts;
 }
 
-/** A screen's fresh count for its tab; a negative number reads as 0, and the same number is no change. */
-export function publishTabCount(tab: PublishedTab, count: number): void {
+/** Call when a read starts; pass the ticket to publishTabCount with its answer. */
+export function beginTabRead(): number {
+  nextTicket += 1;
+  return nextTicket;
+}
+
+/**
+ * A read's count for its tab; a negative number reads as 0, and the same number is no change. An answer whose
+ * read began before a newer applied one, or before the last reset, is dropped.
+ */
+export function publishTabCount(tab: PublishedTab, count: number, ticket: number): void {
+  if (ticket <= floor || ticket < applied[tab]) return;
+  applied[tab] = ticket;
   const value = Math.max(0, count);
   if (counts[tab] !== value) set({ ...counts, [tab]: value });
 }
 
-/** Forgets every count (the member went out). */
+/** Forgets every count (the member went out), and every read still running. */
 export function resetTabCounts(): void {
+  floor = beginTabRead();
+  applied.requests = 0;
+  applied.chats = 0;
   if (counts !== ZERO) set(ZERO);
 }
 

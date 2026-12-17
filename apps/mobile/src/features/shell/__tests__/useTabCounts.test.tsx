@@ -6,8 +6,8 @@
 import type { RideRequestRow, Conversation } from '@cousj/schemas';
 import { act, renderHook, waitFor } from '@testing-library/react-native';
 import { AppState, type AppStateStatus } from 'react-native';
-import { publishTabCount, resetTabCounts } from '../../../lib/tab-count-store';
-import { useTabCounts } from '../useTabCounts';
+import { beginTabRead, publishTabCount, resetTabCounts } from '../../../lib/tab-count-store';
+import { TAB_COUNTS_TIMEOUT_MS, useTabCounts } from '../useTabCounts';
 
 const mockListRideRequests = jest.fn();
 const mockListConversations = jest.fn();
@@ -62,8 +62,8 @@ describe('useTabCounts', () => {
     const { result } = await renderHook(() => useTabCounts({ active: true }));
     await waitFor(() => expect(result.current.requests).toBe(2));
     await act(() => {
-      publishTabCount('requests', 0);
-      publishTabCount('chats', 9);
+      publishTabCount('requests', 0, beginTabRead());
+      publishTabCount('chats', 9, beginTabRead());
     });
     expect(result.current).toEqual({ trips: 0, requests: 0, chats: 9 });
   });
@@ -89,7 +89,7 @@ describe('useTabCounts', () => {
     await waitFor(() => expect(mockListConversations).toHaveBeenCalled());
     expect(result.current).toEqual({ trips: 0, requests: 0, chats: 0 });
     await act(() => {
-      publishTabCount('chats', 3);
+      publishTabCount('chats', 3, beginTabRead());
     });
     mockListConversations.mockRejectedValue(new Error('offline'));
     await act(async () => {
@@ -122,5 +122,56 @@ describe('useTabCounts', () => {
       await Promise.resolve();
     });
     expect(result.current.requests).toBe(0);
+  });
+
+  it('does not let a slow shell read overwrite what a tab published after it started', async () => {
+    let answer: (value: unknown) => void = () => undefined;
+    mockListRideRequests.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    const { result } = await renderHook(() => useTabCounts({ active: true }));
+    // The member answers a card: the tab's own, newer read says 0 while the shell's is still out.
+    await act(() => {
+      publishTabCount('requests', 0, beginTabRead());
+    });
+    await act(async () => {
+      answer(ok([request('1'), request('2')]));
+      await Promise.resolve();
+    });
+    expect(result.current.requests).toBe(0);
+  });
+
+  it('drops the answer of a foreground read that a newer one replaced', async () => {
+    const answers: ((value: unknown) => void)[] = [];
+    mockListRideRequests.mockImplementation(() => new Promise((resolve) => answers.push(resolve)));
+    const { result } = await renderHook(() => useTabCounts({ active: true }));
+    await act(async () => {
+      appStateListener?.('active');
+      await Promise.resolve();
+    });
+    expect(answers).toHaveLength(2);
+    await act(async () => {
+      answers[1]?.(ok([request('1')]));
+      await Promise.resolve();
+    });
+    await act(async () => {
+      answers[0]?.(ok([request('1'), request('2'), request('3')]));
+      await Promise.resolve();
+    });
+    expect(result.current.requests).toBe(1);
+  });
+
+  it('aborts a read that has not answered in 10 s', async () => {
+    jest.useFakeTimers();
+    try {
+      mockListRideRequests.mockReturnValue(new Promise(() => undefined));
+      await renderHook(() => useTabCounts({ active: true }));
+      const signal = (mockListRideRequests.mock.calls[0] as unknown[])[2] as AbortSignal;
+      expect(signal.aborted).toBe(false);
+      await act(() => {
+        jest.advanceTimersByTime(TAB_COUNTS_TIMEOUT_MS);
+      });
+      expect(signal.aborted).toBe(true);
+    } finally {
+      jest.useRealTimers();
+    }
   });
 });
