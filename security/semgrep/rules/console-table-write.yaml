@@ -1,0 +1,64 @@
+# Design 06 R-2: the console never writes a table. Every write is an admin_* RPC through @cousj/api-client.
+# The ESLint rule of packages/config/eslint.js stops a write in the same chain as .from(...); this rule follows
+# the value across statements (`const q = client.from('t'); q.insert(...)`) and a destructured method. Taint
+# runs inside one function: a table handed to another function is not followed (the console holds no client of
+# its own, and importing @supabase/supabase-js is a lint error). Tests: security/semgrep/tests/.
+rules:
+  - id: console-table-write
+    languages: [typescript]
+    severity: ERROR
+    message: >-
+      The console never writes a table: every write is an admin_* RPC through @cousj/api-client (design 06
+      R-2).
+    paths:
+      include:
+        - /apps/console/src/
+    mode: taint
+    options:
+      symbolic_propagation: true
+    pattern-sources:
+      - patterns:
+          - pattern-either:
+              - pattern: $CLIENT.from(...)
+              - pattern: $CLIENT["from"](...)
+          - metavariable-regex:
+              metavariable: $CLIENT
+              regex: ^(?!(?:Array|Buffer|Observable|Iterator|Uint8Array)$)
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: $Q.insert(...)
+              - pattern: $Q.update(...)
+              - pattern: $Q.delete(...)
+              - pattern: $Q.upsert(...)
+              - pattern: $Q["insert"](...)
+              - pattern: $Q["update"](...)
+              - pattern: $Q["delete"](...)
+              - pattern: $Q["upsert"](...)
+          - focus-metavariable: $Q
+  - id: console-table-write-destructured
+    languages: [typescript]
+    severity: ERROR
+    message: >-
+      The console never writes a table: every write is an admin_* RPC through @cousj/api-client (design 06
+      R-2).
+    paths:
+      include:
+        - /apps/console/src/
+    patterns:
+      - pattern-either:
+          - pattern: const {$W, ...} = $CLIENT.from(...)
+          - pattern: const {$W, ...} = $CLIENT["from"](...)
+          - pattern: let {$W, ...} = $CLIENT.from(...)
+          - pattern: let {$W, ...} = $CLIENT["from"](...)
+          - pattern: var {$W, ...} = $CLIENT.from(...)
+          - pattern: var {$W, ...} = $CLIENT["from"](...)
+          - pattern: 'const {$W: $V, ...} = $CLIENT.from(...)'
+          - pattern: 'const {$W: $V, ...} = $CLIENT["from"](...)'
+          - pattern: 'let {$W: $V, ...} = $CLIENT.from(...)'
+          - pattern: 'let {$W: $V, ...} = $CLIENT["from"](...)'
+          - pattern: 'var {$W: $V, ...} = $CLIENT.from(...)'
+          - pattern: 'var {$W: $V, ...} = $CLIENT["from"](...)'
+      - metavariable-regex:
+          metavariable: $W
+          regex: ^(?:insert|update|delete|upsert)$

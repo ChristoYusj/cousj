@@ -438,6 +438,28 @@ const CONSOLE_PROPS =
 // (`!ml-2`, review round 2) and a negative sign; the scroll-margin and scroll-padding ones too (round 1).
 const PHYSICAL_CLASS =
   '(?:^|\\s)(?:[^\\s:]+:)*!?-?(?:scroll-[mp][lr]|m[lr]|p[lr]|left|right|border-[lr]|rounded-(?:[lr]|[tb][lr])|text-(?:left|right)|float-(?:left|right))(?:-|\\s|$)';
+// Where a class string stands outside a className attribute, and how each is told from a word that is not a class.
+const CLASS_CALL = 'CallExpression[callee.name=/^(?:cn|clsx|twMerge)$/]';
+// One report for a string: a constant or property that holds such a call leaves its strings to the call's selector.
+const NOT_IN_CALL = ':not(CallExpression[callee.name=/^(?:cva|cn|clsx|twMerge)$/] *)';
+const CVA_CLASS = "Literal:not(Property > .key):not(Property[key.name='defaultVariants'] *)";
+const CLASS_NAMED = '[id.name=/[Cc]lass(?:es|Names?)?$/]';
+const CLASS_PROPERTY = 'Property[key.name=/^(?:className|class)$/]';
+const CLASS_STRINGS = [
+  [`${CLASS_CALL} Literal`, `${CLASS_CALL} TemplateElement`],
+  [
+    `CallExpression[callee.name='cva'] ${CVA_CLASS}`,
+    `CallExpression[callee.name='cva'] TemplateElement`,
+  ],
+  [
+    `VariableDeclarator${CLASS_NAMED} Literal${NOT_IN_CALL}`,
+    `VariableDeclarator${CLASS_NAMED} TemplateElement${NOT_IN_CALL}`,
+  ],
+  [`${CLASS_PROPERTY} Literal${NOT_IN_CALL}`, `${CLASS_PROPERTY} TemplateElement${NOT_IN_CALL}`],
+].flatMap(([literal, template]) => [
+  { selector: `${literal}[value=/${PHYSICAL_CLASS}/]`, message: LOGICAL_CLASS },
+  { selector: `${template}[value.raw=/${PHYSICAL_CLASS}/]`, message: LOGICAL_CLASS },
+]);
 // A member of `document` reached through another object: `window.document`, `window['document']`.
 const VIA_DOCUMENT =
   "[object.type='MemberExpression']:matches([object.property.name='document'], [object.property.value='document'])";
@@ -519,6 +541,10 @@ export const consoleRules = {
         selector: `JSXAttribute[name.name='className'] TemplateElement[value.raw=/${PHYSICAL_CLASS}/]`,
         message: LOGICAL_CLASS,
       },
+      // The same classes outside a className attribute (B18b, scaffold gap 5): inside cva(...), cn(...), clsx(...)
+      // and twMerge(...), in a constant or property named for its classes (`baseClasses`, `rowClass`,
+      // `className`). A cva variant's name (a key) and `defaultVariants` are not classes; a clsx key is.
+      ...CLASS_STRINGS,
       // A test file reached by import() or require(), which no-restricted-imports does not see: the path
       // written as a string or as a template without expressions (review round 2).
       { selector: `ImportExpression[source.value=/${TEST_PATH}/]`, message: TEST_IMPORT },
