@@ -152,6 +152,7 @@ export {
   listCampuses,
   publishTrip,
   recordConsent,
+  withdrawConsent,
   type ConsentClient,
   type PublishTripClient,
   type PublishTripInput,
