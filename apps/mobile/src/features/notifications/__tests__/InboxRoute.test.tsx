@@ -149,6 +149,28 @@ describe('InboxRoute (M43)', () => {
     expect(named('list_notifications')).toHaveLength(1);
   });
 
+  it('keeps the list mounted under M68, so Back finds it where it was (05 M43)', async () => {
+    mockReplies['list_notifications'] = [
+      page([
+        row('00000000-0000-4000-8000-000000000002', {
+          member_name: 'Lea Azar',
+          request_id: 'not-a-uuid',
+        }),
+      ]),
+    ];
+    mockReplies['mark_notifications_read'] = [ok(1)];
+    await renderWithI18n(<InboxRoute />);
+    const rowName = /Lea Azar asks for a seat/;
+    await fireEvent.press(await screen.findByRole('button', { name: rowName }));
+    expect(screen.getByTestId('not-found')).toBeOnTheScreen();
+    // The same list instance is still there, its scroll place with it; M68 covers it, hidden from a screen reader.
+    expect(screen.getByTestId('inbox.list', { includeHiddenElements: true })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: rowName })).toBeNull();
+    await fireEvent.press(screen.getByRole('button', { name: 'Back' }));
+    expect(screen.queryByTestId('not-found')).toBeNull();
+    expect(screen.getByRole('button', { name: rowName })).toBeOnTheScreen();
+  });
+
   it("makes Android's own Back over M68 return to the rows too, and lets it go once they show", async () => {
     type Handler = Parameters<typeof BackHandler.addEventListener>[1];
     const listeners: { handler: Handler; remove: jest.Mock }[] = [];
