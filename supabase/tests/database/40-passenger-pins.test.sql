@@ -4,7 +4,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(70);
+select plan(71);
 set local search_path = "$user", public, extensions;
 
 -- An insert of one pin as the table owner, U-PIN's to CST in three days at 08:00, with one column's text replaced.
@@ -223,6 +223,9 @@ select is(pg_temp.run('U-PIN', pg_temp.post_sql(p_note => '  Near the  bakery ',
   (select r from posted), 'the same client request id returns the same answer (idempotent)');
 select is((select count(*)::int from public.passenger_requests where passenger_id = pg_temp.uid('U-PIN')), 2,
   'and makes no second pin (R2, its fixture pin, and this one)');
+select is(pg_temp.out(pg_temp.call('U-PIN', pg_temp.post_sql(p_lat => 33.9300, p_note => '  Near the  bakery ',
+    p_key => 'b3200000-0000-4000-8000-0000000000a1'))), 'idempotency_key_reused',
+  'the same id with another pin is refused, never answered with the first pin (03 §1, idempotency)');
 
 -- From a campus: depart_at.
 select is((pg_temp.call('U-PIN', pg_temp.post_sql(p_direction => 'from_campus', p_time => '17:30')) #>> '{ok,passenger_request_id}') is not null,
