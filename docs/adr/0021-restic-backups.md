@@ -1,0 +1,55 @@
+# ADR 0021: encrypted staging backups with restic, to Azure Blob (B17)
+
+- **Status:** accepted, Thu 17 Dec 2026 (Claude, technical; the destination is the student's own Azure for Students
+  storage, which CLAUDE.md allows as the one off-site copy)
+- **Step:** B17 part 1: `backup.sh`. Part 2 (its own pull request): `restore.sh` and `restore-drill.sh`. The watchdog
+  and the error-tracking cleanup are other pull requests of B17. **Design:** 01 §3, §13, AR-3; 08 §23
+
+## Decision
+
+1. **restic 0.19.1, as a container pinned by digest.** `infra/compose/images.lock` pins the multi-architecture index
+   (`restic/restic:0.19.1@sha256:1366…`, amd64 and arm64 both present, read from the registry on 17 Dec 2026), so
+   the Google Cloud host and a later ARM host share one pin. The scripts `docker run` it read-only with every
+   capability dropped (`DAC_READ_SEARCH` only, to read the storage files), `no-new-privileges` and a fixed
+   `--hostname` (`cousj-<APP_ENV>`) so all snapshots form one group.
+
+   | Dependency                                                             | Version | Used for                                              | Licence             | Cost                                                                                                                         |
+   | ---------------------------------------------------------------------- | ------- | ----------------------------------------------------- | ------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+   | restic (container, no code in our bundles)                             | 0.19.1  | client-side AES-256 encrypted, deduplicated snapshots | BSD-2-Clause        | $0                                                                                                                           |
+   | Azure Blob Storage, cool LRS (the student's Azure for Students credit) | n/a     | the off-site repository `cousj-backups`               | proprietary service | under US$0.05 a month for about 5 GB (US$0.01 per GB, 01 §13.1); no card; a used-up credit disables the account, never bills |
+
+2. **The credential is a container-scoped SAS; no Entra object exists.** The subscription sits in USJ's tenant, so only a
+   storage account is used. `AZURE_ACCOUNT_SAS` (one container, signed with the account key, expiry after 18 Jan 2027)
+   is preferred; `AZURE_ACCOUNT_KEY` is the fallback. When both are set only the SAS reaches restic, which would
+   otherwise take the key first (restic 0.19.1 `azure.go`). No Google bucket copy: Azure is already off the Google
+   host, and the trial ends 28 Feb 2027. The settings are read with `env_get`, checked for shape (messages name the
+   variable, never a value) and given to the container as `-e NAME` with no value: none is on a command line or in a
+   script log. The Docker daemon holds them in the container's environment while it runs (root can read them there,
+   and in the file).
+3. **What a backup holds.** `pg_dump -Fc --create` of `postgres`, `pg_dumpall --globals-only` (roles; their password
+   hashes make the repository's encryption the only protection), a manifest, and `data/storage`. The manifest has the
+   migration count and newest version, and for each of our, Auth's and Storage's tables the lowest and highest row
+   count seen while the dump ran (counted before and after it).
+4. **Order and retention.** Dump, verify with `pg_restore --list`, manifest, `restic backup`, then 7 daily and 4 weekly
+   snapshots (about 28 days, so a deleted account leaves staging backups within the 30 days of 01 §13.1) with `--prune`, on Sundays `restic check --read-data-subset=5%`, and only then
+   `backup_ok`: a failed prune or check leaves it stale. `restic init` runs only on restic's exit code 10 (no
+   repository); any other failure stops with a message. No monthly snapshots: the first draft kept 3 (about 90 days), which
+   contradicted the 30 days of 01 §13.1; on the student's instruction (Thu 17 Dec 2026, via the PC manager) the backup
+   follows the 30 days, and the privacy text is unchanged. Production's retention is settled with USJ's legal service.
+5. **Not in this part:** `restore.sh` and `restore-drill.sh` (part 2, which amends this ADR and 01 §13.2); the nightly
+   timer inside a bootstrap or deploy script (the runbook has it); `ops-health`'s read of `backup_ok`; `preflight.sh`'s
+   backup-age rule; a pre-deploy call of `backup.sh`; the replay of account deletions.
+
+## Verified, and not
+
+Run on 17 Dec 2026 in the cloud VM with the pinned restic image and the pinned `supabase/postgres:17.12.0.002`
+image, through a throwaway `docker` wrapper that sent the Compose calls to a lone Postgres container and pointed
+restic at a local repository (scripts unchanged): dump, manifest, snapshot, retention and `restic check`. That run
+predates the SAS, the exit-10 check and the join fix, which the stub tests cover. **Not run:** the Azure backend and a
+container SAS (no Azure access in the cloud: the student's first backup is the proof), the real stack, the timer.
+
+## Consequences
+
+- One new container image (restic, BSD-2-Clause) and five names in `infra/compose/.env.example`.
+- A lost `RESTIC_PASSWORD` means unreadable backups: the runbook keeps a second copy in the password manager.
+- Row counts in the manifest are a range, since the dump is not instantaneous.

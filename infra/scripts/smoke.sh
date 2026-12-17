@@ -74,8 +74,28 @@ else
   fail 'the functions runtime does not serve our functions'
 fi
 
+# ops-health (01 §14.5): refuses a caller without its token; with it, reports this release and a database that
+# answers. Its overall ok is not asked here: on a new database a job that has not run yet is stale. The token
+# goes to curl on stdin (-H @-), never on the command line.
+if [[ "$(status_of "$(request "api.$domain" /functions/v1/ops-health)")" == 401 ]]; then
+  pass 'ops-health refuses a call without its token'
+else
+  fail 'ops-health answers without its token'
+fi
+ops="$(printf 'x-ops-token: %s\n' "$(env_get OPS_HEALTH_TOKEN)" |
+  request "api.$domain" /functions/v1/ops-health -H @- | sed '1,/^\r*$/d')"
+if RELEASE_NAME="${RELEASE##*/}" python3 -I -c '
+import json, os, sys
+h = json.loads(sys.stdin.read())
+sys.exit(0 if h.get("version") == os.environ["RELEASE_NAME"] and h.get("checks", {}).get("db") is True else 1)
+' <<<"$ops" 2>/dev/null; then
+  pass 'ops-health reports this release and a database that answers'
+else
+  fail 'ops-health does not report this release with a database that answers'
+fi
+
 settings="$(request "api.$domain" /auth/v1/settings -H "apikey: $key" | sed '1,/^\r*$/d')"
-if python3 -c '
+if python3 -I -c '
 import json, sys
 s = json.loads(sys.stdin.read())
 ext = s["external"]

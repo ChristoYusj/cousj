@@ -1,0 +1,10 @@
+# The 1st of each month at 05:00 UTC, well after the nightly backup (00:30 UTC, up to 3 h).
+[Unit]
+Description=CoUSJ: monthly restore drill
+
+[Timer]
+OnCalendar=*-*-01 05:00:00 UTC
+Persistent=true
+
+[Install]
+WantedBy=timers.target
