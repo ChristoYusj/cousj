@@ -452,6 +452,7 @@ select is(
     'match.corridor_radius_m', 'match.detour_bucket_s',
     'match.max_detour_s', 'match.max_results', 'match.refine_top_n', 'match.time_window_min', 'moderation.ban_requires_admin',
     'moderation.denylist', 'moderation.suspend_days', 'notify.max_attempts', 'notify.quiet_hours', 'pin.max_open_per_passenger',
+    'pin.nearby_places_radius_m',
     'release.t1_window', 'release.t2_window', 'reliability.window', 'request.expiry_before_departure',
     'request.max_created_per_day',
     'request.max_pending_per_passenger', 'request.ttl', 'route.max_snap_m', 'route.min_distance_m',
