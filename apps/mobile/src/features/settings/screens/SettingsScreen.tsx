@@ -1,0 +1,205 @@
+// M64 Settings (05 M64 as amended by S0-125; B26): only the settings, nothing the Profile tab already has.
+// "On this phone": Notifications and Location (each with the phone's state; a press opens the phone's settings
+// for the app), Navigation app (S0-114: the one app Navigate opens, kept on this phone; "Ask each time" until
+// one is chosen) and Language, a read-only line. "About CoUSJ": Privacy notice (M66) and About (M66b).
+// Emergency numbers is X5's and comes back with its flag; Help & contact, the charter and Sign out stay on
+// Profile; the Developer menu and M65's per-type switches (X7) are other parts. The pure screen: the route reads
+// the phone, saves the choice and navigates.
+import type { AppIconName } from '@cousj/design-tokens/icons';
+import { tk } from '@cousj/i18n';
+import { ScrollView, View } from 'react-native';
+import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useAppTheme } from '../../../theme/theme';
+import {
+  AppIconButton,
+  AppText,
+  IconTile,
+  ListRow,
+  ModalSheet,
+  SectionHeader,
+  ToggleChip,
+} from '../../../ui';
+import type { NavApp } from '../../trip';
+
+/** What the phone says about a permission; null while it is being read. */
+export type PhoneState = 'on' | 'off' | 'undetermined' | 'unknown';
+
+export type SettingsDestination = 'privacyNotice' | 'about';
+
+export interface SettingsScreenProps {
+  notifications: PhoneState | null;
+  location: PhoneState | null;
+  /** The saved app; null is "Ask each time". */
+  navApp: NavApp | null;
+  /** "Other app" (the `geo:` intent) is offered on Android only (M37). */
+  android: boolean;
+  onOpenPhoneSettings: () => void;
+  onChooseNavApp: (app: NavApp | null) => void;
+  onOpen: (destination: SettingsDestination) => void;
+  onBack: () => void;
+}
+
+const STATE_KEY = {
+  on: tk('settings.state.on'),
+  off: tk('settings.state.off'),
+  undetermined: tk('settings.state.undetermined'),
+  unknown: tk('settings.state.unknown'),
+} as const satisfies Record<PhoneState, string>;
+
+const APP_KEY = {
+  google_maps: tk('settings.navApp.google_maps'),
+  waze: tk('settings.navApp.waze'),
+  other: tk('settings.navApp.other'),
+} as const satisfies Record<NavApp, string>;
+
+export function SettingsScreen({
+  notifications,
+  location,
+  navApp,
+  android,
+  onOpenPhoneSettings,
+  onChooseNavApp,
+  onOpen,
+  onBack,
+}: SettingsScreenProps) {
+  const theme = useAppTheme();
+  const { t } = useTranslation();
+  const { top } = useSafeAreaInsets();
+  const [choosing, setChoosing] = useState(false);
+
+  const stateLine = (state: PhoneState | null) =>
+    state === null ? t('settings.state.loading') : t(STATE_KEY[state]);
+  const tile = (icon: AppIconName) => <IconTile name={icon} inRow />;
+
+  const choices: { app: NavApp | null; label: string }[] = [
+    { app: 'google_maps', label: t(APP_KEY.google_maps) },
+    { app: 'waze', label: t(APP_KEY.waze) },
+    ...(android ? [{ app: 'other' as const, label: t(APP_KEY.other) }] : []),
+    { app: null, label: t('settings.navApp.ask') },
+  ];
+
+  return (
+    <View testID="settings" style={{ flex: 1, backgroundColor: theme.colors.surface }}>
+      <View
+        style={{
+          paddingTop: top,
+          paddingHorizontal: theme.space['1'],
+          flexDirection: 'row',
+          alignItems: 'center',
+          gap: theme.space['1'],
+        }}
+      >
+        <AppIconButton
+          icon="back"
+          accessibilityLabel={t('common.back')}
+          onPress={onBack}
+          color="onSurface"
+          testID="settings-back"
+        />
+        <AppText role="screenTitle" accessibilityRole="header" style={{ flex: 1 }}>
+          {t('settings.title')}
+        </AppText>
+      </View>
+      <ScrollView contentContainerStyle={{ paddingBottom: theme.space['6'] }}>
+        <View style={{ paddingTop: theme.space['2'] }}>
+          <SectionHeader title={t('settings.group.phone')} />
+          <ListRow
+            title={t('settings.notifications.title')}
+            supporting={stateLine(notifications)}
+            leading={tile('inbox')}
+            accessibilityHint={t('settings.openSettings.hint')}
+            onPress={onOpenPhoneSettings}
+            testID="settings-row-notifications"
+          />
+          <ListRow
+            title={t('settings.location.title')}
+            supporting={stateLine(location)}
+            leading={tile('locate')}
+            accessibilityHint={t('settings.openSettings.hint')}
+            onPress={onOpenPhoneSettings}
+            testID="settings-row-location"
+          />
+          <ListRow
+            title={t('settings.navApp.title')}
+            supporting={navApp === null ? t('settings.navApp.ask') : t(APP_KEY[navApp])}
+            leading={tile('navigate')}
+            onPress={() => setChoosing(true)}
+            testID="settings-row-navApp"
+          />
+          {/* Read-only: not a button, so no press feedback or chevron promises a choice. */}
+          <View
+            accessible
+            accessibilityLabel={[
+              t('settings.language.title'),
+              t('settings.language.value'),
+              t('settings.language.later'),
+            ].join(', ')}
+            style={{
+              minHeight: theme.size.touchMin,
+              justifyContent: 'center',
+              paddingHorizontal: theme.space['4'],
+              paddingVertical: theme.space['2'],
+            }}
+            testID="settings-language"
+          >
+            <AppText role="secondary" style={{ color: theme.colors.onSurfaceVariant }}>
+              {t('settings.language.title')}
+            </AppText>
+            <AppText role="body">{t('settings.language.value')}</AppText>
+            <AppText role="secondary" style={{ color: theme.colors.onSurfaceVariant }}>
+              {t('settings.language.later')}
+            </AppText>
+          </View>
+        </View>
+        <View style={{ paddingTop: theme.space['2'] }} testID="settings-about-group">
+          <SectionHeader title={t('settings.group.about')} />
+          <ListRow
+            title={t('settings.privacyNotice.title')}
+            leading={tile('privacy')}
+            onPress={() => onOpen('privacyNotice')}
+            testID="settings-row-privacyNotice"
+          />
+          <ListRow
+            title={t('settings.about.title')}
+            leading={tile('help')}
+            onPress={() => onOpen('about')}
+            testID="settings-row-about"
+          />
+        </View>
+      </ScrollView>
+      <ModalSheet visible={choosing} onDismiss={() => setChoosing(false)}>
+        <View
+          style={{
+            paddingHorizontal: theme.space['4'],
+            paddingBottom: theme.space['4'],
+            gap: theme.space['3'],
+          }}
+        >
+          <AppText role="screenTitle" accessibilityRole="header">
+            {t('settings.navApp.title')}
+          </AppText>
+          <AppText role="secondary" style={{ color: theme.colors.onSurfaceVariant }}>
+            {t('settings.navApp.note')}
+          </AppText>
+          <View style={{ gap: theme.space['2'], alignItems: 'flex-start' }}>
+            {choices.map((choice) => (
+              <ToggleChip
+                key={choice.app ?? 'ask'}
+                kind="radio"
+                label={choice.label}
+                checked={navApp === choice.app}
+                onChange={() => {
+                  setChoosing(false);
+                  onChooseNavApp(choice.app);
+                }}
+                testID={`settings-navApp-${choice.app ?? 'ask'}`}
+              />
+            ))}
+          </View>
+        </View>
+      </ModalSheet>
+    </View>
+  );
+}

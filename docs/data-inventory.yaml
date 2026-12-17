@@ -2510,6 +2510,17 @@ entries:
     on_account_deletion: 'kept (future trips cancelled first, 03 §3.18; past ones pseudonymised, 08 §20.4)'
     tag: Core
   - table: public.trips
+    column: driver_started_at
+    purpose: 'when the driver tapped Start trip (B38a, 02 §6.3.3); null until then, so passengers see "Ride hasn''t started yet"'
+    sensitivity: M
+    source: system
+    visible_to: [self (the driver), 'linked members (B31, B33)']
+    legal_basis: membership
+    retention: 'with the trip; the row stays for Impact USJ after the 12-month pseudonymisation (02 §6.3.3)'
+    retention_job: none
+    on_account_deletion: 'kept (future trips cancelled first, 03 §3.18; past ones pseudonymised, 08 §20.4)'
+    tag: Core
+  - table: public.trips
     column: arrived_at
     purpose: 'when the trip was marked arrived (B38)'
     sensitivity: M
@@ -5374,4 +5385,100 @@ entries:
     retention: 'deleted 12 months after closed_at, evidence with it; open, in_review and escalated reports are never purged (02 §6.7.2, §10.1; 08 §20.7)'
     retention_job: 'private.job_privacy_retention, its moderation sub-step job_retention_moderation (08 §20.7; B43)'
     on_account_deletion: 'kept (the report outlives the account; 02 §6.7.2)'
+    tag: Core
+  - table: public.live_sessions
+    column: id
+    purpose: "the session's key and the suffix of its live: topic (unguessable)"
+    sensitivity: X
+    source: system
+    visible_to:
+      [the trip's driver, "the trip's confirmed or boarded passengers while the session is active"]
+    legal_basis: membership
+    retention: '30 days after the trip ends unless a dispute or report holds it (02 §6.10.1)'
+    retention_job: 'private.job_retention_trip_events (B43)'
+    on_account_deletion: 'kept; driver_id is set null once the profile is gone (02 §6.10.1, §6 deletion)'
+    tag: Core
+  - table: public.live_sessions
+    column: trip_id
+    purpose: 'the trip whose driver shares'
+    sensitivity: X
+    source: system
+    visible_to:
+      [the trip's driver, "the trip's confirmed or boarded passengers while the session is active"]
+    legal_basis: membership
+    retention: '30 days after the trip ends unless a dispute or report holds it (02 §6.10.1)'
+    retention_job: 'private.job_retention_trip_events (B43)'
+    on_account_deletion: 'kept; driver_id is set null once the profile is gone (02 §6.10.1, §6 deletion)'
+    tag: Core
+  - table: public.live_sessions
+    column: driver_id
+    purpose: 'the driver who shares; set null when the profile is deleted'
+    sensitivity: X
+    source: system
+    visible_to:
+      [the trip's driver, "the trip's confirmed or boarded passengers while the session is active"]
+    legal_basis: membership
+    retention: '30 days after the trip ends unless a dispute or report holds it (02 §6.10.1)'
+    retention_job: 'private.job_retention_trip_events (B43)'
+    on_account_deletion: 'kept; driver_id is set null once the profile is gone (02 §6.10.1, §6 deletion)'
+    tag: Core
+  - table: public.live_sessions
+    column: consent_version
+    purpose: 'the live_location text the driver accepted when the session started'
+    sensitivity: X
+    source: system
+    visible_to:
+      [the trip's driver, "the trip's confirmed or boarded passengers while the session is active"]
+    legal_basis: membership
+    retention: '30 days after the trip ends unless a dispute or report holds it (02 §6.10.1)'
+    retention_job: 'private.job_retention_trip_events (B43)'
+    on_account_deletion: 'kept; driver_id is set null once the profile is gone (02 §6.10.1, §6 deletion)'
+    tag: Core
+  - table: public.live_sessions
+    column: started_at
+    purpose: "when sharing started, after the driver's Start trip"
+    sensitivity: X
+    source: system
+    visible_to:
+      [the trip's driver, "the trip's confirmed or boarded passengers while the session is active"]
+    legal_basis: membership
+    retention: '30 days after the trip ends unless a dispute or report holds it (02 §6.10.1)'
+    retention_job: 'private.job_retention_trip_events (B43)'
+    on_account_deletion: 'kept; driver_id is set null once the profile is gone (02 §6.10.1, §6 deletion)'
+    tag: Core
+  - table: public.live_sessions
+    column: expires_at
+    purpose: 'the cap: the arrival plus 30 minutes, at most 2 hours after the start'
+    sensitivity: X
+    source: system
+    visible_to:
+      [the trip's driver, "the trip's confirmed or boarded passengers while the session is active"]
+    legal_basis: membership
+    retention: '30 days after the trip ends unless a dispute or report holds it (02 §6.10.1)'
+    retention_job: 'private.job_retention_trip_events (B43)'
+    on_account_deletion: 'kept; driver_id is set null once the profile is gone (02 §6.10.1, §6 deletion)'
+    tag: Core
+  - table: public.live_sessions
+    column: ended_at
+    purpose: 'when sharing ended; null while active'
+    sensitivity: X
+    source: system
+    visible_to:
+      [the trip's driver, "the trip's confirmed or boarded passengers while the session is active"]
+    legal_basis: membership
+    retention: '30 days after the trip ends unless a dispute or report holds it (02 §6.10.1)'
+    retention_job: 'private.job_retention_trip_events (B43)'
+    on_account_deletion: 'kept; driver_id is set null once the profile is gone (02 §6.10.1, §6 deletion)'
+    tag: Core
+  - table: public.live_sessions
+    column: end_reason
+    purpose: 'why sharing ended (last_dropoff in this part)'
+    sensitivity: X
+    source: system
+    visible_to:
+      [the trip's driver, "the trip's confirmed or boarded passengers while the session is active"]
+    legal_basis: membership
+    retention: '30 days after the trip ends unless a dispute or report holds it (02 §6.10.1)'
+    retention_job: 'private.job_retention_trip_events (B43)'
+    on_account_deletion: 'kept; driver_id is set null once the profile is gone (02 §6.10.1, §6 deletion)'
     tag: Core
