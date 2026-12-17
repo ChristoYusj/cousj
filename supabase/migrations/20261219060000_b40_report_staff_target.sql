@@ -60,6 +60,9 @@ begin
 end;
 $$;
 
+-- The same grants as before (create or replace keeps them); stated again so the migration stands on its own.
+revoke all on function public.admin_assign_report(uuid, uuid) from public, anon, service_role;
+grant execute on function public.admin_assign_report(uuid, uuid) to authenticated;
 comment on function public.admin_assign_report(uuid, uuid) is
   'Takes, assigns or releases a report (06 §9.3): moderator or admin with MFA; a moderator takes an open report (not one about a staff member) or releases their own, an admin assigns anyone who is staff; never the report''s target or another party; audited report.assign.';
 
@@ -111,5 +114,8 @@ begin
 end;
 $$;
 
+-- The same grants as before (create or replace keeps them); stated again so the migration stands on its own.
+revoke all on function public.admin_dismiss_report(uuid, text) from public, anon, service_role;
+grant execute on function public.admin_dismiss_report(uuid, text) to authenticated;
 comment on function public.admin_dismiss_report(uuid, text) is
   'Dismisses a report (06 §9.3): moderator or admin with MFA, a reason of 10 to 500 characters, an escalated report or one about a staff member only by an admin, never the report''s target or another party; the reporter is told report.closed; audited report.dismiss.';
