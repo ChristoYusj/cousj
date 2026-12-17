@@ -10,6 +10,7 @@ import type { RideRequestBox, RideRequestRow } from '@cousj/schemas';
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { getSupabase } from '../../lib/supabase';
+import { publishTabCount } from '../../lib/tab-count-store';
 import type {
   HistoryItem,
   OtherMember,
@@ -96,6 +97,11 @@ export function toRequestsState(
   return { status: 'ready', toAnswer, sent, history };
 }
 
+/** The Requests tab's badge (05 §3.3): the cards To answer shows, so a row the server hides is not counted. */
+export function toAnswerCount(rows: readonly RideRequestRow[]): number {
+  return rows.filter((row) => row.otherMember !== null).length;
+}
+
 function settled(
   toAnswer: RpcResult<RideRequestRow[]>,
   sent: RpcResult<RideRequestRow[]>,
@@ -135,6 +141,10 @@ export function useRideRequests(): { state: RequestsState; refetch: () => void }
     setState((last) => (last.status === 'error' ? { status: 'error', retrying: true } : last));
     setAttempt((count) => count + 1);
   }, []);
+  // The Requests badge follows the To answer list on screen; a failed read leaves it as it was.
+  useEffect(() => {
+    if (state.status === 'ready') publishTabCount('requests', state.toAnswer.length);
+  }, [state]);
   // The first focus is the first read's; each later one reads again.
   const focused = useRef(false);
   useFocusEffect(

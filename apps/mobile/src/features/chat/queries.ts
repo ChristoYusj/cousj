@@ -9,6 +9,8 @@ import type { Conversation } from '@cousj/schemas';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { AppError } from '../../lib/errors';
 import { getSupabase } from '../../lib/supabase';
+import { publishTabCount } from '../../lib/tab-count-store';
+import { unreadChatCount } from './chat-rows';
 
 export const CHATS_READ_TIMEOUT_MS = 10_000;
 
@@ -63,6 +65,11 @@ export function useChats(): { query: ChatsQuery; retry: () => void; refresh: () 
       controller.abort();
     };
   }, [attempt]);
+
+  // The Chats badge (05 §3.3) follows the list the member sees; a failed read leaves it as it was.
+  useEffect(() => {
+    if (query.status === 'ready') publishTabCount('chats', unreadChatCount(query.conversations));
+  }, [query]);
 
   const retry = useCallback(() => {
     setQuery((last) => (last.status === 'error' ? { ...last, retrying: true } : last));

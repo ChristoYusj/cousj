@@ -66,3 +66,8 @@ export function chatSections(threads: readonly Conversation[], t: Translate): Ch
     ...(past.length > 0 ? [{ kind: 'past' as const, rows: past }] : []),
   ];
 }
+
+/** The Chats tab's badge (05 §3.3): the threads with something unread, as many as the list has rows for. */
+export function unreadChatCount(conversations: readonly Conversation[]): number {
+  return conversations.filter((c) => c.otherMember !== null && c.unreadCount > 0).length;
+}
