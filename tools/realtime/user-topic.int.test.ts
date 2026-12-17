@@ -960,16 +960,36 @@ describe('the live: topic, live (B38a part 2; 02 §7.2; 08 §6.8, L-3, PT-LIVE-0
     await expect(join(karim, topic)).rejects.toThrow(/^CHANNEL_ERROR: .*Unauthorized/);
   });
 
+  // The topic's own block check, proven behind the trigger: the row is planted with the triggers off, so the session
+  // stays active and only rls_live_topic can refuse the blocked passenger.
   it('a block refuses the passenger a new join at once; the driver still joins (PT-RT-03)', async () => {
     const { sessionId, undo } = plantLiveSession(karimId, mayaId);
     onTestFinished(undo);
     const topic = `live:${sessionId}`;
     execFileSync('docker', [...PSQL, '-v', 'ON_ERROR_STOP=1'], {
-      input: `insert into public.blocks (blocker_id, blocked_id) values ('${mayaId}', '${karimId}');\n`,
+      input: `set session_replication_role = replica;
+        insert into public.blocks (blocker_id, blocked_id) values ('${mayaId}', '${karimId}');\n`,
       stdio: ['pipe', 'ignore', 'pipe'],
     });
     await expect(join(maya, topic)).rejects.toThrow(/^CHANNEL_ERROR: .*Unauthorized/);
     const driver = await join(karim, topic);
     await karim.removeChannel(driver.channel);
+  });
+
+  // B38a EB2: a block really ends the session (live_ends_block), so the old topic refuses everyone, the driver too:
+  // the driver's app starts a new session on a new topic (the roster change, PT-LIVE-04).
+  it('a block ends the session with roster_changed: the old topic refuses both (PT-LIVE-04)', async () => {
+    const { sessionId, undo } = plantLiveSession(karimId, mayaId);
+    onTestFinished(undo);
+    const topic = `live:${sessionId}`;
+    const ended = execFileSync('docker', [...PSQL, '-v', 'ON_ERROR_STOP=1'], {
+      input: `insert into public.blocks (blocker_id, blocked_id) values ('${mayaId}', '${karimId}');
+        select end_reason from public.live_sessions where id = '${sessionId}';\n`,
+      encoding: 'utf8',
+      stdio: ['pipe', 'pipe', 'pipe'],
+    });
+    expect(ended).toContain('roster_changed');
+    await expect(join(maya, topic)).rejects.toThrow(/^CHANNEL_ERROR: .*Unauthorized/);
+    await expect(join(karim, topic)).rejects.toThrow(/^CHANNEL_ERROR: .*Unauthorized/);
   });
 });

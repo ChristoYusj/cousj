@@ -794,16 +794,16 @@ rpcs:
       trip_not_boarding_or_in_progress_after_advance: invalid_state
       before_pickup_minus_15_min: too_early
       already_boarded: ok # natural: no second event
-  # B38a part 1 (03 §3.16, §4.7; 02 §6.10.1): the driver's live session, metadata only. features.live_location is off
-  # in the fixtures (part 2 turns it on), so the driver is refused on the flag and a passenger never learns the trip
-  # exists. The rules rows are proven by supabase/tests/database/48-live-sessions.test.sql.
+  # B38a part 1 (03 §3.16, §4.7; 02 §6.10.1): the driver's live session, metadata only. features.live_location is on
+  # from part 2 (EB2), so the driver of the fixtures' scheduled T1 is refused on the trip's state and a passenger never
+  # learns the trip exists. The rules rows are proven by supabase/tests/database/48-live-sessions.test.sql.
   start_live_session: # 03 §3.16: the trip's driver, trip in_progress with driver_started_at, a current live_location consent
     call: "public.start_live_session('a2800000-0000-4000-8000-000000000001')"
     allow: []
     deny:
       anon: '42501'
       svc: '42501'
-      U-DRV: invalid_input # features.live_location is off in the fixtures (not_available)
+      U-DRV: invalid_state # features.live_location is on from EB2; T1 is scheduled in the fixtures (driver_not_started)
       U-NEW: account_inactive
       U-SUS: account_inactive
       U-BAN: account_inactive
@@ -1568,6 +1568,15 @@ private:
     # B38a part 2, 03 §3.16, §6 trip-tick (drafted by Claude from 02 §5.1's internal-helper family): ends a live
     # session past its expires_at with the cap.
     - private.job_stop_expired_live_sessions(timestamp with time zone)
+    # B38a part 2 (EB2), 03 §3.16 (drafted by Claude from 02 §5.1's internal-helper family): the ends of a live session.
+    # The helper that ends the trip's active session, the stop rule a trip's final state calls for, and the four
+    # triggers (trips and bookings deferred to the commit, a block, the kill switch).
+    - private.end_live_sessions(uuid, live_end_reason, timestamp with time zone)
+    - private.live_stop_reason(uuid)
+    - private.live_ends_trip()
+    - private.live_ends_booking()
+    - private.live_ends_block()
+    - private.live_ends_switch()
     # B38 pickup code (03 §4.7, DL-19; drafted by Claude from 02 §5.1's internal-helper family): a new code, the
     # booking's code row, and whether the driver boarded a seat without its code.
     - private.new_pickup_code()

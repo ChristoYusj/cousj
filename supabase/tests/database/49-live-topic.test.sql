@@ -139,13 +139,19 @@ rollback to savepoint seat_changes;
 select is(pg_temp.reads('U-ACC', 'live:a3a00000-0000-4000-8000-000000000001'), '1', 'the roll back restores the seat');
 
 -- 6. A block cuts a new join at once (PT-RT-03): the boarded seat is not ended by a block (DL-9), so the topic checks it.
+-- Since EB2 a block also ends the session (live_ends_block, 52-live-ends); the rows are planted with the triggers off
+-- here so that the join check is proven on its own, as the guard behind the trigger.
 savepoint blocked_now;
+set local session_replication_role = replica;
 insert into public.blocks (blocker_id, blocked_id) values (pg_temp.uid('U-ACC'), pg_temp.uid('U-DRV'));
+set local session_replication_role = origin;
 select is(pg_temp.reads('U-ACC', 'live:a3a00000-0000-4000-8000-000000000001'), '0', 'after U-ACC blocks U-DRV, U-ACC reads nothing');
 select is(pg_temp.reads('U-DRV', 'live:a3a00000-0000-4000-8000-000000000001'), '1', 'and the driver still joins to send');
 rollback to savepoint blocked_now;
 savepoint blocked_other_way;
+set local session_replication_role = replica;
 insert into public.blocks (blocker_id, blocked_id) values (pg_temp.uid('U-DRV'), pg_temp.uid('U-ACC'));
+set local session_replication_role = origin;
 select is(pg_temp.reads('U-ACC', 'live:a3a00000-0000-4000-8000-000000000001'), '0', 'after U-DRV blocks U-ACC, U-ACC reads nothing');
 rollback to savepoint blocked_other_way;
 
