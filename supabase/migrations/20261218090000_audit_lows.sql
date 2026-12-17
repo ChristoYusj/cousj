@@ -109,6 +109,8 @@ end;
 $$;
 revoke all on function public.admin_list_disputes(jsonb, jsonb, integer) from public, anon, service_role;
 grant execute on function public.admin_list_disputes(jsonb, jsonb, integer) to authenticated;
+comment on function public.admin_list_disputes(jsonb, jsonb, integer) is
+  'The contests queue (06 §9.4): moderator or admin with MFA; filters subject, status (default open), decision; keyset pages of 1 to 50 oldest first; leaves out a contest the caller is a party to (06 R-11); no e-mail, no role, no coordinate; not audited.';
 
 -- 06 §9.4 Detail: as before; a party gets not_found and no audit row.
 create or replace function public.admin_get_dispute(p_dispute_id uuid) returns jsonb
@@ -208,6 +210,8 @@ end;
 $$;
 revoke all on function public.admin_get_dispute(uuid) from public, anon, service_role;
 grant execute on function public.admin_get_dispute(uuid) to authenticated;
+comment on function public.admin_get_dispute(uuid) is
+  'One contest with its timeline (06 §9.4): moderator or admin with MFA; audited as dispute.view; not_found, and no audit row, for a party to the contest (06 R-11); no e-mail, no role, no coordinate (evidence buckets only).';
 
 -- 03 §4.9, 06 §5.3: B41's body, with the revoke's lock.
 create or replace function public.admin_grant_role(p_user_id uuid, p_role public.staff_role, p_reason text) returns jsonb
@@ -268,6 +272,8 @@ end;
 $$;
 revoke all on function public.admin_grant_role(uuid, public.staff_role, text) from public, anon, service_role;
 grant execute on function public.admin_grant_role(uuid, public.staff_role, text) to authenticated;
+comment on function public.admin_grant_role(uuid, public.staff_role, text) is
+  'Grants moderator or admin (03 §4.9, 06 §5.3): admin in good standing with MFA (private.require_staff) and a step-up SSO within wallet.step_up_max_age, a 10-500 character reason, never self, active targets only; locks the admin rows as the revoke does and checks the admin role again under the lock; audited as role.grant; granting admin notifies every other admin (staff.admin_granted).';
 
 -- 03 §4.5: #202's body, with the unlocked block check first.
 create or replace function public.create_ride_request(
@@ -490,6 +496,8 @@ revoke all on function public.create_ride_request(uuid, double precision, double
   from public, anon, service_role;
 grant execute on function public.create_ride_request(uuid, double precision, double precision, text, text, text, uuid, bigint, uuid)
   to authenticated;
+comment on function public.create_ride_request(uuid, double precision, double precision, text, text, text, uuid, bigint, uuid) is
+  'B31, 03 §4.5: asks for a seat on a published trip from a pickup pin, with an optional note; the driver is told; a blocked caller is answered not_found before the trip is locked.';
 
 -- 03 §4.2: B36's body, with the range guard.
 create or replace function public.update_trip(p_trip_id uuid, p_expected_edit_seq integer, p_patch jsonb,
@@ -542,3 +550,5 @@ end;
 $$;
 revoke all on function public.update_trip(uuid, integer, jsonb, text, uuid, boolean, uuid) from public, anon, service_role;
 grant execute on function public.update_trip(uuid, integer, jsonb, text, uuid, boolean, uuid) to authenticated;
+comment on function public.update_trip(uuid, integer, jsonb, text, uuid, boolean, uuid) is
+  'B36, 03 §4.2: the driver edits one occurrence; the departure, the promise and the pin with an edit quote; a number the database cannot hold is invalid_input (number_range), not a raw 22003.';
