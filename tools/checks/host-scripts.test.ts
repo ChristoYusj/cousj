@@ -163,6 +163,221 @@ describe('lib/common.sh env_get: reads the file, never runs it', () => {
   });
 });
 
+/** Runs lib/common.sh's env_lint on a file with exactly this content (raw, so CR, tabs and odd lines are kept). */
+function lint(content: string): { status: number | null; out: string } {
+  const h = host({});
+  writeFileSync(join(h.root, '.env'), content);
+  const script = join(h.root, 'lint.sh');
+  writeFileSync(script, `. "${join(SCRIPTS, 'lib/common.sh').split('\\').join('/')}"\nenv_lint\n`);
+  const result = spawnSync(bash(), [script], {
+    encoding: 'utf8',
+    cwd: h.root,
+    env: { ...process.env, COUSJ_ROOT: h.root },
+  });
+  return { status: result.status, out: `${result.stdout}${result.stderr}` };
+}
+
+// A fictitious JWKS shaped like the output of upstream's utils/add-new-auth-keys.sh (JSON.stringify, no spaces).
+const JWKS =
+  '{"keys":[{"kty":"EC","kid":"00000000-0000-4000-8000-000000000002","use":"sig","key_ops":["verify"],"alg":"ES256","ext":true,"crv":"P-256","x":"fictitious_x-0123456789abcdefghijklmnopqrstuvwxy","y":"fictitious_y-0123456789abcdefghijklmnopqrstuvwxy"},{"kty":"oct","k":"ZmljdGl0aW91cy1vY3Qta2V5LTAxMjM0NTY3ODk","alg":"HS256"}]}';
+// Built at run time (a literal of this shape is a secret to gitleaks): header.payload.signature, all fictitious.
+const HEX = '0123456789abcdef';
+const b64url = (text: string): string => Buffer.from(text).toString('base64url');
+const JWT = [
+  b64url('{"alg":"ES256","typ":"JWT"}'),
+  b64url('{"role":"anon"}'),
+  'fictitious-signature_0123456789',
+].join('.');
+
+describe('lib/common.sh env_lint: one strict subset that preflight and Compose read the same way (B16a)', () => {
+  it.each([
+    [
+      'a blank line, a full-line comment, plain values, and both quote forms',
+      'A=one\n\n# a comment\nB="two words"\nC=\'three four\'\nD=\nE=""\nF=\'\'\n',
+    ],
+    ['a last line with no line end', 'A=one\nB=two'],
+    [
+      'base64 with + / = and a JWT with dots and dashes',
+      `A=ab+cd/ef==\nB=${JWT}\nC=sb_publishable_AbCdEfGhIjKlMnOpQrStUv_AbCdEfGh\n`,
+    ],
+    [
+      'the JWKS JSON, single-quoted as the runbook tells',
+      `JWT_JWKS='${JWKS}'\nJWT_KEYS='[${JWKS}]'\n`,
+    ],
+    ['an empty file', ''],
+  ])('accepts %s', (_what, content) => {
+    expect(lint(content)).toEqual({ status: 0, out: '' });
+  });
+
+  it('accepts infra/compose/.env.example as it ships, and a file of every value gen-secrets.sh prints', () => {
+    expect(lint(read('infra/compose/.env.example')).status).toBe(0);
+    const secrets = [
+      `POSTGRES_PASSWORD=${HEX.repeat(3)}`,
+      'SECRET_KEY_BASE=AbCdEfGhIjKlMnOpQrStUvWxYz0123456789AbCdEfGhIjKlMnOpQrStUvWxYz01',
+      'PG_META_CRYPTO_KEY=AbCdEfGhIjKlMnOpQrStUvWxYz012345',
+      `KEYCLOAK_SECRET=${HEX.repeat(4)}`,
+      'JWT_SECRET=fictitiousBase64+/Value0123456789abcdefghij==',
+    ];
+    expect(lint(`${secrets.join('\n')}\n`).status).toBe(0);
+  });
+
+  // One case per pattern of #476's Round 2 proof (Compose and env_get read these differently), then the rest.
+  it.each([
+    ['a trailing comment', 'A=weak #c\n', 'line 1', 'A'],
+    ['a trailing space', 'A=weak \n', 'line 1', 'A'],
+    ['a trailing tab', 'A=weak\t\n', 'line 1', 'A'],
+    ['a quote closed on a later line', 'A="weak\nB=x"\n', 'line 1', 'A'],
+    ['a ${B:-x} default', 'A=${B:-x}\n', 'line 1', 'A'],
+    ['a $ inside double quotes', 'A="${B:-x}"\n', 'line 1', 'A'],
+    ['a $ alone', 'A=pa$$word\n', 'line 1', 'A'],
+    ['a duplicate name', 'A=one\nB=two\nA=three\n', 'line 3', 'A'],
+    ['an export prefix', 'export A=one\n', 'line 1', 'A'],
+    ['a CR line end', 'A=one\r\n', 'line 1', 'A'],
+    ['a space before the name', ' A=one\n', 'line 1', ''],
+    ['spaces around the equals sign', 'A = one\n', 'line 1', ''],
+    ['an indented comment', '  # note\n', 'line 1', ''],
+    ['a whitespace-only line', 'A=one\n \n', 'line 2', ''],
+    ['a backslash', 'A=on\\e\n', 'line 1', 'A'],
+    ['a quote in an unquoted value', 'A=on"e\n', 'line 1', 'A'],
+    ['an apostrophe in an unquoted value', "A=on'e\n", 'line 1', 'A'],
+    ['text after a closing quote', "A='one' two\n", 'line 1', 'A'],
+    ['a quote inside single quotes', "A='on'e'\n", 'line 1', 'A'],
+    ['a backtick inside double quotes', 'A="on`e"\n', 'line 1', 'A'],
+    ['a backslash inside double quotes', 'A="on\\e"\n', 'line 1', 'A'],
+    ['a hash inside an unquoted value', 'A=one#two\n', 'line 1', 'A'],
+    ['raw JSON, unquoted', 'JWT_JWKS={"keys":[]}\n', 'line 1', 'JWT_JWKS'],
+    ['a lower-case name', 'a=one\n', 'line 1', ''],
+    ['a name with no equals sign', 'justaword\n', 'line 1', ''],
+    ['a non-ASCII value', 'A=caf\u00e9\n', 'line 1', 'A'],
+    ['a control character', 'A=on\u0001e\n', 'line 1', 'A'],
+  ])('refuses %s, naming the line number and the variable only', (_what, content, where, name) => {
+    const { status, out } = lint(content);
+    expect(status).toBe(1);
+    expect(out).toContain(where);
+    if (name) expect(out).toContain(name);
+    // never a value: every fixture's value text is absent from the message
+    for (const leaked of ['weak', 'three', 'pa$$word', 'justaword', 'one#two', 'keys']) {
+      expect(out).not.toContain(leaked);
+    }
+  });
+
+  it('refuses a NUL byte, and says every bad line at once', () => {
+    expect(lint('A=one\0two\n').status).toBe(1);
+    const { status, out } = lint('A=x #c\nB=ok\nC=$D\n');
+    expect(status).toBe(1);
+    expect(out).toContain('line 1');
+    expect(out).toContain('line 3');
+    expect(out).not.toContain('line 2');
+  });
+
+  it('tells the student to single-quote a value that needs a quote or a brace', () => {
+    expect(lint('JWT_KEYS=[{"kty":"EC"}]\n').out).toContain('single quotes');
+  });
+
+  it('agrees with docker compose on every value of an accepted file (when Docker Compose is installed)', () => {
+    const compose = spawnSync('docker', ['compose', 'version', '--short'], { encoding: 'utf8' });
+    if (compose.status !== 0) {
+      // No Docker here: the PR says so. CI's runners have it.
+      return;
+    }
+    const values: Record<string, string> = {
+      PLAIN: 'ab+cd/ef==',
+      JWT: JWT,
+      DOUBLE: 'two words',
+      SINGLE: 'three four',
+      JSON_VALUE: JWKS,
+      EMPTY: '',
+      SINGLE_EMPTY: '',
+    };
+    const content = [
+      '# a comment',
+      '',
+      `PLAIN=${values['PLAIN']}`,
+      `JWT=${JWT}`,
+      'DOUBLE="two words"',
+      "SINGLE='three four'",
+      `JSON_VALUE='${JWKS}'`,
+      'EMPTY=',
+      "SINGLE_EMPTY=''",
+      '',
+    ].join('\n');
+    expect(lint(content).status).toBe(0);
+    const h = host({});
+    writeFileSync(join(h.root, '.env'), content);
+    writeFileSync(
+      join(h.root, 'compose.yml'),
+      `services:\n  x:\n    image: scratch\n    environment:\n${Object.keys(values)
+        .map((name) => `      ${name}: "\${${name}-}"`)
+        .join('\n')}\n`,
+    );
+    const config = spawnSync(
+      'docker',
+      [
+        'compose',
+        '--env-file',
+        join(h.root, '.env'),
+        '-f',
+        join(h.root, 'compose.yml'),
+        'config',
+        '--format',
+        'json',
+      ],
+      { encoding: 'utf8' },
+    );
+    expect(config.status).toBe(0);
+    const seen = (
+      JSON.parse(config.stdout) as { services: { x: { environment: Record<string, string> } } }
+    ).services.x.environment;
+    const script = join(h.root, 'read.sh');
+    writeFileSync(
+      script,
+      `. "${join(SCRIPTS, 'lib/common.sh').split('\\').join('/')}"\nfor n in ${Object.keys(values).join(' ')}; do printf '%s\\0' "$(env_get $n)"; done\n`,
+    );
+    const mine = spawnSync(bash(), [script], {
+      encoding: 'utf8',
+      cwd: h.root,
+      env: { ...process.env, COUSJ_ROOT: h.root },
+    }).stdout.split('\0');
+    Object.keys(values).forEach((name, index) => {
+      expect(seen[name]).toBe(values[name]);
+      expect(mine[index]).toBe(values[name]);
+    });
+  });
+});
+
+describe('env_lint runs first in preflight.sh and deploy.sh', () => {
+  const weak = (name: string): Record<string, string> => ({ [name]: 'weak #c' });
+
+  it('preflight refuses a line Compose would read differently, before any of its own checks', () => {
+    const { status, out } = host(stagingEnv(weak('KEYCLOAK_SECRET'))).run('preflight.sh');
+    expect(status).toBe(1);
+    expect(out).toContain('KEYCLOAK_SECRET');
+    expect(out).toContain('line ');
+    expect(out).not.toContain('weak');
+    expect(out).not.toContain('preflight: OK');
+  });
+
+  it('preflight refuses a duplicate that would have hidden a weak first value from Compose', () => {
+    const h = host(stagingEnv());
+    const file = join(h.root, '.env');
+    writeFileSync(file, `${readFileSync(file, 'utf8')}\nPOSTGRES_PASSWORD=${SECRET}-again\n`);
+    const { status, out } = h.run('preflight.sh');
+    expect(status).toBe(1);
+    expect(out).toContain('POSTGRES_PASSWORD');
+  });
+
+  it('deploy.sh refuses the file before it reads APP_ENV, fetches or runs Docker', () => {
+    const h = host(stagingEnv(weak('APP_ENV')));
+    const sha = 'a'.repeat(40);
+    const { status, out } = h.run('deploy.sh', [sha], { COUSJ_REPO_URL: join(h.root, 'nowhere') });
+    expect(status).toBe(1);
+    expect(out).toContain('APP_ENV');
+    expect(out).toContain('line ');
+    expect(existsSync(h.log)).toBe(false);
+    expect(existsSync(join(h.root, 'repo.git'))).toBe(false);
+  });
+});
+
 describe('preflight.sh (01 §5.4.4)', () => {
   it('accepts a complete staging file, and prints no value', () => {
     const { status, out } = host(stagingEnv()).run('preflight.sh');
@@ -265,9 +480,9 @@ describe('preflight.sh (01 §5.4.4)', () => {
   it('refuses a psql-bound secret or the Keycloak role name with characters that could end their quotes', () => {
     const { status, out } = host(
       stagingEnv({
-        KC_DB_PASSWORD: "pa'ss word",
-        BAN_HASH_KEY: `${SECRET}\\x`,
-        KC_DB_USERNAME: 'Keycloak; drop',
+        KC_DB_PASSWORD: "'pa ss word'",
+        BAN_HASH_KEY: `'${SECRET};x'`,
+        KC_DB_USERNAME: "'Keycloak; drop'",
       }),
     ).run('preflight.sh');
     expect(status).toBe(1);
@@ -533,7 +748,7 @@ describe('deploy.sh: the whole run, with a stub Docker (01 §5.4.5)', { timeout:
   it('refuses a secret that could end its quotes, before psql runs', () => {
     const repo = origin();
     const a = repo.commit('A');
-    const h = deployHost({ BAN_HASH_KEY: "abc'; drop table x; --" });
+    const h = deployHost({ BAN_HASH_KEY: "'abc; drop table x; --'" });
     const run = h.run('deploy.sh', [a], { COUSJ_REPO_URL: repo.dir });
     expect(run.status).toBe(1);
     expect(run.out).toContain('BAN_HASH_KEY must hold letters, digits and ._~+/=- only');
