@@ -10,6 +10,7 @@ import {
   markerFeatures,
   routeBounds,
   routeFeatures,
+  routePartsFeatures,
   routeLayerStyles,
 } from '../route-layers';
 
@@ -184,5 +185,16 @@ describe('route-layers', () => {
     it('has a style for every layer it stacks, and no other', () => {
       expect(Object.keys(s).sort()).toEqual([...ROUTE_LAYER_IDS].sort());
     });
+  });
+});
+
+describe('routePartsFeatures (JD1: a route cut in pieces draws one line per piece)', () => {
+  it('is one line per piece, never a chord across the gap between two', () => {
+    const pieces = routePartsFeatures([[KASLIK, CST], [ZOUK, KASLIK], [ZOUK]]);
+    expect(pieces.features).toHaveLength(2);
+    expect(pieces.features[1]?.geometry.coordinates).toEqual([
+      [ZOUK.lng, ZOUK.lat],
+      [KASLIK.lng, KASLIK.lat],
+    ]);
   });
 });
