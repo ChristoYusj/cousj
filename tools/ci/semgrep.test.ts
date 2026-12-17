@@ -360,7 +360,7 @@ describe('our own Semgrep rules (08 §15.3, 06 R-2)', () => {
   const rulesDir = join(repoRoot, RULES_DIR);
   const testsDir = join(repoRoot, TESTS_DIR);
   const ruleFiles = (): string[] =>
-    existsSync(rulesDir) ? readdirSync(rulesDir).filter((name) => name.endsWith('.yaml')) : [];
+    existsSync(rulesDir) ? readdirSync(rulesDir).filter((name) => /\.ya?ml$/.test(name)) : [];
 
   it('loads the rules folder in the scan, and keeps the fixtures of planted cases out of it', () => {
     const args = semgrepArgs();
@@ -449,7 +449,7 @@ describe('our own Semgrep rules (08 §15.3, 06 R-2)', () => {
     }
   });
 
-  it('limits R-2 to the console and never to a test, so the seed and the tools may use .from()', () => {
+  it('limits R-2 to the console source, so the seed and the tools may use .from()', () => {
     const rule = readFileSync(join(rulesDir, 'console-table-write.yaml'), 'utf8');
     expect(rule).toContain('/apps/console/src/');
     expect(rule).toContain('admin_* RPC');

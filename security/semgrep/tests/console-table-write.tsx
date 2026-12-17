@@ -37,6 +37,9 @@ function destructured() {
   // ruleid: console-table-write-destructured
   const { update: save } = client['from']('t');
   void save({});
+  // ruleid: console-table-write-destructured
+  let { delete: remove } = client.from('t');
+  void remove();
 }
 
 function reads() {
