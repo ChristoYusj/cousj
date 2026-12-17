@@ -110,6 +110,12 @@ console_scan() {
   ((count > 0)) || die 'the console archive is empty'
 }
 
+# console_fill SOURCE LIVE: empties LIVE and copies SOURCE's contents in (a function, since semgrep's bash parser
+# refuses `if ! { ...; }`).
+console_fill() {
+  find "$2" -mindepth 1 -delete && cp -a "$1/." "$2/"
+}
+
 # console_swap SOURCE: the live folder's contents go to console-previous, SOURCE's contents take their place.
 console_swap() {
   local src="$1" live="$data_dir/console" prev="$COUSJ_ROOT/console-previous"
@@ -118,7 +124,7 @@ console_swap() {
   mkdir -p "$prev.new"
   cp -a "$live/." "$prev.new/" || die 'the live console could not be saved: nothing was changed'
   if [[ -f "$live/config.js" ]]; then cp -f "$live/config.js" "$src/config.js"; fi
-  if ! { find "$live" -mindepth 1 -delete && cp -a "$src/." "$live/"; }; then
+  if ! console_fill "$src" "$live"; then
     find "$live" -mindepth 1 -delete || true
     if cp -a "$prev.new/." "$live/"; then
       rm -rf "$prev.new"
