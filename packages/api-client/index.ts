@@ -314,3 +314,31 @@ export {
   type SubmitPickupCodeInput,
   type TripDayClient,
 } from './src/trip-day.ts';
+
+// B38: the arrival calls.
+export type { ArrivalConfirmed, ArrivalReport, LateStatus } from '@cousj/schemas';
+export {
+  confirmArrival,
+  reportArrival,
+  type ConfirmArrivalInput,
+  type ReportArrivalInput,
+  type TripArrivalClient,
+} from './src/trip-arrival.ts';
+// B38: the incident calls (interrupt a trip, open and withdraw a contest).
+export type {
+  ContestOpened,
+  ContestReasonCode,
+  ContestSubject,
+  ContestWithdrawn,
+  InterruptReason,
+  TripInterrupted,
+} from '@cousj/schemas';
+export { CONTEST_REASON_CODES, CONTEST_SUBJECTS, INTERRUPT_REASONS } from '@cousj/schemas';
+export {
+  interruptTrip,
+  openContest,
+  withdrawContest,
+  type InterruptTripInput,
+  type OpenContestInput,
+  type TripIncidentClient,
+} from './src/trip-incident.ts';
