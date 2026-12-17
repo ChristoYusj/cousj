@@ -235,12 +235,160 @@ describe('verifyCarryOver: a merge commit in the range', () => {
       expect(result.ok).toBe(false);
     },
   );
+});
 
-  it('does not check a merge of main yet (part 2b)', async () => {
-    const result = await verify({ [cmpPath(OLD, SHA)]: cmp([file({})], [merge]) }, [
-      'merge of main',
-    ]);
-    expect(result.ok).toBe(false);
+describe('verifyCarryOver: merge of main', () => {
+  const kinds = ['merge of main'];
+  const merge = { sha: MERGED, parents: [{ sha: OLD }, { sha: MAIN_TIP }] };
+  const answers = (
+    range: Record<string, unknown>[],
+    own: Record<string, unknown>[] = [],
+    commits = [merge],
+    reviewed: Record<string, unknown>[] = [],
+    brought: Record<string, unknown>[] = [],
+  ): Record<string, unknown> => ({
+    [cmpPath(OLD, SHA)]: cmp(range, commits),
+    [`GET /repos/o/r/compare/main...${MAIN_TIP}?per_page=1&page=1`]: {
+      status: 'behind',
+    },
+    [cmpPath(MAIN_TIP, SHA)]: cmp(own, [{ sha: SHA, parents: [{ sha: MERGED }] }]),
+    // What the reviewed head holds that main does not.
+    [cmpPath(MAIN_TIP, OLD)]: cmp(reviewed, [{ sha: OLD, parents: [] }]),
+    // What main brought since the branch left it.
+    [cmpPath(OLD, MAIN_TIP)]: cmp(brought),
+  });
+
+  it("accepts files that only main's side changed", async () => {
+    expect(
+      await verify(answers([file({ filename: 'a.ts' }), file({ filename: 'b.ts' })]), kinds),
+    ).toEqual({ ok: true });
+  });
+
+  it('refuses a file both sides changed: a clean merge of it cannot be told from a hand fix', async () => {
+    const both = file({ filename: 'b.ts' });
+    expect(await verify(answers([both], [both], [merge], [], [both]), kinds)).toEqual({
+      ok: false,
+      why: '`b.ts` holds changes main does not make: a hand-fixed merge needs its own critique',
+    });
+  });
+
+  it("refuses a change of main's that the merge dropped (git merge -s ours)", async () => {
+    // Main brought a.ts and b.ts; the merge holds only a.ts, so the branch kept its own b.ts.
+    const brought = [file({ filename: 'a.ts' }), file({ filename: 'b.ts' })];
+    expect(
+      await verify(answers([file({ filename: 'a.ts' })], [], [merge], [], brought), kinds),
+    ).toEqual({
+      ok: false,
+      why: '`b.ts` came from main and is not in the merge: a hand-fixed merge needs its own critique',
+    });
+  });
+
+  it("refuses a file the reviewed head added and a later commit deleted, even though main's side lacks it", async () => {
+    // S adds the test file, a merge of main follows, then a commit deletes the file: the range lists it as removed and
+    // the landed head differs from main's tip only elsewhere, so it must still be refused.
+    const deleted = file({
+      filename: 'supabase/tests/b30_rls.test.sql',
+      status: 'removed',
+      patch: undefined,
+    });
+    const result = await verify(
+      answers([deleted], [file({ filename: 'x.sql' })], [merge], [deleted]),
+      kinds,
+    );
+    expect(result).toEqual({
+      ok: false,
+      why: "`supabase/tests/b30_rls.test.sql` was changed on the branch and is main's again: a hand-fixed merge needs its own critique",
+    });
+  });
+
+  it('takes the newest main commit any merge took, not the last merge listed', async () => {
+    const older = 'e'.repeat(40);
+    const second = { sha: SHA, parents: [{ sha: merge.sha }, { sha: older }] };
+    const brought = [file({ filename: 'fix.sql' })]; // main's newest commit changed it; the merge dropped it
+    const order = (status: string): Record<string, unknown> => ({
+      [`GET /repos/o/r/compare/main...${older}?per_page=1&page=1`]: { status: 'behind' },
+      [`GET /repos/o/r/compare/${MAIN_TIP}...${older}?per_page=1&page=1`]: { status },
+      [`GET /repos/o/r/compare/${older}...${MAIN_TIP}?per_page=1&page=1`]: { status: 'ahead' },
+      [cmpPath(older, SHA)]: cmp([], [second]),
+      [cmpPath(older, OLD)]: cmp([], [{ sha: OLD, parents: [] }]),
+      [cmpPath(OLD, older)]: cmp([]),
+    });
+    const stack = {
+      ...answers([file({ filename: 'a.ts' })], [], [merge, second], [], brought),
+      ...order('behind'),
+    };
+    expect(await verify(stack, kinds)).toEqual({
+      ok: false,
+      why: '`fix.sql` came from main and is not in the merge: a hand-fixed merge needs its own critique',
+    });
+    const split = { ...stack, ...order('diverged') };
+    expect((await verify(split, kinds)).why).toMatch(/not in one line/);
+  });
+
+  it('refuses a renamed file main brought that the head drops or keeps under both names', async () => {
+    const moved = file({
+      filename: 'b.sql',
+      previous_filename: 'a.sql',
+      status: 'renamed',
+      changes: 0,
+    });
+    const kept = file({ filename: 'a.sql', status: 'added', patch: '@@ -0,0 +1 @@\n+x' });
+    const gone = file({ filename: 'a.sql', status: 'removed', patch: undefined });
+    for (const [range, own] of [
+      [[gone], [file({ filename: 'b.sql', status: 'removed' })]],
+      [[file({ filename: 'b.sql', status: 'added' })], [kept]],
+    ]) {
+      const result = await verify(answers(range ?? [], own, [merge], [], [moved]), kinds);
+      expect(result).toEqual({
+        ok: false,
+        why: '`b.sql` came from main and the head does not hold it as main has it',
+      });
+    }
+  });
+
+  it('refuses a range with no merge commit', async () => {
+    const result = await verify(
+      answers([file({ filename: 'a.ts' })], [], [{ sha: SHA, parents: [{ sha: OLD }] }]),
+      kinds,
+    );
+    expect(result).toEqual({ ok: false, why: 'the range holds no merge commit' });
+  });
+
+  it('refuses a merge of anything but main', async () => {
+    const a = answers([file({ filename: 'a.ts' })]);
+    a[`GET /repos/o/r/compare/main...${MAIN_TIP}?per_page=1&page=1`] = { status: 'diverged' };
+    expect(await verify(a, kinds)).toEqual({
+      ok: false,
+      why: 'a merge commit in the range does not merge main',
+    });
+  });
+
+  it('allows a rename listed with it (main added a migration, left out of the order check), and refuses the same files without that kind', async () => {
+    const renamed = file({
+      filename: 'supabase/migrations/20261217020000_x.sql',
+      previous_filename: 'supabase/migrations/20261217018000_x.sql',
+      status: 'renamed',
+      additions: 0,
+      deletions: 0,
+      changes: 0,
+      patch: undefined,
+    });
+    const fromMain = file({
+      filename: 'supabase/migrations/20261217019000_m.sql',
+      status: 'added',
+    });
+    const list = (names: string[]): { name: string; sha: string }[] =>
+      names.map((name) => ({ name, sha: name.slice(15) }));
+    const a = {
+      ...answers([fromMain, renamed], [renamed], [merge], [], [fromMain]),
+      [`GET /repos/o/r/contents/supabase/migrations?ref=${OLD}`]: list(['20261217018000_x.sql']),
+      [`GET /repos/o/r/contents/supabase/migrations?ref=${SHA}`]: list([
+        '20261217019000_m.sql',
+        '20261217020000_x.sql',
+      ]),
+    };
+    expect(await verify(a, ['merge of main', 'rename'])).toEqual({ ok: true });
+    expect((await verify(a, kinds)).ok).toBe(false);
   });
 });
 
