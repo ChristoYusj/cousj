@@ -241,7 +241,9 @@ select json_build_object('n', (select count(*) from public.trips), 'only', (sele
                       and extract(isodow from departure_at at time zone 'Asia/Beirut') = 1),
         'routed', (select bool_and(route_status = 'ready' and route_line is not null) from public.trips
                    where series_id is not null),
-        'job_ran', (select count(*) from private.job_runs where job = 'materialise-series'),
+        -- at least one run: the database's own hourly job (pg_cron, at :05) may add a committed row beside the seed's
+        'job_ran', (select count(*) >= 1 from private.job_runs where job = 'materialise-series'),
+        'job_errors', (select count(*) from private.job_runs where job = 'materialise-series' and error is not null),
         'clash', (select count(*) from public.trips as a join public.trips as b
                   on a.driver_id = b.driver_id and a.id < b.id and a.status <> 'cancelled' and b.status <> 'cancelled'
                   and tstzrange(a.departure_at, a.window_end_at) && tstzrange(b.departure_at, b.window_end_at)))`),
@@ -253,7 +255,8 @@ select json_build_object('n', (select count(*) from public.trips), 'only', (sele
       return_time: ['17:30:00'],
       mondays: 0,
       routed: true,
-      job_ran: 1,
+      job_ran: true,
+      job_errors: 0,
       clash: 0,
     });
   });
