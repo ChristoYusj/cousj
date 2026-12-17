@@ -5,8 +5,8 @@
 --     passenger (DL-19, 06 §9.5): the function itself checks the driver's condition (a completed trip with a completed
 --     seat boarded by code), so a driver is verified only when it holds.
 -- Both functions are re-created from their current definitions in the database (the last text of admin_get_user is
--- in 20261217170000, that of admin_resolve_dispute in 20261217230000), changing only the lines above. The grants are
--- and the comments of both functions are restated as they are (the SQL convention check wants each re-created function's
+-- in 20261217170000, that of admin_resolve_dispute in 20261217230000), changing only the lines above. The grants and
+-- the comments of both functions are restated as they are (the SQL convention check wants each re-created function's
 -- migration to hold its comment).
 
 CREATE OR REPLACE FUNCTION public.admin_get_user(p_user_id uuid)
