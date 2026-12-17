@@ -20,6 +20,9 @@ allow:
     cache_key: authenticated_security_definer_function_executable_public_admin_session_start_
     reason: the staff session start (06 §4.2 step 5); it begins with private.require_staff('moderator') (a live staff role, good standing, aal2 MFA), so any other caller gets forbidden or mfa_required, proved by the same pgTAP file (B19)
   - name: authenticated_security_definer_function_executable
+    cache_key: authenticated_security_definer_function_executable_public_admin_list_staff_
+    reason: the Staff page's list (06 §9.6, §10); it begins with private.require_staff('admin') (a live admin role, good standing, aal2 MFA), so any other caller gets forbidden or mfa_required, and it returns names, roles and times only, proved by supabase/tests/database/51-console-staff-list.test.sql (B41)
+  - name: authenticated_security_definer_function_executable
     cache_key: authenticated_security_definer_function_executable_public_register_push_token_p_token text, p_platform public.device_platform, p_app_version text
     reason: by design (03 §1.1, §4.1), the member stores its own device token through this SECURITY DEFINER RPC, since push_tokens has no client grant (08 §6.3); the caller is auth.uid(), it is not deleted, the token is an Expo token and 10 a day pass (08 §14), proved by supabase/tests/database/13-push-outbox.test.sql (B13a)
   - name: authenticated_security_definer_function_executable
