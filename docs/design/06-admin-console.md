@@ -517,6 +517,8 @@ open ──take──▶ in_review ──sanction / remove content / security ca
   └──release──────┘  └──escalate (reason): sets escalated_at, stays in_review; from then only an admin decides
 actioned | dismissed ──reopen (admin, reason)──▶ in_review
 ```
+*As built (B40 part 1, Thu 17 Dec 2026):* 02's enum as built (B39) is `open`, `in_review`, `escalated`, `actioned`, `dismissed`, so escalation is the state `escalated` and there is no `escalated_at`; `admin_list_reports` takes it as its `escalated` filter (`yes`, `no`, `any`) and lists it first. `admin_get_report` returns the evidence snapshot as filed and no live message.
+
 **Queue (`/reports`):**
 - Filters: status (default `open` + `in_review`), escalated (yes / no / any), category (02 enum `report_category`: `harassment`, `inappropriate_message`, `unsafe_driving`, `asked_for_cash_or_fare`, `fake_identity`, `discrimination`, `spam`, `low_rating_followup` X4, `payment` X6, `charter`, `other`), source (where it was filed: profile, chat, trip, rating X4, Urgence screen X5; the data-model section names the column), assigned (me / unassigned / anyone).
 - Columns: age, category, source, target (`UserChip`), reporter (`UserChip`), open reports on the same target (count), assignee, status, "Escalated" badge, "money held" badge (X6).
