@@ -1436,6 +1436,9 @@ private:
     # B31 part 1a, 02 §5.3 (drafted by Claude): a pending request or invite of the caller on the trip, its driver not
     # in the caller's block set (DM-7).
     - private.rls_trip_requester(uuid)
+    # B29 part 1a, 02 §5.3 (drafted by Claude from 02 §5.1's RLS-helper family): the series link, the driver
+    # only until B37 (standing bookings) re-creates it (BUILD-STEPS §0).
+    - private.rls_series_member(uuid)
     # B28 part 2b, 02 §5.1, §7.2 (drafted by Claude from 02 §5.1's RLS-helper family): the trip: branch of
     # realtime_select, which runs as the joining member (topic_uuid itself is the owner's).
     - private.rls_trip_topic(text)
