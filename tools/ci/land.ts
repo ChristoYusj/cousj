@@ -11,7 +11,7 @@
 // Actions is green for each check of that name (its own job, or each `e2e-smoke / <job>` of a called workflow); the newest labeler run
 // on it has passed, so the labels read are final; with `ios-lane` (the Codemagic lane reports to no GitHub check), an owner comment line
 // says `ios-lane: green` with the SHA. On every pull request (CLAUDE.md, Landing a pull request): an `Author:` line, in
-// the owner's description or an owner comment, names the one model that wrote it (Opus or Sonnet: its first model
+// the owner's description or an owner comment, names the one model that wrote it (Opus, Sonnet or Haiku: its first model
 // name), and an owner comment line `Critique: <the other model>, clean, on head <the exact 40-character SHA>` records
 // the clean critique of that head; an owner Critique line on that head that does not say clean refuses it. With
 // `security-critical`, the description or an owner comment also has a `Round 2` line and a `/security-review` line
@@ -120,9 +120,26 @@ const labelled = (line: string, label: string): string | undefined =>
     'i',
   ).exec(line)?.[1];
 
-/** The first model a text names, lower case: the two that write and critique (CLAUDE.md), or nothing. */
+/**
+ * The first model a text names, lower case, or nothing. Opus, Sonnet and Haiku may write (the student allowed Haiku
+ * for mechanical work, Thu 17 Dec 2026); only Opus and Sonnet may critique (CRITICS), and never the author's own work.
+ */
 const modelOf = (text: string): string | undefined =>
-  /\b(opus|sonnet)\b/i.exec(text)?.[1]?.toLowerCase();
+  /\b(opus|sonnet|haiku)\b/i.exec(text)?.[1]?.toLowerCase();
+
+/**
+ * The writers an Author line names: its first model, as before, but an Author line that names Haiku together with
+ * another model counts both (two writers, refused): "Author: Haiku draft, rebuilt by Opus" must not pass an Opus
+ * critique of Opus's own commits.
+ */
+const writersOf = (text: string): string[] => {
+  const named = [...text.toLowerCase().matchAll(/\b(opus|sonnet|haiku)\b/g)].map((m) => m[1] ?? '');
+  const first = modelOf(text);
+  return first === undefined ? [] : named.includes('haiku') ? [...new Set(named)] : [first];
+};
+
+/** The models whose critique counts: Haiku writes mechanical work but never critiques anything. */
+const CRITICS: readonly string[] = ['opus', 'sonnet'];
 
 /** The record guards of every pull request: the Author line, and the other model's clean critique of the head. */
 function critiqueReasons(sha: string, facts: Facts): string[] {
@@ -130,13 +147,12 @@ function critiqueReasons(sha: string, facts: Facts): string[] {
   const authors = new Set(
     ownerLines(facts)
       .map((line) => labelled(line, 'Author'))
-      .map((rest) => (rest === undefined ? undefined : modelOf(rest)))
-      .filter((model): model is string => model !== undefined),
+      .flatMap((rest) => (rest === undefined ? [] : writersOf(rest))),
   );
   const author = authors.size === 1 ? [...authors][0] : undefined;
   if (authors.size === 0) {
     reasons.push(
-      'no Author line names the model that wrote the change: add an owner comment line "Author: Opus" or "Author: Sonnet"',
+      'no Author line names the model that wrote the change: add an owner comment line "Author: Opus", "Author: Sonnet" or "Author: Haiku"',
     );
   } else if (authors.size > 1) {
     reasons.push(
@@ -166,7 +182,13 @@ function critiqueReasons(sha: string, facts: Facts): string[] {
   }
   const other = critiques.some((rest) => {
     const critic = modelOf(rest);
-    return clean(rest) && critic !== undefined && author !== undefined && critic !== author;
+    return (
+      clean(rest) &&
+      critic !== undefined &&
+      CRITICS.includes(critic) &&
+      author !== undefined &&
+      critic !== author
+    );
   });
   if (!other) {
     reasons.push(
