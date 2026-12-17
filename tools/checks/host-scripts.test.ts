@@ -906,6 +906,15 @@ if [ "$1" = -nG ]; then echo "\${FAKE_GROUPS:-deploy}"; exit 0; fi
     expect(b.calls()).toContain('mount -o remount,hidepid=2 /proc');
     expect(b.run(good(b)).status).toBe(0);
     expect(b.read('etc/fstab')).toBe(fstab);
+    // A proc line spelled another way is replaced, not doubled.
+    writeFileSync(
+      join(b.prefix, 'etc/fstab'),
+      '/dev/sda1 / ext4 defaults 0 1\n  none /proc proc defaults 0 0\n',
+    );
+    expect(b.run(good(b)).status).toBe(0);
+    expect(b.read('etc/fstab')).toBe(
+      '/dev/sda1 / ext4 defaults 0 1\nproc /proc proc defaults,hidepid=2 0 0\n',
+    );
   });
 
   it('installs the DuckDNS timer: every 5 minutes, root, a oneshot with no token anywhere in it', () => {

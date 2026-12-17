@@ -123,8 +123,10 @@ fi
 # not readable by another account. In /etc/fstab, so it survives a reboot, and applied now.
 fstab="$ETC/fstab"
 touch "$fstab"
-{ grep -Ev '^proc[[:space:]]+/proc[[:space:]]' "$fstab" || true; printf 'proc /proc proc defaults,hidepid=2 0 0\n'; } |
-  write_file 644 "$fstab"
+status=0
+kept="$(grep -aEv '^[[:space:]]*[^#[:space:]]+[[:space:]]+/proc[[:space:]]' "$fstab")" || status=$?
+[[ "$status" -le 1 ]] || die 'cannot read /etc/fstab: refusing to rewrite it'
+{ [[ -z "$kept" ]] || printf '%s\n' "$kept"; printf 'proc /proc proc defaults,hidepid=2 0 0\n'; } | write_file 644 "$fstab"
 mount -o remount,hidepid=2 /proc
 
 # --- 2. The two accounts ---
