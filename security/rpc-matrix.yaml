@@ -337,7 +337,7 @@ rpcs:
       svc: '42501'
     others: account_inactive
     rules:
-      mode_other_than_publish: invalid_input # the other modes come with their steps
+      mode_other_than_publish_or_pin: invalid_input # B15 pin mode (05 M17); the others come with their steps
       campus_closed_missing_or_null: not_found # DL-18
       direction_not_to_or_from_campus: invalid_input
       pin_not_lat_lng: invalid_input
@@ -1133,6 +1133,18 @@ rpcs:
       request_not_pending: invalid_state
       trip_not_scheduled: invalid_state
       trip_full: seat_unavailable
+  svc.pin_context: # B15 pin mode; 03 §4.3, 04 §3.3.6: trip-quote's pin check reads it with the service key
+    call: >-
+      svc.pin_context((svc.get_trip_for_quote('a2800000-0000-4000-8000-000000000001') ->> 'campus_id')::uuid,
+      33.92353, 35.59512)
+    allow: [svc]
+    deny:
+      anon: '42501'
+    others: '42501'
+    rules: # proven by supabase/tests/database/43-trip-quote-pin.test.sql
+      campus_closed_missing_or_null: not_found
+      pin_not_lat_lng: invalid_input
+      places_only_curated_landmarks_exits_and_meeting_points_within_the_radius_and_1_to_100_km_of_the_campus: at_most_3
 private:
   # Internal helpers (02 §5.1): the owner only, for SECURITY DEFINER RPCs, hooks and jobs.
   owner_only:
