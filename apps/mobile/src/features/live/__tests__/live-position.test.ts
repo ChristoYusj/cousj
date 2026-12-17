@@ -1,0 +1,154 @@
+// B38a client part 1 (04 §5.4): what the driver's task sends, and when. Pure functions, no native module.
+import {
+  buildPos,
+  createThrottle,
+  distanceM,
+  roundAccuracy,
+  roundHeading,
+  type Fix,
+} from '../live-position';
+
+const HOME = { latitude: 33.9, longitude: 35.5 };
+// 0.0001° of latitude is about 11.1 m
+const north = (m: number): { latitude: number; longitude: number } => ({
+  latitude: HOME.latitude + m / 111_195,
+  longitude: HOME.longitude,
+});
+const fix = (at: { latitude: number; longitude: number }, extra: Partial<Fix> = {}): Fix => ({
+  ...at,
+  accuracy: 12,
+  heading: 91,
+  timestamp: 0,
+  ...extra,
+});
+
+describe('the rounding of 04 §5.4', () => {
+  it('keeps 4 decimals of latitude and longitude in the payload', () => {
+    const pos = buildPos({
+      seq: 1,
+      ts: 1,
+      fields: { status: 'moving', lat: 33.90123456, lng: 35.51987654, acc: 10, hdg: 90 },
+      eta: { stops: [], src: 'model' },
+    });
+    expect(pos).toMatchObject({ lat: 33.9012, lng: 35.5199 });
+  });
+  it('rounds the accuracy up in 10 m steps, never understating it', () => {
+    expect([0, 1, 10, 10.1, 49.9, 100].map(roundAccuracy)).toEqual([0, 10, 10, 20, 50, 100]);
+  });
+  it('rounds the heading to 15° steps in 0..345', () => {
+    expect([0, 7, 8, 352, 353, 359.9, 360].map(roundHeading)).toEqual([0, 0, 15, 345, 0, 0, 0]);
+  });
+  it('measures a distance in metres', () => {
+    expect(distanceM(HOME, north(100))).toBeGreaterThan(99);
+    expect(distanceM(HOME, north(100))).toBeLessThan(101);
+  });
+});
+
+describe('the payload (v 2)', () => {
+  it('carries exactly the keys of 04 §5.4, with no speed, altitude or mock flag', () => {
+    const pos = buildPos({
+      seq: 7,
+      ts: 1000,
+      fields: { status: 'moving', lat: 1, lng: 2, acc: 10, hdg: 15 },
+      eta: { stops: [{ seq: 1, s: 300 }], campus_s: 900, src: 'model' },
+    });
+    expect(Object.keys(pos).sort()).toEqual(
+      ['acc', 'eta', 'hdg', 'lat', 'lng', 'seq', 'status', 'ts', 'v'].sort(),
+    );
+    expect(pos.v).toBe(2);
+  });
+  it('drops lat, lng, acc and hdg while starting, and still sends eta', () => {
+    const pos = buildPos({
+      seq: 1,
+      ts: 1,
+      fields: { status: 'starting' },
+      eta: { stops: [], src: 'model' },
+    });
+    expect(pos).toEqual({
+      v: 2,
+      seq: 1,
+      ts: 1,
+      status: 'starting',
+      eta: { stops: [], src: 'model' },
+    });
+  });
+});
+
+describe('the throttle (04 §5.4)', () => {
+  const settled = () => {
+    // a throttle whose car has already left the start zone: first fix 400 m north of nothing is not needed,
+    // so move the origin first
+    const throttle = createThrottle({});
+    throttle.consider(fix(HOME), 0);
+    throttle.consider(fix(north(300)), 31_000); // leaves the 250 m zone
+    return throttle;
+  };
+
+  it('sends the first usable fix at once, as starting and without coordinates', () => {
+    const throttle = createThrottle({});
+    expect(throttle.consider(fix(HOME), 0)).toEqual({ status: 'starting' });
+  });
+
+  it('drops a fix less accurate than 100 m, and it does not set the start zone', () => {
+    const throttle = createThrottle({});
+    expect(throttle.consider(fix(HOME, { accuracy: 100.5 }), 0)).toBeNull();
+    expect(throttle.consider(fix(HOME, { accuracy: null }), 1000)).toBeNull();
+    // the first usable fix, far from the dropped one, is the start
+    expect(throttle.consider(fix(north(1000)), 2000)).toEqual({ status: 'starting' });
+  });
+
+  it('masks the start zone: no coordinates within 250 m of where sharing began', () => {
+    const throttle = createThrottle({});
+    throttle.consider(fix(HOME), 0);
+    expect(throttle.consider(fix(north(240)), 31_000)).toEqual({ status: 'starting' });
+  });
+
+  it('lifts the mask once the car leaves the zone, and does not bring it back', () => {
+    const throttle = createThrottle({});
+    throttle.consider(fix(HOME), 0);
+    expect(throttle.consider(fix(north(260)), 6000)).toMatchObject({
+      status: 'moving',
+      lat: expect.any(Number) as number,
+    });
+    // back at the front door: still moving, the home is no longer a secret to guard
+    expect(throttle.consider(fix(HOME), 60_000)).toMatchObject({ status: 'moving' });
+  });
+
+  it('honours a different mask radius from the session settings', () => {
+    const throttle = createThrottle({ startMaskM: 50 });
+    throttle.consider(fix(HOME), 0);
+    expect(throttle.consider(fix(north(60)), 6000)).toMatchObject({ status: 'moving' });
+  });
+
+  it('sends nothing less than 5 s after the last send, however far the car moved', () => {
+    const throttle = settled();
+    expect(throttle.consider(fix(north(500)), 31_000 + 4999)).toBeNull();
+  });
+
+  it('after 5 s sends when the car moved 20 m, and not when it moved less', () => {
+    const throttle = settled();
+    expect(throttle.consider(fix(north(319)), 36_000)).toBeNull();
+    expect(throttle.consider(fix(north(321)), 37_000)).toMatchObject({ status: 'moving' });
+  });
+
+  it('sends a heartbeat after 30 s even when the car stands still', () => {
+    const throttle = settled();
+    expect(throttle.consider(fix(north(300)), 31_000 + 29_999)).toBeNull();
+    expect(throttle.consider(fix(north(300)), 31_000 + 30_000)).toMatchObject({ status: 'moving' });
+  });
+
+  it('measures the move from the last position sent, not from the last fix seen', () => {
+    const throttle = settled();
+    expect(throttle.consider(fix(north(310)), 37_000)).toBeNull(); // 10 m: no
+    expect(throttle.consider(fix(north(321)), 38_000)).toMatchObject({ status: 'moving' }); // 21 m from the sent one
+  });
+
+  it('omits the heading when the fix has none or a negative one', () => {
+    const a = settled();
+    const sent = a.consider(fix(north(400), { heading: null }), 40_000);
+    expect(sent).not.toBeNull();
+    expect(sent).not.toHaveProperty('hdg');
+    const b = settled();
+    expect(b.consider(fix(north(400), { heading: -1 }), 40_000)).not.toHaveProperty('hdg');
+  });
+});
