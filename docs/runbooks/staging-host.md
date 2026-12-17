@@ -29,6 +29,8 @@ sudo infra/scripts/bootstrap-host.sh --deploy-key-file /tmp/deploy.pub --admin-k
   old ones back if the test fails.
 - Never add keys for `deploy` or `admin` with `gcloud compute ssh` or the instance's SSH-key metadata: Google's guest
   agent would add an unrestricted key and extra groups, undoing the deploy restriction.
+- After the script, "SSH in browser" no longer signs you in as your own Google user. If you are locked out, use that
+  button's gear menu, "Change Linux username", and enter `admin` (never `deploy`); delete the key it adds afterwards.
 - Keep `deploy.pub` and `admin.pub`: running the script again (step 9) needs both files again.
 
 ## Steps
@@ -46,7 +48,8 @@ unattended-upgrades`, then Docker Engine and the Compose plugin from Docker's ow
    `KbdInteractiveAuthentication no`, `PermitRootLogin no`, `AllowUsers deploy admin`; tested with `sshd -t`, then
    `systemctl reload ssh`. Keep a second session open until a new sign-in works.
 4. **Firewall: Google's, by hand, before the script.** The VPC firewall rules of the VM's network allow inbound TCP 22, 80
-   and 443 and nothing else (the VM needs no rule of its own). Check it in the Google Cloud console.
+   and 443 and nothing else (the VM needs no rule of its own). Check it in the Google Cloud console: the VM was created with "Allow HTTP traffic" and "Allow HTTPS traffic" ticked
+   (without them the certificate check fails), and `default-allow-rdp` is deleted.
 5. **The layout** (done by the script). `/opt/cousj/bin`, `/opt/cousj/data` and `/opt/cousj/releases` (01 §5.4.2), and
    `deploy.sh`, `dns-update.sh` and `lib/` of the checkout copied into `bin`, root-owned and read-only for others.
 6. **The deploy key.**
