@@ -7,6 +7,7 @@ import type { DisputeMarkDecision, DisputePendingMark } from '@cousj/api-client'
 export type DecisionValue = 'uphold' | 'void' | 'passenger_absent' | 'driver_absent' | 'both_void';
 export type BookingEnd = 'no_show' | 'driver_no_show' | 'completed' | 'cancelled_by_system';
 
+// late_arrival is not in the database's dispute_subject yet (B38c adds it); the server would take uphold or void for it.
 const MARK_SUBJECTS = new Set([
   'passenger_no_show',
   'driver_no_show',

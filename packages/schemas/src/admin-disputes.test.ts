@@ -165,6 +165,10 @@ describe('parseDisputeDetail', () => {
 
   it.each([
     ['no pending_marks key', { ...detail, pending_marks: undefined }],
+    [
+      'a mark with a role that is not a trip role',
+      { ...detail, pending_marks: [{ event_id: 41, role: 'moderator' }] },
+    ],
     ['pending marks that are not a list', { ...detail, pending_marks: {} }],
     ['a mark with no event id', { ...detail, pending_marks: [{ role: 'driver' }] }],
     [

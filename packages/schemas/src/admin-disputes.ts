@@ -100,7 +100,9 @@ const detail = z.object({
     .nullable(),
   // 06 §9.4 Decision: the booking's disputed no-show marks in event order; p_marks of a decision lists exactly these.
   // Only the mark's id and the trip role (driver or passenger): no member identity.
-  pending_marks: z.array(z.object({ event_id: z.number().int(), role: z.string() })),
+  pending_marks: z.array(
+    z.object({ event_id: z.number().int(), role: z.enum(['driver', 'passenger']) }),
+  ),
   at_pickup_before_absent: z.boolean().nullable(),
   timeline: z.array(event),
   related: z.array(

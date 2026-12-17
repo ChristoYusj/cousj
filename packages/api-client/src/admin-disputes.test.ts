@@ -152,7 +152,7 @@ describe('adminGetDispute', () => {
 });
 
 describe('the typed client', () => {
-  it('fits the three calls as it is (checked by tsc)', () => {
+  it('fits the two reads as they are (checked by tsc); the resolver is cast, see below', () => {
     const client = createClient<Database>('http://127.0.0.1:54321', 'publishable-key-placeholder', {
       auth: { persistSession: false, autoRefreshToken: false },
     });
