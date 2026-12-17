@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseReportDetail, parseReportList } from './admin-reports.ts';
+import { parseReportDetail, parseReportList, REPORT_CATEGORIES } from './admin-reports.ts';
 
 const ID = '7a1d0c3e-5b2f-4c1a-9e8d-1f2a3b4c5d6e';
 const TARGET = '9f8e7d6c-5b4a-4f3e-8d2c-1b0a9f8e7d6c';
@@ -54,11 +54,25 @@ describe('parseReportList (admin_list_reports)', () => {
     });
   });
 
+  it('reads every value of the database enum report_category, `charter` included (02 §4)', () => {
+    // supabase/migrations/20261217022000_b39_charter.sql adds `charter`: a report filed with it must not blank the queue.
+    const list = parseReportList({
+      rows: [{ ...row, category: 'charter' }, row],
+      next_cursor: null,
+    });
+    expect(list?.rows.map((r) => r.category)).toEqual(['charter', 'harassment']);
+    expect(REPORT_CATEGORIES).toContain('charter');
+  });
+
   it('refuses a row the table could not hold, and any answer that is not an object', () => {
     expect(parseReportList({ rows: [{ ...row, status: 'closed' }], next_cursor: null })).toBeNull();
     expect(
-      parseReportList({ rows: [{ ...row, category: 'charter' }], next_cursor: null }),
+      parseReportList({ rows: [{ ...row, category: 'not_a_category' }], next_cursor: null }),
     ).toBeNull();
+    expect(
+      parseReportList({ rows: [{ ...row, open_on_target: 2.5 }], next_cursor: null }),
+    ).toBeNull();
+    expect(parseReportList({ rows: [row], next_cursor: 7 })).toBeNull();
     expect(
       parseReportList({ rows: [{ ...row, created_at: '2026-12-16T06:12:00' }], next_cursor: null }),
     ).toBeNull();

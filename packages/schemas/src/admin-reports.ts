@@ -18,6 +18,7 @@ export const REPORT_CATEGORIES = [
   'spam',
   'low_rating_followup',
   'payment',
+  'charter',
   'other',
 ] as const;
 export type ReportCategory = (typeof REPORT_CATEGORIES)[number];
