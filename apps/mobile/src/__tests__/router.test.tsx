@@ -22,6 +22,7 @@ import RequestsLayout from '../app/(app)/(tabs)/requests/_layout';
 import Trips from '../app/(app)/(tabs)/trips';
 import TripsLayout from '../app/(app)/(tabs)/trips/_layout';
 import Notifications from '../app/(app)/notifications';
+import Pin from '../app/(app)/pin';
 import About from '../app/(app)/settings/about';
 import Help from '../app/(public)/help';
 import NotFound from '../app/+not-found';
@@ -42,6 +43,16 @@ jest.mock(
 jest.mock('@react-native-async-storage/async-storage', () =>
   jest.requireActual<object>('@react-native-async-storage/async-storage/jest/async-storage-mock'),
 );
+// M17 draws the map: the library's native module is absent under Jest, so a plain View stands in for it.
+jest.mock('@maplibre/maplibre-react-native', () => {
+  const { View } = jest.requireActual<typeof import('react-native')>('react-native');
+  return {
+    Map: (props: Record<string, unknown>) => <View testID="maplibre-map" {...props} />,
+    Camera: () => <View testID="maplibre-camera" />,
+    UserLocation: () => <View testID="maplibre-user-location" />,
+    LocationManager: { requestPermissions: jest.fn() },
+  };
+});
 jest.mock('../lib/buildInfo', () => ({
   getBuildInfo: () => ({ version: '1.0.0', build: '7', commit: 'abc1234', environment: 'test' }),
 }));
@@ -90,6 +101,7 @@ const ROUTES = {
   '(app)/settings/about': About,
   '(public)/help': Help,
   '(app)/notifications': Notifications,
+  '(app)/pin': Pin,
 };
 
 // The build's values as the root layout reads them at boot (B08b): good, unless a test says otherwise.
@@ -137,6 +149,19 @@ describe('the routes (05 §3.2)', () => {
     expect(screen.getByText('Help & contact')).toBeOnTheScreen();
     expect(screen.getByRole('button', { name: 'How does a ride work?' })).toBeOnTheScreen();
     expect(rendered.getPathname()).toBe('/help');
+  });
+
+  // M17 (B27): (app)/pin, the pin picker; a link that is not whole is told in words, and nothing is asked.
+  it('reach M17 Pin picker at /pin, and say a link without its campus is not valid', async () => {
+    const rendered = renderRouter(ROUTES, {
+      initialUrl: '/pin?purpose=departure&direction=to_campus',
+    });
+    await Promise.resolve(rendered);
+    expect(
+      await screen.findByText("Something here isn't valid. Check it and try again."),
+    ).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: 'Confirm this point' })).toBeOnTheScreen();
+    expect(rendered.getPathname()).toBe('/pin');
   });
 
   // M43 (B25): (app)/notifications, the inbox under its bar.

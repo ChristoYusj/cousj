@@ -2,7 +2,7 @@
 // the point under the pin once the camera has rested for 400 ms, aborts the older ask when the point moves, drops
 // what an old or unmounted ask answers, and holds a quote only for the request it was asked for. The quoter is a
 // fake: no server call, and the points are the fixtures' own.
-import type { PinQuote, RpcResult } from '@cousj/api-client';
+import type { PinQuote, ReadError, RpcResult } from '@cousj/api-client';
 import { act, renderHook } from '@testing-library/react-native';
 import {
   PIN_CHECK_DEBOUNCE_MS,
@@ -29,6 +29,9 @@ const QUOTE: PinQuote = {
   estimated: false,
   places: [],
 };
+
+const OFF_ROAD: ReadError = { code: 'pin_off_road', params: {}, hint: 'errors.pin_off_road' };
+const TIMEOUT: ReadError = { code: 'timeout', params: {}, hint: null, status: 0 };
 
 const ok = (quote: PinQuote): RpcResult<PinQuote> => ({ data: quote, error: null });
 
@@ -125,12 +128,9 @@ describe('usePinCheck', () => {
     );
     await act(() => jest.advanceTimersByTime(PIN_CHECK_DEBOUNCE_MS));
     await act(() => {
-      nth(asks, 0).answer({ data: null, error: { code: 'pin_off_road', params: {} } });
+      nth(asks, 0).answer({ data: null, error: OFF_ROAD });
     });
-    expect(result.current).toEqual({
-      status: 'error',
-      error: { code: 'pin_off_road', params: {} },
-    });
+    expect(result.current).toEqual({ status: 'error', error: OFF_ROAD });
     await rerender(MOVED);
     expect(result.current).toEqual({ status: 'checking' });
   });
@@ -143,9 +143,9 @@ describe('usePinCheck', () => {
     expect(PIN_CHECK_LIMIT_MS).toBe(10_000);
     expect(nth(asks, 0).signal.aborted).toBe(true);
     await act(() => {
-      nth(asks, 0).answer({ data: null, error: { code: 'timeout', params: {} } });
+      nth(asks, 0).answer({ data: null, error: TIMEOUT });
     });
-    expect(result.current).toEqual({ status: 'error', error: { code: 'timeout', params: {} } });
+    expect(result.current).toEqual({ status: 'error', error: TIMEOUT });
   });
 
   it('treats a quoter that throws as an unknown error', async () => {

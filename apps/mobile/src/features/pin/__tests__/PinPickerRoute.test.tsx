@@ -151,7 +151,7 @@ describe('the point check', () => {
         purpose: 'departure',
         point: { lat: 33.97512, lng: 35.61234 },
       },
-      signal: expect.any(AbortSignal),
+      signal: expect.any(AbortSignal) as AbortSignal,
     });
   });
 
@@ -197,7 +197,9 @@ describe('the point check', () => {
     await settle();
     expect(mockCalls).toHaveLength(2);
     expect(nth(mockCalls, 1).body['point']).toEqual({ lat: 33.9801, lng: 35.6102 });
-    act(() => first?.(answer({ place_label: 'Jounieh' })));
+    await act(() => {
+      first?.(answer({ place_label: 'Jounieh' }));
+    });
     await settle();
     expect(screen.getByText('Near Kaslik')).toBeOnTheScreen();
     expect(screen.queryByText('Near Jounieh')).toBeNull();
@@ -382,6 +384,12 @@ describe('the link and the rest of the screen', () => {
     expect(screen.queryByText(/Choose a nearby corner or landmark/)).toBeNull();
     await fireEvent.press(screen.getByRole('button', { name: /About this point/ }));
     expect(screen.getByText(/Choose a nearby corner or landmark/)).toBeOnTheScreen();
+  });
+
+  it('keeps "Use my location" off until its flow is built (B27 part 2b)', async () => {
+    await open();
+    const locate = screen.getByRole('button', { name: 'Use my location' });
+    expect(locate).toBeDisabled();
   });
 
   it('goes back from the back button', async () => {
