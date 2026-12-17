@@ -2,7 +2,7 @@
 // The driver sees every stop that has a point, numbered. A pending request or a prospect sees the route, the
 // start, the campus and their own pin only: another rider's stop is an area (V-9) and RouteMap draws none. A
 // route piece that does not decode is left out, never drawn wrong.
-import type { DriverTrip, RequesterTrip, SearchTrip } from '@cousj/api-client';
+import type { DriverTrip, PassengerTrip, RequesterTrip, SearchTrip } from '@cousj/api-client';
 import { decodePolyline } from '../lib/polyline';
 import type { LatLng } from './CousjMap';
 import type { RouteStop, TripCampus } from './route-layers';
@@ -77,6 +77,20 @@ export function requesterTripMap(page: RequesterTrip): TripMapData | null {
     stops: [],
     start: point('origin'),
     ...(mine === undefined ? {} : { myStop: mine }),
+  });
+}
+
+/**
+ * A booked passenger's page: the route, the start and the campus. The numbered stops and the viewer's own pin wait
+ * (the page names no stop as the viewer's own), so no rider's stop is drawn.
+ */
+export function bookedTripMap(page: PassengerTrip): TripMapData | null {
+  const point = (kind: PassengerTrip['stops'][number]['kind']) =>
+    at(page.stops.find((s) => s.kind === kind)?.point);
+  return build(page.direction, page.campus.code, point(campusKind(page.direction)), {
+    parts: page.route === null ? [] : decoded([page.route]),
+    stops: [],
+    start: point('origin'),
   });
 }
 

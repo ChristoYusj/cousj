@@ -4,8 +4,10 @@
 // with the purpose (pickup to a campus, drop-off from it), the direction and the campus, and when M22 is focused
 // again it takes the confirmed point (lib/pin-result.ts), once. Search keeps the search in the find session and
 // pushes the results (M23); it runs only on Search, so a search is one search_trips call (08 §14.2's limits).
+// The direction opens as the route's link says, else as the member chose it earlier in the session (the find
+// session), else by the hour; the point is the member's last used one until they pick another (05 M22).
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
-import { useCallback, useReducer, useRef, useState } from 'react';
+import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
 import { View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { errorText } from '../../../lib/errors';
@@ -14,24 +16,43 @@ import { useAppTheme } from '../../../theme/theme';
 import { ErrorState, Skeleton } from '../../../ui';
 import { useActiveCampuses } from '../../campuses';
 import { FindTopBar } from '../components/FindTopBar';
-import { canSearch, findFormReducer, initialFindForm } from '../form';
-import { useRecentCampuses } from '../search-queries';
-import { startSearch } from '../session';
+import { canSearch, findFormReducer, initialFindForm, type FindFormAction } from '../form';
+import { useRecentCampuses, useRecentPickup } from '../search-queries';
+import { rememberDirection, rememberedDirection, startSearch } from '../session';
 import { WhereToScreen } from './WhereToScreen';
 
 /** The code errors.unknown shows: the page's ID. */
 const REF = 'M22';
 
+/** The link's `direction`, when it is one of the two. */
+function linkedDirection(value: unknown): 'to_campus' | 'from_campus' | null {
+  return value === 'to_campus' || value === 'from_campus' ? value : null;
+}
+
 export function FindRoute() {
   const router = useRouter();
   const theme = useAppTheme();
   const { t } = useTranslation();
-  const params = useLocalSearchParams<{ campus?: string }>();
+  const params = useLocalSearchParams<{ campus?: string; direction?: string }>();
   // The clock M22 opened at: today and the direction of the hour (05 M22).
   const [now] = useState(() => new Date());
-  const [form, dispatch] = useReducer(findFormReducer, undefined, () =>
-    initialFindForm(now, typeof params.campus === 'string' ? params.campus : null),
+  const [form, dispatchForm] = useReducer(findFormReducer, undefined, () =>
+    initialFindForm(
+      now,
+      typeof params.campus === 'string' ? params.campus : null,
+      null,
+      linkedDirection(params.direction) ?? rememberedDirection() ?? undefined,
+    ),
   );
+  // A direction the member chooses is remembered for the session; the hour's default is not a choice.
+  const dispatch = useCallback((action: FindFormAction) => {
+    if (action.type === 'direction') rememberDirection(action.direction);
+    dispatchForm(action);
+  }, []);
+  const lastPoint = useRecentPickup();
+  useEffect(() => {
+    if (lastPoint !== null) dispatch({ type: 'prefill', place: lastPoint });
+  }, [lastPoint, dispatch]);
   const { query: campuses, retry } = useActiveCampuses();
   const { query: recent } = useRecentCampuses();
   const purpose: PinPurpose = form.direction === 'to_campus' ? 'pickup' : 'dropoff';
@@ -46,7 +67,7 @@ export function FindRoute() {
       if (point !== null) {
         dispatch({ type: 'place', place: { label: point.label, lat: point.lat, lng: point.lng } });
       }
-    }, [purpose]),
+    }, [purpose, dispatch]),
   );
 
   const onBack = () => {

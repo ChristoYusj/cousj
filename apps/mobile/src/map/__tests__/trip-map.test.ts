@@ -1,8 +1,8 @@
 // The map data of M26 and M23 (05 §4.9, M26, M23; 08 V-9; JD1): what each viewer's map draws, from the trip the
 // screen already holds. Pure. A rider's stop other than the viewer's own is never a marker before acceptance.
-import type { DriverTrip, RequesterTrip, SearchTrip } from '@cousj/api-client';
+import type { DriverTrip, PassengerTrip, RequesterTrip, SearchTrip } from '@cousj/api-client';
 import { decodePolyline } from '../../lib/polyline';
-import { driverTripMap, requesterTripMap, searchTripMap } from '../trip-map';
+import { bookedTripMap, driverTripMap, requesterTripMap, searchTripMap } from '../trip-map';
 
 const KASLIK = { lat: 33.9822, lng: 35.6178 };
 const CST = { lat: 33.8653, lng: 35.5632 };
@@ -107,6 +107,21 @@ describe('requesterTripMap (a pending request: V-9, one own pin)', () => {
     expect(from?.campus.at).toEqual(CST);
     const noCampus = [end('origin', KASLIK), end('destination', null)];
     expect(requesterTripMap(requester({ ends: noCampus } as never))).toBeNull();
+  });
+});
+
+describe('bookedTripMap (a seat: the route, the start and the campus; no rider stop yet)', () => {
+  it('draws no stop, even though the booked page carries exact ones', () => {
+    const stops = [
+      { seq: 0, kind: 'origin', point: KASLIK },
+      { seq: 1, kind: 'pickup', point: OTHER },
+      { seq: 2, kind: 'destination', point: CST },
+    ];
+    const page = { direction: 'to_campus', campus: { code: 'CST' }, route: PART_A, stops };
+    const map = bookedTripMap(page as unknown as PassengerTrip);
+    expect(map).toMatchObject({ departure: KASLIK, campus: { at: CST, code: 'CST' }, stops: [] });
+    expect(map?.parts).toEqual([decodePolyline(PART_A)]);
+    expect(JSON.stringify(map)).not.toContain(String(OTHER.lat));
   });
 });
 
