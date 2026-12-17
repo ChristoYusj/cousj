@@ -36,9 +36,9 @@ end;
 $$;
 
 -- Arranges B1 (U-ACC's seat on T1) as BK-12 or BK-13 leave it: disputed, a disputed mark per role in p_marks, one open
--- dispute of p_subject, U-ACC unverified, the pickup code and C1's hold as asked. Written past the triggers.
-create function pg_temp.arrange(p_subject text, p_before text, p_marks text[] default '{}', p_code boolean default false,
-  p_hold boolean default false) returns uuid
+-- dispute of p_subject, U-ACC unverified, the pickup code as asked. Written past the triggers.
+create function pg_temp.arrange(p_subject text, p_before text, p_marks text[] default '{}', p_code boolean default false)
+returns uuid
 language plpgsql
 as $$
 declare
@@ -55,7 +55,6 @@ begin
     pickup_code_at = case when p_code then now() - interval '1 hour' end
   where id = 'a3300000-0000-4000-8000-000000000001';
   update public.profiles set verified_at = null where id = pg_temp.uid('U-ACC');
-  update public.conversations set legal_hold = p_hold where id = 'a3500000-0000-4000-8000-000000000001';
   foreach v_role in array p_marks loop
     insert into public.reliability_events (user_id, role, kind, trip_id, booking_id, status, contest_until)
     values (case v_role when 'passenger' then pg_temp.uid('U-ACC') else pg_temp.uid('U-DRV') end, v_role::public.trip_role,
@@ -218,8 +217,8 @@ select is(pg_temp.msg(pg_temp.resolve('ADM', :'d3', 'void', 'completed', pg_temp
 update public.bookings set passenger_id = pg_temp.uid('U-ACC') where id = 'a3300000-0000-4000-8000-000000000001';
 
 -- 4. passenger_no_show void -> completed (BK-14): the mark is voided, the booking completes, the passenger earns the
--- Verified milestone (T-VER-2's BK-14 part, the seat having been boarded by code), the thread's hold is released.
-select pg_temp.arrange('passenger_no_show', 'no_show', array['passenger'], true, true) as d4 \gset
+-- Verified milestone (T-VER-2's BK-14 part, the seat having been boarded by code).
+select pg_temp.arrange('passenger_no_show', 'no_show', array['passenger'], true) as d4 \gset
 select pg_temp.resolve('MOD', :'d4', 'void', 'completed',
   pg_temp.m('passenger', 'void'), 'The pickup is in the driver''s own log.',
   'We checked the trip log.', 'c4200000-0000-4000-8000-0000000000e4') as r4 \gset
@@ -247,8 +246,6 @@ select is((select n.ctx ->> 'message' from public.notifications as n where n.typ
   'We checked the trip log.', 'with the optional message to both');
 select ok(not exists (select 1 from public.notifications as n where n.type = 'contest.resolved' and n.ctx::text like '%driver''s own log%'),
   'and the internal reason in no notification');
-select is((select c.legal_hold from public.conversations as c where c.id = 'a3500000-0000-4000-8000-000000000001'),
-  false, 'the thread''s legal hold is released');
 
 -- Idempotent on the client request id: the same call again changes nothing and answers the same; the same key with
 -- other arguments is refused.
@@ -264,7 +261,7 @@ select is(pg_temp.msg(pg_temp.resolve('ADM', :'d4', 'void', 'completed', pg_temp
   'a decided contest is final: a new key is refused');
 
 -- 5. uphold -> no_show: the mark is confirmed, nothing is earned, an earned milestone is untouched (T-VER-5).
-select pg_temp.arrange('passenger_no_show', 'no_show', array['passenger'], true, false) as d5 \gset
+select pg_temp.arrange('passenger_no_show', 'no_show', array['passenger'], true) as d5 \gset
 select pg_temp.resolve('ADM', :'d5', 'uphold', 'no_show',
   pg_temp.m('passenger', 'confirm'), p_key => 'c4200000-0000-4000-8000-0000000000e6')
   as r5 \gset
@@ -340,17 +337,18 @@ update public.disputes set booking_id = null where id = :'d13';
 select is(pg_temp.msg(pg_temp.resolve('MOD', :'d13', 'void', 'completed', '[]',
   p_key => 'c4200000-0000-4000-8000-0000000000ee')), 'invalid_state', 'a contest with no booking is refused');
 
--- 10. The hold stays while a report on the thread is open, or another contest on the booking.
-select pg_temp.arrange('passenger_no_show', 'no_show', array['passenger'], false, true) as d14 \gset
-insert into public.reports (reporter_id, target_kind, target_user_id, trip_id, booking_id, conversation_id, category,
-  source, evidence)
-values (pg_temp.uid('U-DRV'), 'member', pg_temp.uid('U-ACC'), 'a2800000-0000-4000-8000-000000000001',
-  'a3300000-0000-4000-8000-000000000001', 'a3500000-0000-4000-8000-000000000001', 'harassment', 'profile',
-  '{"schema": 1}');
-select pg_temp.resolve('MOD', :'d14', 'void', 'completed',
-  pg_temp.m('passenger', 'void'), p_key => 'c4200000-0000-4000-8000-0000000000ef')
-  as r14 \gset
-select is((select c.legal_hold from public.conversations as c where c.id = 'a3500000-0000-4000-8000-000000000001'),
-  true, 'an open report on the thread keeps its legal hold');
+-- A member who blocked the moderator still hears the outcome (the notice is sent as the system's).
+select pg_temp.arrange('passenger_no_show', 'no_show', array['passenger']) as d14 \gset
+insert into public.blocks (blocker_id, blocked_id) values (pg_temp.uid('U-ACC'), pg_temp.uid('MOD'));
+select pg_temp.resolve('MOD', :'d14', 'void', 'completed', pg_temp.m('passenger', 'void'),
+  p_key => 'c4200000-0000-4000-8000-0000000000ef') as r14 \gset
+select is((select count(*) from public.notifications as n where n.type = 'contest.resolved'
+  and n.ctx ->> 'dispute_id' = :'d14'), 2::bigint, 'a block on the moderator hides nothing: both members are told');
+-- A moderator who rode the same trip (a co-passenger) is a party too.
+select pg_temp.arrange('passenger_no_show', 'no_show', array['passenger']) as d15 \gset
+update public.bookings set passenger_id = pg_temp.uid('MOD') where id = 'a3300000-0000-4000-8000-000000000002';
+select is(pg_temp.msg(pg_temp.resolve('MOD', :'d15', 'void', 'completed', pg_temp.m('passenger', 'void'))),
+  'self_action_forbidden', 'a moderator who rode the same trip may not decide');
+
 select * from finish();
 rollback;

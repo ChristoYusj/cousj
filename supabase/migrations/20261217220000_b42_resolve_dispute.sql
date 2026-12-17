@@ -1,8 +1,7 @@
 -- B42 part 2 (06 §9.4 Decision, §10; 03 §3.12, BK-14, DL-19): admin_resolve_dispute. A moderator or an admin with MFA
 -- decides one open contest with a reason: the decision, the booking's final state (check_transition), each pending
 -- mark confirmed or voided, the passenger's Verified milestone on a completion (private.mark_verified_all keeps
--- DL-19's pickup-code rule), contest.resolved to both members, the thread's hold released, one dispute.resolve audit
--- row, idempotent on the client request id. Money is X6: v1 takes no amount; X6 re-creates this for held money.
+-- DL-19's pickup-code rule), contest.resolved to both members, one dispute.resolve audit row, idempotent on the client request id. Money is X6: v1 takes no amount; X6 re-creates this for held money.
 -- audit_catalogue is replaced whole: main's list plus dispute.resolve.
 
 create or replace function private.audit_catalogue() returns jsonb
@@ -52,6 +51,7 @@ declare
   v_outcome text;
   v_mark record;
   v_user uuid;
+  v_claims text;
   v_response jsonb;
 begin
   if p_client_request_id is null then
@@ -90,8 +90,10 @@ begin
   end if;
   select * into v_booking from public.bookings as b where b.id = d.booking_id;
   select t.driver_id into v_driver from public.trips as t where t.id = d.trip_id;
-  -- A staff member who is a party (contester, other side, the seat's passenger, the trip's driver) never decides.
-  if v_actor in (d.opened_by, d.against_user_id, v_booking.passenger_id, v_driver) then
+  -- A staff member who is a party (contester, other side, the trip's driver or any of its passengers) never decides.
+  -- 06 §5.3 names the code involved_party; it is not in 03 §1.3 yet, so self_action_forbidden stands in (decisions log).
+  if v_actor in (d.opened_by, d.against_user_id, v_booking.passenger_id, v_driver) or exists (
+      select 1 from public.bookings as b where b.trip_id = d.trip_id and b.passenger_id = v_actor) then
     raise exception using errcode = 'PT403', message = 'self_action_forbidden', hint = 'errors.self_action_forbidden';
   end if;
 
@@ -151,21 +153,14 @@ begin
     completed_at = case when p_booking_status = 'completed' then v_now else b.completed_at end,
     cancelled_at = case when p_booking_status = 'cancelled_by_system' then v_now else b.cancelled_at end
   where b.id = d.booking_id;
-  if p_booking_status = 'completed' then
-    perform private.mark_verified_all(array[v_booking.passenger_id], v_now); -- DL-19, 03 §1.8 level 10: last
-  end if;
-
-  -- 03 §3.12: the thread's hold ends with the contest unless a report on it is open or another contest is.
-  update public.conversations as c set legal_hold = false
-  where c.booking_id = d.booking_id and c.legal_hold
-    and not exists (select 1 from public.reports as r where r.conversation_id = c.id
-      and r.status in ('open', 'in_review', 'escalated'))
-    and not exists (select 1 from public.disputes as o where o.booking_id = d.booking_id and o.status = 'open'
-      and o.id <> d.id);
 
   -- 06 §9.4: both members get the outcome and the optional message, never the reason; a system contest is "decided".
   v_outcome := case when d.opened_by is null or d.subject not in ('passenger_no_show', 'driver_no_show') then 'decided'
     when p_decision = 'void' then 'accepted' else 'not_accepted' end;
+  -- private.emit skips a recipient who blocked the acting member and staff are members: the outcome is sent as the
+  -- system's (no acting member), so a block on the moderator never hides it. The claims come back right after.
+  v_claims := current_setting('request.jwt.claims', true);
+  perform pg_catalog.set_config('request.jwt.claims', '', true);
   for v_user in select distinct u.id from (values (v_booking.passenger_id), (v_driver)) as u (id)
     where u.id is not null order by u.id loop
     perform private.emit('contest.resolved', v_user,
@@ -175,8 +170,13 @@ begin
       'contest.resolved:' || d.id::text || ':' || v_user::text);
   end loop;
 
+  perform pg_catalog.set_config('request.jwt.claims', coalesce(v_claims, ''), true);
+
   perform private.audit(v_actor, 'dispute.resolve', 'dispute', d.id::text,
     jsonb_build_object('subject', d.subject, 'decision', p_decision, 'booking_status', p_booking_status), v_reason);
+  if p_booking_status = 'completed' then
+    perform private.mark_verified_all(array[v_booking.passenger_id], v_now); -- DL-19, 03 §1.8 level 10: last
+  end if;
   v_response := jsonb_build_object('id', d.id, 'status', 'decided', 'decision', p_decision, 'resolved_at', v_now,
     'booking_status', p_booking_status, 'marks', v_expected);
   return private.idem_finish(v_actor, p_client_request_id, v_response);
