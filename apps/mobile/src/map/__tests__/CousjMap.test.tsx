@@ -1,7 +1,7 @@
 // CousjMap (05 §4.9; B14b): the one MapLibre map of the app. It asks for location only when it opens, never
 // before (Q8b); with location refused it still shows the map and a tap still places the pin by hand.
 import { act, fireEvent, screen } from '@testing-library/react-native';
-import { createRef } from 'react';
+import { createRef, type Ref } from 'react';
 import { renderWithI18n } from '../../test/render';
 import { CousjMap, type CousjMapHandle } from '../CousjMap';
 import type { LocateOutcome, MapLocationPorts } from '../map-location';
@@ -16,10 +16,7 @@ jest.mock('@maplibre/maplibre-react-native', () => {
   const { useImperativeHandle } = jest.requireActual<typeof import('react')>('react');
   return {
     Map: (props: Record<string, unknown>) => <View testID="maplibre-map" {...props} />,
-    Camera: ({
-      ref,
-      ...props
-    }: { ref?: import('react').Ref<unknown> } & Record<string, unknown>) => {
+    Camera: ({ ref, ...props }: { ref?: Ref<unknown> } & Record<string, unknown>) => {
       useImperativeHandle(ref, () => ({ easeTo: jest.fn(), zoomTo: jest.fn() }));
       return <View testID="maplibre-camera" {...props} />;
     },

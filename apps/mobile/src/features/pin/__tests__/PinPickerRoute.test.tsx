@@ -1,6 +1,7 @@
 // M17 wired (05 M17; B27 part 2a): the point check and Confirm. Fakes: functions.invoke, the map library, the
 // campus list. The points are the fixtures' own.
 import type { Campus } from '@cousj/api-client';
+import type { Ref } from 'react';
 import { act, fireEvent, screen } from '@testing-library/react-native';
 import { Linking } from 'react-native';
 import { takePinResult } from '../../../lib/pin-result';
@@ -43,7 +44,7 @@ jest.mock('@maplibre/maplibre-react-native', () => {
   const { useImperativeHandle } = jest.requireActual<typeof import('react')>('react');
   return {
     Map: (props: Record<string, unknown>) => <View testID="maplibre-map" {...props} />,
-    Camera: ({ ref }: { ref?: import('react').Ref<unknown> }) => {
+    Camera: ({ ref }: { ref?: Ref<unknown> }) => {
       useImperativeHandle(ref, () => ({ easeTo: mockEaseTo, zoomTo: jest.fn() }));
       return <View />;
     },
