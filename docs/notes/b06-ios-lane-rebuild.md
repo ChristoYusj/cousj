@@ -5,6 +5,9 @@ unrelated to this repository's). Notes as built: the old step record `evidence/s
 over (no new step record files since CLAUDE.md of 15 Dec 2026); its review record is in the pull request. The old
 branch named no repository owner anywhere, so the 16 Dec move needs no code change: Codemagic's repository link and
 the `CODEMAGIC_APP_ID` variable are the student's to re-check. B06 stays `in-progress`: no Codemagic run has happened.
+Known and not fixed here (reviews of 17 Dec): `e2e/maestro/ios-about.yaml` still assumes a cleared e2e install opens on About,
+but a signed-out start is now sent to `/welcome` (see `e2e/maestro/launch.yaml`, issue #184), so the first run's flow may fail
+after the build itself works; `installMaestro` checks the SHA-256 of the zip only on the first download, not of a cached binary.
 
 ## CHANGELOG
 

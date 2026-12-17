@@ -2161,9 +2161,10 @@ describe('the nightly runs the pull request suite on main (branches need not be 
     expect(prChecks.on['workflow_call'] ?? null).toBeNull();
   });
 
-  // actionlint 1.7.12 refuses zizmor's `$/` form in a reusable workflow call, so the call keeps `./` with one
-  // inline ignore of self-repository, on that line only: no other zizmor finding may be silenced in .github.
-  it('silences zizmor once, self-repository on the call line, and nowhere else in .github', () => {
+  // actionlint 1.7.12 refuses zizmor's `$/` form in a reusable workflow call, so the calls keep `./` with one
+  // inline ignore of self-repository each, on those lines only (nightly's and weekly's): no other zizmor finding may
+  // be silenced in .github.
+  it('silences zizmor only as self-repository on the two call lines (nightly, weekly), and nowhere else in .github', () => {
     const found: string[] = [];
     const visit = (dir: string): void => {
       for (const entry of readdirSync(dir, { withFileTypes: true })) {

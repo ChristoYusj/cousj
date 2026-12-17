@@ -1,7 +1,7 @@
 # ADR 0003: The iOS simulator lane (Xcode 26.6, scene support off) (B06)
 
 - **Status:** proposed, Wed 11 Nov 2026 (Claude); accepted once the first Codemagic run is green on the
-  student's account (the step record of B06 names what waits for it)
+  student's account (this ADR's "Consequences" list what waits for it)
 - **Step:** B06
 - **Design:** 01 AR-9, §16, ARCH-11; 05 §17, §18; 08 §23 P1.8; 09 §5.1, §5.5, §5.10, §5.12; `BUILD-STEPS.md`
   B06 (with the S0-144 privacy-manifest check)
@@ -46,22 +46,22 @@ SDK.
    `{appId, workflowId: "ios-sim-lane", branch, environment.variables.SUITE}` to
    `https://api.codemagic.io/builds` with the token in the `x-auth-token` header (Codemagic's REST API page,
    read on Wed 11 Nov 2026), and writes the build page to the job summary. The job reads the token in the
-   `ios-lane` environment, so the token can be held there rather than repository-wide (08 P1.8; a repository
-   secret of the same name is also seen, as 09 §5.12 first wrote). The Codemagic app id is the repository
-   variable `CODEMAGIC_APP_ID`.
+   `ios-lane` environment, so the token is held only there and never as a repository secret (08 P1.8: build
+   credentials only in the protected Environment; 09 §5.12 first wrote a repository secret, and 08 wins). The
+   Codemagic app id is the repository variable `CODEMAGIC_APP_ID`.
 
 ## Consequences
 
 - No new dependency: the runner and the trigger use Node's own modules; Maestro is ADR 0007's; Codemagic is
   the free service already in 01 §16 (cost $0 within 500 minutes a month, 09 §5.10).
 - The student creates the personal Codemagic account, connects the repository, creates the API token and
-  stores it as `CODEMAGIC_API_TOKEN` in the `ios-lane` environment (no reviewer, every branch), and sets the
+  stores it as `CODEMAGIC_API_TOKEN` in the `ios-lane` environment (no reviewer, every branch; never as a repository secret), and sets the
   repository variable `CODEMAGIC_APP_ID`. Until then the weekly `ios-sim` job fails at the trigger with a
   message that names the missing variable, never a value.
 - Unconfirmed until the first real run [I]: the workspace and scheme name `CoUSJE2E`, the build page's URL
   pattern, the device types and runtimes on the Xcode 26.6 image, Java for Maestro on the image, and the cold
-  and warm minutes. The first run's log and summary confirm or correct each, in the step record.
-- Left for later, recorded in the B06 step record: the push trigger of 09 §5.1 (merges touching
+  and warm minutes. The first run's log and summary confirm or correct each, in a note of the pull request that records the run.
+- Left for later, recorded here: the push trigger of 09 §5.1 (merges touching
   `apps/mobile`, at most once every two days), whose cap needs the time of the last real start; and
   `ios-fallback.yml` (the EAS `e2e` build, `maestro-ios`, `ios-older-runtime`), which needs an Expo account,
   `EXPO_TOKEN` and the EAS CLI (a new dependency with its own ADR).

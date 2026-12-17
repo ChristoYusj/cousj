@@ -2,8 +2,8 @@
 # `ios-sim-lane` (codemagic.yaml) for a branch through Codemagic's builds API and writes the build page to the
 # job summary. It runs by hand (a branch and a Maestro suite), from the weekly run (workflow_call), and on a PR
 # with the `ios-lane` label (when it is added, and on each later push while the PR carries it). The token is
-# CODEMAGIC_API_TOKEN, read in the `ios-lane` environment (08 P1.8; a repository secret of that name is also
-# seen); the Codemagic app id is the repository variable CODEMAGIC_APP_ID (09 §5.12). The push trigger of 09
+# CODEMAGIC_API_TOKEN, read in the `ios-lane` environment (08 P1.8: only there, never as a repository
+# secret); the Codemagic app id is the repository variable CODEMAGIC_APP_ID (09 §5.12). The push trigger of 09
 # §5.1 (merges touching apps/mobile, at most once every two days) waits for the first real run (ADR 0003).
 name: ios-sim
 
