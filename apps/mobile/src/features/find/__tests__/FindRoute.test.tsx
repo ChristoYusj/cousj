@@ -6,7 +6,7 @@ import { act, fireEvent, screen } from '@testing-library/react-native';
 import type { Campus } from '@cousj/api-client';
 import { putPinResult, takePinResult } from '../../../lib/pin-result';
 import { renderWithI18n } from '../../../test/render';
-import { currentSearch, forgetFind } from '../session';
+import { currentSearch, forgetFind, rememberDirection, rememberedDirection } from '../session';
 import { FindRoute } from '../screens/FindRoute';
 
 const mockPush = jest.fn<undefined, [unknown]>();
@@ -54,8 +54,11 @@ let mockCampuses: unknown = { status: 'ready', campuses: CAMPUSES };
 jest.mock('../../campuses', () => ({
   useActiveCampuses: () => ({ query: mockCampuses, retry: jest.fn() }),
 }));
+// The newest recent pin (get_my_recent_pins), as the hook gives it: null while loading, on failure and with none.
+let mockPickup: { label: string; lat: number; lng: number } | null = null;
 jest.mock('../search-queries', () => ({
   useRecentCampuses: () => ({ query: { status: 'ready', campuses: [] }, retry: jest.fn() }),
+  useRecentPickup: () => mockPickup,
 }));
 
 const POINT = { label: 'Zouk Mosbeh, main road', lat: 33.96512, lng: 35.61234 };
@@ -76,6 +79,7 @@ describe('FindRoute (M22 wired)', () => {
     mockPush.mockClear();
     mockParams = {};
     mockFocus = null;
+    mockPickup = null;
     mockCampuses = { status: 'ready', campuses: CAMPUSES };
     forgetFind();
     takePinResult('pickup');
@@ -164,5 +168,136 @@ describe('FindRoute (M22 wired)', () => {
     await renderWithI18n(<FindRoute />);
     await fireEvent.press(screen.getByRole('button', { name: 'Back' }));
     expect(mockBack).toHaveBeenCalledTimes(1);
+  });
+});
+
+// 05 M22: the direction is "by Beirut time: before 12:00 → To; remembered for the session", and the route may
+// carry `direction`. The clock is Wed 16 Dec 2026, 14:00 in Beirut (UTC+2): the hour says "From the campus".
+describe('FindRoute: the direction of the session (demo gap 9, DS-03 and DS-06)', () => {
+  const AFTERNOON = new Date('2026-12-16T12:00:00Z');
+  const arriveBy = () => screen.queryByRole('button', { name: 'Arrive at CXA North Hill by' });
+  const leaveAt = () => screen.queryByRole('button', { name: 'Leave CXA North Hill at' });
+
+  beforeEach(() => {
+    mockParams = { campus: CXA };
+    mockPickup = null;
+    forgetFind();
+    // Only the date is faked: the render and its promises keep running.
+    jest.useFakeTimers({
+      now: AFTERNOON,
+      doNotFake: [
+        'nextTick',
+        'setImmediate',
+        'clearImmediate',
+        'setTimeout',
+        'clearTimeout',
+        'setInterval',
+        'clearInterval',
+        'queueMicrotask',
+        'requestAnimationFrame',
+        'cancelAnimationFrame',
+        'requestIdleCallback',
+        'cancelIdleCallback',
+        'hrtime',
+        'performance',
+      ],
+    });
+  });
+  afterEach(() => jest.useRealTimers());
+
+  it('opens on the direction of the hour when nothing was chosen: from the campus after noon', async () => {
+    await renderWithI18n(<FindRoute />);
+    expect(leaveAt()).toBeOnTheScreen();
+    expect(arriveBy()).toBeNull();
+    // Opening the page is not a choice: nothing is remembered.
+    expect(rememberedDirection()).toBeNull();
+  });
+
+  it('keeps the direction the member chose when the page opens again in the same session', async () => {
+    await renderWithI18n(<FindRoute />);
+    await fireEvent.press(screen.getByRole('button', { name: /^Swap the direction/ }));
+    expect(arriveBy()).toBeOnTheScreen();
+    expect(rememberedDirection()).toBe('to_campus');
+    await screen.unmount();
+    await renderWithI18n(<FindRoute />);
+    expect(arriveBy()).toBeOnTheScreen();
+    expect(leaveAt()).toBeNull();
+  });
+
+  it('opens on the remembered direction, and a sign-out brings back the hour', async () => {
+    rememberDirection('to_campus');
+    await renderWithI18n(<FindRoute />);
+    expect(arriveBy()).toBeOnTheScreen();
+    await screen.unmount();
+    forgetFind();
+    await renderWithI18n(<FindRoute />);
+    expect(leaveAt()).toBeOnTheScreen();
+  });
+
+  it('lets the route link win over the remembered direction, and remembers what is chosen after it', async () => {
+    rememberDirection('to_campus');
+    mockParams = { campus: CXA, direction: 'from_campus' };
+    await renderWithI18n(<FindRoute />);
+    expect(leaveAt()).toBeOnTheScreen();
+    await fireEvent.press(screen.getByRole('button', { name: /^Swap the direction/ }));
+    expect(rememberedDirection()).toBe('to_campus');
+  });
+
+  it('ignores a direction in the link that is neither to_campus nor from_campus', async () => {
+    mockParams = { campus: CXA, direction: 'sideways' };
+    await renderWithI18n(<FindRoute />);
+    expect(leaveAt()).toBeOnTheScreen();
+  });
+});
+
+// 05 M22 Accept: "the last used values prefill (from get_my_recent_pins() ...)". No Home point exists (02 has no
+// row for it yet), so the newest recent point is the pickup: DS-03 and DS-06 start from Maya's "Kaslik exit".
+describe('FindRoute: the pre-filled pickup (demo gap 9)', () => {
+  const KASLIK = { label: 'Kaslik exit', lat: 33.9795, lng: 35.6191 };
+  beforeEach(() => {
+    mockParams = {};
+    mockPickup = null;
+    forgetFind();
+    takePinResult('pickup');
+    takePinResult('dropoff');
+  });
+
+  it('shows the newest recent point as the point row, and Search runs with it once the time is set', async () => {
+    mockParams = { campus: CXA };
+    mockPickup = KASLIK;
+    await renderWithI18n(<FindRoute />);
+    expect(await screen.findByText('Kaslik exit')).toBeOnTheScreen();
+    await setTime('2026-12-16T05:55:00Z');
+    await fireEvent.press(screen.getByRole('button', { name: 'Search' }));
+    expect(currentSearch()?.query.pin).toEqual({ lat: KASLIK.lat, lng: KASLIK.lng });
+    expect(currentSearch()?.place.label).toBe('Kaslik exit');
+  });
+
+  it('pre-fills before a campus is chosen, so the campus step first and one tap on a campus is enough', async () => {
+    mockPickup = KASLIK;
+    await renderWithI18n(<FindRoute />);
+    await fireEvent.press(
+      screen.getByRole('radio', { name: 'CXA North Hill, North Hill, Rue des Pins' }),
+    );
+    expect(await screen.findByText('Kaslik exit')).toBeOnTheScreen();
+  });
+
+  it('shows no point when there is no recent one', async () => {
+    mockParams = { campus: CXA };
+    await renderWithI18n(<FindRoute />);
+    expect(screen.queryByText('Kaslik exit')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Search' })).toBeDisabled();
+  });
+
+  it('gives way to a point the member confirms on M17', async () => {
+    mockParams = { campus: CXA };
+    mockPickup = KASLIK;
+    await renderWithI18n(<FindRoute />);
+    expect(await screen.findByText('Kaslik exit')).toBeOnTheScreen();
+    putPinResult('pickup', POINT);
+    putPinResult('dropoff', POINT);
+    await act(() => mockFocus?.());
+    expect(await screen.findByText(POINT.label)).toBeOnTheScreen();
+    expect(screen.queryByText('Kaslik exit')).toBeNull();
   });
 });
