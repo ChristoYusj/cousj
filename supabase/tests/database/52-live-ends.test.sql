@@ -393,6 +393,7 @@ select pg_temp.reset($$ insert into public.blocks (blocker_id, blocked_id) value
 select is(pg_temp.run_as('U-DRV', $$select public.start_live_session('a2800000-0000-4000-8000-000000000001')$$), 'ok', 'a start after the driver blocked U-ACC');
 select is((select count(*)::int from public.notifications where type = 'live.started'), 0, 'the blocked passenger is not told');
 select pg_temp.reset($$ delete from public.live_sessions $$);
+select pg_temp.reset($$ delete from public.notifications where type = 'live.started' $$);
 select pg_temp.reset($$ delete from public.blocks $$);
 select pg_temp.reset($$ insert into public.blocks (blocker_id, blocked_id) values (pg_temp.uid('U-ACC'), pg_temp.uid('U-DRV')) $$);
 select is(pg_temp.run_as('U-DRV', $$select public.start_live_session('a2800000-0000-4000-8000-000000000001')$$), 'ok', 'a start after U-ACC blocked the driver');
