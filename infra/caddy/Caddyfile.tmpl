@@ -155,29 +155,13 @@ api.{$PUBLIC_BASE_DOMAIN} {
 	}
 }
 
-# The admin console: its own origin and the CSP of 06 §6.2 (no wss://, no third party). Its files arrive
+# The admin console: its own origin and the CSP of 06 §6.2 (no wss://, no third party). The site body is
+# sites/console.caddy, shared with the local prod-like run (console-local.Caddyfile, B18b), with the API origin
+# as its argument; this edge never sets CSP_UPGRADE, so upgrade-insecure-requests stays. Its files arrive
 # with B18c; until then the folder is empty and the site answers 404.
 console.{$PUBLIC_BASE_DOMAIN} {
 	import access_log
-	root * /srv/console
-	encode zstd gzip
-	header {
-		Strict-Transport-Security "max-age=31536000; includeSubDomains"
-		X-Content-Type-Options "nosniff"
-		Referrer-Policy "no-referrer"
-		Permissions-Policy "geolocation=(), camera=(), microphone=(), payment=(), usb=()"
-		Cross-Origin-Opener-Policy "same-origin"
-		Cross-Origin-Resource-Policy "same-origin"
-		X-Robots-Tag "noindex, nofollow"
-		Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self' 'nonce-{http.request.uuid}'; img-src 'self' data: https://api.{$PUBLIC_BASE_DOMAIN}; font-src 'self'; connect-src https://api.{$PUBLIC_BASE_DOMAIN}; manifest-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; object-src 'none'; upgrade-insecure-requests"
-		-Server
-	}
-	@html path /index.html
-	header @html Cache-Control "no-store"
-	header /assets/* Cache-Control "public, max-age=31536000, immutable"
-	try_files {path} /index.html
-	templates @html
-	file_server
+	import sites/console.caddy https://api.{$PUBLIC_BASE_DOMAIN}
 }
 
 # Map tiles, style, glyphs and sprites (01 §9.3); the files arrive with B14a.
