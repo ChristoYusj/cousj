@@ -7,7 +7,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(81);
+select plan(55);
 set local search_path = "$user", public, extensions;
 
 -- Runs one statement as a persona and keeps its effects: 'ok', or '<SQLSTATE>:<message>' with nothing kept.
@@ -66,12 +66,14 @@ declare
   d interval;
 begin
   set local session_replication_role = replica;
-  delete from public.arrival_events where id > (select last_event from baseline);
+  delete from public.arrival_events where id > (select last_event from baseline) or (booking_id is null
+    and kind = 'arrived' and trip_id = 'a2800000-0000-4000-8000-000000000001'); -- and AE1, the planted tap
   delete from public.reliability_events where id > (select last_mark from baseline);
   delete from public.disputes where trip_id = 'a2800000-0000-4000-8000-000000000001';
   delete from public.notifications;
   update public.profiles set verified_at = null where id in (pg_temp.uid('U-ACC'), pg_temp.uid('U-DRV'));
-  update public.trip_stops set status = 'pending' where trip_id = 'a2800000-0000-4000-8000-000000000001';
+  update public.trip_stops set status = 'pending'
+  where trip_id = 'a2800000-0000-4000-8000-000000000001' and status = 'done';
   update public.bookings set status = 'confirmed', status_before_dispute = null, completed_at = null,
     arrival_source = null, late_by_s = null, boarded_at = null, at_pickup_at = null, pickup_code_at = now()
   where id = 'a3300000-0000-4000-8000-000000000001';
@@ -137,23 +139,23 @@ select is((pg_temp.b1()).late_by_s, 300, 'the seat carries the trip''s late_by_s
 select is(pg_temp.marks(), 0, 'and no mark');
 select is(pg_temp.notes('U-ACC'), 0, 'and no notice');
 select pg_temp.fresh(301);
-select pg_temp.tap();
+do $$ begin perform pg_temp.tap(); end $$;
 select is(((pg_temp.t1()).late_status)::text || ':' || (pg_temp.t1()).late_by_s, 'half:301', 'T-LATE-2: 301 s is half');
 select is(pg_temp.marks(), 1, 'one late_arrival mark');
 select pg_temp.fresh(900);
-select pg_temp.tap();
+do $$ begin perform pg_temp.tap(); end $$;
 select is(((pg_temp.t1()).late_status)::text, 'half', 'T-LATE-3: 900 s is half');
 select pg_temp.fresh(901);
-select pg_temp.tap();
+do $$ begin perform pg_temp.tap(); end $$;
 select is(((pg_temp.t1()).late_status)::text || ':' || (pg_temp.t1()).late_by_s, 'full:901', 'T-LATE-4: 901 s is full');
 select pg_temp.fresh(-120);
-select pg_temp.tap();
+do $$ begin perform pg_temp.tap(); end $$;
 select is(((pg_temp.t1()).late_status)::text || ':' || (pg_temp.t1()).late_by_s, 'on_time:0',
   'an arrival before the promise is on time with late_by_s floored at 0');
 
 -- 3. The mark: the driver's, one, pending for 24 h from the receipt, in whole minutes, and the notices.
 select pg_temp.fresh(901);
-select pg_temp.tap();
+do $$ begin perform pg_temp.tap(); end $$;
 select is(pg_temp.marks(), 1, 'one mark for the trip');
 select is((select r.user_id || ':' || r.role || ':' || r.status || ':' || r.minutes_late
     from public.reliability_events as r where r.kind::text = 'late_arrival'), pg_temp.uid('U-DRV') || ':driver:pending:16',
@@ -178,14 +180,14 @@ select is((select r.status::text from public.reliability_events as r where r.kin
 
 -- 4. The wrap-up (05 M40): `late` per measured seat.
 select pg_temp.fresh(901);
-select pg_temp.tap();
+do $$ begin perform pg_temp.tap(); end $$;
 select is(pg_temp.result_as('U-DRV', $$select public.get_trip_wrap_up('a2800000-0000-4000-8000-000000000001')$$)
     #> '{bookings,0,late}', jsonb_build_object('minutes', 16, 'mark', true,
     'contest_until', now() + interval '24 hours'), 'the driver reads minutes, mark and contest_until');
 select is(pg_temp.result_as('U-ACC', $$select public.get_trip_wrap_up('a2800000-0000-4000-8000-000000000001')$$)
     #> '{bookings,0,late,mark}', 'true'::jsonb, 'the passenger reads their own seat''s');
 select pg_temp.fresh(300);
-select pg_temp.tap();
+do $$ begin perform pg_temp.tap(); end $$;
 select is(pg_temp.result_as('U-ACC', $$select public.get_trip_wrap_up('a2800000-0000-4000-8000-000000000001')$$)
     #> '{bookings,0,late}', jsonb_build_object('minutes', 5, 'mark', false, 'contest_until', null),
   'on time: no mark, no contest');
@@ -240,17 +242,16 @@ select is(private.evaluate_late('a2800000-0000-4000-8000-000000000001', now())::
   'T-LATE-5: one 16 min after the first event does not');
 select pg_temp.fresh(340);
 select pg_temp.event('geofence', '{}', '{"dist_bucket": "le150", "dwell_s": 600}', interval '0');
-select private.evaluate_late('a2800000-0000-4000-8000-000000000001', now());
+select perform_ignored.x from (select private.evaluate_late('a2800000-0000-4000-8000-000000000001', now()) as x) as perform_ignored;
 select is((pg_temp.t1()).late_by_s, 0, 'a dwell of 600 s cannot move A before the departure (clamped): 340 s under the promise is on time');
 select pg_temp.fresh(340);
-select pg_temp.event('driver_tap', '{}', '{}', interval '0');
-select private.evaluate_late('a2800000-0000-4000-8000-000000000001', now());
+do $$ begin perform pg_temp.tap(); end $$;
 select is(pg_temp.marks(), 1, 'a half band marks the driver once');
 select pg_temp.event('geofence', '{}', '{"dist_bucket": "le150", "dwell_s": 40}', interval '1 minute');
-select private.evaluate_late('a2800000-0000-4000-8000-000000000001', now());
+do $$ begin perform private.evaluate_late('a2800000-0000-4000-8000-000000000001', now()); end $$;
 select is((select r.status::text from public.reliability_events as r where r.kind::text = 'late_arrival'), 'voided',
   'a re-evaluation inside the window that finds the arrival on time voids the pending mark');
-select private.evaluate_late('a2800000-0000-4000-8000-000000000001', now());
+do $$ begin perform private.evaluate_late('a2800000-0000-4000-8000-000000000001', now()); end $$;
 select is(pg_temp.marks(), 1, 'and the evaluation is idempotent');
 
 select * from finish();
