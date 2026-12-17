@@ -310,18 +310,7 @@ describe('Use my location (05 §10.1; 08 L-2)', () => {
   });
 
   // Review round 1 (M2): a consent that failed, or a permission given in the OS settings, is still recorded.
-  it('records the consent on the first use even when the permission was already there, and once only', async () => {
-    await open();
-    await fireEvent.press(USE());
-    await settle();
-    await settle();
-    await fireEvent.press(USE());
-    await settle();
-    await settle();
-    expect(mockRpcs.map((r) => r.name)).toEqual(['record_consent']);
-  });
-
-  it('asks again at the next use when recording the consent failed', async () => {
+  it('records the consent at the first use even with the permission already there, again at the next use if that failed, then no more', async () => {
     mockConsentFailures.remaining = 1;
     await open();
     await fireEvent.press(USE());

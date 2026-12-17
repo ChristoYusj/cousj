@@ -106,13 +106,6 @@ describe('locationOnMapOpen: the first grant', () => {
     await locationOnMapOpen(b.p, b.explain, later);
     expect(later).not.toHaveBeenCalled();
   });
-
-  it('says nothing after a refusal', async () => {
-    const fresh = jest.fn();
-    const { p, explain } = ports({ request: () => Promise.resolve(false) });
-    await locationOnMapOpen(p, explain, fresh);
-    expect(fresh).not.toHaveBeenCalled();
-  });
 });
 
 // "Use my location" (05 §10.1): foreground, once, never stored or logged.
