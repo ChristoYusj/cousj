@@ -7,7 +7,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(84);
+select plan(83);
 set local search_path = "$user", public, extensions;
 
 create function pg_temp.uid(p_code text) returns uuid
@@ -230,14 +230,12 @@ select is((select r.error from private.job_runs as r where r.job = 'trip-tick' o
   'stop_expired_live_sessions: XX001', 'its error names the sub-step and the SQLSTATE only');
 rollback to savepoint tick_failure;
 
--- 11. No position is ever stored (T-GEO-1, DM-10, L-3): the table has no coordinate column, and a send leaves no
--- row carrying one in realtime.messages (the probe sends are the tests' own; the policy test-inserts `{}`).
+-- 11. No position is ever stored (T-GEO-1, DM-10, L-3): the table has no coordinate column. That a real send leaves
+-- no row in realtime.messages is the integration suite's (user-topic.int.test.ts, storedOn).
 select is((select count(*)::int from information_schema.columns as c
     where c.table_schema = 'public' and c.table_name = 'live_sessions'
       and (c.udt_name in ('geography', 'geometry') or c.column_name ~ '^(lat|lng|lon|coord)')), 0,
   'live_sessions still has no coordinate column');
-select is((select count(*)::int from realtime.messages as m where m.topic like 'live:%' and m.payload::text ~ '(lat|lng)'), 0,
-  'no live: row in realtime.messages carries a coordinate');
 
 select * from finish();
 rollback;

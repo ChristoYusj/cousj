@@ -16,7 +16,7 @@ B38a part 2 (EB1): who joins and who sends on the live topic, and the cap that e
 
 | Date            | Step | What was done                                                                                                                                                                          |
 | --------------- | ---- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Thu 17 Dec 2026 | B38a | Cloud thread (Claude Sonnet): the live topic's read branch, the driver's send policy, the cap job in trip-tick, tests first (84 pgTAP tests, 5 mutants caught); Opus critique, review. |
+| Thu 17 Dec 2026 | B38a | Cloud thread (Claude Sonnet): the live topic's read branch, the driver's send policy, the cap job in trip-tick, tests first (83 pgTAP tests, 5 mutants caught); Opus critique, review. |
 
 ## decisions-log
 
