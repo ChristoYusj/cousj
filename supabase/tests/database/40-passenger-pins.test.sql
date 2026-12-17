@@ -1,12 +1,9 @@
--- B32 part 1a (design 02 §6.4.1, §4; 03 §3.3, §1.5, DL-11; 08 §6.3, V-3): the passenger_requests table, a
--- passenger's request pin for one campus, one direction and one needed time. Only its owner reads it; no client
--- writes it (its RPCs come with part 1b). Here: the table, its enums, keys, CHECKs, RLS and grants. The row reads per
--- persona are the generated supabase/tests/rls/public.passenger_requests.test.sql. Fictitious people and public
--- corners only; everything rolls back.
+-- B32 part 1a (02 §6.4.1, §4; 03 §3.3, §1.5, DL-11; 08 V-3): the passenger_requests table, its keys, CHECKs, RLS and
+-- grants; the per-persona reads are the generated rls test. Fictitious people, public corners; everything rolls back.
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(29);
+select plan(27);
 set local search_path = "$user", public, extensions;
 
 -- An insert of one pin as the table owner, U-PIN's to CST in three days at 08:00, with one column's text replaced.
@@ -21,17 +18,17 @@ language sql stable as $$
     case when p_column = 'pin_label' then p_value else $v$'Jal el Dib roundabout'$v$ end,
     case when p_column = 'time_kind' then p_value else $v$'arrive_by'$v$ end,
     case when p_column = 'local_date' then p_value else $v$(now() at time zone 'Asia/Beirut')::date + 3$v$ end,
-    case when p_column = 'local_time' then p_value else $v$time '08:00'$v$ end,
+    t.v,
     case when p_column = 'needed_at' then p_value
-      else $v$((now() at time zone 'Asia/Beirut')::date + 3 + time '08:00') at time zone 'Asia/Beirut'$v$ end,
-    case when p_column = 'expires_at' then p_value
-      else $v$((now() at time zone 'Asia/Beirut')::date + 3 + time '07:45') at time zone 'Asia/Beirut'$v$ end,
+      else format($v$((now() at time zone 'Asia/Beirut')::date + 3 + %s) at time zone 'Asia/Beirut'$v$, t.v) end,
+    case when p_column = 'expires_at' then p_value else format($v$((now() at time zone 'Asia/Beirut')::date + 3 + %s)
+      at time zone 'Asia/Beirut' - interval '15 minutes'$v$, t.v) end,
     case when p_column = 'status' then p_value else $v$'open'$v$ end,
     case when p_column = 'matched_booking_id' then p_value else 'null' end,
     case when p_column = 'note' then p_value else 'null' end)
+  from (select case when p_column = 'local_time' then p_value else $v$time '08:00'$v$ end as v) as t
 $$;
 
--- ---------------------------------------------------------------------------------------------------------------
 -- The schema: the table, its enums and columns (02 §6.4.1, §4).
 select has_table('public', 'passenger_requests', 'passenger_requests exists (02 §6.4.1)');
 select enum_has_labels('public', 'passenger_request_status', array['open', 'matched', 'cancelled', 'expired'],
@@ -44,10 +41,11 @@ select col_type_is('public', 'passenger_requests', 'pin', 'extensions', 'geograp
   'the pin is a geography point (02 §1.2)');
 select col_default_is('public', 'passenger_requests', 'status', 'open'::public.passenger_request_status,
   'a pin starts open (03 §3.3)');
-select fk_ok('public', 'passenger_requests', 'passenger_id', 'public', 'profiles', 'id', 'its owner is a profile');
-select fk_ok('public', 'passenger_requests', 'campus_id', 'public', 'campuses', 'id', 'one campus (DL-18)');
-select fk_ok('public', 'passenger_requests', 'matched_booking_id', 'public', 'bookings', 'id',
-  'a matched pin names its booking');
+select is((select array_agg(format('%s>%s:%s', a.attname, c.confrelid::regclass, c.confdeltype) order by a.attname)
+           from pg_constraint as c join pg_attribute as a on a.attrelid = c.conrelid and a.attnum = c.conkey[1]
+           where c.conrelid = 'public.passenger_requests'::regclass and c.contype = 'f'),
+  array['campus_id>campuses:r', 'matched_booking_id>bookings:n', 'passenger_id>profiles:c'],
+  'its keys: a campus (restrict), a matched booking (set null), its owner (cascade)');
 
 -- 02 §6.4.1's keys: the owner's open pins (the cap), the pin, the match prefilter, the expiry job; and the owner's list.
 select indexes_are('public', 'passenger_requests', array['passenger_requests_pkey',
@@ -58,7 +56,6 @@ select is((select indexdef ~ 'USING gist \(pin\) WHERE \(status = ''open''' from
   'the pin key is a GiST on the open pins only');
 select has_trigger('public', 'passenger_requests', 'passenger_requests_touch', 'updated_at follows each change');
 
--- ---------------------------------------------------------------------------------------------------------------
 -- RLS on, the owner's policy alone, and no client write (02 DM-1, DM-2; 08 V-3).
 select is((select relrowsecurity from pg_class where oid = 'public.passenger_requests'::regclass), true,
   'RLS is on (02 DM-1)');
@@ -66,18 +63,20 @@ select policies_are('public', 'passenger_requests', array['passenger_requests_se
   'one policy: the owner''s SELECT (the inviting driver''s branch joins with part 3)');
 select is((select qual from pg_policies where schemaname = 'public' and tablename = 'passenger_requests'),
   '(passenger_id = ( SELECT auth.uid() AS uid))', 'the policy reads the caller from auth.uid() only');
-select is((select count(*)::int from information_schema.role_table_grants
+select is((select count(*)::int from information_schema.column_privileges where table_schema = 'public'
+             and table_name = 'passenger_requests' and grantee in ('authenticated', 'anon', 'PUBLIC')
+             and privilege_type in ('INSERT', 'UPDATE')) + (select count(*)::int from information_schema.role_table_grants
            where table_schema = 'public' and table_name = 'passenger_requests' and grantee in ('authenticated', 'anon')
-             and privilege_type in ('INSERT', 'UPDATE', 'DELETE', 'TRUNCATE')), 0, 'no client writes a pin directly');
+             and privilege_type in ('INSERT', 'UPDATE', 'DELETE', 'TRUNCATE')), 0, 'no client writes a pin, any column');
 select is((select count(*)::int from information_schema.role_table_grants
            where table_schema = 'public' and table_name = 'passenger_requests' and grantee = 'anon'), 0,
   'anon has no grant on pins (02 DM-2)');
 select ok(not has_table_privilege('service_role', 'public.passenger_requests', 'insert,update,delete'),
   'service_role writes no pin directly');
 
--- ---------------------------------------------------------------------------------------------------------------
 -- The CHECKs, as the table owner (the RPCs of part 1b check first and answer with 03 §1.3's codes).
-select lives_ok(pg_temp.pin_sql(), 'a well-formed pin is stored');
+select lives_ok(pg_temp.pin_sql('local_time', $v$time '05:00'$v$) || '; ' || pg_temp.pin_sql('local_time', $v$time '22:59'$v$)
+  || '; ' || pg_temp.pin_sql(), 'a well-formed pin is stored, at 08:00 and at the window''s ends');
 select lives_ok(replace(replace(pg_temp.pin_sql(), $v$'to_campus'$v$, $v$'from_campus'$v$), $v$'arrive_by'$v$,
   $v$'depart_at'$v$), 'a from-campus pin departs at its time');
 select throws_ok(pg_temp.pin_sql('time_kind', $v$'depart_at'$v$), '23514',
