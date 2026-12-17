@@ -38,6 +38,11 @@ export interface OsrmPin {
   drive(points: LngLat[]): Promise<{ distanceM: number; durationS: number }>;
 }
 
+/** eta-live's call (B38b; 04 §5.6 step 2): the time and length of each leg through the points, with no geometry. */
+export interface OsrmLegs {
+  legs(points: LngLat[]): Promise<{ distanceM: number; durationS: number }[]>;
+}
+
 export interface OsrmOptions {
   /** OSRM's origin, e.g. `http://osrm:5000`; unset means OSRM is not deployed, so every call is `unavailable`. */
   url: string | undefined;
@@ -61,7 +66,7 @@ function isLngLat(v: unknown): v is LngLat {
   );
 }
 
-export function osrmClient(options: OsrmOptions): Osrm & OsrmPin {
+export function osrmClient(options: OsrmOptions): Osrm & OsrmPin & OsrmLegs {
   let origin: string | undefined;
   try {
     origin = options.url ? new URL(options.url).origin : undefined;
@@ -119,6 +124,29 @@ export function osrmClient(options: OsrmOptions): Osrm & OsrmPin {
         throw new OsrmError('unavailable');
       }
       return { distanceM: Math.round(route.distance), durationS: Math.ceil(route.duration) };
+    },
+    async legs(points) {
+      if (points.length < 2) throw new OsrmError('unavailable');
+      const body = await get(
+        `/route/v1/driving/${coords(points)}?overview=false&steps=false&annotations=false`,
+      );
+      const route = (body.routes as unknown[] | undefined)?.[0] as
+        Record<string, unknown> | undefined;
+      const legs = route?.legs as Record<string, unknown>[] | undefined;
+      if (
+        !Array.isArray(legs) ||
+        legs.length !== points.length - 1 ||
+        !legs.every(
+          (leg) =>
+            typeof leg === 'object' && leg !== null && finite(leg.distance) && finite(leg.duration),
+        )
+      ) {
+        throw new OsrmError('unavailable');
+      }
+      return legs.map((leg) => ({
+        distanceM: Math.round(leg.distance as number),
+        durationS: Math.ceil(leg.duration as number),
+      }));
     },
     async route(points) {
       const body = await get(

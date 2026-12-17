@@ -140,8 +140,8 @@ select is(pg_temp.err(pg_temp.send('U-ACC', 'a3500000-0000-4000-8000-00000000000
 select is(pg_temp.err(pg_temp.send('U-UNR', 'a3500000-0000-4000-8000-000000000001', 'Hi')), 'not_found', 'an unrelated member: not_found');
 select is(pg_temp.err(pg_temp.send('U-CXL', 'a3500000-0000-4000-8000-000000000001', 'Hi')), 'not_found', 'a member of another thread: not_found');
 select is(pg_temp.err(pg_temp.send('U-ACC', 'a3500000-0000-4000-8000-0000000000ff', 'Hi')), 'not_found', 'an unknown thread: not_found');
-select is(pg_temp.err(pg_temp.send('U-BLK', 'a3500000-0000-4000-8000-000000000003', 'Hi')), 'not_found', 'Cblk, the blocked member: not_found');
-select is(pg_temp.err(pg_temp.send('U-DRV', 'a3500000-0000-4000-8000-000000000003', 'Hi')), 'not_found', 'Cblk, the blocker: not_found');
+select is(pg_temp.err(pg_temp.send('U-BLK', 'a3500000-0000-4000-8000-000000000003', 'Hi')), 'not_found', 'T-BLK-05: Cblk, the blocked member: not_found');
+select is(pg_temp.err(pg_temp.send('U-DRV', 'a3500000-0000-4000-8000-000000000003', 'Hi')), 'not_found', 'T-BLK-05: Cblk, the blocker: not_found');
 
 -- 7. The read-only window (03 §3.15): Ccx, cancelled an hour ago, is writable one more hour; past read_only_at, or
 -- closed by moderation, a thread refuses with invalid_state read_only.

@@ -132,6 +132,23 @@ const requesterPage = {
   est_pickup_eta_at: '2026-12-16T05:31:00+00:00',
 };
 
+/** get_trip's page for a booked passenger (B38): the requester page's trip keys, the seat in place of the request. */
+const passengerPage = {
+  ...requesterPage,
+  relation: 'passenger',
+  route: null,
+  stops: [],
+  co_riders: [],
+  my_booking: {
+    id: REQUEST,
+    status: 'confirmed',
+    pickup_label: 'Dbayeh, highway exit',
+    planned_eta_at: '2026-12-16T05:31:00+00:00',
+    promised_at: '2026-12-16T05:36:00+00:00',
+    changed: false,
+  },
+};
+
 const ok = (data: unknown): Answer => ({ data, error: null, status: 200 });
 const raised = (code: string, status: number, detail: object = {}): Answer => ({
   data: null,
@@ -177,6 +194,17 @@ describe('TripRoute (M26 wired)', () => {
     await renderWithI18n(<TripRoute />);
     await waitFor(() => expect(lastPassenger()).toMatchObject({ tripId: TRIP, showDriver: true }));
     expect(lastPassenger()?.['page']).toMatchObject({ relation: 'requester', id: TRIP });
+  });
+
+  it("hands a booked passenger's page to the passenger's view (B38), not no page", async () => {
+    mockRespond = () => Promise.resolve(ok(passengerPage));
+    await renderWithI18n(<TripRoute />);
+    await waitFor(() => expect(lastPassenger()).toBeDefined());
+    expect(lastPassenger()?.['page']).toMatchObject({
+      relation: 'passenger',
+      id: TRIP,
+      myBooking: { status: 'confirmed' },
+    });
   });
 
   it('hands not_found to the passenger view as no page', async () => {
