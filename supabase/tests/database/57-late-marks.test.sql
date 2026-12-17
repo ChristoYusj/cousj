@@ -7,7 +7,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(60);
+select plan(63);
 set local search_path = "$user", public, extensions;
 
 -- Runs one statement as a persona and keeps its effects: 'ok', or '<SQLSTATE>:<message>' with nothing kept.
@@ -275,6 +275,28 @@ select is((select r.status::text from public.reliability_events as r where r.kin
   'a re-evaluation inside the window that finds the arrival on time voids the pending mark');
 do $$ begin perform private.evaluate_late('a2800000-0000-4000-8000-000000000001', now()); end $$;
 select is(pg_temp.marks(), 1, 'and the evaluation is idempotent');
+
+-- A seat the driver dropped off on its own (a per-seat event under another client_event_id) is not measured by a
+-- later trip-level tap either.
+select pg_temp.fresh(901);
+set local session_replication_role = replica;
+update public.bookings set status = 'completed', completed_at = now(), arrival_source = 'driver_tap'
+where id = 'a3300000-0000-4000-8000-000000000001';
+set local session_replication_role = origin;
+insert into public.arrival_events (trip_id, booking_id, kind, source, actor_id, client_event_id, received_at)
+values ('a2800000-0000-4000-8000-000000000001', 'a3300000-0000-4000-8000-000000000001', 'arrived', 'driver_tap',
+  pg_temp.uid('U-DRV'), 'c6000000-0000-4000-8000-0000000000e3', now());
+select pg_temp.event('driver_tap', '{}', '{}', interval '0');
+select is(private.evaluate_late('a2800000-0000-4000-8000-000000000001', now())::text, 'full', 'the trip is measured');
+select is(coalesce((pg_temp.b1()).late_by_s::text, 'null') || ':' || pg_temp.marks() || ':' || pg_temp.notes('U-ACC'),
+  'null:0:0', 'but the seat dropped off on its own has no figure, and no mark or notice follows');
+-- The earliest A wins among clean geofences (dwell 40 s received first, dwell 200 s second): entry 200 s ago.
+select pg_temp.fresh(400);
+select pg_temp.event('geofence', '{}', '{"dist_bucket": "le150", "dwell_s": 40}', interval '0');
+select pg_temp.event('geofence', '{}', '{"dist_bucket": "le150", "dwell_s": 200}', interval '1 minute');
+do $$ begin perform private.evaluate_late('a2800000-0000-4000-8000-000000000001', now()); end $$;
+select is(((pg_temp.t1()).late_status)::text || ':' || (pg_temp.t1()).late_by_s, 'on_time:200',
+  'the earliest entry is A, not the first event received');
 
 select * from finish();
 rollback;
