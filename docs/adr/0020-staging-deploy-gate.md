@@ -57,4 +57,4 @@ request with the lander App's token, and the merge queue makes the merge, which 
 - Every change to `main` reaches staging within minutes once `STAGING_DEPLOY` is `on`, including docs-only
   changes (the deploy is idempotent; Realtime, Auth and the functions restart briefly).
 - A failed deploy fails the run, and the host stays on the previous release.
-- `preflight.sh` now also refuses an environment file line that is not a comment, a blank or `NAME=value`.
+- The environment file's line rule is `env_lint` (QG, #482), which the lane's weaker preflight loop gave way to.

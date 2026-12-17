@@ -329,6 +329,9 @@ No paid server and no bought domain; everything stays $0. Staging runs on the fi
 /opt/cousj/
 ├─ releases/<git-sha>/         checked-out release (read-only deploy key to the private repo)
 ├─ current -> releases/<sha>   symlink swapped by deploy.sh
+├─ bin -> bin-releases/<sha>   the host scripts (deploy.sh, lib/, dns-update.sh, backup.sh, ...), linked to the
+│                              newest release's copy by deploy.sh after its smoke test (B16b); the 5 newest
+│                              folders stay for a rollback
 ├─ .env                        root:root 0600, values only here and in the password manager
 ├─ data/
 │  ├─ db/                      Postgres volume

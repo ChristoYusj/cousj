@@ -1,6 +1,6 @@
 # b16b-deploy-staging
 
-The deploy-staging workflow, preflight's line rule and ADR 0020 (B16b).
+The deploy-staging workflow and ADR 0020 (B16b).
 
 ## CHANGELOG
 
@@ -12,8 +12,7 @@ The deploy-staging workflow, preflight's line rule and ADR 0020 (B16b).
 
 ### Changed
 
-- B16b: `preflight.sh` refuses an environment file line that is not blank, a comment or `NAME=value`; `deploy.sh`
-  fetches `main` from `christoyaz/cousj`.
+- B16b: `deploy.sh` fetches `main` from `christoyaz/cousj`.
 
 ## AI-USAGE
 
@@ -33,5 +32,5 @@ The deploy-staging workflow, preflight's line rule and ADR 0020 (B16b).
 steps:
   B16b:
     status: done
-    notes: 'deploy-staging.yml: after a push to main or a dispatch, off until STAGING_DEPLOY is on (B16c); no repository code on the runner, one forced-command key; preflight refuses a line that is not NAME=value; ADR 0020; staging-e2e comes with its first user (B23)'
+    notes: 'deploy-staging.yml: after a push to main or a dispatch, off until STAGING_DEPLOY is on (B16c); no repository code on the runner, one forced-command key; ADR 0020; staging-e2e comes with its first user (B23)'
 ```
