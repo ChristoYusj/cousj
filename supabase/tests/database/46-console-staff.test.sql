@@ -218,7 +218,8 @@ select is(
 select ok(private.audit_catalogue() ? 'console.access_denied', 'console.access_denied is catalogued');
 select ok(private.audit_catalogue() ? 'console.session_start', 'console.session_start is catalogued');
 -- The catalogue is replaced whole by each migration that adds to it: every earlier entry must survive, unchanged
--- (main's list when B19 landed, #205 included; review of the merge, Tue 15 Dec 2026).
+-- (main's list when B19 landed: #205's booking.create, B36's trip.edit and B39's report.create and
+-- block.system_cancel included; rebuild on main, Thu 17 Dec 2026).
 select ok(
   private.audit_catalogue() @> jsonb_build_object(
     'role.grant', jsonb_build_object('fields', jsonb_build_array('role'), 'reason', true),
@@ -227,7 +228,10 @@ select ok(
     'consent.grant', jsonb_build_object('fields', jsonb_build_array('purpose'), 'reason', false),
     'consent.withdraw', jsonb_build_object('fields', jsonb_build_array('purpose'), 'reason', false),
     'trip.publish', jsonb_build_object('fields', jsonb_build_array('campus_id', 'direction'), 'reason', false),
-    'booking.create', jsonb_build_object('fields', jsonb_build_array('trip_id'), 'reason', false)
+    'trip.edit', jsonb_build_object('fields', jsonb_build_array('edit_seq', 'changed'), 'reason', false),
+    'booking.create', jsonb_build_object('fields', jsonb_build_array('trip_id'), 'reason', false),
+    'report.create', jsonb_build_object('fields', jsonb_build_array('target_kind'), 'reason', false),
+    'block.system_cancel', jsonb_build_object('fields', jsonb_build_array('trip_id', 'booking_id'), 'reason', false)
   ),
   'every entry catalogued before B19 survives unchanged'
 );
