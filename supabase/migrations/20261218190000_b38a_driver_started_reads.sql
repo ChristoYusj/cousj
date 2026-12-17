@@ -7,7 +7,7 @@
 -- « Ride hasn't started yet » and the four-minute pickup range. No table, column, grant or guard changes; nothing is
 -- logged and no coordinate is added.
 
--- 02 §7.1: get_trip as 20261215210000 wrote it, plus the trip-day state (above).
+-- 02 §7.1: get_trip as 20261217100000 wrote it, plus driver_started_at for the driver and a booked passenger (above).
 create or replace function public.get_trip(p_trip_id uuid) returns jsonb
 language plpgsql stable security definer set search_path = ''
 as $$
@@ -211,7 +211,7 @@ $$;
 revoke all on function public.get_trip(uuid) from public, anon, service_role;
 grant execute on function public.get_trip(uuid) to authenticated;
 comment on function public.get_trip(uuid) is
-  'B28, B31, B33, B38, B38a, 02 §7.1: the trip page of a member linked to the trip, the driver (with the trip day''s seats), a booked passenger (every stop with names, 08 V-4; the trip day''s marks), each with driver_started_at or a pending requester (no estimated pickup once the line changed); not_found otherwise.';
+  'B28, B31, B33, B38, B38a, 02 §7.1: the trip page of a member linked to the trip, the driver (with the trip day''s seats), a booked passenger (every stop with names, 08 V-4; the trip day''s marks), both with driver_started_at, or a pending requester (no estimated pickup once the line changed, no driver_started_at); not_found otherwise.';
 
 -- 02 §7.1: get_home as 20261216010000 wrote it, plus driver_started_at on next_occurrence (above).
 create or replace function public.get_home()
