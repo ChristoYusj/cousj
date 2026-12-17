@@ -1,12 +1,17 @@
 // B39's typed report and block calls (03 §4.9; 05 M62, M63; 09 §2.6): createReport, listMyReports, blockUser and
-// unblockUser. Each is one call under the caller's abort signal, parsed with @cousj/schemas and settled as the first
-// run's reads are (first-run-reads.ts). `clientRequestId` is the caller's, one per tap. No note, key or id is logged.
-// M63's two reads, `get_block_effects` and `list_blocked_users`, come in the next part.
+// unblockUser. Each is one call under the caller's abort signal, parsed with @cousj/schemas and settled as the
+// first run's reads are (first-run-reads.ts). A key (`clientRequestId`) is the caller's: one per tap, so a retry of
+// the same tap returns its first answer. No note, key, id or message is logged. getBlockEffects and
+// listBlockedUsers are M63's two reads: what a block would end, and the members the caller has blocked.
 import {
+  parseBlockEffects,
+  parseBlockedUsers,
   parseMyReports,
   parseReportCreated,
   parseUserBlocked,
   parseUserUnblocked,
+  type BlockEffect,
+  type BlockedUser,
   type MyReport,
   type ReportCategory,
   type ReportCreated,
@@ -29,7 +34,7 @@ type CreateReportArgs = Omit<Functions['create_report']['Args'], 'p_note'> & {
 /** The part of a client the four calls use; a SupabaseClient typed with the generated Database has it. */
 export interface SafetyClient {
   rpc(name: 'create_report', args: CreateReportArgs): { abortSignal(signal: AbortSignal): Pending };
-  rpc(name: 'list_my_reports'): {
+  rpc(name: 'list_my_reports' | 'list_blocked_users'): {
     abortSignal(signal: AbortSignal): Pending;
   };
   rpc(
@@ -39,6 +44,10 @@ export interface SafetyClient {
   rpc(
     name: 'unblock_user',
     args: Functions['unblock_user']['Args'],
+  ): { abortSignal(signal: AbortSignal): Pending };
+  rpc(
+    name: 'get_block_effects',
+    args: Functions['get_block_effects']['Args'],
   ): { abortSignal(signal: AbortSignal): Pending };
 }
 
@@ -115,4 +124,26 @@ export async function unblockUser(
 ): Promise<RpcResult<UserUnblocked>> {
   const answer = await client.rpc('unblock_user', { p_user_id: userId }).abortSignal(signal);
   return settle(answer, signal, parseUserUnblocked);
+}
+
+/** The shared future trips blocking `userId` would end; read only. `not_found` when the caller may not block them. */
+export async function getBlockEffects(
+  client: SafetyClient,
+  userId: string,
+  signal: AbortSignal,
+): Promise<RpcResult<BlockEffect[]>> {
+  const answer = await client.rpc('get_block_effects', { p_user_id: userId }).abortSignal(signal);
+  return settle(answer, signal, parseBlockEffects);
+}
+
+/** The members the caller has blocked, newest first: the full name and nothing else (05 M63b). */
+export async function listBlockedUsers(
+  client: SafetyClient,
+  signal: AbortSignal,
+): Promise<RpcResult<BlockedUser[]>> {
+  return settle(
+    await client.rpc('list_blocked_users').abortSignal(signal),
+    signal,
+    parseBlockedUsers,
+  );
 }
