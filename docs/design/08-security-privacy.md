@@ -580,7 +580,7 @@ Where provisioning should live (C3 in the hook, or a trigger on `auth.identities
 | `ride_requests` | public | the passenger and the trip's driver | — | kind `request` or `invite` |
 | `bookings`, `series_bookings` | public | the passenger and the driver | — | — |
 | `conversations`, `messages` | public | the two participants | moderators never read these tables; they read `reports.evidence` | read-only at trip + 24 h; purged at trip + 30 days unless held |
-| `reports.evidence` (a column of `reports`, 02 §6.7.2) | public table, column not granted | none | `admin_get_report(report_id)` (06 §10) for the assigned moderator (audited) | frozen copy made when the report is filed |
+| `reports.evidence` (a column of `reports`, 02 §6.7.2) | public table, column not granted | none | `admin_get_report(report_id)` (06 §10) for any moderator, every read audited as `report.view` *(Amended Thu 17 Dec 2026, the student's decision; decisions log: any moderator, not only the assigned one; a party to the report never reads it, 06 R-11)* | frozen copy made when the report is filed |
 | `notifications` | public | recipient | — | — |
 | `notification_outbox` | private | none | the dispatcher (service) | — |
 | `push_tokens` | public | none (write-only via `register_push_token` / `unregister_push_token`) | the dispatcher | tokens are credentials: never readable by clients |
@@ -1444,7 +1444,7 @@ The law has no breach-notification duty, no DPO duty and no explicit transfer ru
 | `ride_requests` | who asked or invited whom, note, status | Request handling | the two parties | declined/expired/withdrawn: 30 days; accepted: with the booking | withdrawn or pseudonymised |
 | `bookings`, `series_bookings` | passenger, trip, status, locked price, rules snapshot | Seat management, penalties; the first completed one sets the Verified mark (S0-38) | the two parties | pseudonymised at 12 months | future cancelled; past pseudonymised |
 | `conversations`, `messages` | message text, quick-reply codes, times | Coordination | the two participants | read-only at trip + 24 h; deleted at trip + 30 days unless held | own messages deleted ("message deleted" shown) |
-| `reports.evidence` | frozen conversation copy | Moderation | assigned moderator | report closure + 12 months, unless USJ requires otherwise [U] | kept pseudonymised under legal hold |
+| `reports.evidence` | frozen conversation copy | Moderation | any moderator, every read audited (amended Thu 17 Dec 2026, the student's decision) | report closure + 12 months, unless USJ requires otherwise [U] | kept pseudonymised under legal hold |
 | `reports`, `moderation_actions` | category, text, decision, reason, subject hash (bans) | Safety (no input to the Verified mark since S0-38) | §6.3 | 12 months after closure / after the sanction ends | reports against the member kept pseudonymised until closure + retention |
 | `blocks` | who blocked whom | Safety | the blocker | until unblocked | deleted |
 | `ratings` (X4) | stars, tags | Trust | rater; revealed to ratee; aggregate | account lifetime | rater link removed; aggregate kept |
