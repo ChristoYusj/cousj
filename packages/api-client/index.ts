@@ -319,3 +319,17 @@ export {
   type OpenContestInput,
   type TripIncidentClient,
 } from './src/trip-incident.ts';
+// B38: the trip day's two reads (the driver's stops left, M40's wrap-up).
+export type {
+  NavigationStop,
+  NavigationStopKind,
+  NavigationStops,
+  TripWrapUp,
+  WrapUpBooking,
+  WrapUpRider,
+} from '@cousj/schemas';
+export {
+  getNavigationStops,
+  getTripWrapUp,
+  type TripDayReadsClient,
+} from './src/trip-day-reads.ts';

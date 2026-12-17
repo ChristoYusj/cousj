@@ -93,7 +93,11 @@ describe('parseTripWrapUp (get_trip_wrap_up)', () => {
   });
 
   it("reads a passenger's wrap-up: no rider key, an unfinished seat, a no-show mark", () => {
-    const { rider: _rider, ...own } = seat;
+    // A passenger's seat carries no rider key at all (JSON drops an undefined one).
+    const own = JSON.parse(JSON.stringify({ ...seat, rider: undefined })) as Record<
+      string,
+      unknown
+    >;
     const parsed = parseTripWrapUp({
       ...answer,
       trip_status: 'in_progress',
