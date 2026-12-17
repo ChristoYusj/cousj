@@ -1,7 +1,9 @@
 // M17 wired (05 M17; B27 part 2a): the point check and Confirm. Fakes: functions.invoke, the map library, the
 // campus list. The points are the fixtures' own.
 import type { Campus } from '@cousj/api-client';
+import type { Ref } from 'react';
 import { act, fireEvent, screen } from '@testing-library/react-native';
+import { Linking } from 'react-native';
 import { takePinResult } from '../../../lib/pin-result';
 import { renderWithI18n, visibleTexts } from '../../../test/render';
 import { PinPickerRoute } from '../screens/PinPickerRoute';
@@ -12,14 +14,40 @@ type Answer = { data: unknown; error: unknown; response?: Response };
 const mockCalls: Call[] = [];
 let mockRespond: (call: Call) => Promise<Answer>;
 const mockBack = jest.fn<undefined, []>();
+const mockEaseTo = jest.fn();
+const mockOpenSettings = jest.fn(() => Promise.resolve());
+/** The phone's location, as the map's ports see it. */
+const mockLoc = {
+  asked: true,
+  granted: true,
+  grantOnRequest: true,
+  position: { lat: 33.9, lng: 35.5, accuracyM: 20 } as {
+    lat: number;
+    lng: number;
+    accuracyM: number;
+  } | null,
+};
 let mockParams: Record<string, string> = {};
 let mockCampuses: { status: 'ready'; campuses: Campus[] } | { status: 'loading' };
 
+jest.mock('../../../map/map-location-ports', () => ({
+  platformLocationPorts: {
+    wasAsked: () => Promise.resolve(mockLoc.asked),
+    markAsked: () => ((mockLoc.asked = true), Promise.resolve()),
+    request: () => ((mockLoc.granted = mockLoc.grantOnRequest), Promise.resolve(mockLoc.granted)),
+    check: () => Promise.resolve(mockLoc.granted),
+    position: () => Promise.resolve(mockLoc.position),
+  },
+}));
 jest.mock('@maplibre/maplibre-react-native', () => {
   const { View } = jest.requireActual<typeof import('react-native')>('react-native');
+  const { useImperativeHandle } = jest.requireActual<typeof import('react')>('react');
   return {
     Map: (props: Record<string, unknown>) => <View testID="maplibre-map" {...props} />,
-    Camera: () => <View />,
+    Camera: ({ ref }: { ref?: Ref<unknown> }) => {
+      useImperativeHandle(ref, () => ({ easeTo: mockEaseTo, zoomTo: jest.fn() }));
+      return <View />;
+    },
     UserLocation: () => <View />,
     LocationManager: { requestPermissions: jest.fn() },
   };
@@ -104,19 +132,31 @@ const settle = () => act(() => Promise.resolve());
 
 async function open(params: Record<string, string> = DEPARTURE) {
   mockParams = params;
-  await renderWithI18n(<PinPickerRoute />);
+  return renderWithI18n(<PinPickerRoute />);
 }
 
 beforeEach(() => {
   jest.useFakeTimers();
   mockCalls.length = 0;
   mockBack.mockClear();
+  mockEaseTo.mockClear();
+  Object.assign(mockLoc, {
+    asked: true,
+    granted: true,
+    grantOnRequest: true,
+    position: { lat: 33.9, lng: 35.5, accuracyM: 20 },
+  });
+  jest.spyOn(Linking, 'openSettings').mockImplementation(mockOpenSettings);
   mockCampuses = { status: 'ready', campuses: [CAMPUS] };
   mockRespond = () => Promise.resolve(answer());
   takePinResult('departure');
   takePinResult('pickup');
 });
-afterEach(() => jest.useRealTimers());
+afterEach(() => {
+  jest.useRealTimers();
+  jest.restoreAllMocks();
+  mockOpenSettings.mockClear();
+});
 
 describe('the point check', () => {
   it('asks trip-quote in mode pin, and nothing but the point, 400 ms after the map rests', async () => {
@@ -226,10 +266,106 @@ describe('the link and the rest of the screen', () => {
     expect(screen.getByText(INVALID)).toBeOnTheScreen();
   });
 
-  it('keeps "Use my location" off until its flow is built (part 2b), and goes back from Back', async () => {
+  it('goes back from Back', async () => {
     await open();
-    expect(screen.getByRole('button', { name: 'Use my location' })).toBeDisabled();
     await fireEvent.press(screen.getByRole('button', { name: 'Back' }));
     expect(mockBack).toHaveBeenCalledTimes(1);
+  });
+});
+
+const USE = () => screen.getByRole('button', { name: 'Use my location' });
+const press = async (name: string) => {
+  await fireEvent.press(screen.getByRole('button', { name }));
+  await settle();
+  await settle();
+};
+
+describe('Use my location (05 §10.1; 08 L-2)', () => {
+  it('centres the map on the position the phone gives, with no prompt', async () => {
+    await open();
+    await fireEvent.press(USE());
+    await settle();
+    await settle();
+    expect(mockEaseTo).toHaveBeenCalledWith({ center: [35.5, 33.9], duration: 300 });
+    expect(screen.queryByText(/Approximate location/)).toBeNull();
+    expect(screen.queryByTestId('map-location-explainer', HIDDEN)).toBeNull();
+    expect(USE()).toBeEnabled();
+  });
+
+  it('asks the map for the position when it opens (the one explainer), and the button still works after', async () => {
+    Object.assign(mockLoc, { asked: false, granted: false });
+    await open();
+    await settle();
+    await settle();
+    expect(screen.getByTestId('map-location-explainer', HIDDEN)).toBeOnTheScreen();
+    await press('Continue');
+    await fireEvent.press(USE());
+    await settle();
+    await settle();
+    expect(mockEaseTo).toHaveBeenCalledTimes(1);
+  });
+
+  it('after a refusal at the door, a tap on the button explains again, and centres on a grant', async () => {
+    Object.assign(mockLoc, { asked: true, granted: false });
+    await open();
+    await fireEvent.press(USE());
+    await settle();
+    await press('Continue');
+    expect(mockEaseTo).toHaveBeenCalledTimes(1);
+  });
+
+  it('says when the position is only approximate, and still centres', async () => {
+    mockLoc.position = { lat: 33.9, lng: 35.5, accuracyM: 3000 };
+    await open();
+    await fireEvent.press(USE());
+    await settle();
+    await settle();
+    expect(
+      screen.getByText('Approximate location: move the pin to the exact corner.'),
+    ).toBeOnTheScreen();
+    expect(mockEaseTo).toHaveBeenCalledTimes(1);
+  });
+
+  it('a refused permission opens the S-PERM sheet with Open settings and Close, and the tools still work', async () => {
+    Object.assign(mockLoc, { granted: false, grantOnRequest: false });
+    await open();
+    await fireEvent.press(USE());
+    await settle();
+    await press('Continue');
+    expect(
+      screen.getByText(
+        'Location is off for CoUSJ. You can still tap the map or pick a common spot.',
+      ),
+    ).toBeOnTheScreen();
+    expect(mockEaseTo).not.toHaveBeenCalled();
+    await press('Open settings');
+    expect(mockOpenSettings).toHaveBeenCalledTimes(1);
+    await press('Close');
+    expect(screen.queryByText(/Location is off for CoUSJ/)).toBeNull();
+    await rested(33.9801, 35.6102);
+    await wait(400);
+    await settle();
+    expect(screen.getByText('Near Zouk Mosbeh')).toBeOnTheScreen();
+  });
+
+  it('with location services off (no position), says to turn them on', async () => {
+    mockLoc.position = null;
+    await open();
+    await fireEvent.press(USE());
+    await settle();
+    await settle();
+    expect(screen.getByText('Turn on location services')).toBeOnTheScreen();
+  });
+
+  it('never sends the position anywhere: the only call is the pin check, with the pin’s own point', async () => {
+    await open();
+    await fireEvent.press(USE());
+    await settle();
+    await settle();
+    await wait(400);
+    await settle();
+    const sent = JSON.stringify(mockCalls.map((c) => c.body));
+    expect(sent).not.toContain('33.9,');
+    expect(sent).not.toContain('accuracy');
   });
 });

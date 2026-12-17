@@ -1,16 +1,20 @@
 // M17 wired (05 M17; B27 part 2a): `app/(app)/pin.tsx?purpose&direction&campus`. The point under the fixed centre pin
 // is checked (pin-check.ts); Confirm puts the snapped point (the pin's own when the router gave none, 04 §3.7) in
 // lib/pin-result and goes back, and the point stays in memory. A link that is not whole, or a campus that is not
-// an active one, is `invalid_input`. Left for part 2b: "Use my location" (08 L-2; off here) and the tip's count.
+// an active one, is `invalid_input`.
+// Part 2b-1: "Use my location" (05 §10.1, 08 L-2): the map asks for the position once, after its explainer; the
+// button reads one foreground fix and the map centres on it. The route only hears how it went: the notice. The position is never stored, logged or sent: only the point the member
+// then confirms is checked, as for any tap. Left for part 2b-2: the `location_pin` consent on the first grant, the tip's count, the start point, Try again, returnTo.
 // The map opens on Beirut: the campuses read keeps no location.
 import { quotePin } from '@cousj/api-client';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Linking } from 'react-native';
 import { errorText, type AppError } from '../../../lib/errors';
 import { putPinResult, type PinPurpose } from '../../../lib/pin-result';
 import { getSupabase } from '../../../lib/supabase';
-import type { LatLng } from '../../../map';
+import type { LatLng, LocateOutcome } from '../../../map';
 import { useActiveCampuses } from '../../campuses';
 import { usePinCheck, type PinCheckRequest, type PinQuoter } from '../pin-check';
 import { PinPickerScreen, type PinCheck } from './PinPickerScreen';
@@ -39,6 +43,8 @@ export function PinPickerRoute() {
   const { query: campuses } = useActiveCampuses();
   const [pin, setPin] = useState<LatLng>(START);
   const [tip, setTip] = useState<'open' | 'row'>('open');
+  const [locating, setLocating] = useState(false);
+  const [notice, setNotice] = useState<'approximate' | 'off' | 'servicesOff' | null>(null);
 
   const purpose = PURPOSES.find((p) => p === one(params.purpose));
   const direction = DIRECTIONS.find((d) => d === one(params.direction));
@@ -90,6 +96,14 @@ export function PinPickerRoute() {
     router.back();
   };
 
+  const onLocated = (outcome: LocateOutcome) => {
+    setLocating(false);
+    if (outcome.kind === 'declined') return;
+    setNotice(
+      outcome.kind === 'found' ? (outcome.approximate ? 'approximate' : null) : outcome.kind,
+    );
+  };
+
   return (
     <PinPickerScreen
       purpose={purpose ?? 'departure'}
@@ -100,8 +114,16 @@ export function PinPickerRoute() {
       tip={tip}
       onDismissTip={() => setTip('row')}
       onOpenTip={() => setTip('open')}
-      locating
-      onUseMyLocation={() => undefined}
+      askLocation
+      locating={locating}
+      locationNotice={notice}
+      onUseMyLocation={() => {
+        setLocating(true);
+        setNotice(null);
+      }}
+      onLocated={onLocated}
+      onOpenSettings={() => void Linking.openSettings()}
+      onCloseNotice={() => setNotice(null)}
       onCenterChange={setPin}
       onConfirm={onConfirm}
       onBack={() => router.back()}

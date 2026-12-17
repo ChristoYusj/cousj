@@ -16,7 +16,13 @@ import { useTranslation } from 'react-i18next';
 import { StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { PinPurpose } from '../../../lib/pin-result';
-import { CousjMap, type CousjMapHandle, type LatLng, type MapUrls } from '../../../map';
+import {
+  CousjMap,
+  type CousjMapHandle,
+  type LatLng,
+  type LocateOutcome,
+  type MapUrls,
+} from '../../../map';
 import { useAppTheme } from '../../../theme/theme';
 import { ActionBar } from '../../../ui/ActionBar';
 import { AppBottomSheet, type SheetIndex } from '../../../ui/AppBottomSheet';
@@ -79,7 +85,10 @@ export interface PinPickerScreenProps {
   askLocation?: boolean;
   locating?: boolean;
   locationNotice?: LocationNotice | null;
+  /** The button was pressed; the map then reads the position and centres on it (CousjMap's `locate`). */
   onUseMyLocation: () => void;
+  /** What the read came to, for the notice (the point itself stays with the map). */
+  onLocated?: (outcome: LocateOutcome) => void;
   onOpenSettings?: () => void;
   onCloseNotice?: () => void;
   onCenterChange: (center: LatLng) => void;
@@ -143,6 +152,7 @@ export function PinPickerScreen({
   locating = false,
   locationNotice = null,
   onUseMyLocation,
+  onLocated,
   onOpenSettings,
   onCloseNotice,
   onCenterChange,
@@ -310,7 +320,10 @@ export function PinPickerScreen({
             label={t('pin.useMyLocation')}
             icon="locate"
             variant="secondary"
-            onPress={onUseMyLocation}
+            onPress={() => {
+              onUseMyLocation();
+              void map.current?.locate().then((outcome) => onLocated?.(outcome));
+            }}
             disabled={locating}
             testID="pin-use-my-location"
           />
