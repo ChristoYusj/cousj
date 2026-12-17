@@ -586,6 +586,7 @@
   "trip.cancel.reason.schedule_change": "Schedule change",
   "trip.driver.cancel": "Cancel trip",
   "trip.driver.edit": "Edit trip",
+  "tripday.tooEarly": "This opens at {{time}}.",
   "trip.edit.arriveBy": "At {{campusCode}} by",
   "trip.edit.end": "End",
   "trip.edit.leaveAt": "Leave at",
