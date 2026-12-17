@@ -21,11 +21,9 @@
    no slash, no port). The probe then reads `api.<domain>` and `idp.<domain>` from it.
 4. **The optional probes.** Add the variable `STAGING_PROBES` in `staging-probe`, a comma list of the monitors
    that exist on the host now. Leave it empty at first. The names (anything else, a typo included, fails the
-   run on purpose): `console`, `tiles`, `www`, `rest`, `realtime`, `ops-health`.
+   run on purpose): `console`, `tiles`, `www`, `ops-health`.
    - `console`, `tiles`, `www`: add the name when that site answers (the console arrives with B18c, the tiles
      with B14a, the public pages with B43).
-   - `rest` and `realtime` also need the variable `STAGING_PUBLISHABLE_KEY`: the host's
-     `SUPABASE_PUBLISHABLE_KEY`, public by design (01 §6.2), never the secret key.
    - `ops-health`: add it once the `ops-health` function is deployed (14.5) and step 2 is done.
 5. **The switch.** Last, the repository variable `STAGING_DEPLOY` is `on` (Settings, Secrets and variables,
    Actions, Variables; the same switch as `deploy-staging`). While it is not `on`, every run is skipped, which

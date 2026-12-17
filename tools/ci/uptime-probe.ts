@@ -2,13 +2,12 @@
 // hours from a GitHub runner, a second provider, and a failed run is the alert (GitHub e-mails the student).
 // Always probed: the keyless health URL `https://api.<d>/healthz` (Caddy, Envoy and Auth answer) and the identity
 // provider's discovery document. STAGING_PROBES names the others once they exist, so a service not built yet
-// cannot turn the watchdog red: console, tiles, www, rest, realtime, ops-health. Every probed host's certificate
+// cannot turn the watchdog red: console, tiles, www, ops-health (REST and Realtime are owed, see the B17 note). Every probed host's certificate
 // must have at least 14 days left. `ops-health` is read with the header `x-ops-token`; its `idle_margin` check
 // counts only on the first run of the day and on a manual run (01 §5.4.6).
-// It prints a name and a status or an error class, never a URL (the Realtime one carries the key), a header or an
-// error message. Imports node: modules only: the job installs nothing.
-// Usage (the probe step's env): STAGING_PUBLIC_DOMAIN STAGING_PROBES STAGING_PUBLISHABLE_KEY OPS_HEALTH_TOKEN
-//   EVENT_NAME  node tools/ci/uptime-probe.ts
+// It prints a name and a status or an error class, never a URL, a header or an error message. Imports node: modules only: the job installs nothing.
+// Usage (the probe step's env): STAGING_PUBLIC_DOMAIN STAGING_PROBES OPS_HEALTH_TOKEN EVENT_NAME
+//   node tools/ci/uptime-probe.ts
 import { connect } from 'node:tls';
 
 export const CERT_MIN_DAYS = 14;
@@ -17,7 +16,7 @@ const RETRY_PAUSE_MS = 10_000;
 const DAY_MS = 86_400_000;
 const FIRST_RUN_HOURS_UTC = 2;
 
-const OPTIONAL = ['console', 'tiles', 'www', 'rest', 'realtime', 'ops-health'] as const;
+const OPTIONAL = ['console', 'tiles', 'www', 'ops-health'] as const;
 type Optional = (typeof OPTIONAL)[number];
 
 /** A host name only: lowercase labels, no scheme, port, path or space; it is put into URLs. */
@@ -26,7 +25,6 @@ const DOMAIN = /^(?!-)[a-z0-9-]+(?:\.[a-z0-9-]+)+$/;
 export interface Config {
   domain: string;
   probes: Optional[];
-  publishableKey: string;
   opsToken: string;
   /** A manual run (workflow_dispatch) reads idle_margin too. */
   manual?: boolean;
@@ -38,7 +36,6 @@ export interface Monitor {
   method: 'GET' | 'HEAD';
   url: string;
   headers?: Record<string, string>;
-  websocket?: boolean;
 }
 
 export interface Deps {
@@ -46,8 +43,6 @@ export interface Deps {
   fetch: (url: string, init: RequestInit) => Promise<Response>;
   /** The certificate's `valid_to` of a host. */
   cert: (host: string) => Promise<string>;
-  /** Resolves when the WebSocket opens, rejects when it does not. */
-  websocket: (url: string) => Promise<void>;
   sleep: (ms: number) => Promise<void>;
 }
 
@@ -71,18 +66,15 @@ export function parseConfig(env: Record<string, string | undefined>): Config {
       `STAGING_PROBES names no such probe: ${unknown.join(', ')} (known: ${OPTIONAL.join(', ')})`,
     );
   const probes = OPTIONAL.filter((name) => named.includes(name));
-  const publishableKey = (env['STAGING_PUBLISHABLE_KEY'] ?? '').trim();
   const opsToken = env['OPS_HEALTH_TOKEN'] ?? '';
-  if ((probes.includes('rest') || probes.includes('realtime')) && publishableKey === '')
-    throw new Error('the rest and realtime probes need STAGING_PUBLISHABLE_KEY');
   if (probes.includes('ops-health') && opsToken === '')
     throw new Error('the ops-health probe needs OPS_HEALTH_TOKEN');
-  return { domain, probes, publishableKey, opsToken };
+  return { domain, probes, opsToken };
 }
 
 /** The monitors of 01 §14.4, in the order they print. */
 export function monitors(config: Config): Monitor[] {
-  const { domain, publishableKey, opsToken } = config;
+  const { domain, opsToken } = config;
   const api = `api.${domain}`;
   const get = (
     name: string,
@@ -100,14 +92,6 @@ export function monitors(config: Config): Monitor[] {
     console: get('console', `console.${domain}`, '/'),
     tiles: get('tiles', `tiles.${domain}`, '/style.json', { method: 'HEAD' }),
     www: get('www', `www.${domain}`, '/'),
-    rest: get('rest', api, '/rest/v1/', { headers: { apikey: publishableKey } }),
-    realtime: {
-      name: 'realtime',
-      host: api,
-      method: 'GET',
-      url: `wss://${api}/realtime/v1/websocket?apikey=${publishableKey}&vsn=1.0.0`,
-      websocket: true,
-    },
     'ops-health': get('ops-health', api, '/functions/v1/ops-health', {
       headers: { 'x-ops-token': opsToken },
     }),
@@ -150,10 +134,6 @@ const errorName = (error: unknown): string => (error instanceof Error ? error.na
 
 /** One monitor once: null when it is fine, else a short reason. */
 async function check(monitor: Monitor, config: Config, deps: Deps): Promise<string | null> {
-  if (monitor.websocket) {
-    await deps.websocket(monitor.url);
-    return null;
-  }
   const response = await deps.fetch(monitor.url, {
     method: monitor.method,
     headers: monitor.headers ?? {},
@@ -246,23 +226,6 @@ async function main(): Promise<void> {
           socket.destroy();
           reject(new Error('timeout'));
         });
-      }),
-    websocket: (url) =>
-      new Promise((resolve, reject) => {
-        const socket = new WebSocket(url);
-        const timer = setTimeout(() => {
-          socket.close();
-          reject(new Error('timeout'));
-        }, TIMEOUT_MS);
-        socket.onopen = () => {
-          clearTimeout(timer);
-          socket.close();
-          resolve();
-        };
-        socket.onerror = () => {
-          clearTimeout(timer);
-          reject(new Error('error'));
-        };
       }),
     sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
   };

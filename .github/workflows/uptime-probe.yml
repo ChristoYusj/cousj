@@ -41,12 +41,11 @@ jobs:
           node-version-file: .nvmrc
 
       # The only step that holds the token. STAGING_PROBES names the optional monitors once they exist
-      # (console, tiles, www, rest, realtime, ops-health); the key is the public publishable key (01 §6.2).
+      # (console, tiles, www, ops-health); an unknown name fails the run.
       - name: Probe every public staging host
         env:
           STAGING_PUBLIC_DOMAIN: ${{ vars.STAGING_PUBLIC_DOMAIN }}
           STAGING_PROBES: ${{ vars.STAGING_PROBES }}
-          STAGING_PUBLISHABLE_KEY: ${{ vars.STAGING_PUBLISHABLE_KEY }}
           OPS_HEALTH_TOKEN: ${{ secrets.OPS_HEALTH_TOKEN }}
           EVENT_NAME: ${{ github.event_name }}
         run: node tools/ci/uptime-probe.ts
