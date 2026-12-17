@@ -15,6 +15,8 @@ interface CardBase {
   disabled?: boolean;
   /** The pressable card's minimum height, 48 dp unless a row asks more (TripRow's 72). */
   minHeight?: number;
+  /** Outlined: a 1 dp outlineVariant border and no shadow (Home's next ride box, S0-86). */
+  outlined?: boolean;
   testID?: string;
 }
 
@@ -37,6 +39,7 @@ export function Card({
   accessibilityHint,
   disabled = false,
   minHeight,
+  outlined = false,
   testID = 'card',
 }: CardProps) {
   const theme = useAppTheme();
@@ -51,10 +54,13 @@ export function Card({
   );
   return (
     <PaperCard
-      mode="elevated"
+      mode={outlined ? 'outlined' : 'elevated'}
       testID={testID}
       // White, as every card in 07 is drawn; Paper's elevated card takes elevation.level1 (src/ui/OVERRIDES.md).
-      style={{ backgroundColor: theme.colors.surface, borderRadius: radius }}
+      style={[
+        { backgroundColor: theme.colors.surface, borderRadius: radius },
+        outlined ? { borderColor: theme.colors.outlineVariant } : null,
+      ]}
     >
       {onPress === undefined ? (
         content

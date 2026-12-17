@@ -2,7 +2,7 @@
 // Offer a ride row, each one button with its name, each at least 48 dp high.
 import { tokens } from '@cousj/design-tokens';
 import { fireEvent, screen } from '@testing-library/react-native';
-import { StyleSheet } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { renderWithI18n } from '../test/render';
 import { WhereToCard } from './WhereToCard';
 
@@ -33,5 +33,17 @@ describe('WhereToCard (M11 at rest)', () => {
     };
     expect(field.minHeight).toBe(tokens.layout.listRowOneLine);
     expect(offer.minHeight).toBeGreaterThanOrEqual(tokens.size.touchMin);
+  });
+
+  it('draws its children above the Where to? field (the attention line and the next ride, S0-86, S0-87)', async () => {
+    await renderWithI18n(
+      <WhereToCard onWhereTo={jest.fn()} onOffer={jest.fn()}>
+        <View testID="on-top" />
+      </WhereToCard>,
+    );
+    const ids = screen
+      .getAllByTestId(/^(on-top|home\.whereTo)$/)
+      .map((n) => n.props.testID as unknown);
+    expect(ids).toEqual(['on-top', 'home.whereTo']);
   });
 });

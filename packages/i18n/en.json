@@ -530,6 +530,7 @@
   "trip.card.driver.a11y_other": "{{name}}, {{count}} seats left",
   "trip.card.driver.verified.a11y_one": "{{name}}, Verified, {{count}} seat left",
   "trip.card.driver.verified.a11y_other": "{{name}}, Verified, {{count}} seats left",
+  "trip.card.driver.verifiedOnly.a11y": "{{name}}, Verified",
   "trip.card.to.a11y": "{{pickup}}, {{arrival}} at {{campus}}",
   "trip.leavesCampus": "Leaves {{campusCode}} {{time}}",
   "trip.leavesCampus.a11y": "Leaves {{campus}} at {{time}}",
