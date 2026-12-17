@@ -617,8 +617,8 @@ In every case the camera's bottom padding is the "Where to?" card's height plus 
 `app.config.ts` (from research 09 §1.4, English strings):
 ```ts
 ["expo-location", {
-  locationWhenInUsePermission:
-    "CoUSJ uses your location to show your car to your passengers during a trip, only after you tap Start trip.",
+  // no locationWhenInUsePermission: the iOS prompt text is 05 §10.1's (ios.infoPlist), which also names the pin use
+  motionUsagePermission: false,                  // no motion purpose string: the app uses no motion API
   locationAlwaysAndWhenInUsePermission: false,   // never ask for Always
   locationAlwaysPermission: false,
   isIosBackgroundLocationEnabled: false,         // no UIBackgroundModes: location (08 L-2; amended 17 Dec 2026)
