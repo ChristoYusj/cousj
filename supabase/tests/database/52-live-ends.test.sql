@@ -1,15 +1,15 @@
 -- B38a part 2 (EB2), the ends of live sharing (design 03 §3.16, §4.7 TR-3, T-START-1; 08 L-5, PT-LIVE-04, AC-09, AC-10):
 -- every stop rule ends the trip's active session with its reason, decided from the transaction's final state
 -- (the deferred triggers of private.live_ends_trip and private.live_ends_booking); a roster change, a block and the
--- kill switch end it too; start_trip sets driver_started_at once; the flag stays off (live.started and
--- B47's fourth check are EB3's).
+-- kill switch end it too; start_trip sets driver_started_at once; the flag stays off. EB3 adds live.started (a new
+-- session tells the passengers with a live seat) and B47's fourth check (a session past its expiry).
 -- LS1 is T1's active session (fixture); U-DRV drives T1, U-ACC (booking B1) holds a confirmed seat, U-CXL (B2) a
 -- cancelled one. The triggers are deferred to the commit: pg_temp.settle() fires them as the commit would, after the
 -- statement under test. Fictitious people only; everything rolls back.
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(88);
+select plan(102);
 set local search_path = "$user", public, extensions;
 
 create function pg_temp.uid(p_code text) returns uuid
@@ -327,6 +327,61 @@ select is((select count(*)::int from information_schema.columns as c
     where c.table_schema = 'public' and c.table_name = 'live_sessions'
       and (c.udt_name in ('geography', 'geometry') or c.column_name ~ '^(lat|lng|lon|coord)')), 0,
   'T-GEO-1: still no coordinate column');
+
+-- 15. live.started (03 §3.20): the passengers with a live seat are told in-app when a session starts; a repeat start
+-- returns the session and tells nobody again.
+select pg_temp.t1_running();
+select pg_temp.reset($$ update public.app_settings set value = 'true'::jsonb where key = 'features.live_location' $$);
+select pg_temp.reset($$ delete from public.live_sessions $$);
+select pg_temp.reset($$ delete from public.notifications where type = 'live.started' $$);
+select is(pg_temp.run_as('U-DRV', $$select public.start_live_session('a2800000-0000-4000-8000-000000000001')$$), 'ok', 'U-DRV starts');
+select is((select count(*)::int from public.notifications where type = 'live.started' and user_id = pg_temp.uid('U-ACC')), 1,
+  'U-ACC (a live seat) is told live.started');
+select is((select count(*)::int from public.notifications where type = 'live.started' and user_id <> pg_temp.uid('U-ACC')), 0,
+  'nobody else is');
+select is((select n.ctx from public.notifications as n where n.type = 'live.started' and n.user_id = pg_temp.uid('U-ACC')),
+  jsonb_build_object('trip_id', 'a2800000-0000-4000-8000-000000000001', 'campus_id',
+    (select t.campus_id from public.trips as t where t.id = 'a2800000-0000-4000-8000-000000000001'), 'direction',
+    (select t.direction from public.trips as t where t.id = 'a2800000-0000-4000-8000-000000000001')),
+  'the payload names the trip, campus and direction: no session id, no topic, no position');
+select is(pg_temp.run_as('U-DRV', $$select public.start_live_session('a2800000-0000-4000-8000-000000000001')$$), 'ok', 'a repeat start');
+select is((select count(*)::int from public.notifications where type = 'live.started'), 1, 'tells nobody again');
+-- A stale session (past its expiry, still open) is ended with cap by the next start, and the new session is told again. The seat is boarded by now: a boarded seat is a live seat too.
+select pg_temp.reset($$ update public.bookings set status = 'boarded' where id = 'a3300000-0000-4000-8000-000000000001' $$);
+select pg_temp.reset($$ update public.live_sessions set started_at = now() - interval '3 hours', expires_at = now() - interval '1 hour'
+  where ended_at is null $$);
+select is(pg_temp.run_as('U-DRV', $$select public.start_live_session('a2800000-0000-4000-8000-000000000001')$$), 'ok', 'a start after a stale one');
+select is((select count(*)::int from public.notifications where type = 'live.started' and user_id = pg_temp.uid('U-ACC')), 2,
+  'a new session tells again: one live.started per session, never per call');
+select is((select count(distinct n.dedupe_key)::int from public.notifications as n where n.type = 'live.started'), 2,
+  'each session has its own dedupe key');
+select is((select count(*)::int from public.notifications as n where n.type = 'live.started'
+  and n.ctx::text ~* '(session|topic|lat|lng|coord)'), 0, 'no session id, topic or coordinate in any payload');
+
+-- 16. B47's invariant (03 §6, T-INV-1): an active session past its expiry is one kind of drift, one alert to each
+-- active admin with the check and the count only.
+select pg_temp.reset($$ delete from public.notifications where type = 'staff.core_invariants_red' $$);
+select pg_temp.reset($$ update public.live_sessions set started_at = now() - interval '3 hours', expires_at = now() - interval '1 hour'
+  where trip_id = 'a2800000-0000-4000-8000-000000000001' and ended_at is null $$);
+select private.job_core_invariants(now());
+select is((select n.ctx from public.notifications as n where n.type = 'staff.core_invariants_red'
+  and n.user_id = pg_temp.uid('ADM') and n.ctx ->> 'check' = 'live_session_past_expiry'),
+  '{"check": "live_session_past_expiry", "rows": 1}'::jsonb, 'a session past its expiry is named, with the row count only');
+select pg_temp.reset($$ update public.live_sessions set ended_at = now(), end_reason = 'cap' where ended_at is null $$);
+select private.job_core_invariants(now() + interval '1 day');
+select is((select count(*)::int from public.notifications as n where n.type = 'staff.core_invariants_red'
+  and n.ctx ->> 'check' = 'live_session_past_expiry'), 1, 'an ended session is no drift: no second alert');
+-- The slack is five minutes: four minutes past is nothing, six is drift.
+select pg_temp.reset($$ delete from public.live_sessions where id <> (select s.id from public.live_sessions as s order by s.started_at desc limit 1) $$);
+select pg_temp.reset($$ update public.live_sessions set ended_at = null, end_reason = null, started_at = now() - interval '2 hours',
+  expires_at = now() - interval '4 minutes' where trip_id = 'a2800000-0000-4000-8000-000000000001' $$);
+select pg_temp.reset($$ delete from public.notifications where type = 'staff.core_invariants_red' $$);
+select private.job_core_invariants(now());
+select is((select count(*)::int from public.notifications as n where n.type = 'staff.core_invariants_red'
+  and n.ctx ->> 'check' = 'live_session_past_expiry'), 0, 'four minutes past its expiry is inside the slack');
+select private.job_core_invariants(now() + interval '2 minutes');
+select is((select count(*)::int from public.notifications as n where n.type = 'staff.core_invariants_red'
+  and n.ctx ->> 'check' = 'live_session_past_expiry'), 1, 'six minutes past is drift');
 
 select * from finish();
 rollback;
