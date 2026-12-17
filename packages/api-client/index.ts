@@ -252,3 +252,6 @@ export {
   type TripPatch,
   type UpdateTripInput,
 } from './src/my-trips.ts';
+// B30: Home's read.
+export type { DrivingOccurrence, Home, HomeOccurrence, RidingOccurrence } from '@cousj/schemas';
+export { getHome, type HomeClient } from './src/home.ts';
