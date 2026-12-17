@@ -5,8 +5,9 @@
 // error (03 §1.3), a fault on the way (`timeout`, `network`, `edge_blocked`), or the `unknown` error on a
 // malformed answer, which keeps nothing the server sent. The caller owns the time limit and passes its abort
 // signal. publishTrip sends only what the driver chose, the quote and the idempotency key: the server computes
-// the route, the stops and any price (CLAUDE.md, extra 3), and the car, the cost share, instant booking and
-// the repeat come with B57, B71, B90 and B29. The point is personal data: never log the input.
+// the route, the stops and any price (CLAUDE.md, extra 3), and the car, the cost share and instant booking
+// come with B57, B71 and B90. publishSeries (B29) sends the weekly repeat the same way: the weekday, the two
+// local times and the first date, never an instant or a date list, since the server makes the dates. The point is personal data: never log the input.
 import {
   parseCampuses,
   parseConsentRecord,
@@ -69,6 +70,23 @@ export interface PublishTripInput {
   clientRequestId: string;
 }
 
+/** The weekly repeat M16's "Every week" switch makes (03 §4.2 `p_repeat`; 05 S0-101: one weekday per series). */
+export interface PublishRepeat {
+  /** 1 = Monday … 7 = Sunday, distinct. */
+  weekdays: readonly number[];
+  /** "HH:MM", Beirut. The quote's first stop must leave at this time of day. */
+  localDepartureTime: string;
+  /** "HH:MM", Beirut: the promise of a trip to the campus; null for a trip from it. */
+  localLatestArrivalTime: string | null;
+  /** "YYYY-MM-DD", Beirut: the first date the series may run on. */
+  startsOn: string;
+}
+
+/** What M16 to M20 collected for a weekly trip: the same as a one-off's, with the repeat in place of the instants. */
+export type PublishSeriesInput = Omit<PublishTripInput, 'departureAt' | 'latestArrivalAt'> & {
+  repeat: PublishRepeat;
+};
+
 /** Publishes one one-off trip; the answer names that one trip, and no series. */
 export async function publishTrip(
   client: PublishTripClient,
@@ -97,9 +115,43 @@ export async function publishTrip(
     return trip !== null &&
       trip.seriesId === null &&
       trip.tripIds.length === 1 &&
+      trip.firstDepartureAt !== null &&
       Date.parse(trip.firstDepartureAt) === input.departureAt.getTime()
       ? trip
       : null;
+  });
+}
+
+/**
+ * Publishes a weekly trip: the series and its trips inside the horizon. The answer names a series and may hold
+ * no trip yet (it starts later, or every date is a holiday); one that names no series is not this publish's.
+ */
+export async function publishSeries(
+  client: PublishTripClient,
+  input: PublishSeriesInput,
+  signal: AbortSignal,
+): Promise<RpcResult<PublishedTrip>> {
+  const { repeat } = input;
+  const args: Functions['publish_trip']['Args'] = {
+    p_direction: input.direction,
+    p_campus_id: input.campusId,
+    p_pin_lat: input.pin.lat,
+    p_pin_lng: input.pin.lng,
+    p_pin_label: input.pin.label,
+    p_repeat: {
+      weekdays: [...repeat.weekdays],
+      local_departure_time: repeat.localDepartureTime,
+      local_latest_arrival_time: repeat.localLatestArrivalTime,
+      starts_on: repeat.startsOn,
+    },
+    p_seats: input.seats,
+    p_route_quote_id: input.routeQuoteId,
+    p_client_request_id: input.clientRequestId,
+  };
+  const answer = await client.rpc('publish_trip', args).abortSignal(signal);
+  return settle(answer, signal, (data) => {
+    const trip = parsePublishedTrip(data);
+    return trip !== null && trip.seriesId !== null ? trip : null;
   });
 }
 
