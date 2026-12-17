@@ -443,6 +443,30 @@ tables:
       resolution_reason: { select: [] }
       closed_by: { select: [] }
       updated_at: { select: [] }
+  # B40 part 1a (02 §6.7.3, §6.1.11, §12.1 MA1, §12.2 row "moderation_actions (MA1)"; 08 §6.7): drafted by Claude from those rows.
+  public.moderation_actions: # 02 §6.7.3: the target reads the actions against them, never the reason or the moderator; append-only
+    rls: required
+    rows:
+      ma1: "id = 'a4000000-0000-4000-8000-000000000001'" # MA1: MOD's 7-day suspension of U-SUS (planted)
+      ma2: "id = 'a4000000-0000-4000-8000-000000000002'" # MA2: ADM's ban of U-BAN (planted)
+    select:
+      ma1: [U-SUS] # 02 §12.2 ◐ SUS; MOD and ADM read nothing directly (DM-9: admin_* RPCs)
+      ma2: [U-BAN] # the same policy (target_user_id = the caller), applied to the banned persona's own row; 02 §12.2 lists MA1 only
+    columns: # 02 §6.7.3 Grants: (id, target_user_id, action, suspend_days, starts_at, ends_at, lifts_action_id, content_kind, user_message, created_at)
+      moderator_id: { select: [] } # the internal reason and the moderator are never shown to the member (06 R-3)
+      content_ref: { select: [] }
+      trip_id: { select: [] }
+      report_ids: { select: [] }
+      reason: { select: [] }
+      client_request_id: { select: [] }
+  private.banned_subjects: # B40 part 1a, 02 §6.1.11: system only (RLS enabled, no policy, no grants); the sign-in hook and admin_apply_sanction use it
+    rls: required
+    policies: none
+    grants: none
+    rows:
+      any_row: 'true'
+    select:
+      any_row: []
 # Realtime topics (B12; 02 §7.2, 08 §6.8): one SELECT branch per prefix in the policy realtime_select on
 # realtime.messages, and the INSERT branches of realtime_insert (live: only, B38a). `select` names who receives
 # and `insert` who may send from a client; security/matrix-coverage.ts fails when a prefix of the policies is
