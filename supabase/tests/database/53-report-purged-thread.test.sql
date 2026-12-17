@@ -95,8 +95,9 @@ select is(pg_temp.out((select v from kept)), 'ok', 'U-ACC reports U-DRV''s messa
 select is(pg_temp.out(pg_temp.msg_report('U-DRV', pg_temp.acc_msg())), 'ok', 'and U-DRV reports U-ACC''s message');
 
 -- 2. Past purge_after, not held: the thread is gone for both, so is the way to report in it.
-update public.conversations set read_only_at = now() - interval '2 days', purge_after = now() - interval '1 day'
-where id = 'a3500000-0000-4000-8000-000000000001';
+-- (The report kept in section 1 held the thread: release it, so this section is the not-held case.)
+update public.conversations set legal_hold = false, read_only_at = now() - interval '2 days',
+  purge_after = now() - interval '1 day' where id = 'a3500000-0000-4000-8000-000000000001';
 select ok(not private.report_conversation_member(pg_temp.uid('U-DRV'), 'a3500000-0000-4000-8000-000000000001')
   and not private.report_conversation_member(pg_temp.uid('U-ACC'), 'a3500000-0000-4000-8000-000000000001'),
   'past purge_after neither member is a member of C1 for a report');

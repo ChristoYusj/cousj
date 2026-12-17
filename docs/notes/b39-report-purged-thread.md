@@ -6,7 +6,9 @@ Notes as built: `private.report_conversation_member` now requires `purge_after >
 message of a purged thread answers `not_found`, the same as for a deleted message (held or not). The member and trip
 paths of `create_report` are not changed: `private.report_context` counts a conversation, in any state, as history
 between two members as before (a request, in any state, gives the same history), and a member report with the yes still
-freezes the pair's latest thread. Design 02 :359 names the helper and is not changed.
+freezes the pair's latest thread, which sets its hold even past the date (Opus critique and Round 2 both saw it; no
+leak to the members, a follow-up for the coordinator: `purge_after > now()` in the include thread picks of both
+branches). Design 02 :359 names the helper and is not changed.
 
 ## CHANGELOG
 
