@@ -7,7 +7,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(8);
+select plan(9);
 set local search_path = "$user", public, extensions;
 
 create function pg_temp.uid(p_code text) returns uuid
@@ -65,6 +65,11 @@ update public.conversations set legal_hold = false, read_only_at = now() - inter
   purge_after = now() - interval '1 day' where id = 'a3500000-0000-4000-8000-000000000001';
 select is(pg_temp.frozen(pg_temp.report('U-ACC', 'member', pg_temp.uid('U-DRV')::text, 'unsafe_driving', 'profile')),
   '(ok,,0,f)', 'a purged thread is not frozen by a member report with the yes, and not held');
+
+-- 3b. Both directions of the pair: the thread's driver reporting its passenger is not frozen or held either (the
+-- bracketed member pick, so the purge term guards both sides of the pair).
+select is(pg_temp.frozen(pg_temp.report('U-DRV', 'member', pg_temp.uid('U-ACC')::text, 'harassment', 'profile')),
+  '(ok,,0,f)', 'the driver reporting the passenger with the yes: a purged thread is not frozen, not held');
 
 -- 4. The date itself counts as purged (the chat RPCs use `purge_after <= now()`).
 update public.conversations set purge_after = now() where id = 'a3500000-0000-4000-8000-000000000001';
