@@ -11,8 +11,16 @@ describe('parseEnv: the public build-time values (05 §18.2, 01 §6.2)', () => {
     expect(parseEnv(valid, 'staging')).toEqual({
       supabaseUrl: 'https://api.cousj-staging.example.test',
       supabasePublishableKey: 'sb_publishable_0000000000000000',
-      glitchtipDsn: undefined,
     });
+  });
+
+  it('carries no crash-report DSN: the project runs no error-tracking server', () => {
+    const withOld = { ...valid, EXPO_PUBLIC_GLITCHTIP_DSN: 'https://key@glitchtip.example.test/1' };
+    expect(Object.keys(parseEnv(withOld, 'staging'))).toEqual([
+      'supabaseUrl',
+      'supabasePublishableKey',
+      'idpEndSessionUrl',
+    ]);
   });
 
   it('accepts plain HTTP to the LAN stack in the development build only (01 §5.2.4)', () => {
