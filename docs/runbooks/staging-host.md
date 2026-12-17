@@ -27,7 +27,7 @@ fail2ban chrony unattended-upgrades`, then Docker Engine and the Compose plugin 
    and one sudoers file, `sudo visudo -f /etc/sudoers.d/cousj-deploy`:
    `deploy ALL=(root) NOPASSWD: /opt/cousj/bin/deploy.sh`. The private part goes only into GitHub (B16b's
    secret names), then is deleted from the PC.
-7. **The values.** First `sudo mount -o remount,hidepid=2 /proc`: while upstream's key scripts run (a few seconds)
+7. **The values.** First `sudo mount -o remount,hidepid=2 /proc` (skip it if the bootstrap script already did): while upstream's key scripts run (a few seconds)
    a secret is on their command line, and this hides other users' processes from `/proc` until the next reboot (the
    VM has one administrator, so it is a second line only; ADR 0022). Then, from a checkout of the commit, run
    `sudo infra/scripts/env-assemble.sh` once. It writes `/opt/cousj/.env` (root-owned, mode 0600) with every name of `infra/compose/.env.example`: the plain staging
@@ -40,6 +40,8 @@ DUCKDNS_TOKEN EXPO_ACCESS_TOKEN ACME_EMAIL`. It refuses to overwrite an existing
      shown once), `EXPO_ACCESS_TOKEN` and `ACME_EMAIL` (the project account address). Later steps add theirs
      (the backup names, B17).
    - Copy every value of the file into the password manager now: nothing else keeps them.
+   - `sudo infra/scripts/preflight.sh` must print `preflight: OK` before step 8. To change a plain value later,
+     change `infra/compose/staging.plain.env` in a pull request and edit the host's file by hand to match.
 8. **The name.** From a checkout of the commit, `sudo infra/scripts/dns-update.sh` once the token is in the
    file, and again whenever the VM's address changes.
 9. **Later changes to `deploy.sh` or `lib/`** are not picked up by themselves: after one lands, repeat step 5
