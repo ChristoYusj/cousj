@@ -1361,6 +1361,12 @@ private:
     # B23 part b1, 03 §3.2 (drafted by Claude from 02 §5.1's internal-helper family): whether a date is a
     # holiday or a closure of the campus, read by the series job and cancel_trip's late rule.
     - private.is_holiday(date, uuid)
+    # B29 part 2 (P2), 03 §3.2, §6 (drafted by Claude from 03 §1.1 "Internal: other functions and pg_cron
+    # (owner)"): the occurrence's stops and route, one series' materialisation (the job's, and publish_trip's
+    # once the repeat lands) and the hourly job; the overlap is B33's private.user_has_overlap.
+    - private.copy_series_route(uuid, uuid)
+    - private.materialise_series(uuid, timestamp with time zone)
+    - private.job_materialise_series(timestamp with time zone)
     # B15 part 3a, 04 §3.4 (drafted by Claude from 02 §5.1's internal-helper family): the ETA model in SQL, read
     # by trip-quote's stored rows, publish_trip, the series job and the tests; no client calls it.
     - private.tod_factor(timestamp with time zone)
