@@ -44,6 +44,8 @@ export interface PosFields {
 
 /** A fix less accurate than this is not broadcast (04 §5.4). */
 export const MAX_BROADCAST_ACCURACY_M = 100;
+/** With the wall clock given, a fix older than this, or stamped further ahead, is dropped (a cached fix). */
+export const MAX_FIX_AGE_MS = 30_000;
 /** Where sharing began is taken only from a fix this accurate (04 §5.4's limit for arrival detection). */
 export const MAX_ORIGIN_ACCURACY_M = 50;
 /** The least time between two sends. */
@@ -113,9 +115,11 @@ export interface Throttle {
   /**
    * The fields to send for this fix, or null to send nothing. A fix the throttle lets through counts as sent:
    * a failed send is made up by the next fix that is due, at most a heartbeat later. The fields still hold the
-   * raw position: only `buildPos`'s output, rounded, may go on the wire.
+   * raw position: only `buildPos`'s output, rounded, may go on the wire. `nowMs` is the time the spacing is
+   * measured in (the fix's own); `wallMs` is the device clock, and the caller must give it: a cached fix of
+   * minutes or days ago would otherwise be taken for where sharing began (security review, round 2).
    */
-  consider(fix: Fix, nowMs: number): PosFields | null;
+  consider(fix: Fix, nowMs: number, wallMs?: number): PosFields | null;
 }
 
 /**
@@ -134,7 +138,7 @@ export function createThrottle(options: { startMaskM?: number }): Throttle {
   let lastSentPoint: Point | undefined;
 
   return {
-    consider(fix, nowMs) {
+    consider(fix, nowMs, wallMs) {
       if (
         fix.accuracy === null ||
         !Number.isFinite(fix.accuracy) ||
@@ -142,7 +146,11 @@ export function createThrottle(options: { startMaskM?: number }): Throttle {
         fix.accuracy > MAX_BROADCAST_ACCURACY_M ||
         !Number.isFinite(fix.latitude) ||
         !Number.isFinite(fix.longitude) ||
-        !Number.isFinite(nowMs)
+        Math.abs(fix.latitude) > 90 ||
+        Math.abs(fix.longitude) > 180 ||
+        (fix.latitude === 0 && fix.longitude === 0) || // the "Null Island" glitch
+        !Number.isFinite(nowMs) ||
+        (wallMs !== undefined && Math.abs(wallMs - fix.timestamp) > MAX_FIX_AGE_MS)
       ) {
         return null;
       }
@@ -170,7 +178,8 @@ export function createThrottle(options: { startMaskM?: number }): Throttle {
         lng: fix.longitude,
         acc: roundAccuracy(fix.accuracy),
       };
-      if (fix.heading !== null && fix.heading >= 0) fields.hdg = roundHeading(fix.heading);
+      if (fix.heading !== null && Number.isFinite(fix.heading) && fix.heading >= 0)
+        fields.hdg = roundHeading(fix.heading);
       return fields;
     },
   };
