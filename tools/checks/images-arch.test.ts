@@ -172,12 +172,38 @@ describe('checkImages (a fake registry)', () => {
   it('fails closed when the registry cannot be reached or answers an error', async () => {
     const images = lockImages(lock(both)).images;
     const down: Fetch = () => Promise.reject(new Error('connection reset'));
-    expect((await checkImages(images, down)).findings).toEqual([
+    expect((await checkImages(images, down, 0)).findings).toEqual([
       expect.stringContaining('connection reset'),
     ]);
     expect((await checkImages(images, registry(new Map()))).findings).toEqual([
       expect.stringContaining('404'),
     ]);
+  });
+
+  it('waits out a busy registry (429) and then reads the index', async () => {
+    const images = lockImages(lock(both)).images;
+    let calls = 0;
+    const busy: Fetch = () => {
+      calls += 1;
+      return Promise.resolve(
+        calls < 3 ? new Response('', { status: 429 }) : new Response(both, { status: 200 }),
+      );
+    };
+    expect((await checkImages(images, busy, 0)).findings).toEqual([]);
+    expect(calls).toBe(3);
+    const alwaysBusy: Fetch = () => Promise.resolve(new Response('', { status: 429 }));
+    expect((await checkImages(images, alwaysBusy, 0)).findings).toEqual([
+      expect.stringContaining('429'),
+    ]);
+  });
+
+  it("hashes the registry's bytes, not decoded text (a BOM still hashes to its digest)", async () => {
+    const bytes = new Uint8Array([0xef, 0xbb, 0xbf, ...new TextEncoder().encode(both)]);
+    const digest = `sha256:${createHash('sha256').update(bytes).digest('hex')}`;
+    const images = lockImages(`img/app:v1@${digest}`).images;
+    const fetchBytes: Fetch = () => Promise.resolve(new Response(bytes, { status: 200 }));
+    const result = await checkImages(images, fetchBytes, 0);
+    expect(result.findings.filter((f) => f.includes('does not hash'))).toEqual([]);
   });
 
   it('asks Docker Hub images of the mirror and others of their own registry', async () => {

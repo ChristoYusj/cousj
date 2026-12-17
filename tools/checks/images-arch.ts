@@ -23,7 +23,9 @@ const ACCEPT = [
   'application/vnd.oci.image.manifest.v1+json',
   'application/vnd.docker.distribution.manifest.v2+json',
 ].join(', ');
-const ATTEMPTS = 3;
+// A busy registry or mirror answers 429 now and then: wait it out (1 s, 2 s, 3 s, 4 s) before failing.
+const ATTEMPTS = 5;
+const BACKOFF_MS = 1000;
 const TIMEOUT_MS = 30_000;
 
 export type Fetch = (url: string, init?: RequestInit) => Promise<Response>;
@@ -152,7 +154,11 @@ function challenge(header: string): Map<string, string> {
 }
 
 /** The index body of one image: an anonymous GET, answering a bearer challenge from the registry itself. */
-async function fetchBody(image: LockImage, fetchImpl: Fetch): Promise<string> {
+async function fetchBody(
+  image: LockImage,
+  fetchImpl: Fetch,
+  backoffMs: number,
+): Promise<Uint8Array> {
   const url = manifestUrl(image);
   const host = new URL(url).hostname;
   const headers: Record<string, string> = { accept: ACCEPT };
@@ -184,7 +190,7 @@ async function fetchBody(image: LockImage, fetchImpl: Fetch): Promise<string> {
           signal: AbortSignal.timeout(TIMEOUT_MS),
         });
       }
-      if (response.ok) return await response.text();
+      if (response.ok) return new Uint8Array(await response.arrayBuffer());
       last = `HTTP ${String(response.status)}`;
       // A missing or forbidden digest will not appear on a retry; a busy registry may answer next time.
       if (response.status !== 429 && response.status < 500) break;
@@ -192,7 +198,7 @@ async function fetchBody(image: LockImage, fetchImpl: Fetch): Promise<string> {
       last = error instanceof Error ? error.message : String(error);
       if (last.includes('token server')) break;
     }
-    if (attempt < ATTEMPTS) await sleep(500 * attempt);
+    if (attempt < ATTEMPTS) await sleep(backoffMs * attempt);
   }
   throw new Error(last);
 }
@@ -200,13 +206,14 @@ async function fetchBody(image: LockImage, fetchImpl: Fetch): Promise<string> {
 export async function checkImages(
   images: LockImage[],
   fetchImpl: Fetch,
+  backoffMs: number = BACKOFF_MS,
 ): Promise<{ rows: Row[]; findings: string[] }> {
   const rows: Row[] = [];
   const findings: string[] = [];
   for (const image of images) {
-    let body: string;
+    let body: Uint8Array;
     try {
-      body = await fetchBody(image, fetchImpl);
+      body = await fetchBody(image, fetchImpl, backoffMs);
     } catch (error) {
       const reason = error instanceof Error ? error.message : String(error);
       findings.push(`${image.ref}: could not read the index from ${image.registry}: ${reason}`);
@@ -219,7 +226,7 @@ export async function checkImages(
       );
       continue;
     }
-    const result = platformsOf(body);
+    const result = platformsOf(new TextDecoder().decode(body));
     rows.push({ ref: image.ref, registry: image.registry, platforms: result.platforms });
     findings.push(...archFindings(image.ref, result));
   }
