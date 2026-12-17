@@ -2087,6 +2087,94 @@ entries:
     retention_job: 'private.job_privacy_retention, its location sub-step (08 §20.7; B43): the row deleted 30 days after ended_at'
     on_account_deletion: 'deleted with the account (cascade; the series is ended first, 03 §3.18)'
     tag: Core
+  - table: public.trip_series_exceptions
+    column: id
+    purpose: 'the exception id (02 §6.3.2)'
+    sensitivity: M
+    source: system
+    visible_to: [self (the driver), 'standing passengers (B37)']
+    legal_basis: membership
+    retention: 'deleted 12 months after its date, or with the history at 12 months (02 §6.3.2, §10)'
+    retention_job: 'private.job_retention_reference (02 §10; with the retention jobs, B43)'
+    on_account_deletion: 'deleted with the series (cascade); created_by set null'
+    tag: Core
+  - table: public.trip_series_exceptions
+    column: series_id
+    purpose: 'the series the date belongs to'
+    sensitivity: M
+    source: system
+    visible_to: [self (the driver), 'standing passengers (B37)']
+    legal_basis: membership
+    retention: 'deleted 12 months after its date, or with the history at 12 months (02 §6.3.2, §10)'
+    retention_job: 'private.job_retention_reference (02 §10; with the retention jobs, B43)'
+    on_account_deletion: 'deleted with the series (cascade); created_by set null'
+    tag: Core
+  - table: public.trip_series_exceptions
+    column: local_date
+    purpose: 'the Beirut date skipped or overridden'
+    sensitivity: P
+    source: member
+    visible_to: [self (the driver), 'standing passengers (B37)']
+    legal_basis: membership
+    retention: 'deleted 12 months after its date, or with the history at 12 months (02 §6.3.2, §10)'
+    retention_job: 'private.job_retention_reference (02 §10; with the retention jobs, B43)'
+    on_account_deletion: 'deleted with the series (cascade); created_by set null'
+    tag: Core
+  - table: public.trip_series_exceptions
+    column: kind
+    purpose: 'skip, holiday_skip, holiday_override or conflict_skip (02 §6.3.2)'
+    sensitivity: P
+    source: system
+    visible_to: [self (the driver), 'standing passengers (B37)']
+    legal_basis: membership
+    retention: 'deleted 12 months after its date, or with the history at 12 months (02 §6.3.2, §10)'
+    retention_job: 'private.job_retention_reference (02 §10; with the retention jobs, B43)'
+    on_account_deletion: 'deleted with the series (cascade); created_by set null'
+    tag: Core
+  - table: public.trip_series_exceptions
+    column: created_by
+    purpose: 'the member who asked for it; null is the system'
+    sensitivity: M
+    source: system
+    visible_to: [self (the driver), 'standing passengers (B37)']
+    legal_basis: membership
+    retention: 'deleted 12 months after its date, or with the history at 12 months (02 §6.3.2, §10)'
+    retention_job: 'private.job_retention_reference (02 §10; with the retention jobs, B43)'
+    on_account_deletion: 'deleted with the series (cascade); created_by set null'
+    tag: Core
+  - table: public.trip_series_exceptions
+    column: created_at
+    purpose: 'when the exception was recorded'
+    sensitivity: M
+    source: system
+    visible_to: [self (the driver), 'standing passengers (B37)']
+    legal_basis: membership
+    retention: 'deleted 12 months after its date, or with the history at 12 months (02 §6.3.2, §10)'
+    retention_job: 'private.job_retention_reference (02 §10; with the retention jobs, B43)'
+    on_account_deletion: 'deleted with the series (cascade); created_by set null'
+    tag: Core
+  - table: public.trips
+    column: series_id
+    purpose: 'the series the occurrence was made from; null for a one-off or once the series is deleted'
+    sensitivity: M
+    source: system
+    visible_to: [self (the driver), 'linked members (B31, B33)']
+    legal_basis: membership
+    retention: 'with the trip; the row stays for Impact USJ after the 12-month pseudonymisation (02 §6.3.3)'
+    retention_job: none
+    on_account_deletion: 'kept (future trips cancelled first, 03 §3.18; past ones pseudonymised, 08 §20.4)'
+    tag: Core
+  - table: public.trips
+    column: detached
+    purpose: 'whether the occurrence was edited on its own, so series edits skip it'
+    sensitivity: M
+    source: system
+    visible_to: [self (the driver), 'linked members (B31, B33)']
+    legal_basis: membership
+    retention: 'with the trip; the row stays for Impact USJ after the 12-month pseudonymisation (02 §6.3.3)'
+    retention_job: none
+    on_account_deletion: 'kept (future trips cancelled first, 03 §3.18; past ones pseudonymised, 08 §20.4)'
+    tag: Core
   - table: public.trips
     column: id
     purpose: the trip occurrence id (02 §6.3.3)

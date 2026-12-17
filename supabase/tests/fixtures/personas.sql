@@ -318,6 +318,11 @@ select 'a2900000-0000-4000-8000-000000000001', p.user_id, c.id, 'to_campus', 'SR
   20300, 1320
 from tests.personas as p join public.campuses as c on c.code = 'CST' where p.code = 'U-DRV';
 
+-- B29 part 1b (02 §6.3.2, §12.1): S1's skipped date, written by U-DRV (a fixed date, so no instant makes it stale).
+insert into public.trip_series_exceptions (series_id, local_date, kind, created_by)
+select 'a2900000-0000-4000-8000-000000000001', '2027-07-05', 'skip', p.user_id
+from tests.personas as p where p.code = 'U-DRV';
+
 -- B15 slice (02 §6.4.2): Q0, U-DRV's publish quote from the Kaslik corner to CST, 10 minutes valid. Written as
 -- the owner, as svc.store_route_quote would write it; nobody but the server reads it. It is for the departure
 -- the publish tests send, in three days at 07:30 Beirut time: publish_trip refuses a quote made for another
