@@ -25,6 +25,8 @@ export interface NextStop {
   stop: DayStop;
   /** The seat the two buttons act on; null when there is none. */
   bookingId: string | null;
+  /** Who that seat is for: the full name and the mark (CLAUDE.md); null with no seat or when the server shows none. */
+  rider: { name: string; verified: boolean } | null;
   here: DayButton;
   absent: DayButton;
   /** When « Absent » opens, for its "Absent · 07:46" label. */
@@ -103,6 +105,13 @@ export function driverDay(trip: DriverTrip, now: Date): DriverDay {
       : {
           stop: first.row,
           bookingId: seat?.bookingId ?? null,
+          rider:
+            seat?.rider == null
+              ? null
+              : {
+                  name: `${seat.rider.firstName} ${seat.rider.lastName}`,
+                  verified: seat.rider.verified,
+                },
           here:
             seat === undefined || seat.status !== 'confirmed'
               ? 'none'
