@@ -2,6 +2,11 @@
 
 B35/B39 follow-up (audit finding M1): a thread past its purge date is hidden from both members, held or not.
 
+Notes as built: design 02 §5.3's SQL sketch (about :386) and the §5.4 row for `rls_conversation_member` (:398) omit
+the purge test, while 02's own comment ("not purged yet"), 08 §6.4 (2) and BUILD-STEPS :643 require it; the code follows
+the higher text and 02 is to be aligned in a design pass. On a purged thread, `send_message` (a replay or a write) now
+answers `not_found`, since the thread is hidden.
+
 ## CHANGELOG
 
 ### Fixed
