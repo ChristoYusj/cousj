@@ -58,7 +58,8 @@ export function DecidePanel({ d }: { d: DisputeDetail }) {
   const [done, setDone] = useState(false);
   // True from the click to the answer: the mutation's own pending flag reaches the screen a tick later.
   const inFlight = useRef(false);
-  const [reference] = useState(() => crypto.randomUUID().slice(0, 8));
+  // The reference of an unknown error is the start of the request id, so support can find the server's row.
+  const [reference, setReference] = useState('');
 
   const decisions = decisionsFor(d.subject);
   const ends = decision === null ? [] : bookingEndsFor(d.subject, decision);
@@ -66,6 +67,7 @@ export function DecidePanel({ d }: { d: DisputeDetail }) {
     ends.length === 1 ? (ends[0] ?? null) : end !== null && ends.includes(end) ? end : null;
 
   const decide = useMutation({
+    onMutate: (result: ReasonResult) => setReference(result.clientRequestId.slice(0, 8)),
     mutationFn: async (result: ReasonResult) => {
       if (decision === null || chosenEnd === null) throw new DecisionFailed('invalid_input');
       const answer = await adminResolveDispute(
@@ -83,6 +85,15 @@ export function DecidePanel({ d }: { d: DisputeDetail }) {
       );
       if (answer.error !== null) throw new DecisionFailed(answer.error.code);
       return answer.data;
+    },
+    // The contest changed under the moderator (another decision, a mark moved): read it again, or every retry
+    // would repeat the refusal from the marks it was opened with. The dialog and its text stay.
+    onError: async (error) => {
+      if (
+        error instanceof DecisionFailed &&
+        (error.message === 'invalid_state' || error.message === 'invalid_input')
+      )
+        await queryClient.invalidateQueries({ queryKey: ['contest', d.id] });
     },
     onSuccess: async () => {
       setDone(true);

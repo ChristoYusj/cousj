@@ -66,7 +66,8 @@ export function ContestDetailPage() {
       {t('console.contests.back')}
     </Link>
   );
-  if (!valid || query.isError) {
+  // A failed re-read keeps the contest already shown (and the open dialog with its text): only a failed first read is an error page.
+  if (!valid || (query.isError && query.data === undefined)) {
     const code = !valid
       ? 'not_found'
       : query.error instanceof ReadFailed
@@ -79,7 +80,7 @@ export function ContestDetailPage() {
       </div>
     );
   }
-  if (query.isPending) return <p role="status">{t('console.contests.loading')}</p>;
+  if (query.data === undefined) return <p role="status">{t('console.contests.loading')}</p>;
   return <Detail d={query.data} now={now} back={back} />;
 }
 
