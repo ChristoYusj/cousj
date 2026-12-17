@@ -2609,6 +2609,192 @@ entries:
     retention_job: 'private.job_privacy_retention, its route_quotes sub-step (03 §6; B43): older than 1 day'
     on_account_deletion: 'purged within 1 day (02 gives requested_by no FK)'
     tag: Core
+  # B32 part 1a (02 §6.4.1; 08 §6.3, V-3, §20.4): a passenger's request pin, L (the point and its label) + M; the owner
+  # reads it, matching drivers find it only as an area (part 2, S0-96); deleted 7 days after its time (B43).
+  - table: public.passenger_requests
+    column: id
+    purpose: 'the pin id (02 §6.4.1)'
+    sensitivity: M
+    source: system
+    visible_to: [self (the passenger)]
+    legal_basis: membership
+    retention: '7 days after the needed time (02 §6.4.1, 08 §20.4)'
+    retention_job: 'private.job_privacy_retention, its pins sub-step (08 §20.7; B43)'
+    on_account_deletion: delete
+    tag: Core
+  - table: public.passenger_requests
+    column: passenger_id
+    purpose: 'the member who posted the pin'
+    sensitivity: M
+    source: system
+    visible_to: [self (the passenger)]
+    legal_basis: membership
+    retention: '7 days after the needed time (02 §6.4.1, 08 §20.4)'
+    retention_job: 'private.job_privacy_retention, its pins sub-step (08 §20.7; B43)'
+    on_account_deletion: delete
+    tag: Core
+  - table: public.passenger_requests
+    column: campus_id
+    purpose: 'the one campus the pin is for (DL-18)'
+    sensitivity: M
+    source: member
+    visible_to:
+      [self (the passenger), matching drivers through search_passenger_requests (B32 part 2)]
+    legal_basis: membership
+    retention: '7 days after the needed time (02 §6.4.1, 08 §20.4)'
+    retention_job: 'private.job_privacy_retention, its pins sub-step (08 §20.7; B43)'
+    on_account_deletion: delete
+    tag: Core
+  - table: public.passenger_requests
+    column: direction
+    purpose: 'to the campus or from it'
+    sensitivity: M
+    source: member
+    visible_to:
+      [self (the passenger), matching drivers through search_passenger_requests (B32 part 2)]
+    legal_basis: membership
+    retention: '7 days after the needed time (02 §6.4.1, 08 §20.4)'
+    retention_job: 'private.job_privacy_retention, its pins sub-step (08 §20.7; B43)'
+    on_account_deletion: delete
+    tag: Core
+  - table: public.passenger_requests
+    column: pin
+    purpose: 'the pickup point (to a campus) or drop-off point (from one); drivers see it only as an area until the passenger accepts their invite (08 V-3, S0-96)'
+    sensitivity: L
+    source: member
+    visible_to:
+      [self (the passenger), through its own RPCs; never a driver before acceptance (S0-96)]
+    legal_basis: membership
+    retention: '7 days after the needed time (02 §6.4.1, 08 §20.4)'
+    retention_job: 'private.job_privacy_retention, its pins sub-step (08 §20.7; B43)'
+    on_account_deletion: delete
+    tag: Core
+  - table: public.passenger_requests
+    column: pin_label
+    purpose: "the pin's place name as the member typed or picked it"
+    sensitivity: L
+    source: member
+    visible_to:
+      [self (the passenger), through its own RPCs; never a driver before acceptance (S0-96)]
+    legal_basis: membership
+    retention: '7 days after the needed time (02 §6.4.1, 08 §20.4)'
+    retention_job: 'private.job_privacy_retention, its pins sub-step (08 §20.7; B43)'
+    on_account_deletion: delete
+    tag: Core
+  - table: public.passenger_requests
+    column: time_kind
+    purpose: 'arrive_by to a campus, depart_at from one'
+    sensitivity: M
+    source: derived
+    visible_to: [self (the passenger)]
+    legal_basis: membership
+    retention: '7 days after the needed time (02 §6.4.1, 08 §20.4)'
+    retention_job: 'private.job_privacy_retention, its pins sub-step (08 §20.7; B43)'
+    on_account_deletion: delete
+    tag: Core
+  - table: public.passenger_requests
+    column: local_date
+    purpose: 'the Beirut day the ride is needed'
+    sensitivity: M
+    source: member
+    visible_to:
+      [self (the passenger), matching drivers through search_passenger_requests (B32 part 2)]
+    legal_basis: membership
+    retention: '7 days after the needed time (02 §6.4.1, 08 §20.4)'
+    retention_job: 'private.job_privacy_retention, its pins sub-step (08 §20.7; B43)'
+    on_account_deletion: delete
+    tag: Core
+  - table: public.passenger_requests
+    column: local_time
+    purpose: 'the Beirut wall-clock time needed'
+    sensitivity: M
+    source: member
+    visible_to:
+      [self (the passenger), matching drivers through search_passenger_requests (B32 part 2)]
+    legal_basis: membership
+    retention: '7 days after the needed time (02 §6.4.1, 08 §20.4)'
+    retention_job: 'private.job_privacy_retention, its pins sub-step (08 §20.7; B43)'
+    on_account_deletion: delete
+    tag: Core
+  - table: public.passenger_requests
+    column: needed_at
+    purpose: 'the needed time as an instant (03 §1.5)'
+    sensitivity: M
+    source: derived
+    visible_to:
+      [self (the passenger), matching drivers through search_passenger_requests (B32 part 2)]
+    legal_basis: membership
+    retention: '7 days after the needed time (02 §6.4.1, 08 §20.4)'
+    retention_job: 'private.job_privacy_retention, its pins sub-step (08 §20.7; B43)'
+    on_account_deletion: delete
+    tag: Core
+  - table: public.passenger_requests
+    column: note
+    purpose: 'the optional note to drivers, plain text'
+    sensitivity: M
+    source: member
+    visible_to:
+      [self (the passenger), matching drivers through search_passenger_requests (B32 part 2)]
+    legal_basis: membership
+    retention: '7 days after the needed time (02 §6.4.1, 08 §20.4)'
+    retention_job: 'private.job_privacy_retention, its pins sub-step (08 §20.7; B43)'
+    on_account_deletion: delete
+    tag: Core
+  - table: public.passenger_requests
+    column: status
+    purpose: 'open, matched, cancelled or expired (03 §3.3)'
+    sensitivity: M
+    source: system
+    visible_to: [self (the passenger)]
+    legal_basis: membership
+    retention: '7 days after the needed time (02 §6.4.1, 08 §20.4)'
+    retention_job: 'private.job_privacy_retention, its pins sub-step (08 §20.7; B43)'
+    on_account_deletion: delete
+    tag: Core
+  - table: public.passenger_requests
+    column: matched_booking_id
+    purpose: 'the booking that matched the pin (from B32 part 3)'
+    sensitivity: M
+    source: system
+    visible_to: [self (the passenger)]
+    legal_basis: membership
+    retention: '7 days after the needed time (02 §6.4.1, 08 §20.4)'
+    retention_job: 'private.job_privacy_retention, its pins sub-step (08 §20.7; B43)'
+    on_account_deletion: delete
+    tag: Core
+  - table: public.passenger_requests
+    column: expires_at
+    purpose: 'the invite cut-off, 15 min before the needed time (DL-11)'
+    sensitivity: M
+    source: derived
+    visible_to: [self (the passenger)]
+    legal_basis: membership
+    retention: '7 days after the needed time (02 §6.4.1, 08 §20.4)'
+    retention_job: 'private.job_privacy_retention, its pins sub-step (08 §20.7; B43)'
+    on_account_deletion: delete
+    tag: Core
+  - table: public.passenger_requests
+    column: created_at
+    purpose: 'when the pin was posted'
+    sensitivity: M
+    source: system
+    visible_to: [self (the passenger)]
+    legal_basis: membership
+    retention: '7 days after the needed time (02 §6.4.1, 08 §20.4)'
+    retention_job: 'private.job_privacy_retention, its pins sub-step (08 §20.7; B43)'
+    on_account_deletion: delete
+    tag: Core
+  - table: public.passenger_requests
+    column: updated_at
+    purpose: 'when the row last changed'
+    sensitivity: M
+    source: system
+    visible_to: [self (the passenger)]
+    legal_basis: membership
+    retention: '7 days after the needed time (02 §6.4.1, 08 §20.4)'
+    retention_job: 'private.job_privacy_retention, its pins sub-step (08 §20.7; B43)'
+    on_account_deletion: delete
+    tag: Core
   # B31 part 1a (02 §6.4.3, §10.1; 08 §20.4): the pre-acceptance exchange, L (the pickup) + M; the two members only.
   # The driver reads the exact pickup, label and note before accepting: suggested, waits for the student (doc item 20).
   - table: public.ride_requests
