@@ -18,6 +18,6 @@ The three timer and service pairs the host installs itself (B16b, part 2).
 
 ## decisions-log
 
-| Date            | Id   | Decision                                                                                                                                                                                                                                            | Recorded in full |
-| --------------- | ---- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------- |
-| Thu 17 Dec 2026 | B16b | Decided by Claude (technical): the backup timer is `*-*-* 00:30:00 UTC` (02:30 in Beirut) with `Persistent=true`; the drill runs the 1st of each month at 05:00 UTC, after the longest nightly run (3 h); each service is a hardened root one-shot. |                  |
+| Date            | Id   | Decision                                                                                                                                                                                                                                                                            | Recorded in full |
+| --------------- | ---- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------- |
+| Thu 17 Dec 2026 | B16b | Decided by Claude (technical): the backup timer is `*-*-* 00:30:00 UTC` (02:30 in Beirut in winter, 03:30 in summer time) with `Persistent=true`; the drill runs the 1st of each month at 05:00 UTC, after the longest nightly run (3 h); each service is a hardened root one-shot. |                  |

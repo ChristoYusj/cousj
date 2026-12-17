@@ -1,7 +1,7 @@
 # The monthly restore drill (infra/scripts/restore-drill.sh; design 01 §13): restores the latest backup into a scratch database.
 [Unit]
 Description=CoUSJ: restore drill into a scratch database
-After=network-online.target docker.service
+After=network-online.target docker.service cousj-backup.service
 Wants=network-online.target
 
 [Service]

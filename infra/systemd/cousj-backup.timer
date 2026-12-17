@@ -1,4 +1,4 @@
-# 00:30 UTC every night (02:30 in Beirut); a run missed while the host was off starts at the next boot.
+# 00:30 UTC every night (02:30 in Beirut in winter, 03:30 in summer time); a run missed while the host was off starts at the next boot.
 [Unit]
 Description=CoUSJ: nightly backup at 00:30 UTC
 

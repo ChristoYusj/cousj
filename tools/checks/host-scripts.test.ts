@@ -1120,6 +1120,10 @@ describe('infra/systemd: the timers and services (01 §6.3; B16b)', () => {
     expect(unit('cousj-backup.timer')).toMatch(/^Persistent=true$/m);
     expect(unit('cousj-backup.service')).toMatch(/^TimeoutStartSec=3h$/m);
     expect(unit('cousj-restore-drill.timer')).toMatch(/^OnCalendar=\*-\*-01 05:00:00 UTC$/m);
+    expect(unit('cousj-restore-drill.timer')).toMatch(/^Persistent=true$/m);
+    expect(unit('cousj-dns-update.timer')).toMatch(/^OnBootSec=2min$/m);
+    // After a long downtime both persistent timers fire at boot: the drill must wait for the backup.
+    expect(unit('cousj-restore-drill.service')).toMatch(/^After=.*\bcousj-backup\.service\b/m);
   });
 
   it('runs each script from /opt/cousj/bin as a root one-shot with no token on a command line', () => {
@@ -1128,6 +1132,8 @@ describe('infra/systemd: the timers and services (01 §6.3; B16b)', () => {
       expect(text).toMatch(/^Type=oneshot$/m);
       expect(text).toMatch(new RegExp(`^ExecStart=/opt/cousj/bin/${name}\\.sh$`, 'm'));
       expect(text).toMatch(/^NoNewPrivileges=true$/m);
+      expect(text).toMatch(/^PrivateTmp=true$/m);
+      expect(text).toMatch(/^ProtectHome=true$/m);
       expect(text).not.toMatch(/TOKEN|PASSWORD|KEY/);
       expect(unit(`cousj-${name}.timer`)).toMatch(/^WantedBy=timers\.target$/m);
     }
