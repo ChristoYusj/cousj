@@ -386,15 +386,8 @@ describe('our own Semgrep rules (08 §15.3, 06 R-2)', () => {
       '--metrics=off',
       '--disable-version-check',
       '--json',
-      '--output',
-      '/out/semgrep-test.json',
     ]);
-    const args = dockerTestRunArgs(
-      '/home/runner/work/cousj/',
-      '/tmp/x',
-      image,
-      'cousj-semgrep-test-9',
-    );
+    const args = dockerTestRunArgs('/home/runner/work/cousj/', image, 'cousj-semgrep-test-9');
     expect(args).toContain('--network=none');
     expect(args).toContain('--name=cousj-semgrep-test-9');
     expect(args).toContain('--volume=/home/runner/work/cousj:/src:ro');

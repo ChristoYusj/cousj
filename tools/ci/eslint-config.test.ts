@@ -380,6 +380,12 @@ describe('the console rules (design 06 R-2, R-5, R-6; 09 §2.6; B18)', () => {
     expect(await findings(code)).toEqual([expect.stringMatching(/right-to-left/)]);
   });
 
+  it('reports a class constant that holds a cva or cn call once, not twice', async () => {
+    expect(await findings("const buttonClasses = cva('flex ml-2');")).toHaveLength(1);
+    expect(await findings("const rowClass = cn('flex', 'pr-2');")).toHaveLength(1);
+    expect(await findings("const p = { className: cn('mr-2') };")).toHaveLength(1);
+  });
+
   it('accepts logical classes in cva, cn and class constants, and words that are not classes', async () => {
     expect(
       await findings(
