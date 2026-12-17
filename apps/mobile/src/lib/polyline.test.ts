@@ -19,6 +19,14 @@ describe('decodePolyline', () => {
     expect(decodePolyline('_p~iF~ps|U_ulL')).toEqual([{ lat: 38.5, lng: -120.2 }]);
   });
 
+  it('drops a tail cut inside a number as well', () => {
+    expect(decodePolyline('_p~iF~ps|U_ul')).toEqual([{ lat: 38.5, lng: -120.2 }]);
+  });
+
+  it('answers null for a number longer than any coordinate can be', () => {
+    expect(decodePolyline('~~~~~~~~~??')).toBeNull();
+  });
+
   it('answers null for a character outside the alphabet', () => {
     expect(decodePolyline('_p~iF ~ps|U')).toBeNull();
   });

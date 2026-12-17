@@ -4,6 +4,8 @@ import type { LatLng } from '../map/CousjMap';
 const OFFSET = 63;
 const CONTINUE = 0x20;
 const MASK = 0x1f;
+// A coordinate's zigzag number fits in 28 bits at 1e5 (360 degrees); a longer run would wrap the shift.
+const MAX_SHIFT = 30;
 
 /**
  * The points of an encoded polyline, or null when the text holds a character outside the format. A tail that
@@ -22,6 +24,7 @@ export function decodePolyline(text: string): LatLng[] | null {
       const byte = text.charCodeAt(at) - OFFSET;
       at += 1;
       if (byte < 0 || byte > 0x3f) throw new RangeError('polyline');
+      if (shift > MAX_SHIFT) throw new RangeError('polyline');
       result |= (byte & MASK) << shift;
       shift += 5;
       if ((byte & CONTINUE) === 0) return result & 1 ? ~(result >> 1) : result >> 1;
