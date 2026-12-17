@@ -1803,6 +1803,20 @@ export type Database = {
         Args: { p_booking_id: string; p_client_event_id: string; p_client_ts?: string };
         Returns: Json;
       };
+      create_passenger_request: {
+        Args: {
+          p_campus_id: string;
+          p_client_request_id?: string;
+          p_direction: string;
+          p_local_date: string;
+          p_local_time: string;
+          p_note?: string;
+          p_pin_label: string;
+          p_pin_lat: number;
+          p_pin_lng: number;
+        };
+        Returns: Json;
+      };
       create_report: {
         Args: {
           p_category: string;

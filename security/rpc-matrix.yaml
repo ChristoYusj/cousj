@@ -539,6 +539,26 @@ rpcs:
     rules:
       not_pending: invalid_state
       unknown_request: not_found
+  # B32 part 1b, B (03 §3.3 PR-1; 05 M24): posting a pin, proven by supabase/tests/database/40-passenger-pins.test.sql.
+  # Drafted by Claude from 03 §4.4's create row (an active member); an inactive member gets account_inactive, as the
+  # request RPCs.
+  create_passenger_request: # 03 PR-1: an active member posts a pin to CST, arrive by 08:00 in two days
+    call: "public.create_passenger_request('to_campus', (select id from public.campuses where code = 'CST'), 33.9235, 35.5951, 'Jal el Dib roundabout', ((now() at time zone 'Asia/Beirut')::date + 2), time '08:00')"
+    allow: [U-DRV, U-ACC, U-REQ, U-INV, U-PIN, U-UNR, U-BLK, U-PAST, U-CXL, MOD, ADM]
+    deny:
+      anon: '42501'
+      U-NEW: account_inactive
+      U-SUS: account_inactive
+      U-BAN: account_inactive
+      svc: '42501'
+    others: account_inactive
+    rules:
+      an_inactive_or_missing_campus: not_found
+      a_pin_under_1_or_over_100_km: pin_out_of_area
+      a_needed_time_past_or_after_the_horizon: horizon_exceeded
+      a_needed_time_within_15_min: too_late
+      a_live_seat_for_the_same_need: booking_conflict # same direction and Beirut date, ±30 min, any campus (DL-18)
+      a_sixth_open_pin_or_the_daily_cap: rate_limited
   # B31 part 1c (02 §7.1; 05 M29, M13's requests boxes): the request reads, proven by
   # supabase/tests/database/25-request-reads.test.sql. An inactive member gets account_inactive (suggested; waits for
   # the student, doc item 20 (d)); the history shows the other member's name for 7 days (doc item 20 (c), waiting).
