@@ -141,11 +141,11 @@ select is((pg_temp.t1('U-ACC') #>> '{ok,route}'),
 insert into public.blocks (blocker_id, blocked_id) values (pg_temp.uid('U-ACC'), pg_temp.uid('U-PIN'));
 select is((select row(r #> '{ok,co_riders}', jsonb_array_length(r #> '{ok,stops}'),
     jsonb_path_exists(r -> 'ok', '$.stops[*] ? (@.label == "Jounieh highway exit")'))::text
-    from (select pg_temp.t1('U-ACC') as r) as x), '([],3,f)', 'across a block: no co-rider and no stop of theirs');
+    from (select pg_temp.t1('U-ACC') as r) as x), '([],3,f)', 'T-BLK-02: across a block: no co-rider and no stop of theirs');
 select is((pg_temp.t1('U-ACC') #> '{ok,route}'), 'null'::jsonb,
-  'and no route, which would trace their exact pickup (DM-7; review round 1)');
+  'T-BLK-02: and no route, which would trace their exact pickup (DM-7; review round 1)');
 select is((select row(r #> '{ok,co_riders}', jsonb_array_length(r #> '{ok,stops}'), r #> '{ok,route}')::text
-    from (select pg_temp.t1('U-PIN') as r) as x), '([],3,null)', 'either way');
+    from (select pg_temp.t1('U-PIN') as r) as x), '([],3,null)', 'T-BLK-02: either way');
 delete from public.blocks where blocker_id = pg_temp.uid('U-ACC') and blocked_id = pg_temp.uid('U-PIN');
 update public.profile_private set account_status = 'suspended', suspended_until = now() + interval '1 day'
 where user_id = pg_temp.uid('U-PIN');
