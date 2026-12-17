@@ -30,8 +30,7 @@ fail2ban chrony unattended-upgrades`, then Docker Engine and the Compose plugin 
 7. **The values.** First `sudo mount -o remount,hidepid=2 /proc`: while upstream's key scripts run (a few seconds)
    a secret is on their command line, and this hides other users' processes from `/proc` until the next reboot (the
    VM has one administrator, so it is a second line only; ADR 0022). Then, from a checkout of the commit, run
-   `sudo infra/scripts/env-assemble.sh` once. It writes
-   `/opt/cousj/.env` (root-owned, mode 0600) with every name of `infra/compose/.env.example`: the plain staging
+   `sudo infra/scripts/env-assemble.sh` once. It writes `/opt/cousj/.env` (root-owned, mode 0600) with every name of `infra/compose/.env.example`: the plain staging
    values of `infra/compose/staging.plain.env`, fresh random secrets, and the Supabase key set (upstream's
    `utils/generate-keys.sh` and `utils/add-new-auth-keys.sh`, run in a scratch folder with the pinned node image
    and no network, then deleted). It prints no value, only `filled N names; type these 3 by hand:
