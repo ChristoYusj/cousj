@@ -420,6 +420,8 @@
   "request.detail.invitesYou": "invites you",
   "request.detail.lateRisk": "{{minutes}} min after your promise ({{time}})",
   "request.detail.note": "\"{{note}}\"",
+  "request.detail.quoting": "Working out your detour",
+  "request.detail.stale": "This trip changed while you were looking. Here is the latest version.",
   "request.detail.title": "{{name}} asks for a seat",
   "request.detail.title_verified": "{{name}}, Verified, asks for a seat",
   "request.detail.title.invite.a11y": "{{name}} invites you",
