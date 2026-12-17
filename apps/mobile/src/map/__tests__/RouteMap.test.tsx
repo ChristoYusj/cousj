@@ -87,16 +87,17 @@ describe('RouteMap', () => {
     ]);
   });
 
-  it('draws a route cut in pieces as one line per piece, and frames them all (JD1)', async () => {
+  it('draws a route cut in pieces as one line per piece (JD1)', async () => {
+    const parts = [
+      [KASLIK, ZOUK],
+      [JDEIDEH, CST],
+    ];
     await renderWithI18n(
       <RouteMap
         urls={URLS}
         locationPorts={NEVER_ASKED}
         route={null}
-        routeParts={[
-          [KASLIK, ZOUK],
-          [JDEIDEH, CST],
-        ]}
+        routeParts={parts}
         campus={{ at: CST, code: 'CST' }}
       />,
     );

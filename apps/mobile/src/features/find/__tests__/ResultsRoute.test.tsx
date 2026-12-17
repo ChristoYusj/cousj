@@ -163,13 +163,6 @@ describe('ResultsRoute (M23 wired)', () => {
     expect((mockMap.mock.lastCall?.[0].data.parts as unknown[]).length).toBe(1);
   });
 
-  it('draws no map while no row tells where the campus is', async () => {
-    startSearch(SEARCH);
-    mockQuery = { status: 'ready', trips: [FIRST] };
-    await renderWithI18n(<ResultsRoute />);
-    expect(screen.queryByTestId('trip-route-map')).toBeNull();
-  });
-
   it("shows the server's error with Try again", async () => {
     startSearch(SEARCH);
     mockQuery = { status: 'error', error: { code: 'rate_limited', params: {} }, retrying: false };

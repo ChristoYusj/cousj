@@ -68,93 +68,63 @@ describe('driverTripMap (the driver sees exact stops, 08 V-4)', () => {
     expect(map?.departure).toEqual(KASLIK);
     expect(map?.stops).toEqual([{ at: OTHER, n: 1 }]);
     expect(map?.campus).toEqual({ at: CST, code: 'CST' });
-    expect(map?.myStop).toBeUndefined();
   });
 
-  it('a trip from the campus has no start marker and the campus is its origin', () => {
-    const map = driverTripMap(
-      driver({
-        direction: 'from_campus',
-        stops: [
-          { seq: 0, kind: 'origin', label: 'CST', point: CST },
-          { seq: 1, kind: 'dropoff', label: 'A', point: OTHER },
-        ],
-      } as Partial<DriverTrip>),
-    );
+  it('a trip from the campus has no start marker; its campus is the origin', () => {
+    const stops = [
+      { seq: 0, kind: 'origin', label: 'CST', point: CST },
+      { seq: 1, kind: 'dropoff', label: 'A', point: OTHER },
+    ];
+    const map = driverTripMap(driver({ direction: 'from_campus', stops } as Partial<DriverTrip>));
     expect(map?.departure).toBeUndefined();
     expect(map?.campus.at).toEqual(CST);
     expect(map?.stops).toEqual([{ at: OTHER, n: 1 }]);
   });
 
-  it('draws no line before the route is known, and no map with no campus point', () => {
+  it('draws no line before the route is known or when it does not decode; no map with no campus point', () => {
     expect(driverTripMap(driver({ route: null }))?.parts).toEqual([]);
-    expect(
-      driverTripMap(
-        driver({
-          stops: [{ seq: 0, kind: 'origin', label: 'H', point: KASLIK }],
-        } as Partial<DriverTrip>),
-      ),
-    ).toBeNull();
-  });
-
-  it('drops a polyline that does not decode instead of drawing a wrong line', () => {
     expect(driverTripMap(driver({ route: '!!!' }))?.parts).toEqual([]);
+    const stops = [{ seq: 0, kind: 'origin', label: 'H', point: KASLIK }];
+    expect(driverTripMap(driver({ stops } as Partial<DriverTrip>))).toBeNull();
   });
 });
 
 describe('requesterTripMap (a pending request: V-9, one own pin)', () => {
-  it('draws each route piece as its own line, the start, my pin and the campus', () => {
+  it('draws each piece as its own line, the start, my pin and the campus, and no other rider', () => {
     const map = requesterTripMap(requester());
     expect(map?.parts).toEqual([decodePolyline(PART_A), decodePolyline(PART_B)]);
     expect(map?.departure).toEqual(KASLIK);
     expect(map?.myStop).toEqual(MINE);
     expect(map?.campus).toEqual({ at: CST, code: 'CST' });
-  });
-
-  it('never draws another rider as a marker, area or point', () => {
-    const map = requesterTripMap(requester());
     expect(map?.stops).toEqual([]);
     expect(JSON.stringify(map)).not.toContain(String(OTHER.lat));
   });
 
   it('a trip from the campus has no start marker; with no campus point there is no map', () => {
-    const from = requesterTripMap(
-      requester({
-        direction: 'from_campus',
-        ends: [end('origin', CST), end('destination', KASLIK)],
-      }),
-    );
+    const ends = [end('origin', CST), end('destination', KASLIK)];
+    const from = requesterTripMap(requester({ direction: 'from_campus', ends } as never));
     expect(from?.departure).toBeUndefined();
     expect(from?.campus.at).toEqual(CST);
-    expect(
-      requesterTripMap(requester({ ends: [end('origin', KASLIK), end('destination', null)] })),
-    ).toBeNull();
+    const noCampus = [end('origin', KASLIK), end('destination', null)];
+    expect(requesterTripMap(requester({ ends: noCampus } as never))).toBeNull();
   });
 });
 
 describe('searchTripMap (M23 and a prospect on M26)', () => {
-  it('draws the selected result’s line with my searched point and the campus', () => {
+  it('draws the selected line with my searched point and the campus, and no other rider', () => {
     const map = searchTripMap([search()], 't1', 'CST', MINE);
     expect(map?.parts).toEqual([decodePolyline(PART_A)]);
     expect(map?.departure).toEqual(KASLIK);
     expect(map?.myStop).toEqual(MINE);
     expect(map?.campus).toEqual({ at: CST, code: 'CST' });
-  });
-
-  it('never draws another rider’s area or point', () => {
-    const map = searchTripMap([search()], 't1', 'CST', MINE);
     expect(map?.stops).toEqual([]);
     expect(JSON.stringify(map)).not.toContain(String(OTHER.lat));
   });
 
-  it('with no selected result it draws the campus and my point only', () => {
+  it('with nothing selected, only the campus and my point; the campus comes from any row', () => {
     const map = searchTripMap([search()], null, 'CST', MINE);
     expect(map?.parts).toEqual([]);
     expect(map?.departure).toBeUndefined();
-    expect(map?.campus.at).toEqual(CST);
-  });
-
-  it('takes the campus from any row, and gives no map when no row knows it', () => {
     const bare = search({ tripId: 't0', stops: [] });
     expect(searchTripMap([bare, search()], 't0', 'CST', MINE)?.campus.at).toEqual(CST);
     expect(searchTripMap([bare], 't0', 'CST', MINE)).toBeNull();

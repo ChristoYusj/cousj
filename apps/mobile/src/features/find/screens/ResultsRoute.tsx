@@ -55,8 +55,7 @@ function Results({ search }: { search: FindSearch }) {
     state = { status: 'ready', results };
   }
 
-  // The map behind the results (JD1): the best match's line (the first row shown) with my searched point; the
-  // campus alone, with my point, when no row is shown. One row's campus point serves for all.
+  // The map behind the results (JD1): the best match's line (the first row shown) and my searched point.
   const trips = query.status === 'ready' ? query.trips : null;
   const map = useMemo(
     () =>

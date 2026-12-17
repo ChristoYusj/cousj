@@ -1,8 +1,7 @@
-// What M26's and M23's map draws (05 §4.9, M26, M23; 08 V-4, V-9; JD1), from the trip the screen already holds,
-// as plain data for TripRouteMap. Pure. The driver sees every stop that has a point, numbered. Anyone else
-// (a pending request, a prospect from M23) sees the route, the trip's start, the campus and their own pin only:
-// another rider's stop reaches them as an area (V-9) or as nothing, and RouteMap draws no area, so it is never
-// a marker. A route piece that does not decode is left out, never drawn wrong. A coordinate is never logged.
+// What M26's and M23's map draws (05 §4.9, M26, M23; 08 V-4, V-9; JD1), as plain data for TripRouteMap. Pure.
+// The driver sees every stop that has a point, numbered. A pending request or a prospect sees the route, the
+// start, the campus and their own pin only: another rider's stop is an area (V-9) and RouteMap draws none. A
+// route piece that does not decode is left out, never drawn wrong.
 import type { DriverTrip, RequesterTrip, SearchTrip } from '@cousj/api-client';
 import { decodePolyline } from '../lib/polyline';
 import type { LatLng } from './CousjMap';
@@ -83,8 +82,7 @@ export function requesterTripMap(page: RequesterTrip): TripMapData | null {
 
 /**
  * M23's rows, or one row for a prospect on M26: the selected row's route and start, my searched point, and the
- * campus, which any row tells (the list has no campus point of its own). With nothing selected only the campus
- * and my point are drawn. Null when no row gives the campus point.
+ * campus (any row tells it). With nothing selected, only those two. Null when no row gives the campus.
  */
 export function searchTripMap(
   trips: readonly SearchTrip[],
