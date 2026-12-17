@@ -131,7 +131,8 @@ begin
       detail = json_build_object('field', 'user_id', 'rule', 'required')::text, hint = 'errors.invalid_input';
   end if;
   v_months := (private.setting('reliability.window') #>> '{}')::integer;
-  v_since := now() - make_interval(months => v_months);
+  -- Calendar months in Beirut time, never the session zone (CLAUDE.md; review round 3).
+  v_since := ((now() at time zone 'Asia/Beirut') - make_interval(months => v_months)) at time zone 'Asia/Beirut';
 
   select jsonb_build_object(
       'user_id', p.id,

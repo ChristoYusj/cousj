@@ -6,7 +6,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(84);
+select plan(92);
 set local search_path = "$user", public, extensions;
 
 create function pg_temp.uid(p_code text) returns uuid
@@ -245,6 +245,32 @@ select is(pg_temp.detail('MOD', 'U-DRV') #> '{blocks,system_cancellations}', '1'
   'a block''s system cancellation counts for the blocker, and never says who was blocked');
 select ok(not exists (select 1 from pg_temp.keys(pg_temp.detail('ADM', 'U-DRV')) as k where k in ('blocked_id', 'blocked', 'booking_id', 'trip_id')),
   'no blocked member, no trip');
+
+-- 9b. Review round 3: the cases the first fixtures left weak.
+insert into public.reliability_events (user_id, role, kind, trip_id, status, created_at)
+values (pg_temp.uid('U-NEW'), 'driver', 'no_show', 'a2800000-0000-4000-8000-000000000001', 'confirmed', now() - interval '13 months');
+select is(pg_temp.detail('MOD', 'U-NEW') #> '{reliability,no_shows}', '0'::jsonb, 'a no-show older than the window is not counted');
+select is(set_config('timezone', 'Pacific/Kiritimati', true), 'Pacific/Kiritimati', 'the session zone is changed') ;
+select is(pg_temp.detail('MOD', 'U-NEW') #> '{reliability,no_shows}', '0'::jsonb, 'and the window does not move with the session zone');
+select set_config('timezone', 'UTC', true);
+update public.profiles set created_at = timestamptz '2026-11-30 22:30:00+00' where id = pg_temp.uid('U-REQ');
+select is(pg_temp.detail('MOD', 'U-REQ') ->> 'member_since', '2026-12-01', 'member since is the Beirut date');
+select is(pg_temp.search('ADM', 'name', 'jad tannous') -> 'rows' -> 0 ->> 'member_since', '2026-12', 'and the Beirut month in a row');
+update public.attestations set withdrawn_at = now() where user_id = pg_temp.uid('U-ACC') and kind = 'age_18_plus';
+select is(pg_temp.detail('MOD', 'U-ACC') #> '{attestations,age_18_plus}', 'null'::jsonb, 'a withdrawn attestation is not shown');
+insert into public.consents (user_id, purpose, action, text_version, created_at)
+values (pg_temp.uid('U-DRV'), 'charter', 'grant', 'charter@v9', now() + interval '1 minute');
+select is(pg_temp.detail('MOD', 'U-DRV') #>> '{attestations,charter,version}', 'charter@v9', 'the latest charter grant is shown');
+insert into auth.users (id, email, raw_app_meta_data) values
+  ('b4100000-0000-4000-8000-0000000000a1', 'zed1@net.demo.usj.test', '{}'),
+  ('b4100000-0000-4000-8000-0000000000a2', 'zed2@net.demo.usj.test', '{}');
+insert into public.profiles (id, first_name, last_name) values
+  ('b4100000-0000-4000-8000-0000000000a1', 'Zedxxxxxxx', 'Qqqq'),
+  ('b4100000-0000-4000-8000-0000000000a2', 'Zed', 'Zz');
+insert into public.profile_private (user_id) values
+  ('b4100000-0000-4000-8000-0000000000a1'), ('b4100000-0000-4000-8000-0000000000a2');
+select is(pg_temp.search('ADM', 'name', 'zed') -> 'rows' -> 0 ->> 'display_name', 'Zed Zz',
+  'the closest name comes first (similarity), not the smallest id');
 
 -- 10. The audit of the detail, the errors and the callers.
 select lives_ok($$ select set_config('cousj.before_view', (select count(*)::text from private.audit_log where action = 'user.view'), true) $$,
