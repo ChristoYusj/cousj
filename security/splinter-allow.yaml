@@ -134,6 +134,12 @@ allow:
     cache_key: authenticated_security_definer_function_executable_public_acknowledge_trip_change_p_booking_id uuid, p_edit_seq integer
     reason: by design (05 M32 "Keep my seat"; 02 DM-1), the passenger marks a change seen on their own confirmed booking through this SECURITY DEFINER RPC since bookings has no client write; anyone else not_found, also across a block, proved by 38-trip-edits and the generated matrix (B36)
   - name: authenticated_security_definer_function_executable
+    cache_key: authenticated_security_definer_function_executable_public_start_live_session_p_trip_id uuid
+    reason: by design (03 §1.1, §3.16, §4.7; 02 §6.10.1, DM-1), the driver opens the live session of their own started trip through this SECURITY DEFINER RPC since live_sessions has no client write; the caller is an active auth.uid() and the trip's driver, else not_found, with the kill switch on and a current live_location consent, proved by 48-live-sessions and the generated matrix (B38a)
+  - name: authenticated_security_definer_function_executable
+    cache_key: authenticated_security_definer_function_executable_public_stop_live_session_p_session_id uuid, p_reason text
+    reason: by design (03 §1.1, §3.16, §4.7; 02 §6.10.1, DM-1), the driver ends their own session with last_dropoff through this SECURITY DEFINER RPC since live_sessions has no client write; the caller is an active auth.uid() and the session's driver, else not_found, and no seat may still be live, proved by 48-live-sessions and the generated matrix (B38a)
+  - name: authenticated_security_definer_function_executable
     cache_key: authenticated_security_definer_function_executable_public_start_trip_p_trip_id uuid
     reason: by design (03 §1.1, §3.1 TR-3, §4.7; 02 DM-1), the driver starts their own trip through this SECURITY DEFINER RPC since trips has no client write; the caller is an active auth.uid() and the trip's driver, else not_found, from T−boarding_lead with a live seat, proved by 38-trip-day-start and the generated matrix (B38)
   - name: authenticated_security_definer_function_executable

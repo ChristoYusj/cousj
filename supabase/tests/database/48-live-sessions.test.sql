@@ -5,7 +5,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(86);
+select plan(89);
 set local search_path = "$user", public, extensions;
 
 -- Runs one statement as a persona and keeps its effects. Returns the jsonb it gives, or '<SQLSTATE>:<message>' with
@@ -236,9 +236,9 @@ select is(pg_temp.active(), 1::bigint, 'one active session');
 
 -- expires_at is capped at 2 h after the start when the arrival is further away.
 select pg_temp.reset($$ update public.live_sessions set ended_at = now(), end_reason = 'trip_completed' where ended_at is null $$);
-select pg_temp.t1_running(interval '5 hours');
+select pg_temp.t1_running(interval '2 hours');
 select is((select (pg_temp.call_as('U-DRV', $$select public.start_live_session('a2800000-0000-4000-8000-000000000001')$$)::jsonb)->>'expires_at')::timestamptz,
-  now() + interval '2 hours', 'expires_at: capped at 2 h');
+  now() + interval '2 hours', 'expires_at: capped at 2 h (arrival + 30 min is 2.5 h)');
 
 -- Once the sharing window (the arrival + 30 min) has passed there is nothing to start.
 select pg_temp.reset($$ update public.live_sessions set ended_at = now(), end_reason = 'trip_completed' where ended_at is null $$);
@@ -259,8 +259,8 @@ select is((select (pg_temp.call_as('U-DRV', $$select public.start_live_session('
 create temp table cur as select s.id from public.live_sessions as s where s.ended_at is null;
 select is(pg_temp.call_as('U-DRV', format($$select public.stop_live_session(%L, 'last_dropoff')$$, (select id from cur))),
   'PT409:invalid_state', 'a live seat (B1 confirmed) remains: invalid_state');
-select is(pg_temp.detail_as('U-DRV', format($$select public.stop_live_session(%L, 'last_dropoff')$$, (select id from cur)))->>'state',
-  'confirmed', 'with the state of the blocking seat');
+select is(pg_temp.detail_as('U-DRV', format($$select public.stop_live_session(%L, 'last_dropoff')$$, (select id from cur)))->>'field',
+  'seats', 'naming the seats');
 select is(pg_temp.call_as(c, format($$select public.stop_live_session(%L, %L)$$, (select id from cur), r)),
   'PT400:invalid_input', r || ' is refused (' || c || ')')
 from (values ('U-DRV', 'driver_stop'), ('U-DRV', 'app_closed'), ('U-DRV', 'cap'), ('U-DRV', 'trip_completed'),
