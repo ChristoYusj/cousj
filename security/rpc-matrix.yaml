@@ -550,6 +550,41 @@ rpcs:
   # B33 part 2b (03 §1.3, §1.4, §3.4 RQ-2, §3.5 BK-1, §3.7, §4.5; 02 §6.4.5): the driver accepts a pending request
   # with its insert quote. The rules rows are proven by supabase/tests/database/28-accept.test.sql. Who may call it:
   # suggested; waits for the student (doc item 21).
+  # B32 part 1b, A (03 §3.3 PR-3; 02 §7.1; 05 M13): the owner's reads and removal of its pins, proven by
+  # supabase/tests/database/40-passenger-pin-reads.test.sql. Drafted by Claude from 03 §4.4's cancel row (its owner)
+  # and 02 §7.1's reads; an inactive member gets account_inactive, as the request reads.
+  cancel_passenger_request: # 03 PR-3: the owner of an open pin (R2 is U-PIN's)
+    call: "public.cancel_passenger_request('a3200000-0000-4000-8000-000000000002')"
+    allow: [U-PIN]
+    deny:
+      anon: '42501'
+      U-NEW: account_inactive
+      U-SUS: account_inactive
+      U-BAN: account_inactive
+      svc: '42501'
+    others: not_found # never reveals the pin
+    rules:
+      not_open: invalid_state
+  get_passenger_request: # 05 M13: one of the caller's pins
+    call: "public.get_passenger_request('a3200000-0000-4000-8000-000000000002')"
+    allow: [U-PIN]
+    deny:
+      anon: '42501'
+      U-NEW: account_inactive
+      U-SUS: account_inactive
+      U-BAN: account_inactive
+      svc: '42501'
+    others: not_found # no staff bypass (DM-9)
+  list_my_passenger_requests: # 05 M13 Sent: the caller's open pins
+    call: 'public.list_my_passenger_requests()'
+    allow: [U-DRV, U-ACC, U-REQ, U-INV, U-PIN, U-UNR, U-BLK, U-PAST, U-CXL, MOD, ADM]
+    deny:
+      anon: '42501'
+      U-NEW: account_inactive
+      U-SUS: account_inactive
+      U-BAN: account_inactive
+      svc: '42501'
+    others: account_inactive
   accept_ride_request: # 03 §4.5: the counterpart of a request, its trip's driver (an invite's passenger with B32)
     call: "public.accept_ride_request('a3100000-0000-4000-8000-000000000001', 'a1500000-0000-4000-8000-000000000002')"
     allow: [U-DRV] # RQ1 with Q1 (suggested; waits for the student, doc item 21)
@@ -1242,6 +1277,7 @@ private:
     # B31 part 1c (02 §7.1 person fields; drafted by Claude): the person and the trip card the request reads share.
     - private.person(uuid, uuid)
     - private.request_trip(uuid)
+    - private.passenger_request_json(passenger_requests) # B32 part 1b, A: the owner's view of its pin
     # B31 part 1d (03 §3.4 RQ-5, §6 trip-tick; drafted by Claude from 03 §1.1 "Internal: other functions and pg_cron
     # (owner)"): the request expiry and the minute tick that runs it.
     - private.job_expire_requests(timestamp with time zone)
