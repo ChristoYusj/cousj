@@ -121,6 +121,7 @@ rpcs:
     others: forbidden
     rules:
       unknown_report: not_found
+      caller_is_a_party: not_found # the reporter, the target, the driver or a passenger of the trip (06 R-11)
     audit: report.view
   # B13a (03 §1.1, §3.20, §4.1, §4.13; 08 §6.3, §14): drafted by Claude from those rows (the student delegated
   # these technical cells, Fri 13 Nov 2026). The rules rows are proven by the hand-written
@@ -1551,6 +1552,7 @@ private:
     # snapshot's trip block with role labels, the trip-report link, and the frozen-evidence trigger.
     - private.report_trip_block(uuid)
     - private.trip_reportable(uuid, uuid)
+    - private.is_report_party(uuid, uuid, uuid, uuid) # B40 part 1b, 06 R-11: the reporter, the target, the driver or a passenger of the trip
     - private.report_context(uuid, uuid)
     - private.report_conversation_member(uuid, uuid)
     # B39 follow-ups, 03 §4.9 (drafted by Claude): may a member report (onboarded, active or suspended).

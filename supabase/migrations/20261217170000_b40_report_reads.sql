@@ -25,6 +25,20 @@ as $$
   }'::jsonb
 $$;
 
+-- 06 R-11, §5.3: a party to a report is its reporter, its target, the driver of its trip or a passenger of that trip.
+-- A party never reads it through the console (the queue leaves it out, the detail says not_found, so it does not even
+-- say the report exists). Decided by Claude: not_found rather than the involved_party of the actions (part 2), which
+-- is no error code yet and would confirm that the report exists.
+create function private.is_report_party(p_actor uuid, p_reporter uuid, p_target uuid, p_trip uuid) returns boolean
+language sql stable security definer set search_path = ''
+as $$
+  select coalesce(p_actor is not null and (
+    p_actor = p_reporter or p_actor = p_target
+    or exists (select 1 from public.trips as t where t.id = p_trip and t.driver_id = p_actor)
+    or exists (select 1 from public.bookings as b where b.trip_id = p_trip and b.passenger_id = p_actor)), false)
+$$;
+revoke all on function private.is_report_party(uuid, uuid, uuid, uuid) from public, anon, authenticated, service_role;
+
 -- 06 §9.3 Queue: the filter is an object with status (an array of report_status, default open, in_review and
 -- escalated: 02's enum carries escalation as a state), escalated (yes, no, any), category, source, assigned (me,
 -- unassigned, any). An unknown key or value is refused, never ignored. Escalated first, then oldest first; the cursor
@@ -146,6 +160,7 @@ begin
     left join public.profiles as rp on rp.id = r.reporter_id
     left join public.profiles as a on a.id = r.assigned_to
     where r.status = any (v_statuses)
+      and not private.is_report_party(v_actor, r.reporter_id, r.target_user_id, r.trip_id)
       and (v_escalated = 'any' or (v_escalated = 'yes') = (r.status = 'escalated'))
       and (v_category is null or r.category = v_category)
       and (v_source is null or r.source = v_source)
@@ -173,7 +188,7 @@ comment on function public.admin_list_reports(jsonb, text, integer) is
 
 -- 06 §9.3 Detail, 03 §3.17: one report with its evidence snapshot as filed (the frozen copy, 08 §13.2: never the live
 -- messages, which are a separate audited RPC, part 2) and the Target history and Related blocks. Every call writes one
--- report.view audit row. The conversation is a boolean; its id is not shown. No e-mail. The reason and the moderator
+-- report.view audit row; a party to the report (private.is_report_party) gets not_found and no audit row. The conversation is a boolean; its id is not shown. No e-mail. The reason and the moderator
 -- of a past sanction are not in the history.
 create function public.admin_get_report(p_report_id uuid) returns jsonb
 language plpgsql security definer set search_path = ''
@@ -183,7 +198,7 @@ declare
   v_report public.reports;
 begin
   select r.* into v_report from public.reports as r where r.id = p_report_id;
-  if not found then
+  if not found or private.is_report_party(v_actor, v_report.reporter_id, v_report.target_user_id, v_report.trip_id) then
     perform private.not_found('report_id');
   end if;
   perform private.audit(v_actor, 'report.view', 'report', v_report.id::text);
@@ -204,6 +219,9 @@ begin
       'account_status', (select pp.account_status from public.profile_private as pp where pp.user_id = v_report.target_user_id),
       'reports_received_12m', (select count(*) from public.reports as o
                                where o.target_user_id = v_report.target_user_id and o.created_at > now() - interval '12 months'),
+      -- 03 DL-9: the trips and seats the target's blocks cancelled, from the staff-only block.system_cancel rows.
+      'blocking_cancellations', (select count(*) from private.audit_log as a
+                                 where a.action = 'block.system_cancel' and a.actor_id = v_report.target_user_id),
       'sanctions', coalesce((
         select jsonb_agg(jsonb_build_object('action', s.action, 'suspend_days', s.suspend_days, 'starts_at', s.starts_at,
           'ends_at', s.ends_at, 'lifted', exists (select 1 from public.moderation_actions as l where l.lifts_action_id = s.id))
@@ -223,4 +241,4 @@ $$;
 revoke all on function public.admin_get_report(uuid) from public, anon, service_role;
 grant execute on function public.admin_get_report(uuid) to authenticated;
 comment on function public.admin_get_report(uuid) is
-  'One report with its frozen evidence snapshot and the target''s history (06 §9.3): moderator or admin with MFA; every call is audited report.view.';
+  'One report with its frozen evidence snapshot and the target''s history (06 §9.3): moderator or admin with MFA; every call is audited report.view; a party to the report gets not_found.';

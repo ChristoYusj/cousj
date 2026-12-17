@@ -6,7 +6,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(55);
+select plan(56);
 set local search_path = "$user", public, extensions;
 
 create function pg_temp.uid(p_code text) returns uuid
@@ -208,7 +208,7 @@ select is(pg_temp.run_as('MOD', $$select public.admin_get_report('a3900000-0000-
   'not_found', 'and of a report the moderator filed');
 select is(pg_temp.views('a3900000-0000-4000-8000-0000000000e1') + pg_temp.views('a3900000-0000-4000-8000-0000000000e2'),
   0::bigint, 'and no audit row is written for either');
-select is(pg_temp.run_as('ADM', $$select public.admin_get_report('a3900000-0000-4000-8000-0000000000e1') ->> 'id'$$),
+select is(pg_temp.run_as('ADM', $$select public.admin_get_report('a3900000-0000-4000-8000-0000000000e1') -> 'id'$$),
   '"a3900000-0000-4000-8000-0000000000e1"'::jsonb, 'an admin who is no party reads it');
 -- The helper: the reporter, the target, the trip's driver and a passenger of the trip are parties.
 select is(private.is_report_party(pg_temp.uid('U-DRV'), null, null, 'a2800000-0000-4000-8000-000000000001'), true,
