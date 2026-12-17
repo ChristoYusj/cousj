@@ -136,6 +136,7 @@ Caddyfile template variables, the EAS build profiles and the `features.*` defaul
 | `EDGE_RATE_AUTH_PER_MIN` | — |
 | `EDGE_RATE_REALTIME_PER_MIN` | new WebSocket connections per client IP a minute on /realtime/v1 (Caddy, B16a) |
 | `EDGE_RATE_API_PER_MIN` | — |
+| `CSP_UPGRADE` | read by sites/console.caddy, but the edge container is never given it (compose leaves it out), so staging and production keep upgrade-insecure-requests (06 §6.2); only the local :8088 run sets it, to empty |
 
 ## `infra/watchdog/.env.example`
 

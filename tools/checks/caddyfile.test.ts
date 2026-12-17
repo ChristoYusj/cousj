@@ -2,11 +2,14 @@
 // validates the syntax (`caddy validate`, run in the PR); these tests pin what a later edit must not lose.
 import { describe, expect, it } from 'vitest';
 import { services } from './compose-guard.ts';
-import { read } from './lib/repo.ts';
+import { read, walk } from './lib/repo.ts';
 
 const caddyfile = read('infra/caddy/Caddyfile.tmpl');
 const idpOn = read('infra/caddy/sites/idp.on.caddy');
 const idpOff = read('infra/caddy/sites/idp.off.caddy');
+// Every file the edge imports from infra/caddy/sites (mounted at /etc/caddy/sites): idp.*.caddy and, since
+// B18b part 3, console.caddy, the console site body that tools/checks/console-site.test.ts pins.
+const sites = walk('infra/caddy/sites').filter((path) => path.endsWith('.caddy'));
 const code = (text: string): string =>
   text
     .split('\n')
@@ -156,19 +159,27 @@ describe('the api site (01 §7.2)', () => {
 
 describe('the console site (06 §6.2)', () => {
   const console = site(code(caddyfile), 'console');
-  const csp = /Content-Security-Policy "([^"]*)"/.exec(console)?.[1] ?? '';
 
-  it('sends a CSP with no inline script, no eval, no WebSocket and no framing', () => {
-    expect(csp).toContain("script-src 'self'");
-    expect(csp).toContain("frame-ancestors 'none'");
-    expect(csp).toContain("object-src 'none'");
-    expect(csp).not.toMatch(/unsafe-inline|unsafe-eval|wss:/);
-    expect(csp).toContain('connect-src https://api.{$PUBLIC_BASE_DOMAIN};');
+  it('imports the shared site body with the API origin as its one argument (B18b part 3)', () => {
+    // One body for staging, production and the local prod-like run, so their headers never drift.
+    expect(console).toMatch(
+      /^\s*import sites\/console\.caddy https:\/\/api\.\{\$PUBLIC_BASE_DOMAIN\}$/m,
+    );
+    expect(code(read('infra/caddy/sites/console.caddy'))).not.toMatch(/\{args\[[1-9]/);
   });
 
-  it('is not indexed and sends HSTS', () => {
-    expect(console).toContain('X-Robots-Tag "noindex, nofollow"');
-    expect(console).toContain('Strict-Transport-Security');
+  it('adds nothing of its own but the access log: no second header, root or file server', () => {
+    expect(console).not.toMatch(/header|Content-Security-Policy|root|file_server|templates/);
+    expect(console.split('\n').filter((line) => /^\s*import /.test(line))).toHaveLength(2);
+  });
+
+  it('keeps upgrade-insecure-requests: the edge container is never given CSP_UPGRADE (06 §6.2)', () => {
+    // CSP_UPGRADE is set to empty only for plain-HTTP localhost (console-local.Caddyfile); an empty value
+    // in the edge's environment would drop the upgrade, so the name must never reach it.
+    const compose = read('infra/compose/docker-compose.cousj.yml');
+    const caddy = compose.slice(compose.indexOf('\n  caddy:'), compose.indexOf('\n  keycloak:'));
+    expect(compose).not.toContain('CSP_UPGRADE');
+    expect(caddy).not.toContain('env_file');
   });
 });
 
@@ -189,11 +200,25 @@ describe('the identity provider site (01 §7.1, §7.2; 08 §5.1)', () => {
 });
 
 describe('the Caddy container gets every name the Caddyfile reads', () => {
-  it('lists each {$NAME} in its compose environment', () => {
+  it('reads its sites from infra/caddy/sites, the folder compose mounts', () => {
+    expect(sites).toEqual(
+      expect.arrayContaining([
+        'infra/caddy/sites/console.caddy',
+        'infra/caddy/sites/idp.off.caddy',
+        'infra/caddy/sites/idp.on.caddy',
+      ]),
+    );
+    expect(read('infra/compose/docker-compose.cousj.yml')).toContain(
+      '- ../caddy/sites:/etc/caddy/sites:ro',
+    );
+  });
+
+  it('lists each {$NAME} in its compose environment (CSP_UPGRADE is local only, above)', () => {
+    const text = [caddyfile, ...sites.map((path) => read(path))].join('\n');
     const names = new Set(
-      [...code(`${caddyfile}\n${idpOn}`).matchAll(/\{\$([A-Z][A-Z0-9_]*)/g)].map(
-        (match) => match[1],
-      ),
+      [...code(text).matchAll(/\{\$([A-Z][A-Z0-9_]*)/g)]
+        .map((match) => match[1])
+        .filter((name) => name !== 'CSP_UPGRADE'),
     );
     const compose = read('infra/compose/docker-compose.cousj.yml');
     const caddy = compose.slice(compose.indexOf('\n  caddy:'), compose.indexOf('\n  keycloak:'));

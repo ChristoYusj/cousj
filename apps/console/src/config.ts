@@ -3,9 +3,9 @@
 // names the variable and never prints its value. The rules follow the app's (apps/mobile/src/lib/env.ts).
 import { z } from 'zod';
 
-// No JIT: zod 4 probes for eval with Function(''), which the console's CSP (no 'unsafe-eval', 06 §6.2)
-// reports as a violation on every start even though zod catches it (review round 1).
-z.config({ jitless: true });
+// No JIT: zod-jitless.ts, main.tsx's first import, turns it off before any schema is built (06 R-7); this
+// file imports it too, so its own schemas never probe for eval whoever loads it first.
+import './zod-jitless';
 
 export type AppEnv = 'local' | 'staging' | 'production';
 

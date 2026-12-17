@@ -242,6 +242,10 @@ const CONSOLE: [string, string][] = [
   ['--chart-3', 'color.sys.light.secondary'],
   ['--chart-4', 'color.ext.warning'],
   ['--chart-5', 'color.map.myLocation'],
+  // B18b part 4 (Q44): the console's own success (teal) and warning (amber) text and border colours, from the
+  // ext tokens (each measured on white in contrast-pairs.json; no foreground variable until a fill needs one).
+  ['--success', 'color.ext.success'],
+  ['--warning', 'color.ext.warning'],
 ];
 
 /**

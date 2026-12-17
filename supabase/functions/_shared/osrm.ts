@@ -29,6 +29,15 @@ export interface Osrm {
   route(points: LngLat[]): Promise<OsrmRoute>;
 }
 
+/**
+ * The pin check's calls (B15 pin mode; 04 §3.3.1 `pin`): `snap` says where OSRM puts the point and how far it moved;
+ * `drive` asks for one route without its geometry (the distance and the time only).
+ */
+export interface OsrmPin {
+  snap(point: LngLat): Promise<{ distanceM: number; point: LngLat }>;
+  drive(points: LngLat[]): Promise<{ distanceM: number; durationS: number }>;
+}
+
 export interface OsrmOptions {
   /** OSRM's origin, e.g. `http://osrm:5000`; unset means OSRM is not deployed, so every call is `unavailable`. */
   url: string | undefined;
@@ -52,7 +61,7 @@ function isLngLat(v: unknown): v is LngLat {
   );
 }
 
-export function osrmClient(options: OsrmOptions): Osrm {
+export function osrmClient(options: OsrmOptions): Osrm & OsrmPin {
   let origin: string | undefined;
   try {
     origin = options.url ? new URL(options.url).origin : undefined;
@@ -90,6 +99,26 @@ export function osrmClient(options: OsrmOptions): Osrm {
         Record<string, unknown> | undefined;
       if (!first || !finite(first.distance)) throw new OsrmError('unavailable');
       return first.distance;
+    },
+    async snap(point) {
+      const body = await get(`/nearest/v1/driving/${coords([point])}?number=1`);
+      const first = (body.waypoints as unknown[] | undefined)?.[0] as
+        Record<string, unknown> | undefined;
+      if (!first || !finite(first.distance) || !isLngLat(first.location)) {
+        throw new OsrmError('unavailable');
+      }
+      return { distanceM: first.distance, point: [first.location[0], first.location[1]] };
+    },
+    async drive(points) {
+      const body = await get(
+        `/route/v1/driving/${coords(points)}?overview=false&steps=false&annotations=false`,
+      );
+      const route = (body.routes as unknown[] | undefined)?.[0] as
+        Record<string, unknown> | undefined;
+      if (!route || !finite(route.distance) || !finite(route.duration)) {
+        throw new OsrmError('unavailable');
+      }
+      return { distanceM: Math.round(route.distance), durationS: Math.ceil(route.duration) };
     },
     async route(points) {
       const body = await get(

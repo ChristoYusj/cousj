@@ -353,7 +353,7 @@ Presentation: **card** = push, **modal** = full-screen modal, **sheet** = `prese
 | `(app)/wallet/holds.tsx` | M54 Held amounts | card | X6 |
 | `(app)/wallet/history/index.tsx`, `[entryId].tsx` | M55 History, M55b Entry | card | X6 |
 | `(app)/wallet/withdraw/index.tsx`, `[withdrawalId].tsx` | M56 Withdraw, M56b Status | card | X6 |
-| `(account)/privacy/index.tsx`, `consents.tsx`, `export.tsx`, `delete.tsx` | M58–M61 Privacy centre | card | Core |
+| `(account)/privacy/index.tsx`, `what-we-keep.tsx` (M58's list, *as built, B43*), `consents.tsx`, `export.tsx`, `delete.tsx` | M58–M61 Privacy centre | card | Core |
 | `(app)/settings/index.tsx`, `notifications.tsx`, `about.tsx` | M64, M65 (X7), M66b About | card | Core (+X7) |
 | `(public)/help.tsx` | M67 Help & contact | card | Core |
 | `(public)/legal/[doc].tsx` | M66 Legal document viewer | card | Core |

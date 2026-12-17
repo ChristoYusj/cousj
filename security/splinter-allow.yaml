@@ -14,6 +14,12 @@ allow:
     cache_key: authenticated_security_definer_function_executable_public_admin_revoke_role_p_user_id uuid, p_role public.staff_role, p_reason text
     reason: the same template for admin_revoke_role, with the last-admin guard (06 §5.3), proved by the same pgTAP file (B09)
   - name: authenticated_security_definer_function_executable
+    cache_key: authenticated_security_definer_function_executable_public_admin_whoami_
+    reason: by design (06 §4.2 step 4, §10), any signed-in member asks who they are before MFA, so the console can route them; it reads only the caller's own row (auth.uid()), and audits a non-staff caller once per 10 minutes, proved by supabase/tests/database/46-console-staff.test.sql (B19)
+  - name: authenticated_security_definer_function_executable
+    cache_key: authenticated_security_definer_function_executable_public_admin_session_start_
+    reason: the staff session start (06 §4.2 step 5); it begins with private.require_staff('moderator') (a live staff role, good standing, aal2 MFA), so any other caller gets forbidden or mfa_required, proved by the same pgTAP file (B19)
+  - name: authenticated_security_definer_function_executable
     cache_key: authenticated_security_definer_function_executable_public_register_push_token_p_token text, p_platform public.device_platform, p_app_version text
     reason: by design (03 §1.1, §4.1), the member stores its own device token through this SECURITY DEFINER RPC, since push_tokens has no client grant (08 §6.3); the caller is auth.uid(), it is not deleted, the token is an Expo token and 10 a day pass (08 §14), proved by supabase/tests/database/13-push-outbox.test.sql (B13a)
   - name: authenticated_security_definer_function_executable
@@ -196,3 +202,6 @@ allow:
   - name: authenticated_security_definer_function_executable
     cache_key: authenticated_security_definer_function_executable_public_unblock_user_p_user_id uuid
     reason: by design (03 §4.9; 02 DM-1), the blocker deletes only its own blocks row (blocker_id = auth.uid(), a not-deleted caller) since blocks has no client write; nothing else changes and no row is no error, proved by 40-block and the generated matrix (B39)
+  - name: authenticated_security_definer_function_executable
+    cache_key: authenticated_security_definer_function_executable_public_create_passenger_request_p_direction text, p_campus_id uuid, p_pin_lat double precision, p_pin_lng double precision, p_pin_label text, p_local_date date, p_local_time time without time zone, p_note text, p_client_request_id uuid
+    reason: by design (03 §1.1, PR-1; 02 DM-1), a member posts its own request pin through this SECURITY DEFINER RPC since passenger_requests has no client write; the caller is an active auth.uid(), the campus active, the pin 1–100 km from it, the time inside the window and horizon, no live seat for the same need, 5 open pins and 10 a day, proved by 40-passenger-pins and the generated matrix (B32 part 1b)

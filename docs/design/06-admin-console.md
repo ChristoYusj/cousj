@@ -231,7 +231,7 @@ createClient(cfg.apiUrl, cfg.publishableKey, { auth: {
 | IdP returns an error (`error` in the callback URL) | "Sign-in was cancelled or failed. Try again." (`auth.callback_failed`) | none (no user) |
 | Code verifier missing (callback opened in another tab) | "Start the sign-in again from this tab." (`auth.verifier_missing`) | none |
 | Not staff | §4.2 step 5 | `console.access_denied` |
-| Staff but restricted | §4.2 step 5 | `console.access_denied` (`detail.reason = 'account_inactive'`) |
+| Staff but restricted | §4.2 step 5 | `console.access_denied` (`diff.cause = 'account_inactive'`; a member with no role: `not_staff`; at most one row per member per 10 minutes; amended Tue 15 Dec 2026, B19: `cause`, since `reason` is the audit row's own column) |
 | A `VITE_*` value missing or invalid, or `get_public_config()` unreachable | Full-page "Console configuration error" (or "Service unavailable, retry") with no detail | none |
 
 ---
@@ -378,6 +378,7 @@ grant execute on function public.admin_dismiss_report(uuid, text) to authenticat
 }
 ```
 - This block lives in section 01's template `infra/caddy/Caddyfile.tmpl`; the headers on every site (01 §7.2) are a subset of these.
+- *Amended Thu 17 Dec 2026 (B18b part 3a, as built):* the site body lives in `infra/caddy/sites/console.caddy`, with the API origin as its argument (`{args[0]}` in place of `{$API_ORIGIN}`); staging's `Caddyfile.tmpl` (B16a) keeps only `import access_log` and `import sites/console.caddy https://api.{$PUBLIC_BASE_DOMAIN}`, and the local prod-like `infra/caddy/console-local.Caddyfile` imports it with `{$API_ORIGIN}`. `{$ERRORS_ORIGIN}` is gone (no error tracking). `CSP_UPGRADE` is never passed to the edge container, so the default applies there. `header @html Cache-Control "no-store"` above never matched `/` or a deep link, since `header` runs before `try_files` rewrites the path: the file matches the response instead (`Content-Type text/html*`). `tools/checks/console-site.test.ts` and `caddyfile.test.ts` pin the rules.
 - **No `wss://` (amended Wed 7 Oct 2026, ADD-SEC-RECON; the earlier text wrongly said that 01 lists it):** 01 §7.2 and this block both leave `wss://api.<domain>` out of `connect-src`, and 08 §16.3, which had it, now copies this block; this section owns the console CSP; the console uses no Realtime (AC-4), so it is left out (RQ-6). `'self'` is not needed in `connect-src` either (the console fetches nothing from its own origin).
 - In CI and the local prod-like run (plain `http://localhost:8088` against an `http://127.0.0.1:54321` API), `CSP_UPGRADE` is set to an empty string, because `upgrade-insecure-requests` would rewrite the API calls to `https`. Browsers ignore HSTS on plain HTTP, so that header can stay. Staging and production leave `CSP_UPGRADE` unset (the default applies).
 - `connect-src` lists only the API origin and the GlitchTip ingest origin (`errors.<domain>`, `ERRORS_ORIGIN`, empty locally): no third party. The IdP redirect is a navigation and needs no CSP entry.
