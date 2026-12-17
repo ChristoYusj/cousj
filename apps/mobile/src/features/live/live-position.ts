@@ -173,7 +173,8 @@ export function createThrottle(options: { startMaskM?: number }): Throttle {
       }
       // Fix times are within 30 s of the wall clock, and the wall clock only moves forward unless the device clock
       // is set back: if it reads earlier than at the last send, forget that send, or sharing would go dark until
-      // the clock caught up (and repeated small set-backs would stretch the silence past the heartbeat). A fix
+      // the clock caught up. A set-back smaller than the time since the last send is not seen and only adds to the wait
+      // (a driver setting their own clock back again and again; nothing leaks). A fix
       // time before the last send is otherwise no time passed (L5): stamps that run backwards cannot bypass
       // the 5 s spacing.
       if (lastSentWall !== undefined && lastSentWall > wallMs) {
