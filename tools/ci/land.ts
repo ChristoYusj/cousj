@@ -535,14 +535,19 @@ const MIGRATION = /^supabase\/migrations\/\d{14}_([\w.-]+\.sql)$/;
  * The migrations of a commit in the order `supabase` runs them, each as its name without the version and its blob id:
  * two migrations of one slug can swap places, and a file Git treats as binary reports 0 changes whatever it says.
  */
-async function migrationOrder(api: Api, repo: string, ref: string): Promise<string[] | undefined> {
+async function migrationOrder(
+  api: Api,
+  repo: string,
+  ref: string,
+  skip: ReadonlySet<string>,
+): Promise<string[] | undefined> {
   const listed = (await api('GET', `/repos/${repo}/contents/supabase/migrations?ref=${ref}`)) as {
     name: string;
     sha: string;
   }[];
   if (!Array.isArray(listed) || listed.length >= 1000) return undefined;
   return listed
-    .filter((entry) => /^\d{14}_.+\.sql$/.test(entry.name))
+    .filter((entry) => /^\d{14}_.+\.sql$/.test(entry.name) && !skip.has(entry.name))
     .sort((a, b) => (a.name < b.name ? -1 : 1))
     .map((entry) => `${entry.name.slice(15)}:${entry.sha}`);
 }
@@ -560,8 +565,11 @@ function migrationRename(file: ApiFile): boolean {
  * (`CARRY_KINDS`), by GitHub's compare API. Every changed file must be one of the listed kinds:
  * - comment-only: a Markdown file that is not a rule file (`commentOnly`);
  * - rename: a migration renamed to another version, file unchanged, the order the migrations run in unchanged;
- * - merge of main: not checked yet (part 2b): refused.
- * A range with a merge commit is refused.
+ * - merge of main: the range holds merge commits that each merge main (their main commits on one line), every file main
+ *   brought is in the range, and every file of the range is main's version of it (the branch's own work does not list
+ *   it). A file both sides changed, a hand fix, a change of main's that the merge dropped, and a branch file that is
+ *   main's again are all refused and get their own critique.
+ * A range with a merge commit that is not a merge of main is refused.
  * A range it cannot read in full (over 300 files) or a reviewed head that is no ancestor is refused.
  */
 export async function verifyCarryOver(
@@ -578,13 +586,102 @@ export async function verifyCarryOver(
   }
   if (range.truncated) return { ok: false, why: 'the diff is too large to check' };
 
-  // A merge commit changes what lands without showing in the file list (`-s ours` keeps one side's tree), so no kind
-  // below may carry one. `merge of main` has its own check (part 2b of the audit fix): until it lands, none counts.
-  if (kinds.includes('merge of main')) {
-    return { ok: false, why: 'a carry-over of a merge of main is not checked yet' };
+  // A merge commit changes what lands without showing in the file list (`-s ours` keeps one side's tree): only the
+  // kind `merge of main`, checked below, may carry one.
+  if (
+    !kinds.includes('merge of main') &&
+    range.commits.some((commit) => commit.parents.length > 1)
+  ) {
+    return {
+      ok: false,
+      why: 'the range holds a merge commit: a carry-over of one says "merge of main"',
+    };
   }
-  if (range.commits.some((commit) => commit.parents.length > 1)) {
-    return { ok: false, why: 'the range holds a merge commit: only a merge of main may carry one' };
+  // `merge of main`: why a file of the range is not just what main brought (nothing when it is).
+  let notMains: ((file: ApiFile) => string | undefined) | undefined;
+  let kept: string | undefined; // a file main brought that the head does not hold as main has it
+  const broughtMigrations = new Set<string>(); // the migrations main brought: not the branch's, left out of the order check
+  if (kinds.includes('merge of main')) {
+    const merges = range.commits.filter((commit) => commit.parents.length >= 2);
+    if (merges.length === 0) return { ok: false, why: 'the range holds no merge commit' };
+    // Main's tip by its branch (a bare `main` in a compare can name a tag of that name: git prefers tags).
+    const tip = (
+      (await api('GET', `/repos/${repo}/branches/main`)) as { commit?: { sha?: string } }
+    ).commit?.sha;
+    if (tip === undefined || !/^[0-9a-f]{40}$/.test(tip)) {
+      return { ok: false, why: "main's tip could not be read" };
+    }
+    for (const merge of merges) {
+      const [, other] = merge.parents;
+      if (merge.parents.length !== 2 || other === undefined) {
+        return { ok: false, why: 'a merge commit in the range has more than two parents' };
+      }
+      const onMain = (await api(
+        'GET',
+        `/repos/${repo}/compare/${tip}...${other.sha}?per_page=1&page=1`,
+      )) as { status: string };
+      if (onMain.status !== 'behind' && onMain.status !== 'identical') {
+        return { ok: false, why: 'a merge commit in the range does not merge main' };
+      }
+    }
+    // The newest main commit any merge took: the list order says nothing (a later merge of an older main commit would
+    // hide a change of the newest one that an earlier merge dropped), so every merged main commit must be on one line.
+    let lastMain = merges[0]?.parents[1]?.sha ?? '';
+    for (const merge of merges) {
+      const next = merge.parents[1]?.sha ?? '';
+      if (next === lastMain) continue;
+      const order = (await api(
+        'GET',
+        `/repos/${repo}/compare/${lastMain}...${next}?per_page=1&page=1`,
+      )) as { status: string };
+      if (order.status === 'ahead') lastMain = next;
+      else if (order.status !== 'behind' && order.status !== 'identical') {
+        return {
+          ok: false,
+          why: 'the merge commits in the range merge main commits that are not in one line',
+        };
+      }
+    }
+    // What the landed head holds that main's last merged commit does not (the branch's own work), what the reviewed
+    // head holds that it does not (work a later commit may have reverted), and what main brought since the branch left it.
+    const [own, reviewed, brought] = [
+      await compare(api, repo, lastMain, head),
+      await compare(api, repo, lastMain, since),
+      await compare(api, repo, since, lastMain),
+    ];
+    if (own.truncated || reviewed.truncated || brought.truncated) {
+      return { ok: false, why: 'the diff is too large to check' };
+    }
+    const idsOf = (file: ApiFile): string[] => [
+      file.filename,
+      ...(file.previous_filename ? [file.previous_filename] : []),
+    ];
+    const [ownNames, reviewedNames] = [own, reviewed].map((c) => new Set(c.files.flatMap(idsOf)));
+    // Every file main brought must be in the range (a merge that kept the branch's side of it, `-s ours`, drops it).
+    const inRange = new Set(range.files.flatMap(idsOf));
+    const dropped = brought.files.find((file) => !idsOf(file).some((id) => inRange.has(id)));
+    if (dropped !== undefined) {
+      return {
+        ok: false,
+        why: `${plainName(dropped.filename)} came from main and is not in the merge: a hand-fixed merge needs its own critique`,
+      };
+    }
+    // The head must hold main's version at EVERY name of a file main brought (a renamed file dropped, or kept under its
+    // old name too).
+    const differing = brought.files.find((file) => idsOf(file).some((id) => ownNames?.has(id)));
+    if (differing !== undefined) kept = plainName(differing.filename);
+    for (const file of brought.files) {
+      if (MIGRATION.test(file.filename))
+        broughtMigrations.add(file.filename.split('/').pop() ?? '');
+    }
+    // A file both sides changed is a merge result neither side holds: it cannot be told from a hand fix here.
+    notMains = (file) => {
+      const ids = idsOf(file);
+      if (ids.some((id) => ownNames?.has(id))) return 'holds changes main does not make';
+      return ids.some((id) => reviewedNames?.has(id))
+        ? "was changed on the branch and is main's again"
+        : undefined;
+    };
   }
 
   let renamed = false;
@@ -594,15 +691,27 @@ export async function verifyCarryOver(
       renamed = true;
       continue;
     }
+    const name = plainName(file.filename);
+    const notMain = notMains?.(file);
+    if (notMains !== undefined) {
+      if (notMain === undefined) continue;
+      return { ok: false, why: `${name} ${notMain}: a hand-fixed merge needs its own critique` };
+    }
     const what = kinds.length === 1 && kinds[0] === 'comment-only' ? 'comments' : 'what it says';
-    return { ok: false, why: `${plainName(file.filename)} changes more than ${what}` };
+    return { ok: false, why: `${name} changes more than ${what}` };
+  }
+  if (kept !== undefined) {
+    return {
+      ok: false,
+      why: `${kept} came from main and the head does not hold it as main has it`,
+    };
   }
   if (renamed) {
     // `supabase` runs migrations in version order: a rename that moves one past another changes what the database ends
     // up as, with every file unchanged. The order of the names must be the same before and after.
     const [before, after] = [
-      await migrationOrder(api, repo, since),
-      await migrationOrder(api, repo, head),
+      await migrationOrder(api, repo, since, broughtMigrations),
+      await migrationOrder(api, repo, head, broughtMigrations),
     ];
     if (before === undefined || after === undefined || before.join('\n') !== after.join('\n')) {
       return { ok: false, why: 'a migration rename changes the order the migrations run in' };
