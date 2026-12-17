@@ -255,11 +255,39 @@ describe('B14b: foreground location joins the list (08 §16.2, Q8b)', () => {
       'android.permission.ACCESS_COARSE_LOCATION',
       'android.permission.ACCESS_FINE_LOCATION',
       'android.permission.ACCESS_NETWORK_STATE',
+      'android.permission.FOREGROUND_SERVICE',
+      'android.permission.FOREGROUND_SERVICE_LOCATION',
       'android.permission.INTERNET',
       'android.permission.POST_NOTIFICATIONS',
       'android.permission.WAKE_LOCK',
       'com.google.android.c2dm.permission.RECEIVE',
     ]);
+  });
+
+  // The student's answer of Thu 17 Dec 2026: live car sharing runs a visible foreground service while the driver
+  // shares (08 §16.2, from B38a). Background location stays banned (08 L-2).
+  it('accepts the two foreground-service permissions and still refuses background location', () => {
+    expect(
+      permissionProblems(
+        'production',
+        manifest(['FOREGROUND_SERVICE', 'FOREGROUND_SERVICE_LOCATION']),
+      ),
+    ).toEqual([]);
+    expect(
+      permissionProblems(
+        'production',
+        manifest([
+          'FOREGROUND_SERVICE',
+          'FOREGROUND_SERVICE_LOCATION',
+          'ACCESS_BACKGROUND_LOCATION',
+          'FOREGROUND_SERVICE_MEDIA_PLAYBACK',
+        ]),
+      ),
+    ).toEqual([
+      'production: the Android manifest asks for android.permission.ACCESS_BACKGROUND_LOCATION, which 08 §16.2 does not list',
+      'production: the Android manifest asks for android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK, which 08 §16.2 does not list',
+    ]);
+    expect(ALLOWED_PERMISSIONS.has('android.permission.ACCESS_BACKGROUND_LOCATION')).toBe(false);
   });
 
   // The student's answer of Tue 15 Dec 2026 (option A): MapLibre's connectivity check needs the network

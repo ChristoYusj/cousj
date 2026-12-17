@@ -776,13 +776,13 @@ describe('B14b: the foreground location MapLibre brings (08 §16.2, Q8b)', () =>
   it('still refuses background location and any other new permission beside them', () => {
     const extra = `${location}
   <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />
-  <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CAMERA" />
   <uses-permission android:name="android.permission.ACCESS_MEDIA_LOCATION" />
   <uses-permission android:name="android.permission.CAMERA" />`;
     expect(mergedManifestProblems('staging', merged(extra))).toEqual(
       [
         'ACCESS_BACKGROUND_LOCATION',
-        'FOREGROUND_SERVICE_LOCATION',
+        'FOREGROUND_SERVICE_CAMERA',
         'ACCESS_MEDIA_LOCATION',
         'CAMERA',
       ].map(
@@ -790,6 +790,23 @@ describe('B14b: the foreground location MapLibre brings (08 §16.2, Q8b)', () =>
           `staging: the merged release manifest asks for android.permission.${p}, which 08 §16.2 does not list`,
       ),
     );
+  });
+
+  // The student's answer of Thu 17 Dec 2026 (live car sharing): exactly these two foreground-service permissions.
+  it('accepts the foreground service and its location type in the merged manifest, and nothing beside them', () => {
+    const fgs = `${location}
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />`;
+    expect(mergedManifestProblems('staging', merged(fgs))).toEqual([]);
+    expect(
+      mergedManifestProblems(
+        'staging',
+        merged(`${fgs}
+  <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />`),
+      ),
+    ).toEqual([
+      'staging: the merged release manifest asks for android.permission.ACCESS_BACKGROUND_LOCATION, which 08 §16.2 does not list',
+    ]);
   });
 
   it('refuses an Info.plist that asks for location always or runs location in the background (08 L-2)', () => {
