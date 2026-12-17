@@ -49,6 +49,7 @@ describe('checkLiveReadiness (04 §5.3, before start_live_session)', () => {
     await expect(checkLiveReadiness()).resolves.toBe('precise_required');
   });
   it('asks for POST_NOTIFICATIONS on Android 13 and later, and a refusal does not block', async () => {
+    version.mockReturnValue(33); // Android 13 itself asks too
     askNotifications.mockRejectedValue(new Error('notification_prompt_failed'));
     await expect(checkLiveReadiness()).resolves.toBe('ready'); // a precise grant, services on
     expect(askNotifications).toHaveBeenCalledWith('android.permission.POST_NOTIFICATIONS');

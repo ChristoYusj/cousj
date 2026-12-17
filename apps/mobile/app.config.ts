@@ -209,8 +209,8 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     [
       'expo-location',
       {
-        locationWhenInUsePermission:
-          'CoUSJ uses your location to show your car to your passengers during a trip, only after you tap Start trip.',
+        // the iOS prompt text stays the one of ios.infoPlist above (05 §10.1); no motion purpose string is added
+        motionUsagePermission: false,
         locationAlwaysAndWhenInUsePermission: false,
         locationAlwaysPermission: false,
         // Foreground only (08 L-2): no UIBackgroundModes location, which native-guard refuses.
