@@ -1,4 +1,4 @@
--- B39 follow-ups (the student's card of 15 Dec; decided by Claude, decisions log): a SUSPENDED member may report, a
+-- B39 follow-ups (the student's decision of Thu 17 Dec 2026, decisions log): a SUSPENDED member may report, a
 -- BANNED or deleting one stays refused (03 §4.9, 02 §5.3). (The category `charter` and list_my_reports' status columns
 -- are tested in 39-reports-charter.test.sql.)
 -- Fictitious people and public corners only; everything rolls back.
