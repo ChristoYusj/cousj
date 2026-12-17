@@ -4,7 +4,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(75);
+select plan(78);
 set local search_path = "$user", public, extensions;
 
 create function pg_temp.uid(p_code text) returns uuid
@@ -353,6 +353,21 @@ update public.bookings set passenger_id = pg_temp.uid('U-CXL') where id = 'a3300
 update public.trips set driver_id = pg_temp.uid('MOD') where id = 'a2800000-0000-4000-8000-000000000001';
 select is(pg_temp.msg(pg_temp.resolve('MOD', :'d15', 'void', 'completed', pg_temp.m('passenger', 'void'))),
   'self_action_forbidden', 'nor the trip''s driver');
+
+-- 10. The console's own path: admin_get_dispute's pending_marks is exactly what p_marks needs (two conflicting marks).
+-- (The case above made the moderator the trip's driver: put U-DRV back.)
+update public.trips set driver_id = pg_temp.uid('U-DRV') where id = 'a2800000-0000-4000-8000-000000000001';
+select pg_temp.arrange('passenger_no_show', 'no_show', array['passenger', 'driver']) as d16 \gset
+select coalesce(pg_temp.run_as('MOD', format('select public.admin_get_dispute(%L)', :'d16')) -> 'pending_marks', '[]'::jsonb) as pm \gset
+select is(:'pm'::jsonb, format('[{"event_id": %s, "role": "passenger"}, {"event_id": %s, "role": "driver"}]',
+  pg_temp.mark('passenger'), pg_temp.mark('driver'))::jsonb, 'the read lists both conflicting marks');
+select pg_temp.resolve('MOD', :'d16', 'void', 'completed',
+  (select jsonb_agg(jsonb_build_object('event_id', m ->> 'event_id', 'decision', 'void'))::text
+   from jsonb_array_elements(:'pm'::jsonb) as m),
+  p_key => 'c4200000-0000-4000-8000-0000000000f0') as r16 \gset
+select is((pg_temp.d(:'d16')).status::text, 'decided', 'the marks built from pending_marks decide the contest');
+select is(pg_temp.run_as('MOD', format('select public.admin_get_dispute(%L)', :'d16')) -> 'pending_marks', '[]'::jsonb,
+  'once decided, no mark is pending');
 
 select * from finish();
 rollback;

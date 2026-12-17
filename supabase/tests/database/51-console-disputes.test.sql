@@ -6,7 +6,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(89);
+select plan(98);
 set local search_path = "$user", public, extensions;
 -- The fixtures are written by hand below (as the owner), past the triggers; the reads run with them on again.
 set local session_replication_role = replica;
@@ -268,6 +268,43 @@ select is((select dto from d3) #>> '{booking}', null, 'a trip-level contest has 
 select is(pg_temp.kinds((select dto from d3)), 'arrived,promised_arrival', 'and only the trip''s own events');
 select is((select dto from d3) -> 'related', '[]'::jsonb, 'and nothing related');
 select is((select dto from d3) #>> '{contester_history}', null, 'a system contest has no contester history');
+
+-- 8. pending_marks: the booking's disputed no-show marks as {event_id, role}, in event order: what admin_resolve_dispute's
+-- p_marks must list (06 §9.4 Decision). One mark; two conflicting marks; none; only this booking's disputed ones.
+select is(pg_temp.get('d4200000-0000-4000-8000-000000000001') -> 'pending_marks',
+  '[{"event_id": 9001, "role": "passenger"}]'::jsonb, 'one mark: the passenger''s, as {event_id, role}');
+select is(pg_temp.get('d4200000-0000-4000-8000-000000000002') -> 'pending_marks',
+  '[{"event_id": 9001, "role": "passenger"}]'::jsonb, 'the marks belong to the booking: a twin contest on it shows the same');
+set local session_replication_role = replica;
+insert into public.reliability_events (id, user_id, role, kind, trip_id, booking_id, status, contest_until)
+overriding system value
+values
+  (9002, pg_temp.uid('U-DRV'), 'driver', 'no_show', 'a2800000-0000-4000-8000-000000000001',
+   'a3300000-0000-4000-8000-000000000001', 'disputed', now() + interval '1 day'),
+  -- another seat's disputed mark (U-CXL's B2) and a confirmed mark of the same booking: neither is pending on B1.
+  (9003, pg_temp.uid('U-CXL'), 'passenger', 'no_show', 'a2800000-0000-4000-8000-000000000001',
+   'a3300000-0000-4000-8000-000000000002', 'disputed', now() + interval '1 day'),
+  (9004, pg_temp.uid('U-ACC'), 'passenger', 'late_cancel', 'a2800000-0000-4000-8000-000000000001',
+   'a3300000-0000-4000-8000-000000000001', 'disputed', now() + interval '1 day');
+set local session_replication_role = origin;
+select is(pg_temp.get('d4200000-0000-4000-8000-000000000001') -> 'pending_marks',
+  '[{"event_id": 9001, "role": "passenger"}, {"event_id": 9002, "role": "driver"}]'::jsonb,
+  'two conflicting marks: both sides, in event order; another booking''s mark and a late_cancel mark are left out');
+set local session_replication_role = replica;
+update public.reliability_events set status = 'voided' where id = 9002;
+set local session_replication_role = origin;
+select is(pg_temp.get('d4200000-0000-4000-8000-000000000001') -> 'pending_marks',
+  '[{"event_id": 9001, "role": "passenger"}]'::jsonb, 'a mark that is no longer disputed is not pending');
+select is(pg_temp.get('d4200000-0000-4000-8000-000000000003') -> 'pending_marks', '[]'::jsonb,
+  'a trip-level contest has no booking and no pending mark');
+select is(pg_temp.get('d4200000-0000-4000-8000-000000000001', 'U-DRV') -> 'pending_marks', null,
+  'the other party gets forbidden, with no marks');
+select is(pg_temp.get('d4200000-0000-4000-8000-000000000001', 'U-DRV') ->> 'message', 'forbidden',
+  'the other party may not read the staff view');
+select is(pg_temp.run_as('MOD', $q$select public.admin_get_dispute('d4200000-0000-4000-8000-000000000001')$q$, true) -> 'pending_marks',
+  null, 'a moderator before MFA gets no marks');
+select ok((select dto::text from d1) !~ '"role": "(student|teacher|staff)',
+  'pending_marks carries the trip role only, never the member role');
 
 select * from finish();
 rollback;
