@@ -116,4 +116,41 @@ describe('createConsoleClient with supabase-js', () => {
     otherTab.close();
     expect(events).toEqual([]);
   });
+
+  it('drops the provider tokens on a refresh, and a local sign-out leaves no verifier or session', async () => {
+    const storage = createConsoleAuthStorage();
+    await startFlow(storage);
+    const client = newClient(storage);
+    const answer = (body: object) =>
+      Promise.resolve(
+        new Response(JSON.stringify(body), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        }),
+      );
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => answer(tokenAnswer)),
+    );
+    expect((await client.auth.exchangeCodeForSession('code-placeholder')).error).toBeNull();
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => answer({ ...tokenAnswer, access_token: 'refreshed-placeholder' })),
+    );
+    expect((await client.auth.refreshSession()).error).toBeNull();
+    const kept = JSON.parse(storage.getItem(AUTH_STORAGE_KEY) ?? '{}') as Record<string, unknown>;
+    expect(kept['access_token']).toBe('refreshed-placeholder');
+    expect(kept).not.toHaveProperty('provider_token');
+    expect(kept).not.toHaveProperty('provider_refresh_token');
+    // The flow's slot and the index are still there (the exchange removed only the fixed key) until sign-out.
+    expect(window.sessionStorage.length).toBeGreaterThan(0);
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => Promise.resolve(new Response(null, { status: 204 }))),
+    );
+    expect((await client.auth.signOut({ scope: 'local' })).error).toBeNull();
+    expect(storage.getItem(AUTH_STORAGE_KEY)).toBeNull();
+    expect(window.sessionStorage.length).toBe(0);
+    expect(window.localStorage.length).toBe(0);
+  });
 });
