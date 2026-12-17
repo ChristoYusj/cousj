@@ -9,7 +9,6 @@ jest.unmock('./build-env');
 const GOOD = {
   EXPO_PUBLIC_SUPABASE_URL: 'http://api.127.0.0.1.sslip.io:54321',
   EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_0000000000000000',
-  EXPO_PUBLIC_GLITCHTIP_DSN: '',
 };
 
 const reader = (source: Record<keyof typeof GOOD, unknown>) => (appEnv: AppEnv) =>
@@ -23,7 +22,6 @@ describe('readBuildEnv', () => {
       env: {
         supabaseUrl: GOOD.EXPO_PUBLIC_SUPABASE_URL,
         supabasePublishableKey: GOOD.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY,
-        glitchtipDsn: undefined,
       },
     });
   });
