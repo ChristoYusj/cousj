@@ -26,8 +26,8 @@ as $$
 $$;
 
 -- 06 R-11, §5.3: a party to a report is its reporter, its target, the driver of its trip or a passenger of that trip.
--- A party never reads it through the console (the queue leaves it out, the detail says not_found, so it does not even
--- say the report exists). Decided by Claude: not_found rather than the involved_party of the actions (part 2), which
+-- A party never reads it through the console, and never learns of it from another report's counts or related list
+-- (the queue leaves it out, the detail says not_found, so it does not even say the report exists). Decided by Claude: not_found rather than the involved_party of the actions (part 2), which
 -- is no error code yet and would confirm that the report exists.
 create function private.is_report_party(p_actor uuid, p_reporter uuid, p_target uuid, p_trip uuid) returns boolean
 language sql stable security definer set search_path = ''
@@ -153,7 +153,8 @@ begin
         'reporter', case when rp.id is not null then jsonb_build_object('user_id', rp.id, 'display_name', rp.first_name || ' ' || rp.last_name) end,
         'assigned_to', case when a.id is not null then jsonb_build_object('user_id', a.id, 'display_name', a.first_name || ' ' || a.last_name) end,
         'open_on_target', (select count(*) from public.reports as o
-                           where o.target_user_id = r.target_user_id and o.status in ('open', 'in_review', 'escalated')),
+                           where o.target_user_id = r.target_user_id and o.status in ('open', 'in_review', 'escalated')
+                             and not private.is_report_party(v_actor, o.reporter_id, o.target_user_id, o.trip_id)),
         '_rank', case when r.status = 'escalated' then 0 else 1 end) as dto
     from public.reports as r
     left join public.profiles as t on t.id = r.target_user_id
@@ -218,7 +219,8 @@ begin
     'target_history', jsonb_build_object(
       'account_status', (select pp.account_status from public.profile_private as pp where pp.user_id = v_report.target_user_id),
       'reports_received_12m', (select count(*) from public.reports as o
-                               where o.target_user_id = v_report.target_user_id and o.created_at > now() - interval '12 months'),
+                               where o.target_user_id = v_report.target_user_id and o.created_at > now() - interval '12 months'
+                                 and not private.is_report_party(v_actor, o.reporter_id, o.target_user_id, o.trip_id)),
       -- 03 DL-9: the trips and seats the target's blocks cancelled, from the staff-only block.system_cancel rows.
       'blocking_cancellations', (select count(*) from private.audit_log as a
                                  where a.action = 'block.system_cancel' and a.actor_id = v_report.target_user_id),
@@ -235,6 +237,7 @@ begin
       from (select x.* from public.reports as x
             where x.target_user_id = v_report.target_user_id and x.id <> v_report.id
               and x.status in ('open', 'in_review', 'escalated')
+              and not private.is_report_party(v_actor, x.reporter_id, x.target_user_id, x.trip_id)
             order by x.created_at limit 20) as o), '[]'::jsonb));
 end;
 $$;
