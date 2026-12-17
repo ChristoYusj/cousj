@@ -162,12 +162,17 @@ export type {
   MyRideRequest,
   RequesterTrip,
   RequesterTripEnd,
+  RideRequestAccepted,
   RideRequestCreated,
+  RideRequestDeclined,
   RideRequestWithdrawn,
 } from '@cousj/schemas';
 export {
+  acceptRideRequest,
   createRideRequest,
+  declineRideRequest,
   withdrawRideRequest,
+  type AcceptRideRequestInput,
   type CreateRideRequestInput,
   type RideRequestClient,
 } from './src/ride-requests.ts';

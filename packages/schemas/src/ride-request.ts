@@ -67,6 +67,22 @@ export interface RideRequestCreated {
   priceSeenMinor: number | null;
 }
 
+/**
+ * accept_ride_request's answer (03 §4.5; 20261128234000_b33_accept.sql). An expired request or a passenger who is no
+ * longer active comes back committed, as an outcome and not as an error (03 §1.3). `priceLockedMinor` is null while
+ * X3 is off; the server computes it, the client never sends one.
+ */
+export type RideRequestAccepted =
+  | { outcome: 'accepted'; bookingId: string; priceLockedMinor: number | null }
+  | { outcome: 'expired' }
+  | { outcome: 'unavailable' };
+
+/** decline_ride_request's answer: `expired` or `cancelled` when the request was already closed that way. */
+export interface RideRequestDeclined {
+  requestId: string;
+  status: 'declined' | 'expired' | 'cancelled';
+}
+
 /** withdraw_ride_request's answer: `expired` when the request's expiry closed it first (#202). */
 export interface RideRequestWithdrawn {
   requestId: string;
@@ -194,6 +210,39 @@ const withdrawn = z.object({ request_id: z.uuid(), status: z.enum(['withdrawn', 
 
 export function parseRideRequestWithdrawn(answer: unknown): RideRequestWithdrawn | null {
   const parsed = withdrawn.safeParse(answer);
+  if (!parsed.success) return null;
+  return { requestId: parsed.data.request_id, status: parsed.data.status };
+}
+
+const accepted = z.discriminatedUnion('outcome', [
+  z.object({
+    outcome: z.literal('accepted'),
+    booking_id: z.uuid(),
+    price_locked_minor: z.int().min(0).nullable().optional(),
+  }),
+  z.object({ outcome: z.literal('expired') }),
+  z.object({ outcome: z.literal('unavailable') }),
+]);
+
+export function parseRideRequestAccepted(answer: unknown): RideRequestAccepted | null {
+  const parsed = accepted.safeParse(answer);
+  if (!parsed.success) return null;
+  const d = parsed.data;
+  if (d.outcome !== 'accepted') return { outcome: d.outcome };
+  return {
+    outcome: 'accepted',
+    bookingId: d.booking_id,
+    priceLockedMinor: d.price_locked_minor ?? null,
+  };
+}
+
+const declined = z.object({
+  request_id: z.uuid(),
+  status: z.enum(['declined', 'expired', 'cancelled']),
+});
+
+export function parseRideRequestDeclined(answer: unknown): RideRequestDeclined | null {
+  const parsed = declined.safeParse(answer);
   if (!parsed.success) return null;
   return { requestId: parsed.data.request_id, status: parsed.data.status };
 }
