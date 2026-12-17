@@ -18,7 +18,7 @@ CoUSJ est l'application de covoiturage de la communauté USJ : étudiants, ensei
 4. Touchez **Request a seat**, avec une note facultative (200 caractères au plus). Vous pouvez en envoyer plusieurs : dès qu'une est acceptée, les autres sont retirées. Une demande expire après 12 heures ou 15 minutes avant le départ, au premier des deux termes.
 5. Suivez la réponse dans **Requests**. À l'acceptation, une discussion s'ouvre avec le conducteur et le trajet apparaît dans **Trips**.
 
-Vous pouvez annuler gratuitement jusqu'à 2 heures avant le départ (**Cancel my seat**) ; plus tard, l'annulation est comptée comme tardive pour le conducteur (et, si le portefeuille est activé, des frais s'appliquent, en MODE TEST).
+Vous pouvez annuler gratuitement jusqu'à 2 heures avant le départ (**Cancel my seat**) ; plus tard, l'annulation est dite tardive et le conducteur en est informé (si le portefeuille est activé, 50 % du prix revient au conducteur, en MODE TEST).
 
 ## 3. Proposer un trajet (conducteur)
 
@@ -33,7 +33,7 @@ Vous pouvez annuler gratuitement jusqu'à 2 heures avant le départ (**Cancel my
 - Le conducteur touche **Start trip** : ses passagers confirmés voient alors sa position sur la carte jusqu'à la fin du trajet. Cette position n'est jamais enregistrée, et seul le conducteur partage la sienne. **Navigate** ouvre Waze ou Google Maps avec tous les arrêts.
 - Dans la discussion, des réponses rapides (« On my way », « I'm at the pickup », « 5 min late ») évitent de taper. Les numéros de téléphone ne sont jamais montrés.
 - Si le passager ne vient pas, le conducteur touche **Absent** cinq minutes après l'heure de prise en charge. Si le conducteur ne vient pas, le passager peut le signaler.
-- À l'arrivée au campus, elle est détectée grâce à la position du conducteur, ou signalée d'un toucher (**Arrived**, **I've arrived**) ; un retard de plus de 5 minutes sur la promesse laisse une marque de retard au conducteur, qu'il peut contester.
+- L'arrivée au campus est détectée grâce à la position du conducteur, ou signalée d'un toucher (**Arrived**, **I've arrived**) ; un retard de plus de 5 minutes sur la promesse laisse une marque de retard au conducteur, qu'il peut contester.
 
 ## 5. Sécurité et vie privée
 
