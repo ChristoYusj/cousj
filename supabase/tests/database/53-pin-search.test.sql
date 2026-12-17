@@ -291,7 +291,7 @@ update public.trips set departure_at = now() + interval '10 minutes', latest_arr
   planned_arrival_at = now() + interval '32 minutes', window_end_at = now() + interval '65 minutes'
 where id = pg_temp.k('t2');
 select is(pg_temp.search('U-DRV', pg_temp.k('t2')) -> 'ok', '[]'::jsonb, 'within 15 min of departure no pin is offered (DL-11)');
-update public.trips set status = 'cancelled' where id = pg_temp.k('t2');
+update public.trips set status = 'cancelled', cancelled_at = now() where id = pg_temp.k('t2');
 select is(pg_temp.search('U-DRV', pg_temp.k('t2')) ->> 'message', 'invalid_state', 'a cancelled trip is invalid_state');
 
 -- The two limits of 08 §14.2 (limits.pin_search_per_10min, lowered to 2 here).
