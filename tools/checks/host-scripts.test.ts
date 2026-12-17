@@ -544,6 +544,31 @@ describe('deploy.sh: the whole run, with a stub Docker (01 §5.4.5)', { timeout:
   });
 });
 
+describe('host-audit.sh: who may sign in over SSH (01 §5.4.3)', () => {
+  const allowed = (sshdOutput: string): string =>
+    host(stagingEnv(), {
+      docker: 'exit 0',
+      sshd: `printf '%b' '${sshdOutput}'`,
+      systemctl: 'exit 0',
+    }).run('host-audit.sh').out;
+  const line = 'ssh: only deploy and admin may sign in';
+
+  it('passes deploy and admin as sshd prints them: one line per name, or one line for both', () => {
+    expect(allowed('allowusers deploy\\nallowusers admin\\n')).toContain(`PASS ${line}`);
+    expect(allowed('allowusers deploy admin\\n')).toContain(`PASS ${line}`);
+  });
+
+  it('fails a third user, a missing one and no AllowUsers at all', () => {
+    for (const out of [
+      'allowusers deploy\\nallowusers admin\\nallowusers ubuntu\\n',
+      'allowusers deploy\\n',
+      'permitrootlogin no\\n',
+    ]) {
+      expect(allowed(out)).toContain(`FAIL ${line}`);
+    }
+  });
+});
+
 describe('host-audit.sh: published ports (01 §5.4.3)', () => {
   const audit = (ports: string): string => {
     const h = host(stagingEnv(), {

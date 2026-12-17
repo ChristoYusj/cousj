@@ -8,6 +8,10 @@ The host bootstrap script and the runbook's one-run setup (B16a).
 
 - B16a: `infra/scripts/bootstrap-host.sh --deploy-key-file PATH --admin-key-file PATH`, one idempotent root script for the Google Cloud staging host's packages, accounts, SSH settings, deploy key, layout and a DuckDNS timer (every 5 minutes); `docs/runbooks/staging-host.md` now says "run the script".
 
+### Fixed
+
+- B16a: `host-audit.sh` compares the set of `AllowUsers` names, since `sshd -T` prints one line per name (the check failed on every real host).
+
 ## AI-USAGE
 
 | Date            | Step | What was done                                                                                                                  |

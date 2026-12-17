@@ -23,7 +23,11 @@ sshd_is() { grep -qix "$1 $2" <<<"$sshd_config"; }
 check 'ssh: passwords off' sshd_is passwordauthentication no
 check 'ssh: keyboard-interactive off' sshd_is kbdinteractiveauthentication no
 check 'ssh: root login off' sshd_is permitrootlogin no
-check 'ssh: only deploy and admin may sign in' sshd_is allowusers 'deploy admin'
+# sshd -T prints one `allowusers` line per name (OpenSSH 9.6), not the one line of the file: compare the set.
+allowed_users_are_deploy_and_admin() {
+  [[ "$(awk 'tolower($1) == "allowusers" { for (i = 2; i <= NF; i++) print $i }' <<<"$sshd_config" | sort | paste -sd' ')" == 'admin deploy' ]]
+}
+check 'ssh: only deploy and admin may sign in' allowed_users_are_deploy_and_admin
 check 'fail2ban is running' systemctl is-active --quiet fail2ban
 check 'chrony keeps the time' systemctl is-active --quiet chrony
 check 'unattended-upgrades is on' systemctl is-enabled --quiet unattended-upgrades
