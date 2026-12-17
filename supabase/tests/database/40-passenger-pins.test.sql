@@ -6,7 +6,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(30);
+select plan(29);
 set local search_path = "$user", public, extensions;
 
 -- An insert of one pin as the table owner, U-PIN's to CST in three days at 08:00, with one column's text replaced.
@@ -80,23 +80,32 @@ select ok(not has_table_privilege('service_role', 'public.passenger_requests', '
 select lives_ok(pg_temp.pin_sql(), 'a well-formed pin is stored');
 select lives_ok(replace(replace(pg_temp.pin_sql(), $v$'to_campus'$v$, $v$'from_campus'$v$), $v$'arrive_by'$v$,
   $v$'depart_at'$v$), 'a from-campus pin departs at its time');
-select throws_ok(pg_temp.pin_sql('time_kind', $v$'depart_at'$v$), '23514', null,
+select throws_ok(pg_temp.pin_sql('time_kind', $v$'depart_at'$v$), '23514',
+  'new row for relation "passenger_requests" violates check constraint "passenger_requests_time_kind_chk"',
   'a to-campus pin is arrive_by, never depart_at (02 §6.4.1 CHECK)');
-select throws_ok(pg_temp.pin_sql('direction', $v$'from_campus'$v$), '23514', null,
+select throws_ok(pg_temp.pin_sql('direction', $v$'from_campus'$v$), '23514',
+  'new row for relation "passenger_requests" violates check constraint "passenger_requests_time_kind_chk"',
   'a from-campus pin is depart_at, never arrive_by');
-select throws_ok(pg_temp.pin_sql('local_time', $v$time '04:59'$v$), '23514', null,
+select throws_ok(pg_temp.pin_sql('local_time', $v$time '04:59'$v$), '23514',
+  'new row for relation "passenger_requests" violates check constraint "passenger_requests_local_time_chk"',
   'a time before 05:00 is refused (02 §6.4.1 CHECK)');
-select throws_ok(pg_temp.pin_sql('local_time', $v$time '23:00'$v$), '23514', null, 'a time after 22:59 is refused');
+select throws_ok(pg_temp.pin_sql('local_time', $v$time '23:00'$v$), '23514',
+  'new row for relation "passenger_requests" violates check constraint "passenger_requests_local_time_chk"', 'a time after 22:59 is refused');
 select throws_ok(pg_temp.pin_sql('needed_at',
-    $v$((now() at time zone 'Asia/Beirut')::date + 3 + time '08:00') at time zone 'UTC'$v$), '23514', null,
+    $v$((now() at time zone 'Asia/Beirut')::date + 3 + time '08:00') at time zone 'UTC'$v$), '23514',
+  'new row for relation "passenger_requests" violates check constraint "passenger_requests_needed_chk"',
   'needed_at is the Beirut wall clock of its date and time, never another zone''s (03 §1.5)');
 select throws_ok(pg_temp.pin_sql('expires_at',
-    $v$((now() at time zone 'Asia/Beirut')::date + 3 + time '08:00') at time zone 'Asia/Beirut'$v$), '23514', null,
+    $v$((now() at time zone 'Asia/Beirut')::date + 3 + time '08:00') at time zone 'Asia/Beirut'$v$), '23514',
+  'new row for relation "passenger_requests" violates check constraint "passenger_requests_expiry_chk"',
   'a pin expires before its needed time (DL-11)');
-select throws_ok(pg_temp.pin_sql('status', $v$'matched'$v$), '23514', null, 'a matched pin names its booking');
-select throws_ok(pg_temp.pin_sql('pin_label', quote_literal(repeat('a', 121))), '23514', null,
+select throws_ok(pg_temp.pin_sql('status', $v$'matched'$v$), '23514',
+  'new row for relation "passenger_requests" violates check constraint "passenger_requests_matched_chk"', 'a matched pin names its booking');
+select throws_ok(pg_temp.pin_sql('pin_label', quote_literal(repeat('a', 121))), '23514',
+  'new row for relation "passenger_requests" violates check constraint "passenger_requests_pin_label_chk"',
   'a label over 120 is refused (is_clean_text)');
-select throws_ok(pg_temp.pin_sql('note', quote_literal(repeat('n', 201))), '23514', null,
+select throws_ok(pg_temp.pin_sql('note', quote_literal(repeat('n', 201))), '23514',
+  'new row for relation "passenger_requests" violates check constraint "passenger_requests_note_chk"',
   'a note over 200 is refused (is_clean_text)');
 
 select * from finish();
