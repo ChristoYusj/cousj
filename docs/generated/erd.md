@@ -4,7 +4,7 @@
 
 > Source: the local database's `information_schema` (the foreign keys from `pg_catalog.pg_constraint`, which also sees the ones into `auth`), after `pnpm db:reset`. Regenerate it with `node tools/docs/erd.ts`; the `db` job and `pnpm verify` run it with `--check` and fail on any difference (design 09 §9.3, §9.4).
 
-35 tables in the schemas `public`, `private`, `svc` and `wallet`, 63 foreign keys. A table outside them (`auth.users`) appears only as the end of a foreign key.
+36 tables in the schemas `public`, `private`, `svc` and `wallet`, 65 foreign keys. A table outside them (`auth.users`) appears only as the end of a foreign key.
 
 ```mermaid
 erDiagram
@@ -432,6 +432,33 @@ erDiagram
     jsonb shifted_stops
     timestamptz created_at
   }
+  public_trip_series {
+    uuid id PK
+    uuid driver_id FK
+    uuid campus_id FK
+    trip_direction direction
+    geography home_pin "nullable"
+    text home_label
+    int2[] weekdays
+    time local_departure_time
+    time local_latest_arrival_time "nullable"
+    text tz
+    int2 seats_total
+    text notes "nullable"
+    date starts_on
+    date ends_on "nullable"
+    bool skip_holidays
+    series_status status
+    date paused_until "nullable"
+    date materialised_through "nullable"
+    geography route_line "nullable"
+    int4 route_distance_m "nullable"
+    int4 route_duration_s "nullable"
+    int4 edit_seq
+    timestamptz created_at
+    timestamptz updated_at
+    timestamptz ended_at "nullable"
+  }
   public_trip_stops {
     uuid id PK
     uuid trip_id FK
@@ -552,6 +579,8 @@ erDiagram
   public_profiles |o--o{ public_ride_requests : "ride_requests_passenger_id_fkey"
   public_trips ||--o{ public_ride_requests : "ride_requests_trip_id_fkey"
   public_trips ||--o{ public_trip_changes : "trip_changes_trip_id_fkey"
+  public_campuses ||--o{ public_trip_series : "trip_series_campus_id_fkey"
+  public_profiles ||--o{ public_trip_series : "trip_series_driver_id_fkey"
   public_bookings |o--o| public_trip_stops : "trip_stops_booking_id_fkey"
   public_profiles |o--o{ public_trip_stops : "trip_stops_owner_id_fkey"
   public_trips ||--o{ public_trip_stops : "trip_stops_trip_id_fkey"
