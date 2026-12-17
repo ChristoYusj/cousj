@@ -7,6 +7,7 @@ import {
   encodeDisputeCursor,
   parseDisputeDetail,
   parseDisputeList,
+  parseDisputeResolution,
 } from './admin-disputes.ts';
 
 const ID = '00000000-0000-4000-8000-0000000000d1';
@@ -61,6 +62,7 @@ const detail = {
     created_at: AT,
     contest_until: '2026-12-18T08:00:00+00:00',
   },
+  pending_marks: [{ event_id: 41, role: 'passenger' }],
   at_pickup_before_absent: true,
   timeline: [
     { kind: 'accepted', source: 'system', at: AT },
@@ -144,6 +146,39 @@ describe('parseDisputeDetail', () => {
     });
   });
 
+  it("reads the booking's pending marks as {event_id, role}, in the server's order", () => {
+    const marks = [
+      { event_id: 41, role: 'passenger' },
+      { event_id: 42, role: 'driver' },
+    ];
+    expect(parseDisputeDetail({ ...detail, pending_marks: marks })?.pending_marks).toEqual(marks);
+    expect(parseDisputeDetail({ ...detail, pending_marks: [] })?.pending_marks).toEqual([]);
+  });
+
+  it('keeps only event_id and role of a pending mark', () => {
+    const value = parseDisputeDetail({
+      ...detail,
+      pending_marks: [{ event_id: 41, role: 'driver', user_id: USER_A }],
+    });
+    expect(value?.pending_marks).toEqual([{ event_id: 41, role: 'driver' }]);
+  });
+
+  it.each([
+    ['no pending_marks key', { ...detail, pending_marks: undefined }],
+    [
+      'a mark with a role that is not a trip role',
+      { ...detail, pending_marks: [{ event_id: 41, role: 'moderator' }] },
+    ],
+    ['pending marks that are not a list', { ...detail, pending_marks: {} }],
+    ['a mark with no event id', { ...detail, pending_marks: [{ role: 'driver' }] }],
+    [
+      'a mark whose event id is text',
+      { ...detail, pending_marks: [{ event_id: '41', role: 'driver' }] },
+    ],
+  ])('is null for %s', (_name, answer) => {
+    expect(parseDisputeDetail(answer)).toBeNull();
+  });
+
   it('keeps the three evidence buckets and drops every other key, a coordinate included', () => {
     const value = parseDisputeDetail(detail);
     expect(value?.timeline[1]?.evidence).toEqual({
@@ -180,5 +215,29 @@ describe('parseDisputeDetail', () => {
     ['nothing', null],
   ])('is null for %s', (_name, answer) => {
     expect(parseDisputeDetail(answer)).toBeNull();
+  });
+});
+
+describe('parseDisputeResolution', () => {
+  const answer = {
+    id: ID,
+    status: 'decided',
+    decision: 'void',
+    resolved_at: AT,
+    booking_status: 'completed',
+    marks: [{ event_id: 41, decision: 'void' }],
+  };
+
+  it("reads the server's answer to a decision", () => {
+    expect(parseDisputeResolution(answer)).toEqual(answer);
+  });
+
+  it.each([
+    ['a status that is not decided', { ...answer, status: 'open' }],
+    ['no decision', { ...answer, decision: null }],
+    ['marks that are not a list', { ...answer, marks: 'x' }],
+    ['nothing', null],
+  ])('is null for %s', (_name, value) => {
+    expect(parseDisputeResolution(value)).toBeNull();
   });
 });

@@ -373,19 +373,25 @@ export {
   getTripWrapUp,
   type TripDayReadsClient,
 } from './src/trip-day-reads.ts';
-// B42: the console's two contest reads (the queue, one contest).
+// B42: the console's contest reads (the queue, one contest) and its decision.
 export type {
   DisputeDetail,
   DisputeMember,
   DisputePage,
+  DisputePendingMark,
+  DisputeResolution,
   DisputeRow,
   DisputeTimelineEvent,
 } from '@cousj/schemas';
 export {
   adminGetDispute,
   adminListDisputes,
+  adminResolveDispute,
   type DisputeFilter,
   type DisputeGetClient,
   type DisputeListClient,
   type DisputeListInput,
+  type DisputeMarkDecision,
+  type DisputeResolutionInput,
+  type DisputeResolveClient,
 } from './src/admin-disputes.ts';

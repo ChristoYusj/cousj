@@ -60,6 +60,7 @@ function detail(extra: Record<string, unknown> = {}) {
       created_at: AT,
       contest_until: '2026-12-18T08:00:00+00:00',
     },
+    pending_marks: [{ event_id: 41, role: 'passenger' }],
     at_pickup_before_absent: true,
     timeline: [
       { kind: 'accepted', source: 'system', at: '2026-12-16T20:00:00+00:00' },

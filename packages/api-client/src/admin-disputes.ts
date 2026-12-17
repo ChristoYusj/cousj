@@ -7,11 +7,14 @@ import {
   decodeDisputeCursor,
   parseDisputeDetail,
   parseDisputeList,
+  parseDisputeResolution,
   type DisputeCursor,
   type DisputeDetail,
   type DisputePage,
+  type DisputeResolution,
   type RpcError,
 } from '@cousj/schemas';
+import type { Database } from './database.types.ts';
 import { settle, type Pending, type RpcResult } from './first-run-reads.ts';
 
 /** The queue's filters (06 §9.4). `status: null` is every status; an absent status is the open queue. */
@@ -76,4 +79,67 @@ export async function adminGetDispute(
     .rpc('admin_get_dispute', { p_dispute_id: disputeId })
     .abortSignal(signal);
   return settle(answer, signal, parseDisputeDetail);
+}
+
+type ResolveArgs = Database['public']['Functions']['admin_resolve_dispute']['Args'];
+
+// The generated types make every argument without a SQL default required and non-null. v1 sends no amount and the
+// message is optional, so these two are widened to null and nothing else; the marks list is the typed one.
+type AdminResolveArgs = Omit<
+  ResolveArgs,
+  'p_driver_amount_minor' | 'p_user_message' | 'p_marks'
+> & {
+  p_driver_amount_minor: null;
+  p_user_message: string | null;
+  p_marks: DisputeMarkDecision[];
+};
+
+/** The part of a client adminResolveDispute uses; a SupabaseClient typed with the generated Database has it. */
+export interface DisputeResolveClient {
+  rpc(
+    name: 'admin_resolve_dispute',
+    args: AdminResolveArgs,
+  ): { abortSignal(signal: AbortSignal): Pending };
+}
+
+/** One pending mark and what the decision does to it. */
+export type DisputeMarkDecision = { event_id: number; decision: 'confirm' | 'void' };
+
+export interface DisputeResolutionInput {
+  disputeId: string;
+  /** 02's `dispute_decision` (the server refuses one the contest's subject does not allow). */
+  decision: ResolveArgs['p_decision'];
+  /** The booking's end state (`no_show`, `driver_no_show`, `completed`, `cancelled_by_system`). */
+  bookingStatus: ResolveArgs['p_booking_status'];
+  /** Every pending mark of the booking, each with its decision, exactly as `admin_get_dispute` lists them. */
+  marks: readonly DisputeMarkDecision[];
+  reason: string;
+  /** The optional message to both members, or null. */
+  userMessage: string | null;
+  /** Made when the reason dialog opens and kept for each retry, so a repeat replays the request (03 §1.4). */
+  clientRequestId: string;
+}
+
+/**
+ * Decides one open contest (a moderator or an admin with MFA). No amount is sent: v1 holds no money (X6 brings it),
+ * so `p_driver_amount_minor` is a JSON null, never absent. The same request id replays the first answer.
+ */
+export async function adminResolveDispute(
+  client: DisputeResolveClient,
+  input: DisputeResolutionInput,
+  signal: AbortSignal,
+): Promise<RpcResult<DisputeResolution>> {
+  const answer = await client
+    .rpc('admin_resolve_dispute', {
+      p_dispute_id: input.disputeId,
+      p_decision: input.decision,
+      p_booking_status: input.bookingStatus,
+      p_driver_amount_minor: null,
+      p_marks: input.marks.map((m) => ({ event_id: m.event_id, decision: m.decision })),
+      p_reason: input.reason,
+      p_user_message: input.userMessage,
+      p_client_request_id: input.clientRequestId,
+    })
+    .abortSignal(signal);
+  return settle(answer, signal, parseDisputeResolution);
 }
