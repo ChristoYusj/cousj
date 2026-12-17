@@ -86,7 +86,9 @@ unattended-upgrades`, then Docker Engine and the Compose plugin from Docker's ow
 
 ## Verification
 
-- `sudo infra/scripts/host-audit.sh` right after the bootstrap checks the SSH settings, the sudo line and `bin/`.
+- `sudo infra/scripts/host-audit.sh` right after the bootstrap checks the SSH settings, the sudo line and `bin/`. Expect
+  two FAIL lines until later work lands: the environment file (step 7 not done yet) and `ssh: only deploy and admin may
+sign in` (the audit looks for one `allowusers` line, but sshd prints one per name; a known issue, not a lock-out).
 - `sudo infra/scripts/preflight.sh` (from a checkout of the commit) prints `preflight: OK`, or the names of
   the variables to fix, never a value.
 - After the first deploy (B16c): `sudo infra/scripts/host-audit.sh` prints `host-audit: OK`, and the deploy
