@@ -30,6 +30,8 @@ import { pinnedImage, pinnedImageVersion } from './fetch-tool.ts';
 // since the two local runs of 26 Nov hung. The static job also runs this script and ends itself at 15
 // minutes (timeout-minutes). Neither limit is below that (semgrep.test.ts reads the number from
 // pr-checks.yml), so in CI only the job's own limit can fire and a slow run that passed before still passes.
+/** The rules' own tests: seconds, with no network and no packs; never below the static job's own limit. */
+export const RULES_TEST_LIMIT_MS = 15 * 60_000;
 /** The version check: seconds once the image is there; on first use it also pulls the image. */
 export const VERSION_LIMIT_MS = 15 * 60_000;
 /** The scan: under 49 s in CI, so about 18 times that. */
@@ -44,10 +46,18 @@ const INSPECT_LIMIT_MS = 60_000;
 // leaves behind with its name taken.
 export const containerName = (pid: number): string => `cousj-semgrep-${String(pid)}`;
 export const versionContainerName = (pid: number): string => `cousj-semgrep-version-${String(pid)}`;
+export const testContainerName = (pid: number): string => `cousj-semgrep-test-${String(pid)}`;
 export const dockerRemoveArgs = (name: string): string[] => ['rm', '-f', name];
 
 const PACKS = ['p/typescript', 'p/react', 'p/secrets', 'p/owasp-top-ten'];
 const BLOCKING = ['ERROR', 'HIGH', 'CRITICAL'];
+
+/** Our own rules (08 §15.3, 06 R-2), in the repository: each `<name>.yaml` has a fixture `<name>.tsx` in TESTS_DIR. */
+export const RULES_DIR = 'security/semgrep/rules';
+/** The fixtures of planted and clean cases. The scan leaves them out: their planted cases would be findings. */
+export const TESTS_DIR = 'security/semgrep/tests';
+/** Semgrep names a rule by its folder, dotted, so every hit of ours carries this prefix. */
+export const RULE_PREFIX = `${RULES_DIR.replaceAll('/', '.')}.`;
 
 interface Report {
   results?: {
@@ -65,8 +75,7 @@ export function blocking(report: unknown): string[] {
   const findings = results
     .filter(
       (result) =>
-        BLOCKING.includes(result.extra.severity) ||
-        result.check_id.startsWith('security.semgrep.rules.'),
+        BLOCKING.includes(result.extra.severity) || result.check_id.startsWith(RULE_PREFIX),
     )
     .map(
       (result) =>
@@ -82,15 +91,75 @@ export function semgrepArgs(): string[] {
     'semgrep',
     'scan',
     ...PACKS.flatMap((pack) => ['--config', pack]),
+    '--config',
+    RULES_DIR,
     '--metrics=off',
     '--disable-version-check',
     '--disable-nosem',
     '--exclude=/docs',
     '--exclude=/design',
+    `--exclude=/${TESTS_DIR}`,
     '--json',
     '--output',
     '/out/semgrep.json',
   ];
+}
+
+/**
+ * `semgrep --test`: each rule file of RULES_DIR against its fixture in TESTS_DIR, where `// ruleid: <id>` marks
+ * the line that must be reported and `// ok: <id>` one that must not. It exits 0 even when a case fails, so the
+ * report is read (rulesTestProblems).
+ */
+export function semgrepTestArgs(): string[] {
+  return [
+    'semgrep',
+    'scan',
+    '--test',
+    '--config',
+    RULES_DIR,
+    TESTS_DIR,
+    '--metrics=off',
+    '--disable-version-check',
+    '--json',
+  ];
+}
+
+interface TestReport {
+  config_missing_tests?: string[];
+  config_with_errors?: string[];
+  results?: Record<
+    string,
+    { checks?: Record<string, { passed?: boolean; errors?: { message?: string }[] }> }
+  >;
+}
+
+/** What is wrong with the test report: a case missed or wrongly reported, an error, a rule with no fixture. */
+export function rulesTestProblems(report: unknown): string[] {
+  const {
+    config_missing_tests = [],
+    config_with_errors = [],
+    results,
+  } = (report ?? {}) as TestReport;
+  if (results === undefined || typeof results !== 'object') {
+    return ['rule test error: no results in the Semgrep test report'];
+  }
+  const problems: string[] = [];
+  for (const file of Object.values(results)) {
+    for (const [id, check] of Object.entries(file.checks ?? {})) {
+      if (check.passed !== true) {
+        problems.push(
+          `rule test failed: ${id} (a planted case was missed, or a clean case was reported)`,
+        );
+      }
+      for (const error of check.errors ?? []) {
+        problems.push(`rule test error in ${id}: ${error.message ?? 'unknown'}`);
+      }
+    }
+  }
+  if (Object.keys(results).length === 0) problems.push('rule test error: no rule was tested');
+  for (const file of config_missing_tests) problems.push(`rule has no fixture: ${file}`);
+  for (const file of config_with_errors) problems.push(`rule has an error: ${file}`);
+  return problems;
 }
 
 // The image is pulled by ensureImage, bounded and retried: docker run never pulls on its own.
@@ -111,6 +180,20 @@ export function dockerRunArgs(root: string, out: string, image: string, name?: s
     ...QUIET,
     image,
     ...semgrepArgs(),
+  ];
+}
+
+/** docker run's arguments for the rules' tests: the repository read-only, no network at all (they need no pack). The JSON report is on stdout. */
+export function dockerTestRunArgs(root: string, image: string, name?: string): string[] {
+  return [
+    'run',
+    '--rm',
+    ...(name === undefined ? [] : [`--name=${name}`]),
+    '--network=none',
+    `--volume=${root.replace(/[\\/]$/, '')}:/src:ro`,
+    ...QUIET,
+    image,
+    ...semgrepTestArgs(),
   ];
 }
 
@@ -273,6 +356,36 @@ async function main(): Promise<void> {
     process.exit(1);
   }
   const out = mkdtempSync(join(tmpdir(), 'semgrep-'));
+  const testName = testContainerName(process.pid);
+  const tested = await bounded('docker', dockerTestRunArgs(repoRoot, image, testName), {
+    label: "semgrep: the rules' own tests (docker run)",
+    limitMs: RULES_TEST_LIMIT_MS,
+    onLimit: removeContainer(testName),
+  });
+  if (tested.timedOut) {
+    console.error(limitMessage("semgrep: the rules' own tests (docker run)", RULES_TEST_LIMIT_MS));
+    process.exit(TIME_LIMIT_EXIT);
+  }
+  // Exit 1 is a failed case: its report names it. Any other exit, or no report, is a run that did not run.
+  if (tested.error !== undefined || (tested.status !== 0 && tested.status !== 1)) {
+    console.error(`semgrep: the rules' own tests did not run (exit ${String(tested.status)})`);
+    console.error(tested.error?.message ?? `${tested.stdout}${tested.stderr}`.slice(-4000));
+    process.exit(1);
+  }
+  let testReport: unknown;
+  try {
+    testReport = JSON.parse(tested.stdout) as unknown;
+  } catch {
+    console.error("semgrep: the rules' own tests gave no report");
+    console.error(`${tested.stdout}${tested.stderr}`.slice(-4000));
+    process.exit(1);
+  }
+  const testProblems = rulesTestProblems(testReport);
+  if (testProblems.length > 0) {
+    console.error('semgrep: refused (our own rules do not pass their fixtures, design 08 §15.3)');
+    for (const problem of testProblems) console.error(`  - ${problem}`);
+    process.exit(1);
+  }
   const name = containerName(process.pid);
   const run = await bounded('docker', dockerRunArgs(repoRoot, out, image, name), {
     label: 'semgrep: the scan (docker run)',

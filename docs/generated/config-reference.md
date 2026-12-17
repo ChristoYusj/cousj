@@ -22,7 +22,6 @@ Caddyfile template variables, the EAS build profiles and the `features.*` defaul
 | --- | --- |
 | `EXPO_PUBLIC_SUPABASE_URL` | — |
 | `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | — |
-| `EXPO_PUBLIC_GLITCHTIP_DSN` | — |
 | `EXPO_PUBLIC_IDP_END_SESSION_URL` | Keycloak's end-session endpoint (<issuer>/protocol/openid-connect/logout), on the test server only: Sign out then also opens its logout page. Leave it empty in the production build (Entra). |
 
 ## `infra/compose/.env.example`
@@ -132,7 +131,7 @@ Caddyfile template variables, the EAS build profiles and the `features.*` defaul
 | `INTERNAL_FUNCTIONS_SECRET` | secret; 32+ random bytes, also stored in Vault for pg_net callers |
 | `BAN_HASH_KEY` | secret; 32+ random bytes, the Vault's ban_hash_key (08 §13.3), written there by deploy.sh |
 | `OPS_HEALTH_TOKEN` | secret; the watchdog probe sends it to ops-health |
-| `TRUSTED_PROXY_CIDRS` | Edge and WAF (design 01 §7.2, §7.4) the only sources whose X-Forwarded-For Caddy believes; never 0.0.0.0/0 or ::/0 |
+| `TRUSTED_PROXY_CIDRS` | Edge and WAF (design 01 §7.2, §7.4) the only sources whose X-Forwarded-For Caddy believes; never 0.0.0.0/0 or ::/0 (several, space-separated: put them in single quotes, TRUSTED_PROXY_CIDRS='10.0.0.0/8 192.168.1.10/32') |
 | `EDGE_RATE_AUTH_PER_MIN` | — |
 | `EDGE_RATE_REALTIME_PER_MIN` | new WebSocket connections per client IP a minute on /realtime/v1 (Caddy, B16a) |
 | `EDGE_RATE_API_PER_MIN` | — |

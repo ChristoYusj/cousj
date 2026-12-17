@@ -31,7 +31,7 @@ jobs:
   deploy:
     # STAGING_DEPLOY (a repository variable, not a secret) is set to `on` by the student once the host is
     # ready (B16c); until then every run is skipped, so no merge waits on an approval for a host not there.
-    # The staging environment also allows the branch main only (runbook step 9): this condition cannot stop a
+    # The staging environment also allows the branch main only (runbook step 13): this condition cannot stop a
     # copy of the workflow edited on another branch, the environment's branch rule does.
     if: >-
       vars.STAGING_DEPLOY == 'on' &&

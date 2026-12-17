@@ -4,19 +4,22 @@
     "development": {
       "developmentClient": true,
       "distribution": "internal",
+      "environment": "development",
       "env": { "APP_ENV": "development" }
     },
     "e2e": {
       "distribution": "internal",
+      "environment": "preview",
       "env": { "APP_ENV": "e2e" },
       "android": { "buildType": "apk" },
       "ios": { "simulator": true }
     },
     "staging": {
       "distribution": "internal",
+      "environment": "preview",
       "env": { "APP_ENV": "staging" },
       "android": { "buildType": "apk" }
     },
-    "production": { "env": { "APP_ENV": "production" } }
+    "production": { "environment": "production", "env": { "APP_ENV": "production" } }
   }
 }
