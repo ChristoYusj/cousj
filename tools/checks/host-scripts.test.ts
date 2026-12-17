@@ -551,11 +551,17 @@ describe('deploy.sh: the whole run, with a stub Docker (01 §5.4.5)', { timeout:
           ),
         );
       };
+      const good: Record<string, string> = {
+        SUPABASE_PUBLISHABLE_KEY: PUBLISHABLE,
+        PUBLIC_BASE_DOMAIN: DOMAIN,
+        KEYCLOAK_ISSUER_URL: `https://idp.${DOMAIN}/realms/usj-dev`,
+      };
       for (const [name, value] of [
         ['SUPABASE_PUBLISHABLE_KEY', 'sb_secret_0000000000000000'],
         ['SUPABASE_PUBLISHABLE_KEY', 'a-legacy-anon-key-0000'],
         ['PUBLIC_BASE_DOMAIN', 'cousj.test"};alert(1);//'],
-        ['APP_ENV', 'local'],
+        ['KEYCLOAK_ISSUER_URL', 'https://idp.other.test/realms/usj-dev'],
+        ['PUBLIC_BASE_DOMAIN', 'a..b'],
       ] as const) {
         set(name, value);
         writeFileSync(h.log, '');
@@ -566,10 +572,7 @@ describe('deploy.sh: the whole run, with a stub Docker (01 §5.4.5)', { timeout:
         expect(run.out).not.toContain(value);
         expect(readFileSync(h.log, 'utf8')).not.toContain('pg_dump');
         expect(readFileSync(file, 'utf8')).toBe(before);
-        set(
-          name,
-          name === 'APP_ENV' ? 'staging' : name === 'PUBLIC_BASE_DOMAIN' ? DOMAIN : PUBLISHABLE,
-        );
+        set(name, good[name] ?? '');
       }
       expect(h.run('deploy.sh', [b], { COUSJ_REPO_URL: repo.dir }).status).toBe(0);
     });

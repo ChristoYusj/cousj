@@ -81,16 +81,17 @@ mkdir -p "$data_dir"/{db,storage,functions,snippets,caddy,caddy-config,console,t
 # go in (PUBLIC_BASE_DOMAIN, SUPABASE_PUBLISHABLE_KEY, APP_ENV, KEYCLOAK_ISSUER_URL), each checked for its
 # shape first, so no secret and no free text can reach a file Caddy serves; a refusal names the variable and
 # leaves the old file in place. The file is written whole beside the old one and moved with one `mv -T`.
-# It runs before the database is touched, so a refused value stops the deploy with nothing to roll back.
+# It runs before the database is touched, so a refused value stops the deploy with nothing to roll back; the
+# file is not rolled back either, since every value comes from the one host file the previous release reads too.
+# Whatever copies the console build into that folder must run before this, or skip config.js (the build's stub).
 write_console_config() {
   local domain key env_name issuer='' file="$data_dir/console/config.js" tmp
   domain="$(env_get PUBLIC_BASE_DOMAIN)"
   key="$(env_get SUPABASE_PUBLISHABLE_KEY)"
-  env_name="$(env_get APP_ENV)"
-  [[ "$domain" =~ ^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$ ]] || die 'PUBLIC_BASE_DOMAIN is not a plain host name: no console config'
+  env_name="$app_env" # staging or production: checked at the top
+  [[ "$domain" =~ ^[a-z0-9-]+(\.[a-z0-9-]+)+$ ]] || die 'PUBLIC_BASE_DOMAIN is not a plain host name: no console config'
   [[ "$key" =~ ^sb_publishable_[A-Za-z0-9_-]+$ ]] ||
     die 'SUPABASE_PUBLISHABLE_KEY must be a publishable key (sb_publishable_...): no console config'
-  [[ "$env_name" == staging || "$env_name" == production ]] || die 'APP_ENV must be staging or production'
   if [[ "$(env_get KEYCLOAK_ENABLED)" == true ]]; then
     # Keycloak's end-session endpoint, on the host's own IdP name (preflight pins the issuer to it).
     [[ "$(env_get KEYCLOAK_ISSUER_URL)" == "https://idp.$domain/realms/usj-dev" ]] ||
@@ -99,7 +100,7 @@ write_console_config() {
   fi
   tmp="$(mktemp "$data_dir/console/.config.js.XXXXXX")"
   # The values travel in the environment of one python3 (a public key, but nothing goes on a command line).
-  CFG_API="https://api.$domain" CFG_KEY="$key" CFG_ENV="$env_name" CFG_KEYCLOAK="$issuer" python3 -c '
+  CFG_API="https://api.$domain" CFG_KEY="$key" CFG_ENV="$env_name" CFG_KEYCLOAK="$issuer" python3 -I -c '
 import json, os
 urls = {"keycloak": os.environ["CFG_KEYCLOAK"]} if os.environ["CFG_KEYCLOAK"] else {}
 config = {"apiUrl": os.environ["CFG_API"], "publishableKey": os.environ["CFG_KEY"],
