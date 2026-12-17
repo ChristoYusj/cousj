@@ -7,9 +7,9 @@
 // `status.live` (the red live dot, §5.5). `rating` (X4: `star` / `star-outline` / `star-half-full`) joins with
 // X4, whose board decides how its three states are named.
 //
-// The MDI names are checked against @expo/vector-icons' glyph map by apps/mobile/src/ui/icons.test.ts. The
-// Lucide names are checked when the console installs lucide-react (B18); LUCIDE_UNCHECKED lists the six that
-// 07 §4 marks [U].
+// The MDI names are checked against @expo/vector-icons' glyph map by apps/mobile/src/ui/icons.test.ts, and the
+// Lucide names against lucide-react's glyph names by apps/console/src/lib/icons.test.ts (B18b; the six that
+// 07 §4 marked [U] are among them).
 
 export interface IconSpec {
   /** The MDI glyph in the app; null for a console-only icon. */
@@ -138,13 +138,3 @@ export type IconName = keyof typeof icons;
 export type AppIconName = {
   [K in IconName]: (typeof icons)[K]['mdi'] extends string ? K : never;
 }[IconName];
-
-/** The Lucide names 07 §4 marks [U], to check in lucide-react with the console (B18). */
-export const LUCIDE_UNCHECKED: readonly IconName[] = [
-  'send',
-  'pickup',
-  'usjAccount',
-  'status.expired',
-  'signIn',
-  'overflow',
-];

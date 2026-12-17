@@ -9,6 +9,7 @@ import {
   type ReportSource,
   type ReportStatus,
 } from './admin-reports.ts';
+import { TRIP_DIRECTIONS, type TripDirection } from './search.ts';
 
 /** What create_report takes as a target; a rating target is refused as `not_available` (X5), so never offered. */
 export const REPORT_TARGET_KINDS = ['member', 'trip', 'message'] as const;
@@ -40,7 +41,7 @@ const myReports = z.array(
   }),
 );
 
-/** One of the caller's own reports (05 M62): status columns only. */
+/** One of the caller's own reports (05 M62): status columns only, never the target, the note or the outcome. */
 export interface MyReport {
   id: string;
   targetKind: ReportTargetKind | 'rating';
@@ -76,7 +77,7 @@ const userBlocked = z.object({
   cancelled_requests: count,
 });
 
-/** block_user's answer (DL-9): what the block ended, with no penalty. */
+/** block_user's answer (DL-9): what the block ended, with no penalty; a repeat block answers zero and zero. */
 export interface UserBlocked {
   blocked: true;
   cancelledBookings: number;
@@ -102,4 +103,59 @@ export interface UserUnblocked {
 
 export function parseUserUnblocked(answer: unknown): UserUnblocked | null {
   return userUnblocked.safeParse(answer).success ? { unblocked: true } : null;
+}
+
+const blockEffects = z.object({
+  bookings: z.array(
+    z.object({
+      trip_id: z.uuid(),
+      departure_at: timestamp,
+      direction: z.enum(TRIP_DIRECTIONS),
+      campus_short_name: z.string(),
+    }),
+  ),
+});
+
+/** A shared upcoming trip that blocking ends with no penalty (05 M63; DL-9). */
+export interface BlockEffect {
+  tripId: string;
+  /** The departure, an ISO instant; the sheet writes it in Beirut time. */
+  departureAt: string;
+  direction: TripDirection;
+  /** The campus's short name from the `campuses` table (never hard-coded). */
+  campusShortName: string;
+}
+
+/** get_block_effects' answer: the shared trips block_user would end now, by departure as the server sends them. */
+export function parseBlockEffects(answer: unknown): BlockEffect[] | null {
+  const parsed = blockEffects.safeParse(answer);
+  if (!parsed.success) return null;
+  return parsed.data.bookings.map((b) => ({
+    tripId: b.trip_id,
+    departureAt: b.departure_at,
+    direction: b.direction,
+    campusShortName: b.campus_short_name,
+  }));
+}
+
+const blockedUsers = z.array(
+  z.object({ user_id: z.uuid(), display_name: z.string(), blocked_at: timestamp }),
+);
+
+/** A blocked member as M63b lists them: the full name and when it was blocked, nothing else. */
+export interface BlockedUser {
+  userId: string;
+  displayName: string;
+  blockedAt: string;
+}
+
+/** list_blocked_users' answer: the caller's blocks, newest first as the server sends them. */
+export function parseBlockedUsers(answer: unknown): BlockedUser[] | null {
+  const parsed = blockedUsers.safeParse(answer);
+  if (!parsed.success) return null;
+  return parsed.data.map((u) => ({
+    userId: u.user_id,
+    displayName: u.display_name,
+    blockedAt: u.blocked_at,
+  }));
 }
