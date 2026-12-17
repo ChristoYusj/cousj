@@ -27,20 +27,19 @@ fail2ban chrony unattended-upgrades`, then Docker Engine and the Compose plugin 
    and one sudoers file, `sudo visudo -f /etc/sudoers.d/cousj-deploy`:
    `deploy ALL=(root) NOPASSWD: /opt/cousj/bin/deploy.sh`. The private part goes only into GitHub (B16b's
    secret names), then is deleted from the PC.
-7. **The values.** Copy `infra/compose/.env.example` to `/opt/cousj/.env`, then
-   `sudo chown root:root /opt/cousj/.env && sudo chmod 600 /opt/cousj/.env`. Fill it in by hand:
-   - `infra/scripts/gen-secrets.sh` prints fresh random values on the terminal for the names it lists.
-   - The Supabase key set (`JWT_SECRET`, `ANON_KEY`, `SERVICE_ROLE_KEY`, `SUPABASE_PUBLISHABLE_KEY`,
-     `SUPABASE_SECRET_KEY`, `JWT_KEYS`, `JWT_JWKS`, `ANON_KEY_ASYMMETRIC`, `SERVICE_ROLE_KEY_ASYMMETRIC`):
-     run upstream's `utils/generate-keys.sh`, then `utils/add-new-auth-keys.sh`, in a scratch copy of
-     `infra/supabase-docker` on the host (`/root/keys-scratch`), copy the values over, then delete the copy.
-   - Staging's plain settings: `APP_ENV=staging`, `PUBLIC_BASE_DOMAIN=cousj-staging.duckdns.org`,
-     `PUBLIC_HOST_MODE=subdomains`, `COMPOSE_PROFILES=core,pooler,studio,edge,idp-dev`,
-     `CADDY_IDP_SITE=on`, `COUSJ_DATA_DIR=/opt/cousj/data`, `AUTH_PROVIDER=keycloak`,
-     `KEYCLOAK_ENABLED=true`, the `https://api.<domain>` URLs, `KEYCLOAK_ISSUER_URL` ending
-     `/realms/usj-dev`, `TRUSTED_PROXY_CIDRS` empty (nothing in front of Caddy), `EXPO_PUSH_URL=https://exp.host/--/api/v2` (push sends; `EXPO_ACCESS_TOKEN` is a secret).
-   - Every value goes into the password manager too. `DUCKDNS_TOKEN`: a new token (the old one was shown
-     once).
+7. **The values.** From a checkout of the commit, run `sudo infra/scripts/env-assemble.sh` once. It writes
+   `/opt/cousj/.env` (root-owned, mode 0600) with every name of `infra/compose/.env.example`: the plain staging
+   values of `infra/compose/staging.plain.env`, fresh random secrets, and the Supabase key set (upstream's
+   `utils/generate-keys.sh` and `utils/add-new-auth-keys.sh`, run in a scratch folder with the pinned node image
+   and no network, then deleted). It prints no value, only `filled N names; type these 3 by hand:
+DUCKDNS_TOKEN EXPO_ACCESS_TOKEN ACME_EMAIL`. It refuses to overwrite an existing file (`--force` keeps the old
+   one beside the new one; new secrets would lock a running database out).
+   - Then `sudo nano /opt/cousj/.env` and type the three blank names: `DUCKDNS_TOKEN` (a new token; the old one was
+     shown once), `EXPO_ACCESS_TOKEN` and `ACME_EMAIL` (the project account address). Later steps add theirs
+     (the backup names, B17).
+   - Copy every value of the file into the password manager now: nothing else keeps them.
+   - `sudo infra/scripts/preflight.sh` must print `preflight: OK` before step 8. To change a plain value later,
+     change `infra/compose/staging.plain.env` in a pull request and edit the host's file by hand to match.
 8. **The name.** From a checkout of the commit, `sudo infra/scripts/dns-update.sh` once the token is in the
    file, and again whenever the VM's address changes.
 9. **Later changes to `deploy.sh` or `lib/`** are not picked up by themselves: after one lands, repeat step 5

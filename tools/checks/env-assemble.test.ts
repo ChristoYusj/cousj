@@ -25,6 +25,8 @@ import { read, repoRoot } from './lib/repo.ts';
 
 const POSIX = process.platform !== 'win32';
 const HAND = ['DUCKDNS_TOKEN', 'EXPO_ACCESS_TOKEN', 'ACME_EMAIL'];
+// Empty by rule (preflight refuses a value); the script holds it, because a secret scanner flags the plain line.
+const EMPTY = 'OPENAI_API_KEY';
 
 /** A scratch copy of the files the script reads (the repo layout), so a test can change one of them. */
 function tree(): string {
@@ -167,7 +169,9 @@ describe('env-assemble.sh', () => {
     const plain = parse(join(repoRoot, 'infra/compose/staging.plain.env'));
     const blank = names.filter((name) => file.get(name) === '');
     // The blank ones are the typed names and the plain file's own deliberately empty names.
-    expect(blank.filter((name) => !HAND.includes(name) && plain.get(name) !== '')).toEqual([]);
+    expect(
+      blank.filter((name) => !HAND.includes(name) && name !== EMPTY && plain.get(name) !== ''),
+    ).toEqual([]);
     for (const name of HAND) expect(file.get(name)).toBe('');
     for (const name of [
       'POSTGRES_PASSWORD',
