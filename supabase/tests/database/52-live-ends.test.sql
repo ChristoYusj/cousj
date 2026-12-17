@@ -9,7 +9,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(76);
+select plan(78);
 set local search_path = "$user", public, extensions;
 
 create function pg_temp.uid(p_code text) returns uuid
@@ -135,6 +135,16 @@ select pg_temp.settle();
 select is(pg_temp.ls1(), 'campus_reached', 'at the commit: campus_reached, not roster_changed');
 select is((select status::text from public.trips where id = 'a2800000-0000-4000-8000-000000000001'), 'arrived', 'the trip arrived');
 select is(pg_temp.reads('U-ACC', 'live:a3a00000-0000-4000-8000-000000000001'), '0', 'PT-LIVE-01: after the end, the join is refused');
+
+-- 4b. On a from_campus trip the trip-level tap is the last drop-off (08 L-5: it ends when the last passenger is
+-- dropped off), not an arrival at the campus.
+select pg_temp.t1_running();
+select pg_temp.reset($$ update public.trips set direction = 'from_campus', latest_arrival_at = null where id = 'a2800000-0000-4000-8000-000000000001' $$);
+select is(pg_temp.run_as('U-DRV', $$select public.report_arrival('a2800000-0000-4000-8000-000000000001', null, 'driver_tap',
+  'a1000000-0000-4000-8000-0000000000b1', now(), '{}', true)$$), 'ok', 'U-DRV taps Arrived on a from_campus trip');
+select pg_temp.settle();
+select is(pg_temp.ls1(), 'last_dropoff', 'from_campus: last_dropoff, not campus_reached');
+select pg_temp.reset($$ update public.trips set direction = 'to_campus', latest_arrival_at = now() + interval '40 minutes' where id = 'a2800000-0000-4000-8000-000000000001' $$);
 
 -- 5. The last drop-off (a list): last_dropoff.
 select pg_temp.t1_running();

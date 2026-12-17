@@ -30,7 +30,8 @@ end;
 $$;
 
 -- The stop rule the trip's state at this moment calls for, or null while the trip runs (03 §3.16): the arrival at the
--- campus (the driver's « Arrived » tap or the geofence, B38c: campus_reached) or the last drop-off (a list, the
+-- campus on a to_campus trip (the driver's « Arrived » tap or the geofence, B38c: campus_reached; 08 L-5: a from_campus
+-- trip ends at its last drop-off) or the last drop-off (a list, the
 -- passenger's « I've arrived safely » or the auto-close: last_dropoff); a cancel or an interrupt (TR-5, TR-7) or a
 -- lapse: trip_cancelled; the completion: trip_completed.
 create function private.live_stop_reason(p_trip_id uuid) returns public.live_end_reason
@@ -41,6 +42,7 @@ as $$
     when 'lapsed' then 'trip_cancelled'::public.live_end_reason
     when 'completed' then 'trip_completed'::public.live_end_reason
     when 'arrived' then case
+      when t.direction = 'from_campus' then 'last_dropoff'::public.live_end_reason
       when t.arrival_source::text = 'geofence' then 'campus_reached'::public.live_end_reason
       when t.arrival_source = 'driver_tap' and exists (select 1 from public.arrival_events as e
         where e.trip_id = t.id and e.booking_id is null and e.kind = 'arrived')
