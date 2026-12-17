@@ -23,13 +23,11 @@ function withoutCredentials(value: string, allowUser = false): boolean {
 export interface Env {
   supabaseUrl: string;
   supabasePublishableKey: string;
-  glitchtipDsn: string | undefined;
   /** Keycloak's end-session endpoint: set on the test server only, never in production (B08b). */
   idpEndSessionUrl: string | undefined;
 }
 
-type Name =
-  'EXPO_PUBLIC_SUPABASE_URL' | 'EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY' | 'EXPO_PUBLIC_GLITCHTIP_DSN';
+type Name = 'EXPO_PUBLIC_SUPABASE_URL' | 'EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY';
 
 // The inputs are unknown: expo-modules-core types every process.env value as `any`, and zod checks them.
 export function parseEnv(
@@ -45,13 +43,6 @@ export function parseEnv(
       .refine(withoutCredentials),
     // The publishable key only: a secret key must never reach the app.
     EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: z.string().regex(/^sb_publishable_[A-Za-z0-9_-]+$/),
-    // Crash reports are off in the development and e2e builds (05 §18.1), so the DSN may be empty. A DSN
-    // carries its public key as the user name; a password there would be a secret.
-    EXPO_PUBLIC_GLITCHTIP_DSN: z.union([
-      z.literal(''),
-      z.undefined(),
-      z.url({ protocol: /^https$/ }).refine((value) => withoutCredentials(value, true)),
-    ]),
     // The student's rule of Sat 28 Nov 2026: Sign out also opens the test server's logout page. Only
     // Keycloak has one here, so the production build (Entra) must not name one. No query of its own: the
     // app adds client_id and the way back (features/auth/sign-in.ts endSessionFor).
@@ -81,7 +72,6 @@ export function parseEnv(
   return {
     supabaseUrl: parsed.data.EXPO_PUBLIC_SUPABASE_URL,
     supabasePublishableKey: parsed.data.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY,
-    glitchtipDsn: parsed.data.EXPO_PUBLIC_GLITCHTIP_DSN || undefined,
     idpEndSessionUrl: parsed.data.EXPO_PUBLIC_IDP_END_SESSION_URL || undefined,
   };
 }
@@ -92,7 +82,6 @@ export function getEnv(appEnv: AppEnv): Env {
     {
       EXPO_PUBLIC_SUPABASE_URL: process.env.EXPO_PUBLIC_SUPABASE_URL,
       EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY,
-      EXPO_PUBLIC_GLITCHTIP_DSN: process.env.EXPO_PUBLIC_GLITCHTIP_DSN,
       EXPO_PUBLIC_IDP_END_SESSION_URL: process.env.EXPO_PUBLIC_IDP_END_SESSION_URL,
     },
     appEnv,

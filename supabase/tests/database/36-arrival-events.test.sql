@@ -77,11 +77,12 @@ select lives_ok($$ select pg_temp.ev('arrived', 'passenger_tap', null,
 -- 5. The kind and source lists, narrowed to B38's writers; auto_closed comes from cron and only from cron.
 select throws_ok(format($$ select pg_temp.ev(%L, %L) $$, v.kind, v.source), '23514', null, v.why)
 from (values ('departed', 'driver_tap', 'departed waits for B38c'), ('admin_resolved', 'driver_tap',
-    'admin_resolved waits for B42'), ('arrived', 'geofence', 'the geofence source waits for B38c'),
-    ('arrived', 'admin', 'the admin source waits for B42'), ('auto_closed', 'driver_tap', 'auto_closed only from cron'),
+    'admin_resolved waits for B42'), ('arrived', 'admin', 'the admin source waits for B42'), ('auto_closed', 'driver_tap', 'auto_closed only from cron'),
     ('at_pickup', 'cron', 'and cron writes only auto_closed')) as v (kind, source, why);
 select lives_ok($$ select pg_temp.ev('auto_closed', 'cron', 'a3300000-0000-4000-8000-000000000001') $$,
   'an auto-close from cron is accepted');
+
+select lives_ok($$ select pg_temp.ev('arrived', 'geofence', null) $$, 'the geofence source is accepted since B38c');
 
 -- 6. effective_ts: a device clock ahead of the server is not trusted; one behind it is.
 select pg_temp.ev('boarded', 'driver_tap', 'a3300000-0000-4000-8000-000000000001', '{}', null, now() + interval '1 hour');

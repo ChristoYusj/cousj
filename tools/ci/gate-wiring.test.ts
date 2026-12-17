@@ -734,6 +734,9 @@ describe('the security-critical label covers the merge gate', () => {
     // B01b review round 2: a .semgrepignore entry takes a file out of the Semgrep scan.
     '.semgrepignore',
     'apps/console/.semgrepignore',
+    // B18b: our own Semgrep rules and their fixtures define what the scan blocks.
+    'security/semgrep/rules/console-table-write.yaml',
+    'security/semgrep/tests/console-table-write.tsx',
   ])('labels %s, since a change there can relax a check', (path) => {
     expect(globs.some((glob) => matchesGlob(path, glob))).toBe(true);
   });

@@ -58,6 +58,7 @@ describe('initialPublishForm', () => {
       leaveAt: null,
       arriveBy: null,
       seats: SEATS_DEFAULT,
+      repeat: false,
     });
     expect(SEATS_DEFAULT).toBe(3);
   });
@@ -112,6 +113,7 @@ describe('publishFormReducer', () => {
       leaveAt: '08:00',
       arriveBy: '08:30',
       seats: 2,
+      repeat: false,
     });
   });
 });
@@ -190,5 +192,31 @@ describe('returnTripForm (05 M21 Add the return trip)', () => {
   it('is a new form the reducer can take whole', () => {
     const back = returnTripForm(filled());
     expect(publishFormReducer(filled(), { type: 'replace', form: back })).toBe(back);
+  });
+});
+
+describe('the weekly choice (05 M16 "Every week", S0-101)', () => {
+  it('starts off, and the switch sets it', () => {
+    const form = filled();
+    expect(form.repeat).toBe(false);
+    const on = publishFormReducer(form, { type: 'repeat', repeat: true });
+    expect(on).toEqual({ ...form, repeat: true });
+    expect(publishFormReducer(on, { type: 'repeat', repeat: false }).repeat).toBe(false);
+  });
+
+  it('survives a new day, a new direction and a new campus, which clear the times only', () => {
+    const on = filled({ repeat: true });
+    expect(publishFormReducer(on, { type: 'day', day: '2026-10-14' }).repeat).toBe(true);
+    const flipped = publishFormReducer(on, { type: 'direction', direction: 'from_campus' });
+    expect(flipped).toMatchObject({ repeat: true, leaveAt: null, arriveBy: null });
+    expect(publishFormReducer(on, { type: 'campus', campusId: 'other' }).repeat).toBe(true);
+  });
+
+  it('is kept by the return trip, the same day and weekly choice (05 M21)', () => {
+    expect(returnTripForm(filled({ repeat: true }))).toMatchObject({
+      repeat: true,
+      direction: 'from_campus',
+      leaveAt: null,
+    });
   });
 });
