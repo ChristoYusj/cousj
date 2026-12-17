@@ -216,7 +216,7 @@ describe('lib/common.sh env_lint: one strict subset that preflight and Compose r
       'SECRET_KEY_BASE=AbCdEfGhIjKlMnOpQrStUvWxYz0123456789AbCdEfGhIjKlMnOpQrStUvWxYz01',
       'PG_META_CRYPTO_KEY=AbCdEfGhIjKlMnOpQrStUvWxYz012345',
       `KEYCLOAK_SECRET=${HEX.repeat(4)}`,
-      'JWT_SECRET=fictitiousBase64+/Value0123456789abcdefghij==',
+      'LOGFLARE_PUBLIC_ACCESS_TOKEN=fictitiousBase64+/Value0123456789abcdefghij==',
     ];
     expect(lint(`${secrets.join('\n')}\n`).status).toBe(0);
   });
