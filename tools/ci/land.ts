@@ -133,7 +133,7 @@ const modelOf = (text: string): string | undefined =>
  * critique of Opus's own commits.
  */
 const writersOf = (text: string): string[] => {
-  const named = [...text.toLowerCase().matchAll(/\b(opus|sonnet|haiku)\b/g)].map((m) => m[1]);
+  const named = [...text.toLowerCase().matchAll(/\b(opus|sonnet|haiku)\b/g)].map((m) => m[1] ?? '');
   const first = modelOf(text);
   return first === undefined ? [] : named.includes('haiku') ? [...new Set(named)] : [first];
 };
