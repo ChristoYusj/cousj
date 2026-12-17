@@ -99,15 +99,18 @@ begin
   end;
   if p_cursor is not null and jsonb_typeof(p_cursor) <> 'null' then
     begin
-      if jsonb_typeof(p_cursor) <> 'object' or not (p_cursor ?& array['opened_at', 'id']) then
-        raise invalid_text_representation;
+      if jsonb_typeof(p_cursor) = 'object' and p_cursor ?& array['opened_at', 'id'] then
+        v_cur_at := (p_cursor ->> 'opened_at')::timestamptz;
+        v_cur_id := (p_cursor ->> 'id')::uuid;
       end if;
-      v_cur_at := (p_cursor ->> 'opened_at')::timestamptz;
-      v_cur_id := (p_cursor ->> 'id')::uuid;
     exception when others then
+      v_cur_at := null;
+      v_cur_id := null;
+    end;
+    if v_cur_at is null or v_cur_id is null then
       raise exception using errcode = 'PT400', message = 'invalid_input',
         detail = json_build_object('field', 'cursor', 'rule', 'shape')::text, hint = 'errors.invalid_input';
-    end;
+    end if;
   end if;
   -- 06 §11: the overdue age, 120 h until the setting is registered.
   select coalesce((select (s.value #>> '{}')::integer from public.app_settings as s
