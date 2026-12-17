@@ -6,7 +6,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(55);
+select plan(56);
 set local search_path = "$user", public, extensions;
 
 -- The reference holidays could fall inside the week these tests publish; each test names its own.
@@ -337,6 +337,7 @@ select is(pg_temp.rtry('{"weekdays": [8]}', '{}', '{"p_seats": "5"}'), 'invalid_
 select is(pg_temp.rtry('{"weekdays": [8]}', '{}', '{"p_route_quote_id": "gen_random_uuid()"}'), 'invalid_input quote_unknown',
   'the quote before the repeat (step 3)');
 select is(pg_temp.rtry('{}', '{}', '{"p_price_mode": "''free''"}'), 'invalid_input not_available', 'X3 is still refused (step 10)');
+select is(pg_temp.rtry('{}', '{}', '{"p_price_cap_minor": "100"}'), 'invalid_input not_available', 'a price cap is still refused');
 select is(pg_temp.rtry('{}', '{}', '{"p_instant_booking": "true"}'), 'invalid_input not_available', 'X7 is still refused');
 select is(pg_temp.rtry('{}', '{}', '{"p_vehicle_id": "gen_random_uuid()"}'), 'invalid_input not_available', 'X1 is still refused');
 select is(pg_temp.out(pg_temp.call('U-ACC', pg_temp.pub(pg_temp.args(pg_temp.rep()))) ), 'driver_attestation_required',
