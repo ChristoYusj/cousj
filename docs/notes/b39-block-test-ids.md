@@ -11,3 +11,9 @@ owner: 08 AC-26 cites T-BLK-05 for the safety-cancel penalty dodge, but §6.6 gi
 | Date            | Step | What was done                                                                               |
 | --------------- | ---- | ------------------------------------------------------------------------------------------- |
 | Thu 17 Dec 2026 | B39  | Cloud thread (Claude Haiku 5.5): tagged the block tests T-BLK-01..06 in their descriptions. |
+
+## decisions-log
+
+| Date            | Id  | Decision                                                                                                                                                                                       |
+| --------------- | --- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Thu 17 Dec 2026 | B39 | Decided by Claude: design 08 AC-26 cites T-BLK-05 for the safety-cancel penalty dodge, but §6.6 gives 05 as chat send. Left for a later docs fix; the design text is not changed by this note. | design 08 AC-26 and §6.6 (brief KB) |
