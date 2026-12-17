@@ -42,8 +42,13 @@ describe('the no-show seats', () => {
 });
 
 describe('the reports', () => {
-  it('has one open, one in review and one dismissed, each with a note, a category and a reporter who met the target', () => {
-    expect(safety.reports.map((r) => r.state).sort()).toEqual(['dismissed', 'in_review', 'open']);
+  it('has one open, two in review and one dismissed, each with a note, a category and a reporter who met the target', () => {
+    expect(safety.reports.map((r) => r.state).sort()).toEqual([
+      'dismissed',
+      'in_review',
+      'in_review',
+      'open',
+    ]);
     const seats = ridesPlan(plan, WED).bookings;
     for (const r of safety.reports) {
       expect(r.note.length, r.category).toBeGreaterThan(10);
@@ -60,13 +65,24 @@ describe('the reports', () => {
     }
   });
 
-  it('never reports Karim or Maya, nor the driver of Maya’s past ride, whom she reports live in DS-08', () => {
+  it('has only RP1 (Maya on her chat with Karim, taken by Lina) about Karim or Maya, and none on Maya’s past driver', () => {
     const rami = trip('MAYA_RIDE').driver;
+    const named = safety.reports.filter((r) => {
+      const t = r.trip === undefined ? undefined : trip(r.trip);
+      return [r.reporter, r.member ?? t?.driver].some(
+        (u) => u === 'karim.haddad' || u === 'maya.khoury',
+      );
+    });
+    expect(named).toHaveLength(1);
+    expect(named[0]).toMatchObject({
+      reporter: 'maya.khoury',
+      member: 'karim.haddad',
+      state: 'in_review',
+      moderator: 'lina.fares',
+    });
     for (const r of safety.reports) {
       const t = r.trip === undefined ? undefined : trip(r.trip);
-      const target = r.member ?? t?.driver;
-      expect(['karim.haddad', 'maya.khoury', rami]).not.toContain(target);
-      expect(['karim.haddad', 'maya.khoury']).not.toContain(r.reporter);
+      expect(r.member ?? t?.driver).not.toBe(rami);
     }
   });
 });

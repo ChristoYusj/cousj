@@ -1,7 +1,12 @@
 {
-  "$comment": "The safety layer of the demo seed (design 02 §14.4 \"Safety\" and \"Marks\", demo script §8, DS-08 and DS-10; B23 IE2). Fictitious only. noShows are seats on past trips that ended as an absent passenger: `confirmed` (the mark stands, Lea's RE1 on T4: a confirmed no-show leaves her Verified mark, 02 §14.3) or `disputed` (the passenger contested it through open_contest, so a dispute waits for the console's contests page). A reporter files through create_report, as that member; `state` then says where the console has taken it (open stays as filed). A report on a trip names the trip key; `include` adds the conversation. The seed never reports Karim or Maya (identity rules, 02 §14.4), and never reports the driver of Maya's past ride, whom she reports live in DS-08.",
+  "$comment": "The safety layer of the demo seed (design 02 §14.4 \"Safety\" and \"Marks\", demo script §8, DS-08 and DS-10; B23 IE2). Fictitious only. noShows are seats on past trips that ended as an absent passenger: `confirmed` (the mark stands, Lea's RE1 on T4: a confirmed no-show leaves her Verified mark, 02 §14.3) or `disputed` (the passenger contested it through open_contest, so a dispute waits for the console's contests page). A reporter files through create_report, as that member; `state` then says where the console has taken it (open stays as filed). A report on a trip names the trip key; `include` adds the conversation. RP1 is Maya's report on her chat with Karim, taken by Lina Fares (02 §12.1, demo script §8.2 (8)); no other report names Karim or Maya, and none names the driver of Maya's past ride, whom she reports live in DS-08.",
   "noShows": [
-    { "trip": "T4", "passenger": "lea.azar", "pickup": "Zouk Mosbeh", "state": "confirmed" },
+    {
+      "trip": "T4",
+      "passenger": "lea.azar",
+      "pickup": "Zouk Mosbeh",
+      "state": "confirmed"
+    },
     {
       "trip": "P05",
       "passenger": "joelle.hayek",
@@ -41,6 +46,16 @@
       "state": "dismissed",
       "moderator": "lina.fares",
       "reason": "Reviewed with the other reports on this trip: nothing unsafe shows in the record."
+    },
+    {
+      "reporter": "maya.khoury",
+      "member": "karim.haddad",
+      "category": "other",
+      "source": "chat",
+      "include": true,
+      "note": "I would like a moderator to look at how my pickup was arranged in this chat.",
+      "state": "in_review",
+      "moderator": "lina.fares"
     }
   ]
 }

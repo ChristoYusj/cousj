@@ -268,7 +268,7 @@ select json_build_object('n', (select count(*) from public.trips), 'only', (sele
     ).toMatchObject({ karim: true, with_consent: 16 });
   });
 
-  it('IE2 reports: one open cash complaint with its chat, one in review for Lina, one dismissed; none about Karim or Maya', () => {
+  it('IE2 reports: one open cash complaint with its chat, RP1 and one more in review for Lina, one dismissed; none on Maya’s past driver', () => {
     expect(
       seeded(`select json_build_object(
         'by_state', (select json_object_agg(status, n) from (select status, count(*) as n from public.reports group by 1) as x),
@@ -280,18 +280,18 @@ select json_build_object('n', (select count(*) from public.trips), 'only', (sele
                            where r.status = 'in_review' and p.first_name = 'Lina'),
         'closed_ok', (select bool_and(closed_by is not null and resolution_reason is not null)
                       from public.reports where status = 'dismissed'),
-        'about_us', (select count(*) from public.reports where target_user_id in ('${KARIM}', '${MAYA}') or reporter_id = '${MAYA}'),
+        'about_us', (select count(*) from public.reports where target_user_id in ('${KARIM}', '${MAYA}') or reporter_id = '${MAYA}'), -- RP1 only
         'about_rami', (select count(*) from public.reports where target_user_id = '${RAMI}'),
         'audited', (select count(*) from private.audit_log where action in ('report.create', 'report.assign', 'report.dismiss')))`),
     ).toEqual({
-      by_state: { open: 1, in_review: 1, dismissed: 1 },
+      by_state: { open: 1, in_review: 2, dismissed: 1 },
       cash: true,
-      held: 3,
-      review_to_lina: 1,
+      held: 4,
+      review_to_lina: 2,
       closed_ok: true,
-      about_us: 0,
+      about_us: 1,
       about_rami: 0,
-      audited: 6,
+      audited: 8,
     });
   });
 
