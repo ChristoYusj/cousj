@@ -8,7 +8,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(22);
+select plan(24);
 set local search_path = "$user", public, extensions;
 
 create function pg_temp.uid(p_code text) returns uuid
@@ -110,6 +110,20 @@ select is(pg_temp.run_as('ADM', format($q$select public.admin_grant_role(%L, 'mo
   pg_temp.uid('U-UNR'))) ->> 'role', 'moderator', 'L8: an admin still grants');
 select ok((select count(*) > 0 and bool_and(r.xmax::text::bigint <> 0) from public.user_roles as r where r.role = 'admin'),
   'L8: the grant locked every admin row');
+
+-- The re-check under the lock: private.require_reason runs before it, so a stand-in that revokes the caller's admin
+-- role (as a revoke that committed meanwhile would) must end the grant with forbidden, and nothing is granted.
+create or replace function private.require_reason(p_reason text) returns text
+language plpgsql security definer set search_path = '' as $$
+begin
+  delete from public.user_roles as r using tests.personas as p where p.code = 'ADM' and r.user_id = p.user_id and r.role = 'admin';
+  return p_reason;
+end;
+$$;
+select is(pg_temp.run_as('ADM', format($q$select public.admin_grant_role(%L, 'moderator', 'a second grant after a revoke')$q$,
+  pg_temp.uid('U-BLK'))) ->> 'message', 'forbidden', 'L8: a grant whose admin was revoked meanwhile is refused');
+select is((select count(*) from public.user_roles as r where r.user_id = pg_temp.uid('U-BLK')), 0::bigint,
+  'L8: and nothing was granted');
 
 -- 4. L9: a blocked caller is answered before the driver's trip is locked (U-DRV blocks U-BLK).
 create temp table pg_temp.before as
