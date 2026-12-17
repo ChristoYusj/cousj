@@ -37,7 +37,7 @@ begin
       v := v_detail::jsonb;
     when others then
       get stacked diagnostics v_state = returned_sqlstate, v_message = message_text, v_detail = pg_exception_detail;
-      v := jsonb_build_object('state', v_state, 'message', v_message, 'detail', v_detail::jsonb);
+      v := jsonb_build_object('state', v_state, 'message', v_message, 'detail', case when v_detail ~ '^\s*\{' then v_detail::jsonb end);
   end;
   perform pg_catalog.set_config('role', 'postgres', true);
   perform pg_catalog.set_config('request.jwt.claims', '', true);

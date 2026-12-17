@@ -45,7 +45,7 @@ begin
     get stacked diagnostics v_detail = pg_exception_detail;
   end;
   perform pg_catalog.set_config('role', 'postgres', true);
-  return v_detail::jsonb;
+  return case when v_detail ~ '^\s*\{' then v_detail::jsonb end;
 end;
 $$;
 

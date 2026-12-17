@@ -27,7 +27,7 @@ begin
     execute p_sql into v;
   exception when others then
     get stacked diagnostics v_state = returned_sqlstate, v_message = message_text, v_detail = pg_exception_detail;
-    v := jsonb_build_object('state', v_state, 'message', v_message, 'detail', v_detail::jsonb);
+    v := jsonb_build_object('state', v_state, 'message', v_message, 'detail', case when v_detail ~ '^\s*\{' then v_detail::jsonb end);
   end;
   perform pg_catalog.set_config('role', 'postgres', true);
   perform pg_catalog.set_config('request.jwt.claims', '', true);
@@ -50,7 +50,8 @@ $$;
 
 create function pg_temp.ids(p_result jsonb) returns text[]
 language sql immutable as $$
-  select coalesce(array_agg(r ->> 'id' order by o), '{}') from jsonb_array_elements(p_result -> 'rows') with ordinality as t (r, o)
+  select case when p_result ? 'rows' then (select coalesce(array_agg(r ->> 'id' order by o), '{}')
+    from jsonb_array_elements(p_result -> 'rows') with ordinality as t (r, o)) end
 $$;
 
 -- A cursor as the function writes it: base64 of the JSON.
