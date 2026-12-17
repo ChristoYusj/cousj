@@ -40,6 +40,9 @@ Deno.test('parseRequest: the position is rounded to 5 decimals, the session id l
   assert.deepEqual(r.pos, [35.59512, 33.92353]);
   assert.deepEqual(r.remainingSeqs, [2, 4]);
   assert.deepEqual(parseRequest(body({ remaining_seqs: [] })).remainingSeqs, []);
+  // the limit itself is allowed
+  const twelve = Array.from({ length: 12 }, (_, i) => i);
+  assert.deepEqual(parseRequest(body({ remaining_seqs: twelve })).remainingSeqs, twelve);
 });
 
 Deno.test('parseRequest refuses every other shape with the field and the rule', () => {
@@ -174,6 +177,8 @@ Deno.test('readNavStops reads get_navigation_stops and refuses a shape it does n
     { stops: [{ seq: 1, kind: 'pickup', lat: 33, lng: 181 }] },
     { stops: [{ seq: 1.5, kind: 'pickup', lat: 33, lng: 35 }] },
     { stops: [{ seq: -1, kind: 'pickup', lat: 33, lng: 35 }] },
+    { stops: [{ seq: null, kind: 'pickup', lat: 33, lng: 35 }] },
+    { stops: [{ seq: 4, kind: 'campus', lat: 33, lng: 35 }] },
     { stops: [{ seq: 1, kind: 'origin', lat: 33, lng: 35 }] },
     { stops: [null] },
   ]) {

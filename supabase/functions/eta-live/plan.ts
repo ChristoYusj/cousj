@@ -157,7 +157,7 @@ export function readNavStops(raw: unknown): NavStop[] {
       stop === null ||
       typeof stop.kind !== 'string' ||
       !KINDS.has(stop.kind) ||
-      (seq !== null && !(Number.isInteger(seq) && (seq as number) >= 0)) ||
+      (stop.kind === 'campus' ? seq !== null : !(Number.isInteger(seq) && (seq as number) >= 0)) ||
       typeof lat !== 'number' ||
       typeof lng !== 'number' ||
       !(Math.abs(lat) <= 90) ||
