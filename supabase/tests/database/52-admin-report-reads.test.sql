@@ -6,7 +6,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(67);
+select plan(69);
 set local search_path = "$user", public, extensions;
 
 create function pg_temp.uid(p_code text) returns uuid
@@ -106,6 +106,9 @@ select is(pg_temp.ids(pg_temp.queue('{}', pg_temp.queue('{}', null, 2) ->> 'next
   array['a3900000-0000-4000-8000-000000000001'], 'the cursor continues with the last report');
 select is(pg_temp.queue('{}', pg_temp.queue('{}', null, 2) ->> 'next_cursor', 2) -> 'next_cursor', 'null'::jsonb,
   'and the last page has no cursor');
+-- Exactly the limit left (mutation run 17 Dec, item 22): three rows, limit three: all rows, and no cursor to an empty page.
+select is(pg_temp.queue('{}', null, 3) -> 'next_cursor', 'null'::jsonb, 'exactly limit rows left: no next cursor');
+select is(jsonb_array_length(pg_temp.queue('{}', null, 3) -> 'rows'), 3, 'and all three rows are returned');
 -- A page of one, by the cursor.
 select is(pg_temp.ids(pg_temp.queue('{}', pg_temp.queue('{}', null, 1) ->> 'next_cursor', 1)),
   array['a3900000-0000-4000-8000-000000000003'], 'the second page of one is R3');
