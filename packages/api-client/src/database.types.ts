@@ -1899,12 +1899,17 @@ export type Database = {
         Args: { p_booking_id: string; p_edit_seq: number };
         Returns: Json;
       };
+      admin_get_dispute: { Args: { p_dispute_id: string }; Returns: Json };
       admin_grant_role: {
         Args: {
           p_reason: string;
           p_role: Database['public']['Enums']['staff_role'];
           p_user_id: string;
         };
+        Returns: Json;
+      };
+      admin_list_disputes: {
+        Args: { p_cursor?: Json; p_filter?: Json; p_limit?: number };
         Returns: Json;
       };
       admin_revoke_role: {

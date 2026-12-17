@@ -3,7 +3,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(434);
+select plan(440);
 
 select ok(not has_function_privilege('anon', 'private.is_active_member(uuid)', 'execute'), 'anon may not execute private.is_active_member(uuid)');
 select ok(not has_function_privilege('authenticated', 'private.is_active_member(uuid)', 'execute'), 'authenticated may not execute private.is_active_member(uuid)');
@@ -38,6 +38,12 @@ select ok(not has_function_privilege('service_role', 'private.require_reason(tex
 select ok(not has_function_privilege('anon', 'private.require_staff(staff_role)', 'execute'), 'anon may not execute private.require_staff(staff_role)');
 select ok(not has_function_privilege('authenticated', 'private.require_staff(staff_role)', 'execute'), 'authenticated may not execute private.require_staff(staff_role)');
 select ok(not has_function_privilege('service_role', 'private.require_staff(staff_role)', 'execute'), 'service_role may not execute private.require_staff(staff_role)');
+select ok(not has_function_privilege('anon', 'private.console_user_chip(uuid)', 'execute'), 'anon may not execute private.console_user_chip(uuid)');
+select ok(not has_function_privilege('authenticated', 'private.console_user_chip(uuid)', 'execute'), 'authenticated may not execute private.console_user_chip(uuid)');
+select ok(not has_function_privilege('service_role', 'private.console_user_chip(uuid)', 'execute'), 'service_role may not execute private.console_user_chip(uuid)');
+select ok(not has_function_privilege('anon', 'private.console_dispute_history(uuid, uuid)', 'execute'), 'anon may not execute private.console_dispute_history(uuid, uuid)');
+select ok(not has_function_privilege('authenticated', 'private.console_dispute_history(uuid, uuid)', 'execute'), 'authenticated may not execute private.console_dispute_history(uuid, uuid)');
+select ok(not has_function_privilege('service_role', 'private.console_dispute_history(uuid, uuid)', 'execute'), 'service_role may not execute private.console_dispute_history(uuid, uuid)');
 select ok(not has_function_privilege('anon', 'private.is_clean_text(text, integer)', 'execute'), 'anon may not execute private.is_clean_text(text, integer)');
 select ok(not has_function_privilege('authenticated', 'private.is_clean_text(text, integer)', 'execute'), 'authenticated may not execute private.is_clean_text(text, integer)');
 select ok(not has_function_privilege('service_role', 'private.is_clean_text(text, integer)', 'execute'), 'service_role may not execute private.is_clean_text(text, integer)');
