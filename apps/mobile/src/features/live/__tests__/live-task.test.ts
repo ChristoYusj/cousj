@@ -264,6 +264,23 @@ describe('races and failures', () => {
     expect(loc.stopLocationUpdatesAsync).toHaveBeenCalledWith(LIVE_TASK);
   });
 
+  it('a stop while a rejoin joins closes the rejoined channel and sends nothing', async () => {
+    const p = ports();
+    await startLiveSharing(session(), p);
+    nth(0).channel.failing = true;
+    await deliver(fixAt(33.9)); // the send fails: the channel is dropped
+    const g = gate();
+    holdNextJoin(p, g);
+    now = 31_000;
+    const pending = deliver(fixAt(33.91, 10, now));
+    await new Promise((resolve) => setImmediate(resolve));
+    await stopLiveSharing();
+    g.open();
+    await pending;
+    expect(nth(1).channel.closed).toBe(true);
+    expect(sent).toEqual([]);
+  });
+
   it('a throwing eta loses one message, not the rest of the session', async () => {
     const p = ports();
     p.eta = jest.fn(() => {
