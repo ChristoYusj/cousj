@@ -292,6 +292,18 @@ select 'a3900000-0000-4000-8000-000000000001', a.user_id, 'member', d.user_id, '
 from tests.personas as a, tests.personas as d, tests.personas as m
 where a.code = 'U-ACC' and d.code = 'U-DRV' and m.code = 'MOD';
 
+-- B29 part 1a (02 §12.1): U-DRV's series S1, to CST every weekday at 07:30, at CST by 07:55, 3 seats, from the
+-- Kaslik corner with Q0's base route (20.3 km, 22 min), started on Mon 30 Nov 2026 (a fixed date, so the job's
+-- tests at 2027 instants never expire). U-ACC's standing booking SB1 comes with series_bookings (B37).
+insert into public.trip_series (id, driver_id, campus_id, direction, home_pin, home_label, weekdays,
+  local_departure_time, local_latest_arrival_time, seats_total, starts_on, route_line, route_distance_m,
+  route_duration_s)
+select 'a2900000-0000-4000-8000-000000000001', p.user_id, c.id, 'to_campus', 'SRID=4326;POINT(35.6267 33.9817)',
+  'Kaslik', '{1,2,3,4,5}', '07:30', '07:55', 3, '2026-11-30',
+  extensions.st_makeline(extensions.st_geomfromtext('POINT(35.6267 33.9817)', 4326), c.location::extensions.geometry)::extensions.geography,
+  20300, 1320
+from tests.personas as p join public.campuses as c on c.code = 'CST' where p.code = 'U-DRV';
+
 -- B15 slice (02 §6.4.2): Q0, U-DRV's publish quote from the Kaslik corner to CST, 10 minutes valid. Written as
 -- the owner, as svc.store_route_quote would write it; nobody but the server reads it. It is for the departure
 -- the publish tests send, in three days at 07:30 Beirut time: publish_trip refuses a quote made for another
