@@ -517,6 +517,7 @@ open ──take──▶ in_review ──sanction / remove content / security ca
   └──release──────┘  └──escalate (reason): sets escalated_at, stays in_review; from then only an admin decides
 actioned | dismissed ──reopen (admin, reason)──▶ in_review
 ```
+*(As built, B40 part 2, Thu 17 Dec 2026: a report that was escalated before it closed reopens as `escalated`, via `in_review`, so only an admin decides it again.)*
 *As built (B40 part 1, Thu 17 Dec 2026):* 02's enum as built (B39) is `open`, `in_review`, `escalated`, `actioned`, `dismissed`, so escalation is the state `escalated` and there is no `escalated_at`; `admin_list_reports` takes it as its `escalated` filter (`yes`, `no`, `any`) and lists it first. `admin_get_report` returns the evidence snapshot as filed and no live message.
 
 **Queue (`/reports`):**
