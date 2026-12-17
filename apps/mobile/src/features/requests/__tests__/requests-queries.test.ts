@@ -1,7 +1,7 @@
 // The rows of list_ride_requests as the Requests tab shows them (05 M13; B33 Z2): which box a row goes to,
 // what a card is given, and what is left out. Fictitious personas only.
 import type { RideRequestRow } from '@cousj/schemas';
-import { toRequestsState } from '../requests-queries';
+import { toAnswerCount, toRequestsState } from '../requests-queries';
 
 const TRIP = {
   id: '6f1c2d3e-4b5a-4c6d-8e7f-9a0b1c2d3e4f',
@@ -135,5 +135,13 @@ describe('toRequestsState', () => {
         at: decidedAt,
       },
     ]);
+  });
+});
+
+describe('toAnswerCount (the Requests tab badge, 05 §3.3)', () => {
+  it('counts the cards the To answer box shows, not the rows the server hides', () => {
+    const hidden = row({ id: 'r2', otherMember: null });
+    expect(toAnswerCount([row({}), row({ id: 'r3' }), hidden])).toBe(2);
+    expect(toAnswerCount([])).toBe(0);
   });
 });
