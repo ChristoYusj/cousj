@@ -33,5 +33,6 @@ export * from './src/staff-whoami.ts';
 export * from './src/trip-arrival.ts';
 export * from './src/trip-incident.ts';
 export * from './src/trip-day-reads.ts';
+export * from './src/safety.ts';
 export * from './src/admin-reports.ts';
 export * from './src/admin-disputes.ts';

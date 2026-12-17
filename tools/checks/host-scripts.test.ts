@@ -18,6 +18,10 @@ import { parseEnvNames } from './env-check.ts';
 import { read, repoRoot } from './lib/repo.ts';
 
 const SCRIPTS = join(repoRoot, 'infra/scripts');
+// The whole-run deploy tests start about 500 processes (bash, git, stub Docker) per test. That takes 1.5 s on an idle
+// machine and over 5 s, Vitest's default, on a loaded CI runner. The scripts hold no sleep or retry (the smoke test's
+// wait is already 0), so the only slow part is process start: the limit grows, no assertion changes.
+const RUN_MS = 30_000;
 const DOMAIN = 'cousj-staging.duckdns.org';
 const TENANT = '00000000-0000-4000-8000-000000000001';
 // Fictitious values, 32+ characters where the script asks for it; never real secrets.
@@ -346,7 +350,7 @@ describe('deploy.sh (01 §5.4.5, 09 §5.7)', () => {
   });
 });
 
-describe('deploy.sh: the whole run, with a stub Docker (01 §5.4.5)', () => {
+describe('deploy.sh: the whole run, with a stub Docker (01 §5.4.5)', { timeout: RUN_MS }, () => {
   const gitEnv = {
     ...process.env,
     GIT_AUTHOR_NAME: 'Test',
