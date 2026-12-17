@@ -697,7 +697,7 @@ rpcs:
       a_needed_time_within_15_min: too_late
       a_live_seat_for_the_same_need: booking_conflict # same direction and Beirut date, ±30 min, any campus (DL-18)
       a_sixth_open_pin_or_the_daily_cap: rate_limited
-  search_passenger_requests: # B32 part 2, 03 §4.4, 08 V-3: the driver of a scheduled trip; proven by 41-pin-search
+  search_passenger_requests: # B32 part 2, 03 §4.4, 08 V-3: the driver of a scheduled trip; proven by 53-pin-search
     call: "public.search_passenger_requests('a2800000-0000-4000-8000-000000000001')"
     allow: [U-DRV] # T1's driver: R1 and R2 as areas, never R3 (02 §12.2)
     deny:

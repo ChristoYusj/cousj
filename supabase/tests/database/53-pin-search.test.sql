@@ -6,7 +6,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(48);
+select plan(55);
 set local search_path = "$user", public, extensions;
 
 create function pg_temp.uid(p_code text) returns uuid
@@ -284,6 +284,42 @@ update public.app_settings set value = to_jsonb(ceil(extract(epoch from (select 
   where id = pg_temp.k('t1')) - now()) / 60)::int) where key = 'request.expiry_before_departure';
 select is(pg_temp.search('U-DRV', pg_temp.k('t1')) -> 'ok', '[]'::jsonb, 'once it has passed, no pin at all (DL-11)');
 update public.app_settings set value = '15' where key = 'request.expiry_before_departure';
+
+-- ---------------------------------------------------------------------------------------------------------------
+-- Round 3 (critique): the row cap, the early side of the window, the corridor between 1 and 3 km, the row's content.
+-- The cap: match.max_results bounds the answer, and the nearest pins are the ones kept.
+select is(jsonb_array_length(pg_temp.search('U-DRV', pg_temp.k('t1')) -> 'ok'), 2, 'two pins are on offer before the cap');
+update public.app_settings set value = '1' where key = 'match.max_results';
+select is(jsonb_array_length(pg_temp.search('U-DRV', pg_temp.k('t1')) -> 'ok'), 1, 'match.max_results = 1 gives one row');
+update public.app_settings set value = '20' where key = 'match.max_results';
+-- The early side of the window: T1 promises 07:55; 07:25 is exactly 30 min before it (in), 07:24 is 31 (out).
+update public.passenger_requests set local_time = '07:25', needed_at = needed_at - interval '35 minutes',
+  expires_at = expires_at - interval '35 minutes' where id = pg_temp.k('r2');
+select ok(pg_temp.k('r2')::text = any (pg_temp.ids('U-DRV', pg_temp.k('t1'))), 'a pin needed exactly 30 min before the promise is in');
+update public.passenger_requests set local_time = '07:24', needed_at = needed_at - interval '1 minute',
+  expires_at = expires_at - interval '1 minute' where id = pg_temp.k('r2');
+select ok(not (pg_temp.k('r2')::text = any (pg_temp.ids('U-DRV', pg_temp.k('t1')))), 'and one needed 31 min before it is out');
+update public.passenger_requests set local_time = '08:00', needed_at = needed_at + interval '36 minutes',
+  expires_at = expires_at + interval '36 minutes' where id = pg_temp.k('r2');
+-- The corridor between the pin radius and its edge: about 2.3 km off T1's line is in, so the radius is the
+-- setting's 3 km and not a smaller constant.
+update public.passenger_requests set pin = 'SRID=4326;POINT(35.6350 33.9468)' where id = pg_temp.k('r2');
+select ok((select st_distance(t.route_line, p.pin) between 2000 and 2900 from public.trips as t, public.passenger_requests as p
+           where t.id = pg_temp.k('t1') and p.id = pg_temp.k('r2')), 'the test pin lies 2 to 2.9 km from T1''s line');
+select ok(pg_temp.k('r2')::text = any (pg_temp.ids('U-DRV', pg_temp.k('t1'))), 'a pin about 2.3 km from the line is inside the 3 km corridor');
+update public.passenger_requests set pin = 'SRID=4326;POINT(35.5951 33.9235)' where id = pg_temp.k('r2');
+-- The row's content: the kind, the needed time and the note, and verified when the passenger is.
+update public.passenger_requests set note = 'Two bags' where id = pg_temp.k('r2');
+update public.profiles set verified_at = now() where id = pg_temp.uid('U-PIN');
+select is((select e - 'area' - 'est_detour_s' from jsonb_array_elements(pg_temp.search('U-DRV', pg_temp.k('t1')) -> 'ok') as e
+           where e ->> 'passenger_request_id' = pg_temp.k('r2')::text),
+  (select jsonb_build_object('passenger_request_id', p.id,
+     'passenger', jsonb_build_object('first_name', pr.first_name, 'last_name', pr.last_name, 'verified', true),
+     'time_kind', p.time_kind, 'needed_at', p.needed_at, 'note', 'Two bags', 'time_delta_s', 300)
+   from public.passenger_requests as p join public.profiles as pr on pr.id = p.passenger_id where p.id = pg_temp.k('r2')),
+  'R2''s row: the name and verified true, the kind, the needed time, the note and the 5 min delta');
+update public.profiles set verified_at = null where id = pg_temp.uid('U-PIN');
+update public.passenger_requests set note = null where id = pg_temp.k('r2');
 
 -- ---------------------------------------------------------------------------------------------------------------
 -- The trip: scheduled, before the invite cut-off. A cancelled trip is invalid_state; past the cut-off, nothing.
