@@ -18,6 +18,12 @@ export function createRoutes(appEnv: AppEnv): RouteObject[] {
       children: [
         { index: true, Component: Empty },
         {
+          path: 'contests/:id',
+          lazy: async () => ({
+            Component: (await import('./pages/contests/ContestDetailPage')).ContestDetailPage,
+          }),
+        },
+        {
           path: 'contests',
           lazy: async () => ({
             Component: (await import('./pages/contests/ContestsPage')).ContestsPage,
