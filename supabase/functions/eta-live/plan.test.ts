@@ -173,6 +173,7 @@ Deno.test('readNavStops reads get_navigation_stops and refuses a shape it does n
     { stops: [{ seq: 1, kind: 'pickup', lat: 95, lng: 35 }] },
     { stops: [{ seq: 1, kind: 'pickup', lat: 33, lng: 181 }] },
     { stops: [{ seq: 1.5, kind: 'pickup', lat: 33, lng: 35 }] },
+    { stops: [{ seq: -1, kind: 'pickup', lat: 33, lng: 35 }] },
     { stops: [{ seq: 1, kind: 'origin', lat: 33, lng: 35 }] },
     { stops: [null] },
   ]) {
@@ -207,7 +208,7 @@ Deno.test(
   },
 );
 
-Deno.test('legsAnswer: one time per stop, whole seconds, and nothing else', () => {
+Deno.test('legsAnswer: one time per stop and nothing else', () => {
   assert.deepEqual(legsAnswer([300, 400], [2, null]), { legs_s: [300, 400], seqs: [2, null] });
   assert.throws(() => legsAnswer([300], [2, null]), /legs/);
 });

@@ -306,6 +306,7 @@ Deno.test('legs: a wrong shape is unavailable, NoRoute is no_route at once', asy
     { code: 'Ok', routes: [] },
     { code: 'Ok', routes: [{ distance: 5, duration: 5 }] },
     { code: 'Ok', routes: [{ legs: [{ distance: 5 }] }] },
+    { code: 'Ok', routes: [{ legs: [null] }] },
     // two points, two legs: the count is not points - 1
     {
       code: 'Ok',

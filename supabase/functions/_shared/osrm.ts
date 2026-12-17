@@ -136,7 +136,10 @@ export function osrmClient(options: OsrmOptions): Osrm & OsrmPin & OsrmLegs {
       if (
         !Array.isArray(legs) ||
         legs.length !== points.length - 1 ||
-        !legs.every((leg) => finite(leg.distance) && finite(leg.duration))
+        !legs.every(
+          (leg) =>
+            typeof leg === 'object' && leg !== null && finite(leg.distance) && finite(leg.duration),
+        )
       ) {
         throw new OsrmError('unavailable');
       }
