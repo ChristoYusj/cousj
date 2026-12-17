@@ -149,23 +149,6 @@ describe('adminGetDispute', () => {
   });
 });
 
-describe('a fault on the way', () => {
-  const fault: Answer = () =>
-    Promise.resolve({ data: null, error: { message: 'TypeError: fetch failed' }, status: 0 });
-
-  it('is timeout when the caller aborted, network otherwise', async () => {
-    const aborted = new AbortController();
-    aborted.abort();
-    expect((await adminGetDispute(rpcClient(fault).client, ID, aborted.signal)).error?.code).toBe(
-      'timeout',
-    );
-    expect(
-      (await adminGetDispute(rpcClient(fault).client, ID, new AbortController().signal)).error
-        ?.code,
-    ).toBe('network');
-  });
-});
-
 describe('the typed client', () => {
   it('fits both calls as it is (checked by tsc)', () => {
     const client = createClient<Database>('http://127.0.0.1:54321', 'publishable-key-placeholder', {

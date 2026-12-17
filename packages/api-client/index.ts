@@ -364,10 +364,8 @@ export {
 // B42: the console's two contest reads (the queue, one contest).
 export type {
   DisputeDetail,
-  DisputeHistory,
   DisputeMember,
   DisputePage,
-  DisputeRelated,
   DisputeRow,
   DisputeTimelineEvent,
 } from '@cousj/schemas';
