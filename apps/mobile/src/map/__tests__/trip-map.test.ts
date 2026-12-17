@@ -155,7 +155,7 @@ describe('searchTripMap (M23 and a prospect on M26)', () => {
   });
 
   it('takes the campus from any row, and gives no map when no row knows it', () => {
-    const bare = search({ tripId: 't0', stops: [] } as Partial<SearchTrip>);
+    const bare = search({ tripId: 't0', stops: [] });
     expect(searchTripMap([bare, search()], 't0', 'CST', MINE)?.campus.at).toEqual(CST);
     expect(searchTripMap([bare], 't0', 'CST', MINE)).toBeNull();
     expect(searchTripMap([], null, 'CST', MINE)).toBeNull();

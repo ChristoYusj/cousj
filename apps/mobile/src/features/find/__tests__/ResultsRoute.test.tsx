@@ -32,6 +32,7 @@ const mockMap = jest.fn<undefined, [{ data: Record<string, unknown> }]>();
 jest.mock('../../../map', () => {
   const { View } = jest.requireActual<typeof import('react-native')>('react-native');
   return {
+    ...jest.requireActual<object>('../../../map'),
     TripRouteMap: (props: { data: Record<string, unknown> }) => {
       mockMap(props);
       return <View testID="trip-route-map" />;

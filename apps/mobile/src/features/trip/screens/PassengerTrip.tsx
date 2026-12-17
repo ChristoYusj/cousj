@@ -6,11 +6,12 @@
 // driver row opens M35 in a sheet: the name and the mark only, with no Report until B39 brings it. A trip neither
 // read knows, or one whose driver the server hides, is "no longer available".
 import type { RequesterTrip } from '@cousj/api-client';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { errorText, type ErrorText } from '../../../lib/errors';
+import { requesterTripMap, searchTripMap, TripRouteMap } from '../../../map';
 import { useAppTheme } from '../../../theme/theme';
 import { AppSnackbar, EmptyState, ModalSheet } from '../../../ui';
 import { prospectTrip, type Prospect } from '../../find';
@@ -133,9 +134,17 @@ export function PassengerTrip({
   const [asking, setAsking] = useState(false);
   const [requestError, setRequestError] = useState<ErrorText | null>(null);
   const [refusal, setRefusal] = useState<ErrorText | null>(null);
+  const [sheetHeight, setSheetHeight] = useState(0);
 
   const prospect = page === null ? prospectTrip(tripId) : null;
   const shown = page !== null ? fromPage(page) : prospect === null ? null : fromProspect(prospect);
+  // The route behind the sheet: the requester's page, or the row M23 showed with the point the member searched.
+  const map = useMemo(() => {
+    if (page !== null) return requesterTripMap(page);
+    if (prospect === null) return null;
+    const { trip, campus, place } = prospect;
+    return searchTripMap([trip], trip.tripId, campus.code, place);
+  }, [page, prospect]);
 
   if (shown === null) {
     return (
@@ -191,12 +200,15 @@ export function PassengerTrip({
 
   return (
     <View style={{ flex: 1, justifyContent: 'flex-end', backgroundColor: theme.colors.surface }}>
-      <TripDetailSheet
-        trip={shown.trip}
-        viewer={viewer}
-        now={now}
-        onDriverPress={() => setCard(true)}
-      />
+      {map === null ? null : <TripRouteMap data={map} sheetHeight={sheetHeight} />}
+      <View onLayout={(event) => setSheetHeight(event.nativeEvent.layout.height)}>
+        <TripDetailSheet
+          trip={shown.trip}
+          viewer={viewer}
+          now={now}
+          onDriverPress={() => setCard(true)}
+        />
+      </View>
       {shown.stop === null ? null : (
         <ModalSheet
           visible={asking}

@@ -10,3 +10,5 @@ export { useMapUrls } from './map-config';
 export { type MapUrls, resolveMapStyle } from './map-style';
 export { RouteMap, type RouteMapProps } from './RouteMap';
 export { type GeoBounds, type RouteStop, type TripCampus } from './route-layers';
+export { TripRouteMap, type TripRouteMapProps } from './TripRouteMap';
+export { driverTripMap, requesterTripMap, searchTripMap, type TripMapData } from './trip-map';

@@ -32,6 +32,7 @@ import {
   routeBounds,
   routeFeatures,
   routeLayerStyles,
+  routePartsFeatures,
 } from './route-layers';
 
 const NO_STOPS: readonly RouteStop[] = [];
@@ -39,6 +40,8 @@ const NO_STOPS: readonly RouteStop[] = [];
 export interface RouteMapProps {
   /** The driver's planned route, in order; null while it is not known. */
   route: readonly LatLng[] | null;
+  /** The route cut in pieces, each drawn as its own line; used in place of `route` when given. */
+  routeParts?: readonly (readonly LatLng[])[];
   /** The driver's departure point. */
   departure?: LatLng;
   /** The numbered stops the viewer may see, in route order. */
@@ -73,6 +76,7 @@ function layersOf(source: string, styles: Record<RouteLayerId, RouteLayerStyle>)
 
 export function RouteMap({
   route,
+  routeParts,
   departure,
   stops = NO_STOPS,
   myStop,
@@ -88,14 +92,17 @@ export function RouteMap({
     () => routeLayerStyles(theme.map, theme.size.mapRoute),
     [theme.map, theme.size.mapRoute],
   );
-  const routeData = useMemo(() => routeFeatures(route), [route]);
+  const routeData = useMemo(
+    () => (routeParts ? routePartsFeatures(routeParts) : routeFeatures(route)),
+    [route, routeParts],
+  );
   const campusData = useMemo(() => campusFeatures(campus), [campus]);
   const markerData = useMemo(
     () => markerFeatures({ departure, stops, myStop }),
     [departure, stops, myStop],
   );
   const bounds = routeBounds([
-    ...(route ?? []),
+    ...(routeParts ? routeParts.flat() : (route ?? [])),
     departure,
     ...stops.map((s) => s.at),
     myStop,

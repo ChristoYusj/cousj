@@ -6,10 +6,11 @@
 // the map and its three-height sheet (B14b, B27), and Post my request (M24, B32): the bar is not drawn until then.
 import type { SearchTrip } from '@cousj/api-client';
 import { Redirect, useRouter } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { errorText } from '../../../lib/errors';
+import { searchTripMap, TripRouteMap } from '../../../map';
 import { useAppTheme } from '../../../theme/theme';
 import { beirutInstant } from '../../publish';
 import { useSearchTrips } from '../search-queries';
@@ -54,9 +55,30 @@ function Results({ search }: { search: FindSearch }) {
     state = { status: 'ready', results };
   }
 
+  // The map behind the results (JD1): the best match's line (the first row shown) with my searched point; the
+  // campus alone, with my point, when no row is shown. One row's campus point serves for all.
+  const trips = query.status === 'ready' ? query.trips : null;
+  const map = useMemo(
+    () =>
+      trips === null
+        ? null
+        : searchTripMap(
+            trips,
+            trips.map(toResult).find((row) => row !== null)?.tripId ?? null,
+            search.campus.code,
+            search.place,
+          ),
+    [trips, search],
+  );
+
   return (
     <View style={{ flex: 1, backgroundColor: theme.colors.surface }}>
       <FindTopBar onBack={() => router.back()} />
+      {map === null ? null : (
+        <View style={{ flex: 1 }}>
+          <TripRouteMap data={map} />
+        </View>
+      )}
       <View style={{ flex: 1 }}>
         <SearchResultsScreen
           campus={search.campus}

@@ -13,6 +13,7 @@ const mockMap = jest.fn<undefined, [{ data: Record<string, unknown> }]>();
 jest.mock('../../../map', () => {
   const { View } = jest.requireActual<typeof import('react-native')>('react-native');
   return {
+    ...jest.requireActual<object>('../../../map'),
     TripRouteMap: (props: { data: Record<string, unknown> }) => {
       mockMap(props);
       return <View testID="trip-route-map" />;
@@ -197,9 +198,12 @@ describe('the fixed route map behind M26', () => {
   });
 
   it('draws no map when the trip has no campus point', async () => {
-    const bare = { ...requester, ends: [requester.ends[0], { ...requester.ends[1], point: null }] };
+    const bare: RequesterTrip = {
+      ...requester,
+      ends: [requester.ends[0], { ...requester.ends[1], point: null }],
+    };
     await renderWithI18n(
-      <PassengerTrip tripId={TRIP} page={bare as RequesterTrip} onChanged={jest.fn()} now={NOW} />,
+      <PassengerTrip tripId={TRIP} page={bare} onChanged={jest.fn()} now={NOW} />,
     );
     expect(screen.queryByTestId('trip-route-map')).toBeNull();
   });
