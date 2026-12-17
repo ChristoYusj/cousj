@@ -7,7 +7,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(65);
+select plan(69);
 set local search_path = "$user", public, extensions;
 update public.app_settings set value = '100' where key = 'limits.reports_per_day';
 
@@ -228,6 +228,22 @@ select is(private.trip_reportable(pg_temp.uid('U-ACC'), 'a2800000-0000-4000-8000
 update public.profile_private set account_status = 'active', suspended_until = null where user_id = pg_temp.uid('U-ACC');
 select is(private.can_report(pg_temp.uid('U-ACC')), true, 'can_report: an active onboarded member');
 select is(private.can_report(null), false, 'can_report: a null caller');
+
+-- Item 12 (third part). The rate window is one Beirut day (08 §14): its counter is the 86400-second bucket that starts at
+-- Beirut midnight, and a report over limits.reports_per_day is refused with the seconds left until the next midnight.
+update public.app_settings set value = '1' where key = 'limits.reports_per_day';
+create temp table rl1 as select pg_temp.report('U-REQ', 'member', pg_temp.uid('U-DRV')::text, 'fake_identity') as v;
+create temp table rl2 as select pg_temp.report('U-REQ', 'member', pg_temp.uid('U-DRV')::text, 'discrimination') as v;
+select is((select pg_temp.why(rl1.v) from rl1), 'ok', 'the first report of the day within a limit of one');
+select is((select row(rl2.v ->> 'state', rl2.v ->> 'message', rl2.v #>> '{detail,limit}')::text from rl2), '(PT429,rate_limited,1)',
+  'the second is refused: rate_limited, with the limit');
+select is((select (rl2.v #>> '{detail,retry_after_s}')::int from rl2),
+  ceil(extract(epoch from (date_trunc('day', now() at time zone 'Asia/Beirut') + interval '1 day') at time zone 'Asia/Beirut' - now()))::int,
+  'and the seconds left to the next Beirut midnight');
+select is((select row(c.action, c.window_start, c.hits)::text from private.rate_limit_counters as c
+    where c.subject = pg_temp.uid('U-REQ')::text and c.action like 'create_report@%'),
+  row('create_report@86400', date_trunc('day', now() at time zone 'Asia/Beirut') at time zone 'Asia/Beirut', 1)::text,
+  'the counter is the one-day bucket from Beirut midnight, one hit (the refused call left none)');
 
 select * from finish();
 rollback;
