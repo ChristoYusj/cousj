@@ -4079,7 +4079,11 @@ entries:
     purpose: "the mark's key"
     sensitivity: M
     source: system
-    visible_to: [self (the subject); others see counts only (08 §6.3)]
+    visible_to:
+      [
+        self (the subject); others see counts only (08 §6.3),
+        'staff (through admin_get_dispute, from B42)',
+      ]
     legal_basis: membership
     retention: '12 months (08 §20.7)'
     retention_job: 'private.job_retention_reliability (B43)'

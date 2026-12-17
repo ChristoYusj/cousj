@@ -6,7 +6,7 @@ B39: the typed report and block calls in `@cousj/schemas` and `@cousj/api-client
 
 ### Added
 
-- B39: `createReport`, `listMyReports`, `blockUser` and `unblockUser` in `@cousj/api-client`, with their answers parsed by `parseReportCreated`, `parseMyReports`, `parseUserBlocked` and `parseUserUnblocked` in `@cousj/schemas`. The report enums (`REPORT_CATEGORIES`, `REPORT_SOURCES`, `REPORT_STATUSES`, `REPORT_TARGET_KINDS`) match the migrations, `charter` included.
+- B39: `createReport`, `listMyReports`, `blockUser` and `unblockUser` in `@cousj/api-client`, with their answers parsed by `parseReportCreated`, `parseMyReports`, `parseUserBlocked` and `parseUserUnblocked` in `@cousj/schemas`. The report enums are the ones `admin-reports.ts` already holds (B40, `charter` included); only `REPORT_TARGET_KINDS` is new.
 
 ## AI-USAGE
 

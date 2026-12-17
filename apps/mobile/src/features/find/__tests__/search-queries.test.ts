@@ -4,11 +4,17 @@
 // search's rows or error are never shown under this one; a read left behind (another search, the screen gone)
 // is aborted and its answer dropped. useRecentCampuses() reads get_my_recent_campuses once per mount.
 // lib/supabase is a fake client; the persona and ids are fixtures.
-import type { RecentCampusesClient, SearchTripsClient, SearchTripsQuery } from '@cousj/api-client';
+import type {
+  RecentCampusesClient,
+  RecentPinsClient,
+  SearchTripsClient,
+  SearchTripsQuery,
+} from '@cousj/api-client';
 import { act, renderHook, waitFor } from '@testing-library/react-native';
 import {
   SEARCH_READ_TIMEOUT_MS,
   useRecentCampuses,
+  useRecentPickup,
   useSearchTrips,
   type RecentCampusesQuery,
   type SearchTripsState,
@@ -27,7 +33,7 @@ interface Call {
 /** Every call the hooks made, in order; each waits until the test answers it. */
 const calls: Call[] = [];
 
-const mockClient: SearchTripsClient & RecentCampusesClient = {
+const mockClient: SearchTripsClient & RecentCampusesClient & RecentPinsClient = {
   rpc: (name: string, args?: unknown) => ({
     abortSignal: (signal: AbortSignal) =>
       new Promise<Answer>((resolve, reject) => {
@@ -289,5 +295,51 @@ describe('useRecentCampuses', () => {
     expect(result.current.query).toMatchObject({ status: 'error', retrying: true });
     await answer(await nextCall(2), ok([]));
     expect(result.current.query).toEqual({ status: 'ready', campuses: [] });
+  });
+});
+
+// 05 M22 Accept: "the last used values prefill (from get_my_recent_pins() ...)"; it is an optional tool, so a
+// failed or empty read is silent and the point row stays empty (as M17's Recent list does).
+describe('useRecentPickup', () => {
+  const pins = [
+    {
+      label: 'Kaslik exit',
+      point: { lat: 33.9795, lng: 35.6191 },
+      last_used_at: '2026-12-08T09:00:00+02:00',
+    },
+    {
+      label: 'Zouk Mosbeh',
+      point: { lat: 33.96512, lng: 35.61234 },
+      last_used_at: '2026-12-01T09:00:00+02:00',
+    },
+  ];
+
+  it('reads get_my_recent_pins once per mount and gives the newest point, with its label', async () => {
+    const { result } = await renderHook(() => useRecentPickup());
+    expect(result.current).toBeNull();
+    const call = await nextCall(1);
+    expect(call.name).toBe('get_my_recent_pins');
+    await answer(call, ok(pins));
+    expect(result.current).toEqual({ label: 'Kaslik exit', lat: 33.9795, lng: 35.6191 });
+    expect(calls).toHaveLength(1);
+  });
+
+  it.each([
+    ['an empty list', ok([])],
+    ['a server error', RATE_LIMITED],
+    ['a malformed answer', ok([{ label: 'x' }])],
+  ])('gives nothing for %s', async (_case, value) => {
+    const { result } = await renderHook(() => useRecentPickup());
+    await answer(await nextCall(1), value);
+    expect(result.current).toBeNull();
+  });
+
+  it('gives nothing when the call rejects', async () => {
+    const { result } = await renderHook(() => useRecentPickup());
+    const call = await nextCall(1);
+    await act(() => {
+      call.fail(new Error('boom'));
+    });
+    expect(result.current).toBeNull();
   });
 });

@@ -321,6 +321,38 @@ jobs:
       - name: Claim and sign-in tests (pnpm idp:test)
         run: pnpm idp:test
 
+      # The console's Playwright run (design 06 §13.3, 09 §5.2; B18b part 3c), on the stack above: the built console
+      # behind the pinned Caddy, axe and the CSP listener. Chromium on a pull request or a merge group, all three
+      # browsers on the nightly's call (github.event_name is then the caller's). The browsers are cached like
+      # Gradle's and Jest's: every run restores, only a run on main saves (tools/ci/gate-wiring.test.ts); the key is
+      # the same on every event, so a pull request reads the nightly's three-browser copy and installs only what is
+      # missing, with the system packages Playwright needs.
+      - name: Playwright's browsers, restored
+        id: playwright-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+
+      - name: Playwright's browsers and their system packages (design 06 §13.3)
+        env:
+          CONSOLE_E2E_BROWSERS: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && 'chromium,firefox,webkit' || 'chromium' }}
+        run: |
+          IFS=',' read -ra browsers <<< "$CONSOLE_E2E_BROWSERS"
+          pnpm --filter @cousj/console exec playwright install --with-deps "${browsers[@]}"
+
+      - name: Console end-to-end, Playwright and axe behind Caddy (pnpm e2e:console)
+        env:
+          CONSOLE_E2E_BROWSERS: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && 'chromium,firefox,webkit' || 'chromium' }}
+        run: pnpm e2e:console
+
+      - name: Playwright's browsers, saved (main only)
+        if: github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || github.event_name == 'push') && steps.playwright-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ steps.playwright-cache.outputs.cache-primary-key }}
+
       - name: Keycloak and GoTrue logs
         if: failure() || cancelled()
         run: |

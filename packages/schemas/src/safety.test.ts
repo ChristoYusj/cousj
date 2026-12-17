@@ -1,8 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import {
-  REPORT_CATEGORIES,
-  REPORT_SOURCES,
-  REPORT_STATUSES,
   REPORT_TARGET_KINDS,
   parseMyReports,
   parseReportCreated,
@@ -14,24 +11,8 @@ const REPORT = '7a1d0c3e-5b2f-4c1a-9e8d-1f2a3b4c5d6e';
 const OTHER = '1b2c3d4e-5f6a-4b7c-8d9e-0f1a2b3c4d5e';
 
 // The answers as 20261216200000_b39_reports.sql and 20261216220000_b39_block.sql build them.
-describe('the enums', () => {
-  it('match 02 §4 as the migrations create them (charter by 20261217022000)', () => {
-    expect(REPORT_CATEGORIES).toEqual([
-      'harassment',
-      'inappropriate_message',
-      'unsafe_driving',
-      'asked_for_cash_or_fare',
-      'fake_identity',
-      'discrimination',
-      'spam',
-      'low_rating_followup',
-      'payment',
-      'charter',
-      'other',
-    ]);
-    expect(REPORT_SOURCES).toEqual(['profile', 'chat', 'trip', 'rating', 'urgence']);
-    expect(REPORT_STATUSES).toEqual(['open', 'in_review', 'escalated', 'actioned', 'dismissed']);
-    // `rating` is refused by create_report as not_available, so a call never offers it.
+describe('REPORT_TARGET_KINDS', () => {
+  it('is what create_report takes: `rating` is refused as not_available', () => {
     expect(REPORT_TARGET_KINDS).toEqual(['member', 'trip', 'message']);
   });
 });

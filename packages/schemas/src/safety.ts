@@ -1,30 +1,14 @@
 // B39's report and block answers (03 §4.9, §3.17; 05 M62, M63), as 20261216200000_b39_reports.sql, 20261217022000_b39_charter.sql
-// and 20261216220000_b39_block.sql build them. A malformed answer is null; parsed rows keep only the keys the screens use.
+// and 20261216220000_b39_block.sql build them; the report enums are admin-reports.ts's, which the console reads too. A malformed answer is null; parsed rows keep only the keys the screens use.
 import { z } from 'zod';
-
-/** 02 §4 `report_category`, by the code the server stores (`charter` joined it in 20261217022000). */
-export const REPORT_CATEGORIES = [
-  'harassment',
-  'inappropriate_message',
-  'unsafe_driving',
-  'asked_for_cash_or_fare',
-  'fake_identity',
-  'discrimination',
-  'spam',
-  'low_rating_followup',
-  'payment',
-  'charter',
-  'other',
-] as const;
-export type ReportCategory = (typeof REPORT_CATEGORIES)[number];
-
-/** 02 §4 `report_source`: where the member filed it from. `rating` and `urgence` are behind their flags. */
-export const REPORT_SOURCES = ['profile', 'chat', 'trip', 'rating', 'urgence'] as const;
-export type ReportSource = (typeof REPORT_SOURCES)[number];
-
-/** 02 §4 `report_status`. */
-export const REPORT_STATUSES = ['open', 'in_review', 'escalated', 'actioned', 'dismissed'] as const;
-export type ReportStatus = (typeof REPORT_STATUSES)[number];
+import {
+  REPORT_CATEGORIES,
+  REPORT_SOURCES,
+  REPORT_STATUSES,
+  type ReportCategory,
+  type ReportSource,
+  type ReportStatus,
+} from './admin-reports.ts';
 
 /** What create_report takes as a target; a rating target is refused as `not_available` (X5), so never offered. */
 export const REPORT_TARGET_KINDS = ['member', 'trip', 'message'] as const;

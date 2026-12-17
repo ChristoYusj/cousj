@@ -155,6 +155,80 @@ rpcs:
       unknown_report: not_found
       caller_is_a_party: not_found # the reporter, the target, the driver or a passenger of the trip (06 R-11)
     audit: report.view
+  # B40 part 2 (06 §9.3, §5.3; 03 §3.17): take/release and dismiss (escalate and reopen follow). The calls act on the fixture
+  # report RP1 (in_review, taken by MOD, filed by U-ACC about U-DRV). The rules rows are proven by 53-report-triage.test.sql.
+  admin_assign_report: # a moderator takes an open report or releases their own; an admin assigns anyone
+    call: "public.admin_assign_report('a3900000-0000-4000-8000-000000000001', null)"
+    allow: [MOD, ADM] # the assignee releases, an admin releases anyone's
+    deny:
+      anon: '42501'
+      U-SUS: forbidden
+      MOD_aal1: mfa_required
+      ADM_aal1: mfa_required
+      svc: '42501'
+    others: forbidden
+    rules:
+      unknown_report: not_found
+      the_moderator_is_the_target: self_action_forbidden
+      the_staff_member_filed_the_report_or_drives_or_rides_its_trip: involved_party
+      a_moderator_assigns_someone_else_or_releases_another_moderators_report: forbidden
+      assignee_is_not_an_active_staff_member: invalid_input
+      take_of_a_report_that_is_not_open_or_release_of_one_that_is_not_in_review: invalid_state
+    audit: report.assign
+  admin_dismiss_report: # in_review (or escalated, admin) to dismissed; the reporter is told
+    call: "public.admin_dismiss_report('a3900000-0000-4000-8000-000000000001', 'matrix check of the dismissal')"
+    allow: [MOD, ADM]
+    deny:
+      anon: '42501'
+      U-SUS: forbidden
+      MOD_aal1: mfa_required
+      ADM_aal1: mfa_required
+      svc: '42501'
+    others: forbidden
+    rules:
+      reason_outside_10_to_500: reason_required
+      unknown_report: not_found
+      the_moderator_is_the_target: self_action_forbidden
+      the_staff_member_filed_the_report_or_drives_or_rides_its_trip: involved_party
+      a_moderator_dismisses_an_escalated_report: forbidden
+      report_not_in_review_or_escalated: invalid_state
+    audit: report.dismiss
+  admin_escalate_report: # 06 §9.3, §12: in_review to escalated; every admin who is no party gets staff.report_escalated
+    call: "public.admin_escalate_report('a3900000-0000-4000-8000-000000000001', 'matrix check of the escalation')"
+    allow: [MOD, ADM]
+    deny:
+      anon: '42501'
+      U-SUS: forbidden
+      MOD_aal1: mfa_required
+      ADM_aal1: mfa_required
+      svc: '42501'
+    others: forbidden
+    rules:
+      reason_outside_10_to_500: reason_required
+      unknown_report: not_found
+      the_moderator_is_the_target: self_action_forbidden
+      the_staff_member_filed_the_report_or_drives_or_rides_its_trip: involved_party
+      report_not_in_review: invalid_state
+    audit: report.escalate
+  admin_reopen_report: # 06 §9.3: an admin only; actioned or dismissed back to in_review
+    call: "public.admin_reopen_report('a3900000-0000-4000-8000-000000000001', 'matrix check of the reopening')"
+    allow: [] # RP1 is in_review, so an admin gets invalid_state; the success path is proven by the pgTAP file
+    deny:
+      anon: '42501'
+      U-SUS: forbidden
+      MOD: forbidden # reopening is an admin's (06 §9.3)
+      ADM: invalid_state
+      MOD_aal1: forbidden # a moderator is refused before MFA is looked at (private.has_role first)
+      ADM_aal1: mfa_required
+      svc: '42501'
+    others: forbidden
+    rules:
+      reason_outside_10_to_500: reason_required
+      unknown_report: not_found
+      the_admin_is_the_target: self_action_forbidden
+      the_admin_filed_the_report_or_drives_or_rides_its_trip: involved_party
+      report_not_actioned_or_dismissed: invalid_state
+    audit: report.reopen
   # B42 part 1 (06 §9.4, §10): the contests' two reads, drafted by Claude from 06 §10's rows (cells that follow
   # the design are Claude's, the hand-over of Tue 15 Dec 2026). What each answers is proven by the hand-written
   # supabase/tests/database/51-console-disputes.test.sql.
@@ -424,7 +498,8 @@ rpcs:
       unknown_or_null_member: not_found
   # B28 part 2a (03 §1.2, §4.2; 08 §7): publish a one-off trip. The call is U-DRV's Q0 trip from the Kaslik
   # corner to CST in three days, 07:30 with the promise 08:15, 3 seats. The rules rows are proven by
-  # supabase/tests/database/19-publish-trip.test.sql.
+  # supabase/tests/database/19-publish-trip.test.sql; B29 P3b's weekly repeat (the series, its dates made inline)
+  # by 55-publish-repeat.test.sql.
   publish_trip:
     call: >-
       public.publish_trip('to_campus', (select c.id from public.campuses as c where c.code = 'CST'), 33.9817, 35.6267,
@@ -458,7 +533,8 @@ rpcs:
       promise_over_3_h_or_missing_or_from_campus: invalid_input
       overlapping_own_trip_any_campus: booking_conflict # 23P01 too (03 §1.3)
       the_11th_publish_in_a_beirut_day: rate_limited # limits.trips_per_day
-      repeat_car_price_or_instant_booking: invalid_input # not_available until B29, X1, X3, X7
+      repeat_with_a_one_off_time_or_a_quote_for_another_time_of_day: invalid_input # B29 P3b, 55-publish-repeat.test.sql
+      repeat_car_price_or_instant_booking: invalid_input # not_available until X1, X3, X7
       no_current_live_location_consent: live_consent_required # the student, Sat 28 Nov 2026 (S0-58)
     audit: trip.publish # suggested, waits for the student (doc item 15)
   # B28 part 2b (02 §7.1, DM-5, DM-9; 03 §4.3; 05 M26; 08 V-4): the trip page's read and trip-quote's snapshot.
@@ -1566,6 +1642,10 @@ private:
     - private.copy_series_route(uuid, uuid)
     - private.materialise_series(uuid, timestamp with time zone)
     - private.job_materialise_series(timestamp with time zone)
+    # B29 part P3a, 03 §4.2 step 7 (drafted by Claude from 03 §1.1 "Internal: other functions and pg_cron (owner)"):
+    # the weekly repeat's input checks, which publish_trip's repeat path calls (P3b).
+    - private.repeat_date(jsonb, text)
+    - private.check_repeat(jsonb, boolean, integer, timestamp with time zone)
     # B47 core-invariants, 03 §6, RC-23 (drafted by Claude from 03 §1.1 "Internal: other functions and pg_cron
     # (owner)"): the nightly report-only job; its only effects are its job_runs row and the staff alerts.
     - private.job_core_invariants(timestamp with time zone)
@@ -1625,6 +1705,15 @@ private:
     # B38a part 2, 03 §3.16, §6 trip-tick (drafted by Claude from 02 §5.1's internal-helper family): ends a live
     # session past its expires_at with the cap.
     - private.job_stop_expired_live_sessions(timestamp with time zone)
+    # B38a part 2 (EB2), 03 §3.16 (drafted by Claude from 02 §5.1's internal-helper family): the ends of a live session.
+    # The helper that ends the trip's active session, the stop rule a trip's final state calls for, and the four
+    # triggers (trips and bookings deferred to the commit, a block, the kill switch).
+    - private.end_live_sessions(uuid, live_end_reason, timestamp with time zone)
+    - private.live_stop_reason(uuid)
+    - private.live_ends_trip()
+    - private.live_ends_booking()
+    - private.live_ends_block()
+    - private.live_ends_switch()
     # B38 pickup code (03 §4.7, DL-19; drafted by Claude from 02 §5.1's internal-helper family): a new code, the
     # booking's code row, and whether the driver boarded a seat without its code.
     - private.new_pickup_code()
@@ -1644,6 +1733,9 @@ private:
     - private.report_trip_block(uuid)
     - private.trip_reportable(uuid, uuid)
     - private.is_report_party(uuid, uuid, uuid, uuid) # B40 part 1b, 06 R-11: the reporter, the target, the driver or a passenger of the trip
+    - private.refuse_report_party(uuid, uuid, uuid, uuid) # B40 part 2, 06 §5.3: self_action_forbidden for the target, involved_party for any other party
+    - private.report_action_dto(uuid) # B40 part 2, 06 §9.3: the state and the assignee a triage action returns
+    - private.is_dispute_party(uuid, uuid, uuid, uuid) # audit L2, 06 R-11: the contester, the other side, the driver or a passenger of the trip
     - private.report_context(uuid, uuid)
     - private.report_conversation_member(uuid, uuid)
     # B39 follow-ups, 03 §4.9 (drafted by Claude): may a member report (onboarded, active or suspended).
@@ -1685,6 +1777,7 @@ private:
     - private.rls_can_send_live(uuid)
     - private.rls_live_topic(text)
     - private.rls_live_send_topic(text)
+    - private.rls_live_open(uuid)
     # B35 part 1b, 02 §5.1, §7.2 (the trip: branch's form, B28 part 2b): the conversation: branch of realtime_select,
     # which runs as the joining member (topic_uuid itself is the owner's).
     - private.rls_conversation_topic(text)

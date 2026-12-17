@@ -30,19 +30,25 @@ export type FindFormAction =
   | { type: 'campus'; campusId: string }
   | { type: 'direction'; direction: TripDirection }
   | { type: 'place'; place: FindPlace }
+  /** The member's last used point (05 M22 Accept), offered once it is read: it never replaces a chosen point. */
+  | { type: 'prefill'; place: FindPlace }
   | { type: 'day'; day: LocalDate }
   | { type: 'time'; time: string };
 
-/** Today in Beirut, the direction of the hour, and the campus and point the caller already has. */
+/**
+ * Today in Beirut, and the campus and point the caller already has. The direction is the one the caller gives (the
+ * route's link, or the one chosen earlier in the session: 05 M22), else the direction of the hour.
+ */
 export function initialFindForm(
   now: Date,
   campusId: string | null = null,
   place: FindPlace | null = null,
+  direction?: TripDirection,
 ): FindForm {
   const today = beirutDate(now);
   return {
     campusId,
-    direction: now < beirutInstant(today, NOON) ? 'to_campus' : 'from_campus',
+    direction: direction ?? (now < beirutInstant(today, NOON) ? 'to_campus' : 'from_campus'),
     place,
     day: today,
     time: null,
@@ -59,6 +65,8 @@ export function findFormReducer(form: FindForm, action: FindFormAction): FindFor
         : { ...form, direction: action.direction, time: null };
     case 'place':
       return { ...form, place: action.place };
+    case 'prefill':
+      return form.place === null ? { ...form, place: action.place } : form;
     case 'day':
       return { ...form, day: action.day };
     case 'time':

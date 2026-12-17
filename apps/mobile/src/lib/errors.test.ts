@@ -287,6 +287,7 @@ describe('the sentences drafted for the codes the design does not word (B08b; un
     ['errors.forbidden', "You don't have permission to do this."],
     ['errors.invalid_input', "Something here isn't valid. Check it and try again."],
     ['errors.invalid_state', "This can't be done any more. Refresh and try again."],
+    ['errors.involved_party', 'You are part of this report, so someone else has to handle it.'],
     [
       'errors.idempotency_key_reused',
       'This was already sent with different details. Please start again.',
