@@ -28,6 +28,7 @@ HOST_UNIT_NAMES=(cousj-dns-update cousj-backup cousj-restore-drill)
 HOST_UNIT_SCRIPTS=(dns-update.sh backup.sh restore-drill.sh)
 
 HOST_TOUCHED=0
+HOST_UNITS_SAVED=0
 HOST_BIN_NEW=''
 HOST_PREV_BIN=''
 HOST_STAGED_UNITS=()
@@ -55,7 +56,10 @@ host_stage() {
   tmp="$HOST_BIN_RELEASES/$sha.tmp"
   HOST_BIN_NEW="$HOST_BIN_RELEASES/$sha"
   HOST_STAGED_UNITS=()
-  rm -rf "$tmp" "$HOST_UNITS_NEXT"
+  # Notes of an earlier deploy's units must never be replayed by this one's rollback.
+  rm -rf "$tmp" "$HOST_UNITS_NEXT" "$HOST_UNITS_PREV"
+  HOST_UNITS_SAVED=0
+  [[ ! -e "$HOST_BIN" || -L "$HOST_BIN" || -d "$HOST_BIN" ]] || host_refuse "$HOST_BIN is not a folder or a link"
   mkdir -p "$tmp/lib" "$HOST_UNITS_NEXT"
 
   for script in "${HOST_SCRIPTS[@]}"; do
@@ -70,7 +74,7 @@ host_stage() {
   [[ -d "$src/lib" && ! -L "$src/lib" ]] || host_refuse 'infra/scripts/lib is missing'
   while IFS= read -r name; do
     host_in_list "$name" "${HOST_LIBS[@]}" && host_plain "$src/lib/$name" ||
-      host_refuse "infra/scripts/lib/$name is not an allowed host file"
+      host_refuse "infra/scripts/lib/$name is not an allowed host file (a new name goes into HOST_LIBS in a commit before the one that adds the file)"
     bash -n "$src/lib/$name" || host_refuse "infra/scripts/lib/$name has a syntax error"
     cp "$src/lib/$name" "$tmp/lib/$name"
   done < <(find "$src/lib" -mindepth 1 -maxdepth 1 -printf '%f\n')
@@ -84,7 +88,7 @@ host_stage() {
     for name in "${HOST_UNIT_NAMES[@]}"; do allowed+=("$name.service" "$name.timer"); done
     while IFS= read -r name; do
       host_in_list "$name" "${allowed[@]}" && host_plain "$usrc/$name" ||
-        host_refuse "infra/systemd/$name is not an allowed unit file"
+        host_refuse "infra/systemd/$name is not an allowed unit file (a new name goes into HOST_UNIT_NAMES in a commit before the one that adds the file)"
     done < <(find "$usrc" -mindepth 1 -maxdepth 1 -printf '%f\n')
     for i in "${!HOST_UNIT_NAMES[@]}"; do
       name="${HOST_UNIT_NAMES[$i]}"
@@ -118,30 +122,32 @@ host_point() {
 
 host_install() {
   local name ext file changed
-  HOST_TOUCHED=1
   HOST_NEW_UNITS=()
   HOST_CHANGED_UNITS=()
   mkdir -p "$HOST_BIN_RELEASES"
 
+  # What to go back to is known before anything changes, so a rollback never guesses.
   if [[ -L "$HOST_BIN" ]]; then
     HOST_PREV_BIN="$(readlink "$HOST_BIN")"
+  elif [[ -d "$HOST_BIN" ]]; then
+    HOST_PREV_BIN="$HOST_BIN_RELEASES/initial"
+  fi
+  HOST_TOUCHED=1
+  if [[ -L "$HOST_BIN" ]]; then
     host_point "$HOST_BIN" "$HOST_BIN_NEW"
   elif [[ -d "$HOST_BIN" ]]; then
     # The first copy was made by hand (runbook step 5): it becomes the first folder kept for a rollback.
     rm -rf "$HOST_BIN_RELEASES/initial"
     ln -sfn "$HOST_BIN_NEW" "$HOST_BIN.next"
     mv "$HOST_BIN" "$HOST_BIN_RELEASES/initial"
-    HOST_PREV_BIN="$HOST_BIN_RELEASES/initial"
     mv -T "$HOST_BIN.next" "$HOST_BIN"
-  elif [[ -e "$HOST_BIN" ]]; then
-    die "$HOST_BIN is not a folder or a link"
   else
     host_point "$HOST_BIN" "$HOST_BIN_NEW"
   fi
 
   [[ "${#HOST_STAGED_UNITS[@]}" -gt 0 ]] || return 0
-  rm -rf "$HOST_UNITS_PREV"
   mkdir -p "$HOST_UNITS_PREV" "$HOST_UNIT_DIR"
+  HOST_UNITS_SAVED=1
   for name in "${HOST_STAGED_UNITS[@]}"; do
     changed=0
     for ext in service timer; do
@@ -191,11 +197,12 @@ host_restore() {
   [[ "$HOST_TOUCHED" -eq 1 ]] || return 0
   local name ext file
   if [[ -n "$HOST_PREV_BIN" ]]; then
-    host_point "$HOST_BIN" "$HOST_PREV_BIN"
+    # Only a link, or a missing bin in the middle of the first swap, is ever replaced.
+    if [[ -d "$HOST_PREV_BIN" && ( -L "$HOST_BIN" || ! -e "$HOST_BIN" ) ]]; then host_point "$HOST_BIN" "$HOST_PREV_BIN"; fi
   elif [[ -L "$HOST_BIN" ]]; then
     rm -f "$HOST_BIN"
   fi
-  [[ "${#HOST_STAGED_UNITS[@]}" -gt 0 ]] || return 0
+  [[ "$HOST_UNITS_SAVED" -eq 1 ]] || return 0
   # A timer this deploy turned on goes off before its files go.
   for name in "${HOST_NEW_UNITS[@]}"; do systemctl disable --now "$name.timer" || true; done
   for name in "${HOST_STAGED_UNITS[@]}"; do

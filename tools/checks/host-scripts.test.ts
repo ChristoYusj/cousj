@@ -607,7 +607,12 @@ describe(
             'exit 0',
           ].join('\n'),
           // Logs the swaps, then does them, so a test can see how the bin link changes.
-          mv: 'echo "mv $*" >> "$COUSJ_ROOT/mv.log"; PATH=/usr/bin:/bin exec mv "$@"',
+          mv: [
+            'echo "mv $*" >> "$COUSJ_ROOT/mv.log"',
+            // A listed swap fails once: the rollback's own swap must work.
+            'if [[ -s "$COUSJ_ROOT/mv-fails" ]] && grep -qEf "$COUSJ_ROOT/mv-fails" <<<"$*"; then : >"$COUSJ_ROOT/mv-fails"; exit 1; fi',
+            'PATH=/usr/bin:/bin exec mv "$@"',
+          ].join('\n'),
           systemctl: [
             'echo "systemctl $*" >> "$COUSJ_ROOT/calls.log"',
             'if [[ -s "$COUSJ_ROOT/systemctl-fails" ]] && grep -qEf "$COUSJ_ROOT/systemctl-fails" <<<"$*"; then exit 1; fi',
@@ -708,9 +713,66 @@ describe(
       expect(existsSync(join(units, 'cousj-restore-drill.service'))).toBe(false);
       expect(existsSync(join(units, 'cousj-restore-drill.timer'))).toBe(false);
       expect(calls()).toContain('systemctl disable --now cousj-restore-drill.timer');
+      // The changed backup timer was restarted once by the install and once more by the rollback.
+      expect(calls().split('systemctl try-restart cousj-backup.timer').length - 1).toBe(2);
       expect(readlinkSync(join(h.root, 'current'))).toBe(join(h.root, 'releases', a));
     });
 
+    it('keeps the units an earlier deploy installed when the bin swap itself fails', () => {
+      const repo = origin();
+      const a = repo.commit('A', { ...dnsUnits, ...backupUnits('*-*-* 00:30:00 UTC') });
+      const { h, units, calls } = setup();
+      expect(runDeploy(h, repo, a, units).status).toBe(0);
+      const b = repo.commit('B', backupUnits('*-*-* 01:00:00 UTC'));
+      writeFileSync(join(h.root, 'mv-fails'), '-T .*/bin\\.next .*/bin$\n');
+      const run = runDeploy(h, repo, b, units);
+      expect(run.status).toBe(1);
+      expect(run.out).toContain(`rolling back to ${a}`);
+      expect(link(h)).toBe(join(h.root, 'bin-releases', a));
+      // A's units are still there: the rollback never replays the notes of A's own install.
+      expect(readdirSync(units).sort()).toEqual([
+        'cousj-backup.service',
+        'cousj-backup.timer',
+        'cousj-dns-update.service',
+        'cousj-dns-update.timer',
+      ]);
+      expect(readFileSync(join(units, 'cousj-backup.timer'), 'utf8')).toContain('00:30:00');
+      expect(calls()).not.toContain('systemctl disable --now');
+    });
+
+    it('puts the first by-hand folder back when the first swap fails, and refuses a bin that is a file', () => {
+      const repo = origin();
+      const a = repo.commit('A');
+      const { h, units } = setup();
+      mkdirSync(join(h.root, 'bin'));
+      writeFileSync(join(h.root, 'bin/first-copy.txt'), 'by hand');
+      writeFileSync(join(h.root, 'mv-fails'), '-T .*/bin\\.next .*/bin$\n');
+      expect(runDeploy(h, repo, a, units).status).toBe(1);
+      // The folder was moved to initial and the link did not follow; the rollback links bin to it again.
+      expect(link(h)).toBe(join(h.root, 'bin-releases/initial'));
+      expect(existsSync(join(h.root, 'bin/first-copy.txt'))).toBe(true);
+
+      const other = setup();
+      writeFileSync(join(other.h.root, 'bin'), 'not a folder');
+      const run = runDeploy(other.h, repo, a, other.units);
+      expect(run.status).toBe(1);
+      expect(run.out).toContain('is not a folder or a link');
+      expect(other.calls()).toBe('');
+    });
+
+    it('deploys the same commit twice without touching the folder in use', () => {
+      const repo = origin();
+      const a = repo.commit('A', { ...dnsUnits });
+      const { h, units } = setup();
+      expect(runDeploy(h, repo, a, units).status).toBe(0);
+      writeFileSync(join(h.root, 'bin-releases', a, 'marker.txt'), 'kept');
+      expect(runDeploy(h, repo, a, units).status).toBe(0);
+      expect(link(h)).toBe(join(h.root, 'bin-releases', a));
+      expect(readFileSync(join(h.root, 'bin-releases', a, 'marker.txt'), 'utf8')).toBe('kept');
+    });
+
+    // A link that points outside the release folder never reaches the check: tar saves it as a plain file. One that
+    // points inside survives the unpacking, and the check refuses it.
     it.each([
       [
         'a file outside the unit allowlist',
