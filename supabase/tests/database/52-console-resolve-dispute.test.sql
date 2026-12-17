@@ -7,7 +7,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(100);
+select plan(83);
 set local search_path = "$user", public, extensions;
 
 create function pg_temp.uid(p_code text) returns uuid
@@ -32,7 +32,7 @@ begin
     get stacked diagnostics v_state = returned_sqlstate, v_message = message_text;
     v := jsonb_build_object('state', v_state, 'message', v_message);
   end;
-  perform pg_catalog.set_config('role', 'postgres', true);
+  reset role; -- back to the session's own role, which may switch triggers off for the arrangements below
   perform pg_catalog.set_config('request.jwt.claims', '', true);
   return v;
 end;
@@ -50,7 +50,7 @@ declare
   v_mark bigint;
   v_role text;
 begin
-  perform pg_catalog.set_config('session_replication_role', 'replica', true);
+  set local session_replication_role = replica;
   delete from public.disputes where trip_id = 'a2800000-0000-4000-8000-000000000001';
   delete from public.reliability_events where booking_id = 'a3300000-0000-4000-8000-000000000001';
   delete from public.reports;
@@ -77,7 +77,7 @@ begin
       ::public.dispute_opener,
     case p_subject when 'passenger_no_show' then pg_temp.uid('U-DRV') when 'driver_no_show' then pg_temp.uid('U-ACC') end,
     case when p_subject in ('passenger_no_show', 'driver_no_show') then 'i_was_there' end, now() + interval '1 day');
-  perform pg_catalog.set_config('session_replication_role', 'origin', true);
+  set local session_replication_role = origin;
   return v_dispute;
 end;
 $$;
