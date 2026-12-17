@@ -274,6 +274,25 @@ describe('markAbsent and reportDriverNoShow', () => {
     expect(a.data).toMatchObject({ outcome: 'disputed', disputeId: OTHER });
     expect(r.data).toMatchObject({ outcome: 'disputed', disputeId: OTHER });
   });
+  it('refuse the report for another booking', async () => {
+    const result = await reportDriverNoShow(
+      rpcClient(ok({ booking_id: OTHER, status: 'driver_no_show', outcome: 'driver_no_show' }))
+        .client,
+      { bookingId: BOOKING, clientEventId: EVENT },
+      new AbortController().signal,
+    );
+    expect(result).toEqual({ data: null, error: MALFORMED });
+  });
+  it('compare ids without regard to case', async () => {
+    const result = await markAbsent(
+      rpcClient(ok({ booking_id: BOOKING.toUpperCase(), status: 'no_show', outcome: 'no_show' }))
+        .client,
+      { bookingId: BOOKING, clientEventId: EVENT },
+      new AbortController().signal,
+    );
+    expect(result.error).toBeNull();
+    expect(result.data?.outcome).toBe('no_show');
+  });
   it('refuse the answer for another booking and read too_early as an error', async () => {
     const signal = new AbortController().signal;
     const input = { bookingId: BOOKING, clientEventId: EVENT };
