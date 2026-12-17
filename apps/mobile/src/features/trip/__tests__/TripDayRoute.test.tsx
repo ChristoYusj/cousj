@@ -1,0 +1,242 @@
+// M36 Trip day, the driver's view (B38 part 1c): the route reads get_trip and shows the next stop at the peek,
+// the other stops at half and the ActionBar below; every tap sends one fresh event id. The Supabase client is a fake.
+import { fireEvent, screen, waitFor } from '@testing-library/react-native';
+import { renderWithI18n } from '../../../test/render';
+import { TripDayRoute } from '../screens/TripDayRoute';
+
+type Answer = { data: unknown; error: unknown; status: number };
+type Call = { name: string; args: Record<string, unknown> };
+
+const mockCalls: Call[] = [];
+let mockRespond: (call: Call) => Promise<Answer>;
+const mockPush = jest.fn<undefined, [unknown]>();
+const mockBack = jest.fn();
+let mockKeys = 0;
+let mockNow = new Date('2026-12-18T07:00:00+02:00');
+
+jest.mock('expo-crypto', () => ({
+  randomUUID: () => {
+    mockKeys += 1;
+    return `0000000${String(mockKeys)}-0000-4000-8000-000000000000`;
+  },
+}));
+jest.mock('../useNow', () => ({ useNow: () => mockNow }));
+jest.mock('../../../map', () => {
+  const { View } = jest.requireActual<typeof import('react-native')>('react-native');
+  return { RouteMap: () => <View testID="route-map" /> };
+});
+jest.mock('../../../lib/supabase', () => ({
+  getSupabase: () => ({
+    rpc: (name: string, args: Record<string, unknown>) => ({
+      abortSignal: () => {
+        const call = { name, args };
+        mockCalls.push(call);
+        return mockRespond(call);
+      },
+    }),
+  }),
+}));
+jest.mock('expo-router', () => ({
+  ...jest.requireActual<object>('expo-router'),
+  useRouter: () => ({ push: mockPush, back: mockBack, canGoBack: () => true }),
+  useLocalSearchParams: () => ({ tripId: TRIP }),
+  Redirect: ({ href }: { href: unknown }) => {
+    mockPush(href);
+    return null;
+  },
+}));
+
+const TRIP = '6f1c2d3e-4b5a-4c6d-8e7f-9a0b1c2d3e4f';
+const CAMPUS = '0b5a3c1e-7d2f-4e8a-9c6b-1f2e3d4c5b6a';
+const BOOKING = '9f8e7d6c-5b4a-4f3e-8d2c-1b0a9f8e7d6c';
+const T = (hhmm: string) => `2026-12-18T${hhmm}:00+02:00`;
+
+const OTHER = '1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d';
+const stop = (seq: number, kind: string, label: string, eta: string) => ({
+  seq,
+  kind,
+  label,
+  point: { lat: 33.9 + seq / 100, lng: 35.56 },
+  eta_at: T(eta),
+  promised_at: null,
+  status: 'pending',
+});
+const seat = (id: string, pickupSeq: number, here: string, absent: string) => ({
+  booking_id: id,
+  status: 'confirmed',
+  pickup_seq: pickupSeq,
+  at_pickup_at: null,
+  boarded_at: null,
+  here_opens_at: T(here),
+  absent_opens_at: T(absent),
+});
+
+function page(over: Record<string, unknown> = {}) {
+  return {
+    relation: 'driver',
+    id: TRIP,
+    status: 'boarding',
+    is_full: false,
+    direction: 'to_campus',
+    campus: { id: CAMPUS, code: 'CST', short_name: 'CST Mar Roukoz' },
+    departure_at: T('07:25'),
+    latest_arrival_at: T('08:30'),
+    planned_arrival_at: T('08:20'),
+    seats_total: 3,
+    seats_left: 1,
+    edit_seq: 1,
+    route_version: 1,
+    route_status: 'ready',
+    notes: null,
+    route: '_p~iF~ps|U_ulLnnqC',
+    driver: {
+      id: '3c4d5e6f-7a8b-4c9d-8e1f-2a3b4c5d6e7f',
+      first_name: 'Maya',
+      last_name: 'Khoury',
+      verified: true,
+    },
+    stops: [
+      stop(0, 'origin', 'Kaslik', '07:25'),
+      stop(1, 'pickup', 'Jdeideh bridge', '07:46'),
+      stop(2, 'pickup', 'Antelias church', '07:58'),
+      stop(3, 'destination', 'CST Mar Roukoz', '08:20'),
+    ],
+    co_riders: [],
+    pending_requests_count: 0,
+    boarding_at: T('07:10'),
+    started_at: null,
+    arrived_at: null,
+    seats: [seat(BOOKING, 1, '07:31', '07:51'), seat(OTHER, 2, '07:43', '08:03')],
+    ...over,
+  };
+}
+
+const ok = (data: unknown): Answer => ({ data, error: null, status: 200 });
+const raised = (code: string, status: number, detail: object = {}): Answer => ({
+  data: null,
+  error: { code: `PT${String(status)}`, message: code, details: JSON.stringify(detail) },
+  status,
+});
+const calls = (name: string) => mockCalls.filter((c) => c.name === name);
+
+let current = page();
+function serve(answers: Record<string, () => Answer> = {}) {
+  mockRespond = (call) => Promise.resolve((answers[call.name] ?? (() => ok(current)))());
+}
+
+beforeEach(() => {
+  mockCalls.length = 0;
+  mockPush.mockClear();
+  mockBack.mockClear();
+  mockKeys = 0;
+  mockNow = new Date('2026-12-18T07:00:00+02:00');
+  current = page();
+  serve();
+});
+
+describe('TripDayRoute', () => {
+  it("shows the next stop only, with « I'm here » closed and « Absent · 07:51 » greyed", async () => {
+    await renderWithI18n(<TripDayRoute />);
+    expect(await screen.findByText('Next stop · 07:46')).toBeOnTheScreen();
+    expect(screen.getByText('Jdeideh bridge')).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: "I'm here" })).toBeDisabled();
+    // No Absent before its time: greyed and carrying the time it opens.
+    expect(screen.getByRole('button', { name: 'Absent · 07:51' })).toBeDisabled();
+    expect(screen.getByTestId('route-map')).toBeOnTheScreen();
+  });
+
+  it("« I'm here » opens from the server's instant and sends one fresh event id per tap", async () => {
+    mockNow = new Date('2026-12-18T07:32:00+02:00');
+    serve({
+      signal_at_pickup: () =>
+        ok({ booking_id: BOOKING, status: 'confirmed', at_pickup_at: T('07:32') }),
+    });
+    await renderWithI18n(<TripDayRoute />);
+    await fireEvent.press(await screen.findByRole('button', { name: "I'm here" }));
+    await waitFor(() => expect(calls('signal_at_pickup')).toHaveLength(1));
+    expect(calls('signal_at_pickup')[0]?.args).toEqual({
+      p_booking_id: BOOKING,
+      p_client_event_id: '00000001-0000-4000-8000-000000000000',
+    });
+    // The trip is read again after the tap.
+    await waitFor(() => expect(calls('get_trip')).toHaveLength(2));
+  });
+
+  it('half shows the other stops as plain rows, then the campus with its arrival and promise', async () => {
+    await renderWithI18n(<TripDayRoute />);
+    await fireEvent.press(await screen.findByRole('button', { name: 'Show more' }));
+    expect(screen.getByText('Antelias church')).toBeOnTheScreen();
+    expect(screen.getByText('CST Mar Roukoz · about 08:20, promise 08:30')).toBeOnTheScreen();
+  });
+
+  it("Start trip sends start_trip; the server's too_early is shown with its opens_at", async () => {
+    serve({ start_trip: () => raised('too_early', 409, { opens_at: T('07:10') }) });
+    await renderWithI18n(<TripDayRoute />);
+    await fireEvent.press(await screen.findByRole('button', { name: 'Start trip' }));
+    expect(await screen.findByText('This opens at 07:10.')).toBeOnTheScreen();
+    expect(calls('start_trip')[0]?.args).toEqual({ p_trip_id: TRIP });
+  });
+
+  it('a started trip offers Navigate, which opens M37, and Arrived from the departure time', async () => {
+    mockNow = new Date('2026-12-18T07:30:00+02:00');
+    current = page({ status: 'in_progress', started_at: T('07:25') });
+    serve({
+      report_arrival: () =>
+        ok({
+          completed_booking_ids: [],
+          disputed_booking_ids: [],
+          trip_status: 'arrived',
+          late_status: null,
+        }),
+    });
+    await renderWithI18n(<TripDayRoute />);
+    await fireEvent.press(await screen.findByRole('button', { name: 'Navigate' }));
+    expect(mockPush).toHaveBeenCalledWith({
+      pathname: '/trip/[tripId]/navigate',
+      params: { tripId: TRIP },
+    });
+    await fireEvent.press(screen.getByRole('button', { name: 'Arrived' }));
+    await waitFor(() => expect(calls('report_arrival')).toHaveLength(1));
+    expect(calls('report_arrival')[0]?.args).toMatchObject({
+      p_trip_id: TRIP,
+      p_booking_ids: null,
+      p_source: 'driver_tap',
+      p_client_event_id: '00000001-0000-4000-8000-000000000000',
+    });
+  });
+
+  it('an early Arrived asks first, then records it with the confirmation', async () => {
+    mockNow = new Date('2026-12-18T07:30:00+02:00');
+    current = page({ status: 'in_progress', started_at: T('07:25') });
+    let early = true;
+    serve({
+      report_arrival: () => {
+        if (early) {
+          early = false;
+          return raised('confirm_early_required', 409);
+        }
+        return ok({
+          completed_booking_ids: [],
+          disputed_booking_ids: [],
+          trip_status: 'arrived',
+          late_status: null,
+        });
+      },
+    });
+    await renderWithI18n(<TripDayRoute />);
+    await fireEvent.press(await screen.findByRole('button', { name: 'Arrived' }));
+    await fireEvent.press(
+      await screen.findByRole('button', {
+        name: /This is earlier than the trip could arrive/,
+      }),
+    );
+    await waitFor(() => expect(calls('report_arrival')).toHaveLength(2));
+    expect(calls('report_arrival')[1]?.args).toMatchObject({ p_confirm_early: true });
+  });
+
+  it('a trip no read knows goes to the trip page too', async () => {
+    serve({ get_trip: () => raised('not_found', 404, { field: 'trip_id' }) });
+    await renderWithI18n(<TripDayRoute />);
+    await waitFor(() => expect(mockPush).toHaveBeenCalledWith(`/trip/${TRIP}`));
+  });
+});
