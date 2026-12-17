@@ -1,7 +1,7 @@
 -- B38a part 2 (EB2), the ends of live sharing (design 03 §3.16, §4.7 TR-3, T-START-1; 08 L-5, PT-LIVE-04, AC-09, AC-10):
 -- every stop rule ends the trip's active session with its reason, decided from the transaction's final state
 -- (the deferred triggers of private.live_ends_trip and private.live_ends_booking); a roster change, a block and the
--- kill switch end it too; start_trip sets driver_started_at once; features.live_location is on (live.started and
+-- kill switch end it too; start_trip sets driver_started_at once; the flag stays off (live.started and
 -- B47's fourth check are EB3's).
 -- LS1 is T1's active session (fixture); U-DRV drives T1, U-ACC (booking B1) holds a confirmed seat, U-CXL (B2) a
 -- cancelled one. The triggers are deferred to the commit: pg_temp.settle() fires them as the commit would, after the
@@ -9,7 +9,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(78);
+select plan(77);
 set local search_path = "$user", public, extensions;
 
 create function pg_temp.uid(p_code text) returns uuid
@@ -112,10 +112,8 @@ select is((select array_agg(t.tgname::text order by t.tgname) from pg_catalog.pg
     where not t.tgisinternal and t.tgname like 'live\_ends\_%' and t.tgdeferrable and t.tginitdeferred),
   array['live_ends_booking', 'live_ends_trip'], 'trips and bookings are deferred to the commit');
 
--- 2. The flag is on (03 §1.6: the core privacy kill switch, true from B38a), still read-only to staff.
-select is(private.feature('live_location'), true, 'features.live_location is on');
-select is((select s.editable from public.app_settings as s where s.key = 'features.live_location'), false,
-  'and not editable');
+-- 2. The flag stays off until the app part (PT-LIVE-05, 06); the kill-switch case below turns it on as the owner.
+select is(private.feature('live_location'), false, 'features.live_location is still off');
 
 -- 3. private.end_live_sessions: ends the trip's active session only, once, with the reason; a trip with none: 0.
 select pg_temp.t1_running();
@@ -194,6 +192,7 @@ select pg_temp.settle();
 select is(pg_temp.ls1(), 'roster_changed', 'PT-LIVE-04: a cancelled seat ends the session with roster_changed');
 select is(pg_temp.reads('U-ACC', 'live:a3a00000-0000-4000-8000-000000000001'), '0', 'and the old topic refuses U-ACC');
 -- The driver's app starts a new session on a new topic; the cancelled passenger is refused there.
+select pg_temp.reset($$ update public.app_settings set value = 'true'::jsonb where key = 'features.live_location' $$);
 select is(pg_temp.run_as('U-DRV', $$select public.start_live_session('a2800000-0000-4000-8000-000000000001')$$), 'ok',
   'U-DRV starts a new session');
 select is((select count(*)::int from public.live_sessions where trip_id = 'a2800000-0000-4000-8000-000000000001' and ended_at is null),
@@ -203,6 +202,7 @@ select is(pg_temp.reads('U-ACC', 'live:' || (select s.id::text from public.live_
   'PT-LIVE-04: the new topic refuses the cancelled passenger');
 select is(pg_temp.reads('U-DRV', 'live:' || (select s.id::text from public.live_sessions as s
     where s.trip_id = 'a2800000-0000-4000-8000-000000000001' and s.ended_at is null)), '1', 'and the driver joins it');
+select pg_temp.reset($$ update public.app_settings set value = 'false'::jsonb where key = 'features.live_location' $$);
 
 -- A seat dropped off while another is still on board: the dropped passenger is revoked, the trip runs on.
 select pg_temp.t1_running();
@@ -239,11 +239,10 @@ select is(pg_temp.ls1(), 'active', 'the driver blocks someone with no live seat:
 -- 11. The kill switch (06 §9.10): turning the flag off ends every active session at once with switched_off.
 select pg_temp.t1_running();
 update public.app_settings set value = 'true'::jsonb where key = 'features.live_location';
-select is(pg_temp.ls1(), 'active', 'the flag set to true again ends nothing');
+select is(pg_temp.ls1(), 'active', 'the flag turned on ends nothing');
 update public.app_settings set value = 'false'::jsonb where key = 'features.live_location';
 select is(pg_temp.ls1(), 'switched_off', 'the flag turned off: switched_off');
 select is((select count(*)::int from public.live_sessions where ended_at is null), 0, 'and no session is left active');
-update public.app_settings set value = 'true'::jsonb where key = 'features.live_location';
 
 -- 12. start_trip (TR-3, T-START-1): the driver's tap sets driver_started_at once and sends trip.started once; the
 -- clock's start sends nothing and a later tap on that running trip sets both with no change of state.

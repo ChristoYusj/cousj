@@ -159,9 +159,7 @@ select pg_temp.reset($$ update public.live_sessions set ended_at = now(), end_re
 select is(pg_temp.reads_as('U-ACC'), 0, 'an ended session is not watched');
 select pg_temp.reset($$ delete from public.live_sessions where ended_at is not null and end_reason = 'cap' $$);
 
--- 5. start_live_session (03 §3.16): the flag, the driver, the consent, the trip's state. The flag is on from EB2's
--- migration; the kill switch is tried off first.
-select pg_temp.reset($$ update public.app_settings set value = 'false'::jsonb where key = 'features.live_location' $$);
+-- 5. start_live_session (03 §3.16): the flag, the driver, the consent, the trip's state.
 select matches(tests.call_as('anon', $$select public.start_live_session('a2800000-0000-4000-8000-000000000001')$$),
   '^42501:', 'anon is refused');
 select is(pg_temp.call_as('U-DRV', $$select public.start_live_session('a2800000-0000-4000-8000-000000000001')$$),

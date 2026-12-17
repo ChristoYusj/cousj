@@ -1,7 +1,7 @@
 -- B38a part 2, EB2: the ends of live sharing, the Start trip tap and the kill switch on (design 02 §4, §6.10.1; 03 §3.16,
 -- §3.17, §4.7 TR-3; 08 L-5, PT-LIVE-04, AC-09, AC-10; T-START-1; BUILD-STEPS B38a). Part 1 made the table and the
--- two RPCs, EB1 the live: topic, its two helpers and the cap job. This part ends a session by every stop rule, sets
--- driver_started_at, and turns features.live_location on. No position is read or stored. Not here, for the 600-line
+-- two RPCs, EB1 the live: topic, its two helpers and the cap job. This part ends a session by every stop rule and sets
+-- driver_started_at. No position is read or stored. features.live_location stays off until the app part (PT-LIVE-05, 06). Not here, for the 600-line
 -- rule (EB3): live.started from start_live_session, and B47's fourth check (a session past its expiry).
 --
 -- Decided by Claude (B38a EB2): the stops are four triggers, not a re-creation of report_arrival, interrupt_trip, the
@@ -134,9 +134,6 @@ create trigger live_ends_block after insert on public.blocks
 create trigger live_ends_switch after update of value on public.app_settings
   for each row when (new.key = 'features.live_location' and new.value = 'false'::jsonb and old.value is distinct from new.value)
   execute function private.live_ends_switch();
-
--- 03 §1.6: the core privacy kill switch, true from B38a (still read-only: it changes by a migration, 06 §9.10).
-update public.app_settings set value = 'true'::jsonb where key = 'features.live_location';
 
 -- TR-3, T-START-1 (S0-58): only the driver's start_trip sets driver_started_at, once, and sends trip.started. From
 -- scheduled or boarding it also starts the trip (started_at); on a trip the clock already started (departure_at passed,

@@ -818,16 +818,16 @@ rpcs:
       trip_not_boarding_or_in_progress_after_advance: invalid_state
       before_pickup_minus_15_min: too_early
       already_boarded: ok # natural: no second event
-  # B38a part 1 (03 §3.16, §4.7; 02 §6.10.1): the driver's live session, metadata only. features.live_location is on
-  # from part 2 (EB2), so the driver of the fixtures' scheduled T1 is refused on the trip's state and a passenger never
-  # learns the trip exists. The rules rows are proven by supabase/tests/database/48-live-sessions.test.sql.
+  # B38a part 1 (03 §3.16, §4.7; 02 §6.10.1): the driver's live session, metadata only. features.live_location is off
+  # in the fixtures (part 2 turns it on), so the driver is refused on the flag and a passenger never learns the trip
+  # exists. The rules rows are proven by supabase/tests/database/48-live-sessions.test.sql.
   start_live_session: # 03 §3.16: the trip's driver, trip in_progress with driver_started_at, a current live_location consent
     call: "public.start_live_session('a2800000-0000-4000-8000-000000000001')"
     allow: []
     deny:
       anon: '42501'
       svc: '42501'
-      U-DRV: invalid_state # features.live_location is on from EB2; T1 is scheduled in the fixtures (driver_not_started)
+      U-DRV: invalid_input # features.live_location is off in the fixtures (not_available)
       U-NEW: account_inactive
       U-SUS: account_inactive
       U-BAN: account_inactive
