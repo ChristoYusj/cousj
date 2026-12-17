@@ -98,6 +98,9 @@ const detail = z.object({
       contest_until: time.nullable(),
     })
     .nullable(),
+  // 06 §9.4 Decision: the booking's disputed no-show marks in event order; p_marks of a decision lists exactly these.
+  // Only the mark's id and the trip role (driver or passenger): no member identity.
+  pending_marks: z.array(z.object({ event_id: z.number().int(), role: z.string() })),
   at_pickup_before_absent: z.boolean().nullable(),
   timeline: z.array(event),
   related: z.array(
@@ -111,9 +114,22 @@ const detail = z.object({
   ),
 });
 
+// admin_resolve_dispute()'s answer (06 §9.4 Decision): the contest as decided, the booking's end state and the marks
+// as the server settled them.
+const resolution = z.object({
+  id: z.uuid(),
+  status: z.literal('decided'),
+  decision: z.string(),
+  resolved_at: time,
+  booking_status: z.string(),
+  marks: z.array(z.object({ event_id: z.number().int(), decision: z.string() })),
+});
+
 export type DisputeRow = z.infer<typeof listRow>;
 export type DisputeMember = NonNullable<DisputeRow['contester']>;
 export type DisputeDetail = z.infer<typeof detail>;
+export type DisputeResolution = z.infer<typeof resolution>;
+export type DisputePendingMark = DisputeDetail['pending_marks'][number];
 export type DisputeTimelineEvent = DisputeDetail['timeline'][number];
 
 export interface DisputePage {
@@ -146,5 +162,10 @@ export function parseDisputeList(answer: unknown): DisputePage | null {
 
 export function parseDisputeDetail(answer: unknown): DisputeDetail | null {
   const parsed = detail.safeParse(answer);
+  return parsed.success ? parsed.data : null;
+}
+
+export function parseDisputeResolution(answer: unknown): DisputeResolution | null {
+  const parsed = resolution.safeParse(answer);
   return parsed.success ? parsed.data : null;
 }
