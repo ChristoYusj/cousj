@@ -1,0 +1,311 @@
+// M29's route wired (05 M29, §3.2 `(app)/request/[requestId].tsx`; B33 Z3): it reads get_ride_request under
+// 05 §4.4's 10 s, asks the insert quote, and sends accept_ride_request or decline_ride_request. After an answer the
+// route leaves (an accept to the trip page, a decline to the Requests tab) and Accept can never be sent a second
+// time from the same screen. A request no longer open shows the closed state. The Supabase client is a fake that
+// answers as postgrest-js and the Edge Function client do; queried by role and name. Fictitious personas only.
+import {
+  act,
+  cleanup,
+  fireEvent,
+  renderRouter,
+  screen,
+  waitFor,
+} from 'expo-router/testing-library';
+import { View } from 'react-native';
+import { TestRootLayout } from '../../../test/TestRootLayout';
+import { RequestRoute } from '../screens/RequestRoute';
+
+type Answer = { data: unknown; error: unknown; status: number };
+type Call = { name: string; args: Record<string, unknown>; signal: AbortSignal };
+
+const mockCalls: Call[] = [];
+const mockQuotes: { body: unknown; signal: AbortSignal }[] = [];
+let mockRespond: (call: Call) => Promise<Answer>;
+let mockQuote: () => Promise<{ data: unknown; error: unknown }>;
+
+jest.mock('../../../lib/supabase', () => ({
+  getSupabase: () => ({
+    rpc: (name: string, args: Record<string, unknown>) => ({
+      abortSignal: (signal: AbortSignal) => {
+        const call = { name, args, signal };
+        mockCalls.push(call);
+        return mockRespond(call);
+      },
+    }),
+    functions: {
+      invoke: (_name: string, options: { body: unknown; signal: AbortSignal }) => {
+        mockQuotes.push(options);
+        return mockQuote();
+      },
+    },
+  }),
+}));
+
+// The key of each write: a fixed uuid, since the native module is absent under Jest.
+jest.mock('expo-crypto', () => ({ randomUUID: () => '00000001-0000-4000-8000-000000000000' }));
+
+const REQUEST_ID = '11111111-2222-4333-8444-555555555555';
+const TRIP_ID = '6f1c2d3e-4b5a-4c6d-8e7f-9a0b1c2d3e4f';
+const QUOTE_ID = '4f0c1c52-8a57-4d0e-9a52-0d5d3a1f7b66';
+const BOOKING_ID = 'b0b0b0b0-1111-4222-8333-444444444444';
+const STOP_A = '7b0c1c52-8a57-4d0e-9a52-0d5d3a1f7b44';
+const STOP_B = '8b0c1c52-8a57-4d0e-9a52-0d5d3a1f7b55';
+const FUTURE = '2999-01-01T00:00:00.000Z';
+
+const MAYA = {
+  id: 'f0e1d2c3-b4a5-4968-8776-655443322110',
+  first_name: 'Maya',
+  last_name: 'Khoury',
+};
+const CAMPUS = {
+  id: '0b5a3c1e-7d2f-4e8a-9c6b-1f2e3d4c5b6a',
+  code: 'CST',
+  short_name: 'CST Mar Roukoz',
+};
+const DETAIL = {
+  id: REQUEST_ID,
+  kind: 'request',
+  status: 'pending',
+  scope: 'occurrence',
+  decided_at: null,
+  created_at: '2026-12-17T03:00:00+00:00',
+  expires_at: '2026-12-18T03:00:00+00:00',
+  closed_reason: null,
+  note: null,
+  other_member: { ...MAYA, verified: true },
+  pickup: { label: 'Jal el Dib, by the bus stop', point: { lat: 33.9, lng: 35.58 } },
+  trip: {
+    id: TRIP_ID,
+    status: 'scheduled',
+    direction: 'to_campus',
+    campus: CAMPUS,
+    seats_left: 2,
+    departure_at: '2026-12-18T05:20:00+00:00',
+    latest_arrival_at: '2026-12-18T06:30:00+00:00',
+    route_version: 1,
+    edit_seq: 0,
+  },
+};
+
+const quoteAnswer = (quoteId = QUOTE_ID, breaks = false) => {
+  const campusEta = breaks ? '2026-12-18T06:37:00.000Z' : '2026-12-18T06:20:00.000Z';
+  return {
+    quote_id: quoteId,
+    expires_at: FUTURE,
+    route_version: 1,
+    detour_s: 240,
+    detour_m: 900,
+    new_stop_eta_at: '2026-12-18T05:31:00.000Z',
+    campus_eta_at: campusEta,
+    breaks_promise: breaks,
+    late_by_s: breaks ? 420 : 0,
+    shifts: [],
+    estimated: false,
+    route: '_p~iF~ps|U',
+    stops: [
+      { seq: 0, kind: 'origin', stop_id: STOP_A, eta_at: '2026-12-18T05:20:00.000Z' },
+      { seq: 1, kind: 'pickup', stop_id: null, eta_at: '2026-12-18T05:31:00.000Z' },
+      { seq: 2, kind: 'destination', stop_id: STOP_B, eta_at: campusEta },
+    ],
+  };
+};
+
+const ok = (data: unknown) => Promise.resolve({ data, error: null, status: 200 });
+const raised = (code: string, status = 409) =>
+  Promise.resolve({
+    data: null,
+    error: { code: `PT${String(status)}`, message: code, details: null, hint: `errors.${code}` },
+    status,
+  });
+const reads =
+  (detail: unknown, write: (call: Call) => Promise<Answer> = () => ok({})) =>
+  (call: Call) =>
+    call.name === 'get_ride_request' ? ok(detail) : write(call);
+/** Accept, once the quote is in and it can be pressed. */
+const readyAccept = async () => {
+  const accept = await screen.findByRole('button', { name: 'Accept' });
+  await waitFor(() => expect(accept).toBeEnabled());
+  return accept;
+};
+const answered = (name: string) => mockCalls.filter((c) => c.name === name);
+
+beforeEach(() => {
+  mockCalls.length = 0;
+  mockQuotes.length = 0;
+  mockRespond = reads(DETAIL);
+  mockQuote = () => Promise.resolve({ data: quoteAnswer(), error: null });
+});
+
+afterEach(async () => {
+  await cleanup();
+});
+
+function renderRequest() {
+  return renderRouter(
+    {
+      _layout: TestRootLayout,
+      'requests/index': () => <View testID="requests-stub" />,
+      'request/[requestId]': RequestRoute,
+      'trip/[tripId]/index': () => <View testID="trip-stub" />,
+      help: () => <View testID="help-stub" />,
+    },
+    { initialUrl: `/request/${REQUEST_ID}` },
+  );
+}
+
+describe('RequestRoute (M29)', () => {
+  it('accepts with the shown quote, then opens the trip page and can never send a second Accept', async () => {
+    mockRespond = reads(DETAIL, () => ok({ outcome: 'accepted', booking_id: BOOKING_ID }));
+    const rendered = renderRequest();
+    await Promise.resolve(rendered);
+    const accept = await readyAccept();
+    expect(answered('get_ride_request')[0]?.args).toEqual({ p_request_id: REQUEST_ID });
+    expect(mockQuotes[0]?.body).toEqual({ mode: 'insert', request_id: REQUEST_ID });
+    expect(screen.getByText('Jal el Dib, by the bus stop')).toBeOnTheScreen();
+    expect(screen.getByText(/Adds 4 min/)).toBeOnTheScreen();
+    // Two presses in the same tick: one send.
+    await fireEvent.press(accept);
+    await fireEvent.press(accept);
+    await waitFor(() => expect(rendered.getPathname()).toBe(`/trip/${TRIP_ID}`));
+    expect(answered('accept_ride_request')).toHaveLength(1);
+    expect(answered('accept_ride_request')[0]?.args).toEqual({
+      p_request_id: REQUEST_ID,
+      p_route_quote_id: QUOTE_ID,
+      p_ack_late_risk: false,
+      p_client_request_id: '00000001-0000-4000-8000-000000000000',
+    });
+    // The answered screen holds no Accept any more, wherever the stack keeps it.
+    expect(screen.queryByRole('button', { name: 'Accept' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Decline' })).toBeNull();
+  });
+
+  it('sends the late risk acknowledged only after Accept anyway', async () => {
+    mockQuote = () => Promise.resolve({ data: quoteAnswer(QUOTE_ID, true), error: null });
+    mockRespond = reads(DETAIL, () => ok({ outcome: 'accepted', booking_id: BOOKING_ID }));
+    const rendered = renderRequest();
+    await Promise.resolve(rendered);
+    const accept = await readyAccept();
+    await fireEvent.press(accept);
+    expect(answered('accept_ride_request')).toHaveLength(0);
+    await fireEvent.press(await screen.findByRole('button', { name: 'Accept anyway' }));
+    await waitFor(() => expect(rendered.getPathname()).toBe(`/trip/${TRIP_ID}`));
+    expect(answered('accept_ride_request')[0]?.args).toMatchObject({ p_ack_late_risk: true });
+  });
+
+  it.each(['expired', 'unavailable'])(
+    'an accept that comes back %s shows the closed state, with no Accept to press again',
+    async (outcome) => {
+      mockRespond = reads(DETAIL, () => ok({ outcome }));
+      const rendered = renderRequest();
+      await Promise.resolve(rendered);
+      const accept = await readyAccept();
+      await fireEvent.press(accept);
+      expect(await screen.findByTestId('request.closed')).toBeOnTheScreen();
+      expect(screen.queryByRole('button', { name: 'Accept' })).toBeNull();
+      expect(answered('accept_ride_request')).toHaveLength(1);
+      expect(rendered.getPathname()).toBe(`/request/${REQUEST_ID}`);
+    },
+  );
+
+  it('route_changed asks for a new quote and stays: the driver answers on the new numbers', async () => {
+    mockRespond = reads(DETAIL, () => raised('route_changed'));
+    const rendered = renderRequest();
+    await Promise.resolve(rendered);
+    const accept = await readyAccept();
+    await fireEvent.press(accept);
+    expect(await screen.findByText(/This trip changed while you were looking/)).toBeOnTheScreen();
+    await waitFor(() => expect(mockQuotes).toHaveLength(2));
+    expect(rendered.getPathname()).toBe(`/request/${REQUEST_ID}`);
+  });
+
+  it('declines, then goes back to the Requests tab with one decline sent', async () => {
+    mockRespond = reads(DETAIL, () => ok({ request_id: REQUEST_ID, status: 'declined' }));
+    const rendered = renderRequest();
+    await Promise.resolve(rendered);
+    const decline = await screen.findByRole('button', { name: 'Decline' });
+    await fireEvent.press(decline);
+    await fireEvent.press(decline);
+    await waitFor(() => expect(rendered.getPathname()).toBe('/requests'));
+    expect(answered('decline_ride_request')).toHaveLength(1);
+    expect(answered('decline_ride_request')[0]?.args).toEqual({
+      p_request_id: REQUEST_ID,
+      p_client_request_id: '00000001-0000-4000-8000-000000000000',
+    });
+    expect(screen.queryByRole('button', { name: 'Accept' })).toBeNull();
+  });
+
+  it.each([
+    ['invalid_state', 'Decline'],
+    ['trip_full', 'Accept'],
+    ['not_found', 'Accept'],
+  ])('%s refused to a press of %s shows the closed state', async (code, button) => {
+    mockRespond = reads(DETAIL, () => raised(code));
+    const rendered = renderRequest();
+    await Promise.resolve(rendered);
+    await readyAccept();
+    await fireEvent.press(screen.getByRole('button', { name: button }));
+    expect(await screen.findByTestId('request.closed')).toBeOnTheScreen();
+    expect(screen.queryByRole('button', { name: 'Accept' })).toBeNull();
+    expect(rendered.getPathname()).toBe(`/request/${REQUEST_ID}`);
+  });
+
+  it.each([
+    ['Decline', 'Accept', 'decline_ride_request', 'accept_ride_request'],
+    ['Accept', 'Decline', 'accept_ride_request', 'decline_ride_request'],
+  ])('%s and %s pressed together send only the first', async (first, second, sent, held) => {
+    mockRespond = reads(DETAIL, () => new Promise<Answer>(() => undefined));
+    await Promise.resolve(renderRequest());
+    await readyAccept();
+    const one = screen.getByRole('button', { name: first });
+    const two = screen.getByRole('button', { name: second });
+    // Both presses before React renders the first one's busy state.
+    await act(async () => {
+      void fireEvent.press(one);
+      void fireEvent.press(two);
+      await Promise.resolve();
+    });
+    expect(answered(sent)).toHaveLength(1);
+    expect(answered(held)).toHaveLength(0);
+  });
+
+  it('a refused decline shows its error and stays; a new accept clears it', async () => {
+    mockRespond = reads(DETAIL, (call) =>
+      call.name === 'decline_ride_request' ? raised('rate_limited', 429) : raised('route_changed'),
+    );
+    await Promise.resolve(renderRequest());
+    const accept = await readyAccept();
+    await fireEvent.press(screen.getByRole('button', { name: 'Decline' }));
+    expect(await screen.findByText(/Too many actions in a short time/)).toBeOnTheScreen();
+    await fireEvent.press(accept);
+    expect(await screen.findByText(/This trip changed while you were looking/)).toBeOnTheScreen();
+    expect(screen.queryByText(/Too many actions in a short time/)).toBeNull();
+    expect(screen.getByRole('button', { name: 'Decline' })).toBeOnTheScreen();
+  });
+
+  it.each([
+    ['accepted', { ...DETAIL, status: 'accepted', decided_at: '2026-12-17T04:00:00+00:00' }],
+    ['expired', { ...DETAIL, status: 'expired', decided_at: '2026-12-17T04:00:00+00:00' }],
+    ['an invite', { ...DETAIL, kind: 'invite' }],
+  ])('a request that is %s shows the closed state and asks no quote', async (_name, detail) => {
+    mockRespond = reads(detail);
+    const rendered = renderRequest();
+    await Promise.resolve(rendered);
+    expect(await screen.findByTestId('request.closed')).toBeOnTheScreen();
+    expect(screen.queryByRole('button', { name: 'Accept' })).toBeNull();
+    expect(mockQuotes).toHaveLength(0);
+    await fireEvent.press(screen.getByRole('button', { name: 'Back to requests' }));
+    await waitFor(() => expect(rendered.getPathname()).toBe('/requests'));
+  });
+
+  it('a failed read shows Try again and Get help, then the request', async () => {
+    mockRespond = () => raised('rate_limited', 429);
+    const rendered = renderRequest();
+    await Promise.resolve(rendered);
+    const retry = await screen.findByRole('button', { name: 'Try again' });
+    mockRespond = reads(DETAIL);
+    await fireEvent.press(retry);
+    expect(
+      await screen.findByRole('header', { name: 'Maya Khoury, Verified, asks for a seat' }),
+    ).toBeOnTheScreen();
+  });
+});

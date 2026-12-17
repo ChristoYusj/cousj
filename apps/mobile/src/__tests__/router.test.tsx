@@ -23,6 +23,7 @@ import Trips from '../app/(app)/(tabs)/trips';
 import TripsLayout from '../app/(app)/(tabs)/trips/_layout';
 import Notifications from '../app/(app)/notifications';
 import Pin from '../app/(app)/pin';
+import Request from '../app/(app)/request/[requestId]';
 import About from '../app/(app)/settings/about';
 import Help from '../app/(public)/help';
 import NotFound from '../app/+not-found';
@@ -65,6 +66,12 @@ jest.mock('../lib/supabase', () => ({
 }));
 // M14 reads `list_conversations` (B35 3b), M12 `list_my_trips` (B36 4b) and M13 `list_ride_requests` (B33): the
 // member of these tests has no chat, no trip and no request, so each answers [].
+// M29 reads `get_ride_request`: this member has no request, so the server's one answer is not_found.
+const NOT_FOUND = {
+  data: null,
+  error: { code: 'PT404', message: 'not_found', details: null, hint: 'errors.not_found' },
+  status: 404,
+};
 const withNoChatsOrTrips = <C extends object>(client: C): C => {
   const { rpc } = client as unknown as { rpc: (name: string) => unknown };
   return {
@@ -72,7 +79,9 @@ const withNoChatsOrTrips = <C extends object>(client: C): C => {
     rpc: (name: string) =>
       name === 'list_conversations' || name === 'list_my_trips' || name === 'list_ride_requests'
         ? { abortSignal: () => Promise.resolve({ data: [], error: null, status: 200 }) }
-        : rpc(name),
+        : name === 'get_ride_request'
+          ? { abortSignal: () => Promise.resolve(NOT_FOUND) }
+          : rpc(name),
   };
 };
 let mockSession = present;
@@ -102,6 +111,7 @@ const ROUTES = {
   '(public)/help': Help,
   '(app)/notifications': Notifications,
   '(app)/pin': Pin,
+  '(app)/request/[requestId]': Request,
 };
 
 // The build's values as the root layout reads them at boot (B08b): good, unless a test says otherwise.
@@ -219,6 +229,17 @@ describe('the routes (05 §3.2)', () => {
     expect(nativeHeader('Requests')).toBeDefined();
     expect(screen.getByRole('tab', { name: 'Requests', selected: true })).toBeOnTheScreen();
     expect(rendered.getPathname()).toBe('/requests');
+  });
+
+  // M29 (B33 Z3): the route file re-exports the screen; a request this member cannot see is the closed state.
+  it('show /request/<id> as M29, closed for a request this member has no part in', async () => {
+    const rendered = renderRouter(ROUTES, {
+      initialUrl: '/request/11111111-2222-4333-8444-555555555555',
+    });
+    await Promise.resolve(rendered);
+    expect(await screen.findByTestId('request.closed')).toBeOnTheScreen();
+    expect(screen.getByText('This request is no longer open.')).toBeOnTheScreen();
+    expect(rendered.getPathname()).toBe('/request/11111111-2222-4333-8444-555555555555');
   });
 
   it('open the Profile shell, white, with its title and no empty line', async () => {
