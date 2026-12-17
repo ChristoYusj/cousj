@@ -81,9 +81,6 @@
 - **See why:** `journalctl -u cousj-backup --since yesterday`. Each message names what failed; none holds a secret.
 - **"restic cannot open the repository":** a wrong password or SAS, an expired SAS, or no network. Fix the value in
   `/opt/cousj/.env` and run step 6 again.
-- **"repository is already locked":** an earlier run was killed. Check nothing is running, then
-  `sudo /opt/cousj/current/infra/scripts/backup.sh --restic unlock`.
-- **List the snapshots:** `sudo /opt/cousj/current/infra/scripts/backup.sh --restic snapshots` (`stats` shows sizes).
 
 ## Rollback
 

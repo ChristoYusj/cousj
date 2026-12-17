@@ -3,9 +3,8 @@
 B17 part 1: encrypted staging backups with restic to Azure Blob (ADR 0021). Part 2 adds `restore.sh` and
 `restore-drill.sh`; the watchdog (`uptime-probe`) and the error-tracking cleanup are other parts of B17.
 
-Notes as built: not in this part: the restore script and drill (part 2), the replay of account deletions, `ops-health`'s read of
-`backup_ok`, `preflight.sh`'s backup-age rule, the nightly timer inside the bootstrap script (the runbook has it), and any
-call of `backup.sh --pre-deploy` from `deploy.sh`.
+Not in this part: restore and drill (part 2), `ops-health`'s read of `backup_ok`, `preflight.sh`'s backup-age rule, the
+timer inside a deploy or bootstrap script (the runbook has it), the replay of account deletions.
 
 ## CHANGELOG
 

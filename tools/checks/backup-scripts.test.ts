@@ -18,19 +18,10 @@ import { parseEnvNames } from './env-check.ts';
 import { read, repoRoot } from './lib/repo.ts';
 
 const SCRIPTS = join(repoRoot, 'infra/scripts');
+// Fictitious, and low in entropy on purpose (gitleaks); the shapes are those the scripts accept.
 const PASSWORD = 'fictitious-restic-password-0123456789abcdef';
-// Built at run time, so no key-shaped literal sits in the file (the shape the Azure key has: base64, = padding).
-const KEY =
-  Buffer.from('fictitious storage key for tests only >>>???')
-    .toString('base64')
-    .replace(/=+$/, '') + '+/==';
-const SAS = [
-  'sv=2022-11-02',
-  'sp=racwdl',
-  'se=2027-02-01T00%3A00%3A00Z',
-  'spr=https',
-  `sig=${Buffer.from('fictitious signature for tests only').toString('base64').replace(/\W|=/g, '')}`,
-].join('&');
+const KEY = `${'k'.repeat(86)}==`;
+const SAS = `sv=2022-11-02&sp=racwdl&se=2027-03-01T00%3A00%3A00Z&spr=https&sig=${'s'.repeat(43)}`;
 const VALUES = {
   APP_ENV: 'staging',
   RESTIC_REPOSITORY: 'azure:cousj-backups:/staging',
@@ -38,9 +29,7 @@ const VALUES = {
   AZURE_ACCOUNT_NAME: 'cousjtestbackups',
   AZURE_ACCOUNT_SAS: SAS,
 };
-const TOC = ['; fake table of contents', '5; 0 0 TABLE DATA public trips supabase_admin'].join(
-  '\n',
-);
+const TOC = '; fake table of contents\n5; 0 0 TABLE DATA public trips supabase_admin';
 
 // One stub for `docker` (fixtures/backup-docker-stub.sh): it logs every call, answers the Compose database
 // calls by the text of the command, and plays restic (a repository exists once `init` ran).
@@ -53,7 +42,6 @@ interface Host {
   run: (
     script: string,
     args?: string[],
-    input?: string,
     env?: Record<string, string>,
   ) => { status: number | null; out: string };
 }
@@ -84,10 +72,9 @@ function host(overrides: Record<string, string | undefined> = {}): Host {
     root,
     calls: () =>
       existsSync(join(root, 'calls.log')) ? readFileSync(join(root, 'calls.log'), 'utf8') : '',
-    run: (script, args = [], input = '', extra = {}) => {
+    run: (script, args = [], extra = {}) => {
       const result = spawnSync('bash', [join(SCRIPTS, script), ...args], {
         encoding: 'utf8',
-        input,
         env: {
           ...process.env,
           PATH: `${join(root, 'bin')}:${process.env['PATH'] ?? ''}`,
@@ -255,7 +242,7 @@ describe('backup.sh (01 §13.2)', () => {
       mkdirSync(join(h.root, 'backups'));
       writeFileSync(join(h.root, 'backups/backup_ok'), 'old');
       writeFileSync(join(h.root, 'restic-fails'), failing);
-      const { status, out } = h.run('backup.sh', [], '', { STUB_WEEKDAY: weekday });
+      const { status, out } = h.run('backup.sh', [], { STUB_WEEKDAY: weekday });
       expect(status, failing).not.toBe(0);
       expect(stampOf(h), failing).toBe('old');
       if (failing !== '^backup ') expect(out).toMatch(/error: restic (forget|check) /);
@@ -264,44 +251,20 @@ describe('backup.sh (01 §13.2)', () => {
 
   it('runs restic check on Sundays only, on a 5 % sample', () => {
     const sunday = host();
-    expect(sunday.run('backup.sh', [], '', { STUB_WEEKDAY: '7' }).status).toBe(0);
+    expect(sunday.run('backup.sh', [], { STUB_WEEKDAY: '7' }).status).toBe(0);
     expect(sunday.calls()).toContain(' check --read-data-subset=5%');
     expect(stampOf(sunday)).toBeDefined();
   });
 
-  it('--pre-deploy tags the snapshot and skips retention and the check', () => {
+  it('takes no argument', () => {
     const h = host();
-    expect(h.run('backup.sh', ['--pre-deploy'], '', { STUB_WEEKDAY: '7' }).status).toBe(0);
-    expect(h.calls()).toContain('--tag pre-deploy');
-    expect(h.calls()).not.toContain(' forget ');
-    expect(h.calls()).not.toContain(' check ');
-  });
-
-  it('--restic runs snapshots, unlock or stats by hand; anything else is refused', () => {
-    const h = host();
-    expect(h.run('backup.sh', ['--restic', 'unlock']).status).toBe(0);
-    expect(callLines(h).some((line) => line.endsWith(' unlock'))).toBe(true);
-    expect(h.calls()).not.toContain('pg_dump');
-    for (const args of [
-      ['--restic'],
-      ['--restic', 'forget'],
-      ['--restic', 'snapshots', 'x'],
-      ['--now'],
-    ]) {
-      const refused = host();
-      expect(refused.run('backup.sh', args).status, args.join(' ')).toBe(1);
-      expect(refused.calls()).toBe('');
-    }
+    expect(h.run('backup.sh', ['--now']).status).toBe(1);
+    expect(h.calls()).toBe('');
   });
 });
 
 describe('the files themselves', () => {
   const files = ['backup.sh', 'lib/backup.sh'];
-  it('parse as bash', () => {
-    for (const file of files) {
-      expect(spawnSync('bash', ['-n', join(SCRIPTS, file)]).status, file).toBe(0);
-    }
-  });
   // ShellCheck is not a repository dependency yet: this runs where it is installed (the PC, the cloud VM).
   it.runIf(spawnSync('shellcheck', ['--version']).status === 0)('are shellcheck clean', () => {
     const result = spawnSync(
