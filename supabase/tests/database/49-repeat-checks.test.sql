@@ -12,13 +12,14 @@ create function pg_temp.now() returns timestamptz
 language sql immutable as $$ select timestamptz '2027-06-10 23:30:00+00' $$;
 
 -- A call of check_repeat: {"ok": the row} or {message, detail}, so each case reads the same way.
-create function pg_temp.try(p_rep jsonb, p_to boolean default true, p_drive_s integer default 1320) returns jsonb
+create function pg_temp.try(p_rep jsonb, p_to boolean default true, p_drive_s integer default 1320,
+  p_at timestamptz default pg_temp.now()) returns jsonb
 language plpgsql as $$
 declare
   v jsonb;
   v_detail text;
 begin
-  select to_jsonb(r) into v from private.check_repeat(p_rep, p_to, p_drive_s, pg_temp.now()) as r;
+  select to_jsonb(r) into v from private.check_repeat(p_rep, p_to, p_drive_s, p_at) as r;
   return jsonb_build_object('ok', v);
 exception when others then
   get stacked diagnostics v_detail = pg_exception_detail;
@@ -63,10 +64,11 @@ select has_function('private', 'check_repeat', array['jsonb', 'boolean', 'intege
   'private.check_repeat exists');
 
 -- 0b. A missing direction or clock fails closed.
-select throws_ok($$select * from private.check_repeat('{}'::jsonb, null, 1320, now())$$, 'PT400', 'invalid_input',
-  'a null direction is refused');
-select throws_ok($$select * from private.check_repeat('{}'::jsonb, true, 1320, null)$$, 'PT400', 'invalid_input',
-  'a null clock is refused');
+-- A good repeat, so only the null can be the reason for the refusal.
+select is((select pg_temp.try(pg_temp.rep(), null) -> 'detail'), '{"field": "repeat", "rule": "context"}'::jsonb,
+  'a null direction is refused, not read as a repeat from the campus');
+select is((select pg_temp.try(pg_temp.rep(), true, 1320, null) -> 'detail'), '{"field": "repeat", "rule": "context"}'::jsonb,
+  'a null clock is refused, not read as a date that is never before today');
 
 -- 1. repeat_date: a "YYYY-MM-DD" and a real day, else invalid_input (p_field, date); a JSON null or a missing key is null.
 select is(private.repeat_date('"2027-06-12"'::jsonb, 'repeat.starts_on'), date '2027-06-12', 'a real date');
