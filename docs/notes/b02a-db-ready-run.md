@@ -6,7 +6,7 @@
 
 ### Added
 
-- B02a: `pnpm db:ready` now finishes the job. After the renames it updates the Source cell of a note the branch added (a note already on main is never touched), then, with the local stack up and the branch current with main, runs `db:reset`, `rls:gen`, `db:types`, the ERD and the private-helpers tests in order and stops at the first failure; otherwise it prints those commands. It lists the tracked files that still name an old migration name, and ends with what is left to commit, the generated files marked. It still never commits, pushes, merges or posts.
+- B02a: `pnpm db:ready` now finishes the job. After the renames it updates a note the branch added (every mention of the old migration name, its Source cell included; a note already on main is never touched), then, with the local stack up and the branch current with main, runs `db:reset`, `rls:gen`, `db:types`, the ERD and the private-helpers tests in order and stops at the first failure; otherwise it prints those commands. It lists the tracked files that still name an old migration name, and ends with what is left to commit, the generated files marked. It still never commits, pushes, merges or posts.
 
 ### Fixed
 

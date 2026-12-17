@@ -586,6 +586,18 @@ describe('run', () => {
     expect(text).toContain(`could not rename ${mig('20261217090000', 'b40_a')}`);
   });
 
+  it('still updates the notes for the renames that happened when a later rename fails', () => {
+    const mine = 'docs/notes/b40-mine.md';
+    const f = fake({
+      failMvAt: 1,
+      ghFails: true,
+      disk: diskNames([mig('20261217090000', 'b40_a'), mig('20261217090500', 'b40_b')]),
+      notes: { [mine]: '20261217090000_b40_a 20261217090500_b40_b' },
+    });
+    expect(run([], f.deps)).toBe(1);
+    expect(f.written.get(mine)).toBe('20261217090000_b40_a 20261217100002_b40_b');
+  });
+
   it('renames the last file first, so a rename that fails partway keeps the files in order', () => {
     const f = fake({
       failMvAt: 1,

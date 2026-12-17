@@ -6,7 +6,8 @@
 //      is optional: without gh it says so and goes on);
 //   2. renames this branch's added migrations to the next free versions above main's newest AND every open PR's
 //      (`git mv`);
-//   3. updates the Source cell of a note the branch added (a landed note is never touched);
+//   3. updates the Source cell of a note the branch added, which means every mention of the old name in it (a
+//      landed note is never touched);
 //   4. with the local stack up and the branch current with main, runs the regeneration commands in order and stops
 //      at the first failure; otherwise prints them and says CI will refuse the PR until they run and their output
 //      is committed;
@@ -399,29 +400,9 @@ export function run(argv: string[], deps: Deps): number {
   if (dryRun) {
     for (const rename of renames) log(`  would rename ${rename.from} -> ${rename.to}`);
   }
-  // The last file first: a rename that fails partway then leaves the branch's own files in their order.
-  for (const rename of dryRun ? [] : [...renames].reverse()) {
-    try {
-      let tracked = true;
-      try {
-        git(['ls-files', '--error-unmatch', '--', rename.from]);
-      } catch {
-        tracked = false;
-      }
-      if (tracked) git(['mv', '--', rename.from, rename.to]);
-      else deps.rename(rename.from, rename.to);
-    } catch (error) {
-      log(
-        `  could not rename ${rename.from} -> ${rename.to} (${error instanceof Error ? error.message : 'failed'}); the renames still to do were not tried`,
-      );
-      return 1;
-    }
-    log(`  renamed ${rename.from} -> ${rename.to}`);
-  }
-
-  // 3. The Source cell of a note the branch added (a landed note is never edited).
-  const noteEdits: string[] = [];
-  if (renames.length > 0) {
+  // The Source cell of a note the branch added (a landed note is never edited). Returns false when it failed.
+  const updateNotes = (list: Rename[]): boolean => {
+    if (list.length === 0) return true;
     try {
       const landed = new Set(
         listed(
@@ -441,17 +422,44 @@ export function run(argv: string[], deps: Deps): number {
         const path = `${NOTES}/${name}`;
         if (!name.endsWith('.md') || name === 'README.md' || landed.has(path)) continue;
         const text = deps.readText(path);
-        const out = rewriteNoteSource(text, renames);
+        const out = rewriteNoteSource(text, list);
         if (out === text) continue;
         if (!dryRun) deps.writeText(path, out);
-        noteEdits.push(path);
         log(`  ${dryRun ? 'would update' : 'updated'} the Source cell in ${path}`);
       }
+      return true;
     } catch (error) {
       log(`  could not update the notes (${error instanceof Error ? error.message : 'failed'})`);
+      return false;
+    }
+  };
+
+  // The last file first: a rename that fails partway then leaves the branch's own files in their order.
+  const done: Rename[] = [];
+  for (const rename of dryRun ? [] : [...renames].reverse()) {
+    try {
+      let tracked = true;
+      try {
+        git(['ls-files', '--error-unmatch', '--', rename.from]);
+      } catch {
+        tracked = false;
+      }
+      if (tracked) git(['mv', '--', rename.from, rename.to]);
+      else deps.rename(rename.from, rename.to);
+    } catch (error) {
+      log(
+        `  could not rename ${rename.from} -> ${rename.to} (${error instanceof Error ? error.message : 'failed'}); the renames still to do were not tried`,
+      );
+      // The files already moved keep their notes in step: the next run will not plan them again.
+      updateNotes(done);
       return 1;
     }
+    done.push(rename);
+    log(`  renamed ${rename.from} -> ${rename.to}`);
   }
+
+  // 3. The notes.
+  if (!updateNotes(renames)) return 1;
 
   // 4. The regeneration: only on a branch that is current with main, with the stack up.
   let failed = 0;
