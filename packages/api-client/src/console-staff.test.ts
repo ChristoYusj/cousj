@@ -74,6 +74,24 @@ describe('adminWhoami', () => {
   });
 });
 
+describe('a fault on the way', () => {
+  // supabase-js resolves an aborted or failed fetch with status 0; the caller's own signal tells them apart.
+  const fault: Answer = () =>
+    Promise.resolve({ data: null, error: { message: 'TypeError: fetch failed' }, status: 0 });
+
+  it.each([
+    ['adminWhoami', adminWhoami],
+    ['adminSessionStart', adminSessionStart],
+  ] as const)('%s is timeout when the caller aborted, network otherwise', async (_name, call) => {
+    const aborted = new AbortController();
+    aborted.abort();
+    expect((await call(rpcClient(fault).client, aborted.signal)).error?.code).toBe('timeout');
+    expect((await call(rpcClient(fault).client, new AbortController().signal)).error?.code).toBe(
+      'network',
+    );
+  });
+});
+
 describe('adminSessionStart', () => {
   it('calls admin_session_start() and parses the start time', async () => {
     const { client, calls } = rpcClient(ok({ started_at: '2026-12-15T18:00:00+00:00' }));
