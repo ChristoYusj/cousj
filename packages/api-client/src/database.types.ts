@@ -2271,6 +2271,7 @@ export type Database = {
         Args: { p_booking_id: string; p_client_event_id: string };
         Returns: Json;
       };
+      search_passenger_requests: { Args: { p_trip_id: string }; Returns: Json };
       search_trips: {
         Args: {
           p_campus_id: string;

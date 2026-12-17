@@ -172,10 +172,13 @@ export type {
 export {
   getTrip,
   listCampuses,
+  publishSeries,
   publishTrip,
   recordConsent,
   withdrawConsent,
   type ConsentClient,
+  type PublishRepeat,
+  type PublishSeriesInput,
   type PublishTripClient,
   type PublishTripInput,
   type TripClient,

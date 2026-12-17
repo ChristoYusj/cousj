@@ -221,6 +221,9 @@ select ok(not has_function_privilege('service_role', 'private.request_trip(uuid)
 select ok(not has_function_privilege('anon', 'private.passenger_request_json(passenger_requests)', 'execute'), 'anon may not execute private.passenger_request_json(passenger_requests)');
 select ok(not has_function_privilege('authenticated', 'private.passenger_request_json(passenger_requests)', 'execute'), 'authenticated may not execute private.passenger_request_json(passenger_requests)');
 select ok(not has_function_privilege('service_role', 'private.passenger_request_json(passenger_requests)', 'execute'), 'service_role may not execute private.passenger_request_json(passenger_requests)');
+select ok(not has_function_privilege('anon', 'private.point_area(geography)', 'execute'), 'anon may not execute private.point_area(geography)');
+select ok(not has_function_privilege('authenticated', 'private.point_area(geography)', 'execute'), 'authenticated may not execute private.point_area(geography)');
+select ok(not has_function_privilege('service_role', 'private.point_area(geography)', 'execute'), 'service_role may not execute private.point_area(geography)');
 select ok(not has_function_privilege('anon', 'private.job_expire_requests(timestamp with time zone)', 'execute'), 'anon may not execute private.job_expire_requests(timestamp with time zone)');
 select ok(not has_function_privilege('authenticated', 'private.job_expire_requests(timestamp with time zone)', 'execute'), 'authenticated may not execute private.job_expire_requests(timestamp with time zone)');
 select ok(not has_function_privilege('service_role', 'private.job_expire_requests(timestamp with time zone)', 'execute'), 'service_role may not execute private.job_expire_requests(timestamp with time zone)');
