@@ -15,16 +15,17 @@ you have a public-key file; then, on the host:
 
 ```
 git clone https://github.com/christoyaz/cousj.git && cd cousj   # any checkout of main
-sudo infra/scripts/bootstrap-host.sh --provider oracle --deploy-key-file /tmp/deploy.pub   # or --provider azure
+sudo infra/scripts/bootstrap-host.sh --provider gcp --deploy-key-file /tmp/deploy.pub   # or oracle, or azure
 ```
 
 - `--provider oracle` also opens ports 80 and 443 in the host's own `iptables` (Oracle's Ubuntu image lets in only
-  SSH, so the ACME check would fail) and saves the rule. `--provider azure` has no host firewall: the NSG of step 4
-  is the firewall.
+  SSH, so the ACME check would fail) and saves the rule. `--provider azure` and `--provider gcp` have no host
+  firewall: the NSG or the VPC firewall rule of step 4 is the firewall (ADR 0017's host is Google Cloud).
 - `--deploy-key-file` is the public half of the deploy key: one `ssh-ed25519 ...` line. Anything else is refused.
 - The `admin` account gets the SSH keys of the account you signed in with (the cloud image's own user), or those of
   `--admin-key-file PATH`. With no usable public key the script stops before it changes SSH, because SSH is then
-  locked to `deploy` and `admin`.
+  locked to `deploy` and `admin`. On Google Cloud, do not run it from the console's "SSH in browser" (its keys expire
+  and you hold no private half): sign in from your own terminal, or pass `--admin-key-file`.
 - **Keep your current session open** until you have signed in as `admin` from a second terminal. The script tests the
   new SSH settings (`sshd -t`) before it reloads them, and puts the old ones back if the test fails.
 
@@ -44,6 +45,7 @@ unattended-upgrades`, then Docker Engine and the Compose plugin from Docker's ow
 4. **Firewall: the provider's own, by hand, before the script.** The VM's network allows inbound 22, 80 and 443 only.
    - **Oracle security list:** the security list of the instance's subnet (Networking, Virtual cloud networks, the subnet, Security
      lists): ingress rules for TCP 22, 80 and 443 from `0.0.0.0/0`, and no others. The script adds the host's own rule.
+   - **Google Cloud:** the VPC firewall rules of the VM's network: ingress for TCP 22, 80 and 443 only.
    - **Azure network security group (NSG):** the NSG of the VM: inbound rules for TCP 22, 80 and 443, and no others.
 5. **The layout** (done by the script). `/opt/cousj/bin`, `/opt/cousj/data` and `/opt/cousj/releases` (01 §5.4.2), and
    `deploy.sh`, `dns-update.sh` and `lib/` of the checkout copied into `bin`, root-owned and read-only for others.

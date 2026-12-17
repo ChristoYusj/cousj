@@ -9,7 +9,9 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  rmSync,
   statSync,
+  symlinkSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -747,7 +749,7 @@ if [ "$1" = -nG ]; then echo "\${FAKE_GROUPS:-deploy}"; exit 0; fi
       'apt-get': `echo "apt-get $*" >> "${log}"`,
       dpkg: `echo amd64`,
       curl: `echo "curl $*" >> "${log}"; out=""; while [ $# -gt 0 ]; do [ "$1" = -o ] && out="$2"; shift; done; [ -n "$out" ] && echo fake-key > "$out"; exit 0`,
-      gpg: `echo "fpr:::::::::\${FAKE_FPR:-${FINGERPRINT}}:"`,
+      gpg: `echo "pub:-:4096:1:8D81803C0EBFCD88:::"; echo "fpr:::::::::\${FAKE_FPR:-${FINGERPRINT}}:"; [ -z "\${FAKE_EXTRA_KEY:-}" ] || echo "pub:-:4096:1:AAAAAAAAAAAAAAAA:::"`,
       docker: `echo "docker $*" >> "${log}"; echo "\${FAKE_COMPOSE:-2.29.7}"`,
       systemctl: `echo "systemctl $*" >> "${log}"`,
       sshd: `echo "sshd $*" >> "${log}"; [ -z "\${FAKE_SSHD_FAIL:-}" ]`,
@@ -807,8 +809,8 @@ case "$1" in -C) [ -e "${marks}/iptables" ];; -I) touch "${marks}/iptables";; es
   it('refuses a missing or unknown provider, a missing key file and a bad deploy key, writing nothing', () => {
     const b = boot();
     expect(b.run(['--deploy-key-file', b.deployKey]).out).toContain('--provider');
-    expect(b.run(['--provider', 'gcp', '--deploy-key-file', b.deployKey]).out).toContain(
-      'provider must be oracle or azure',
+    expect(b.run(['--provider', 'aws', '--deploy-key-file', b.deployKey]).out).toContain(
+      'provider must be oracle, azure or gcp',
     );
     expect(b.run(['--provider', 'oracle']).out).toContain('--deploy-key-file');
     expect(b.run(['--provider', 'oracle', '--deploy-key-file', '/nonexistent']).out).toContain(
@@ -877,10 +879,12 @@ case "$1" in -C) [ -e "${marks}/iptables" ];; -I) touch "${marks}/iptables";; es
     expect(out).not.toContain(KEY.split(' ')[1]);
   });
 
-  it('opens no host firewall port on Azure, which has none', () => {
-    const b = boot();
-    expect(b.run(good(b, 'azure')).status).toBe(0);
-    expect(b.calls().filter((c) => /^(iptables|netfilter)/.test(c))).toEqual([]);
+  it('opens no host firewall port on Azure or Google Cloud, which have none', () => {
+    for (const provider of ['azure', 'gcp']) {
+      const b = boot();
+      expect(b.run(good(b, provider)).status).toBe(0);
+      expect(b.calls().filter((c) => /^(iptables|netfilter)/.test(c))).toEqual([]);
+    }
   });
 
   it('installs the DuckDNS timer: every 5 minutes, root, a oneshot with no token anywhere in it', () => {
@@ -956,6 +960,8 @@ case "$1" in -C) [ -e "${marks}/iptables" ];; -I) touch "${marks}/iptables";; es
     expect(out).toContain('Docker repository key has an unexpected fingerprint');
     expect(existsSync(join(b.prefix, 'etc/apt/sources.list.d/docker.sources'))).toBe(false);
     expect(b.calls().filter((c) => c.includes('docker-ce'))).toEqual([]);
+    // Docker's own key first and a second key after it: apt would trust both.
+    expect(b.run(good(b), { FAKE_EXTRA_KEY: '1' }).status).toBe(1);
   });
 
   it('adds Docker’s apt repository, pinned to Ubuntu noble and the key it checked', () => {
@@ -986,6 +992,21 @@ case "$1" in -C) [ -e "${marks}/iptables" ];; -I) touch "${marks}/iptables";; es
     const { status, out } = b.run(good(b), { FAKE_GROUPS: 'deploy docker' });
     expect(status).toBe(1);
     expect(out).toContain('deploy must be in no group but its own');
+    // Ubuntu's adduser also adds `users`, which grants nothing.
+    expect(b.run(good(b), { FAKE_GROUPS: 'deploy users' }).status).toBe(0);
+  });
+
+  it('refuses to write through a symbolic link in an account’s own folder, and sets their owners', () => {
+    const b = boot();
+    expect(b.run(good(b)).status).toBe(0);
+    expect(b.calls()).toContain(`chown -R deploy:deploy ${b.prefix}/home/deploy/.ssh`);
+    expect(b.calls()).toContain(`chown -R admin:admin ${b.prefix}/home/admin/.ssh`);
+    const dir = join(b.prefix, 'home/deploy/.ssh');
+    rmSync(dir, { recursive: true });
+    symlinkSync(join(b.prefix, 'home/admin/.ssh'), dir);
+    const result = b.run(good(b));
+    expect(result.status).toBe(1);
+    expect(result.out).toContain('is a symbolic link');
   });
 
   it('never reads, prints or writes a value of the environment file', () => {

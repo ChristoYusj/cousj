@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # bootstrap-host.sh (design 01 §5.4.1 to §5.4.3, docs/runbooks/staging-host.md steps 1 to 3 and 5; B16a): turns a
 # bare Ubuntu 24.04 VM into the staging host, in one idempotent run as root:
-#   sudo infra/scripts/bootstrap-host.sh --provider oracle|azure --deploy-key-file PATH [--admin-key-file PATH]
+#   sudo infra/scripts/bootstrap-host.sh --provider oracle|azure|gcp --deploy-key-file PATH [--admin-key-file PATH]
 # Order: checks (nothing changes before they pass) → packages and Docker's repository (its key must have Docker's
 # published fingerprint) → the accounts `admin` (sudo, key only) and `deploy` (no group but its own) → the layout and
 # root-owned scripts → the deploy key (forced-command line, one sudoers entry) → the DuckDNS timer → SSH settings,
 # tested with `sshd -t` before the reload. `oracle` also opens 80 and 443 in the host's iptables (its Ubuntu image
-# lets in only SSH); `azure` has no host firewall (its NSG is the firewall, runbook step 4).
+# lets in only SSH); `azure` and `gcp` have no host firewall (the NSG or the VPC rules are, runbook step 4).
 # The deploy key file holds one `ssh-ed25519` public key line. `admin` gets the keys of --admin-key-file or of the
 # account that ran sudo, and with none the script stops first (SSH is then locked to deploy and admin).
 # It never writes /opt/cousj/.env, never reads it (the timer only checks that it exists) and prints no value.
@@ -25,7 +25,7 @@ HOME_DIR="$PREFIX/home"
 BIN_DIR="$COUSJ_ROOT/bin"
 COMPOSE_MIN=2.24.4
 DOCKER_KEY_FINGERPRINT=9DC858229FC7DD38854AE2D88D81803C0EBFCD88 # docs.docker.com, "Install Docker Engine on Ubuntu"
-usage='usage: bootstrap-host.sh --provider oracle|azure --deploy-key-file PATH [--admin-key-file PATH]'
+usage='usage: bootstrap-host.sh --provider oracle|azure|gcp --deploy-key-file PATH [--admin-key-file PATH]'
 
 # --- Checks first: nothing is changed until everything the run needs has been checked ---
 [[ "$(id -u)" == 0 ]] || die 'bootstrap-host.sh must run as root (sudo)'
@@ -41,7 +41,7 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 [[ -n "$provider" && -n "$deploy_key_file" ]] || die "$usage"
-[[ "$provider" == oracle || "$provider" == azure ]] || die 'provider must be oracle or azure'
+[[ "$provider" == oracle || "$provider" == azure || "$provider" == gcp ]] || die 'provider must be oracle, azure or gcp'
 
 os_field() { sed -n "s/^$1=//p" "$ETC/os-release" 2>/dev/null | tr -d '"' | head -n 1; }
 [[ "$(os_field ID)" == ubuntu && "$(os_field VERSION_ID)" == 24.04 ]] || die 'Ubuntu 24.04 only (ADR 0017)'
@@ -88,14 +88,26 @@ packages=(ca-certificates curl gnupg git python3 postgresql-client fail2ban chro
 apt-get update -q
 apt-get install -y -q "${packages[@]}"
 
+if [[ "$provider" == oracle ]]; then
+  # Oracle's Ubuntu image lets in only SSH; 80 must be open for the ACME HTTP-01 check, 443 for the sites.
+  # Saved before Docker exists, so Docker's own chains never land in the saved rules; a rule already there is left.
+  rule=(INPUT -p tcp -m multiport --dports '80,443' -j ACCEPT)
+  if ! iptables -C "${rule[@]}" 2>/dev/null; then
+    iptables -I "${rule[@]}"
+    netfilter-persistent save >/dev/null
+  fi
+fi
+
 keyring="$ETC/apt/keyrings/docker.asc"
 mkdir -p "$ETC/apt/keyrings" "$ETC/apt/sources.list.d"
 chmod 755 "$ETC/apt/keyrings"
 curl -fsSL --max-time 60 https://download.docker.com/linux/ubuntu/gpg -o "$keyring.new"
-fingerprint="$(gpg --show-keys --with-colons "$keyring.new" | awk -F: '$1 == "fpr" { print $10; exit }')"
-if [[ "$fingerprint" != "$DOCKER_KEY_FINGERPRINT" ]]; then
+key_info="$(gpg --show-keys --with-colons "$keyring.new")"
+fingerprint="$(awk -F: '$1 == "fpr" { print $10; exit }' <<<"$key_info")"
+# Exactly one key in the file: a second one would be trusted by apt too (Signed-By takes the whole file).
+if [[ "$fingerprint" != "$DOCKER_KEY_FINGERPRINT" || "$(grep -c '^pub:' <<<"$key_info")" -ne 1 ]]; then
   rm -f "$keyring.new"
-  die 'the Docker repository key has an unexpected fingerprint: refusing it'
+  die 'the Docker repository key has an unexpected fingerprint or holds more than one key: refusing it'
 fi
 chmod 644 "$keyring.new"
 mv "$keyring.new" "$keyring"
@@ -119,13 +131,6 @@ if [[ "$(printf '%s\n%s\n' "$COMPOSE_MIN" "$compose_version" | sort -V | head -n
   die "Docker Compose $COMPOSE_MIN or later is needed (the host has $compose_version); deploy.sh would refuse it"
 fi
 
-if [[ "$provider" == oracle ]]; then
-  # Oracle's Ubuntu image lets in only SSH; 80 must be open for the ACME HTTP-01 check, 443 for the sites.
-  rule=(INPUT -p tcp -m multiport --dports '80,443' -j ACCEPT)
-  iptables -C "${rule[@]}" 2>/dev/null || iptables -I "${rule[@]}"
-  netfilter-persistent save >/dev/null
-fi
-
 # --- 2. The two accounts ---
 log 'step 2: accounts'
 ensure_user() { id "$1" >/dev/null 2>&1 || adduser --disabled-password --gecos '' "$1" >/dev/null; }
@@ -133,12 +138,16 @@ ensure_user deploy
 ensure_user admin
 usermod -aG sudo admin
 for group in $(id -nG deploy); do
-  [[ "$group" == deploy ]] || die 'deploy must be in no group but its own (not sudo, not docker): remove it by hand and run again'
+  # Ubuntu's adduser also adds `users`, which grants nothing; any other group (sudo, docker, adm) is refused.
+  [[ "$group" == deploy || "$group" == users ]] || die 'deploy must be in no group but its own (not sudo, not docker): remove it by hand and run again'
 done
 
 # put_keys USER: the authorized_keys of USER, from stdin: the directory 0700, the file 0600, USER's own.
 put_keys() {
   local user="$1" dir="$HOME_DIR/$1/.ssh"
+  # The account owns its own folders: root follows no symlink it could have planted there.
+  [[ ! -L "$HOME_DIR/$user" && ! -L "$dir" && ! -L "$dir/authorized_keys" && ! -L "$dir/authorized_keys.new" ]] ||
+    die "$dir or a file in it is a symbolic link: refusing to write through it"
   mkdir -p "$dir"
   chmod 700 "$dir"
   write_file 600 "$dir/authorized_keys"
