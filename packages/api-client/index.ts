@@ -104,6 +104,9 @@ export {
   type SessionStartClient,
   type WhoamiClient,
 } from './src/console-staff.ts';
+// B40: the console's report detail read.
+export type { ReportDetail } from '@cousj/schemas';
+export { adminGetReport, type GetReportClient } from './src/console-reports.ts';
 export type { PushRegistration, PushUnregistration } from '@cousj/schemas';
 export {
   registerPushToken,
