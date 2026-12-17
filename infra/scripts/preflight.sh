@@ -133,6 +133,9 @@ if [[ "$azure_enabled" == true ]]; then
   if [[ -n "$tenant_url" ]]; then
     if [[ "$tenant_url" =~ $tenant_re ]]; then
       tid="${BASH_REMATCH[1]}"
+      # The tenant of personal Microsoft accounts (the issuer GoTrue's azure.go names): never a member directory.
+      [[ "$tid" == 9188040d-6c67-4c5b-b112-36a304b66dad ]] &&
+        refuse 'AZURE_TENANT_URL must not be the tenant of personal Microsoft accounts'
       [[ ",$(env_get AUTH_ALLOWED_TIDS)," == *",$tid,"* ]] ||
         refuse "AZURE_TENANT_URL's tenant is not in AUTH_ALLOWED_TIDS"
     elif [[ "$tenant_url" =~ ^https://login[.]microsoftonline[.]com/[0-9a-f-]{36}/v2[.]0/?$ ]]; then

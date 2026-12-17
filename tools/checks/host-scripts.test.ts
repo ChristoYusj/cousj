@@ -349,6 +349,23 @@ describe('preflight.sh: the Entra test directory (AT-1; 01 §8.3, §8.5)', () =>
     expect(out).not.toContain('cousj-staging');
   });
 
+  it('refuses a client id that only contains a GUID', () => {
+    const { out } = run(azureEnv({ AZURE_CLIENT_ID: `app-${ENTRA_APP}` }));
+    expect(out).toContain('AZURE_CLIENT_ID must be the application (client) ID, a GUID');
+  });
+
+  it('refuses the tenant of personal Microsoft accounts, even when it is listed', () => {
+    const personal = '9188040d-6c67-4c5b-b112-36a304b66dad';
+    const { status, out } = run(
+      azureEnv({
+        AZURE_TENANT_URL: `https://login.microsoftonline.com/${personal}`,
+        AUTH_ALLOWED_TIDS: `${TENANT},${personal}`,
+      }),
+    );
+    expect(status).toBe(1);
+    expect(out).toContain('must not be the tenant of personal Microsoft accounts');
+  });
+
   it('refuses the secret ID in place of the secret value (the usual portal mix-up)', () => {
     const { out } = run(azureEnv({ AZURE_SECRET: ENTRA_APP }));
     expect(out).toContain('AZURE_SECRET looks like the secret ID, not the secret value');
@@ -370,6 +387,10 @@ describe('preflight.sh: the Entra test directory (AT-1; 01 §8.3, §8.5)', () =>
     ['the common tenant (any directory could sign in)', 'https://login.microsoftonline.com/common'],
     ['the organizations tenant', 'https://login.microsoftonline.com/organizations'],
     ['another host', `https://login.example.test/${ENTRA_TID}`],
+    [
+      'a prefix before a valid URL',
+      `https://evil.example.test/?https://login.microsoftonline.com/${ENTRA_TID}`,
+    ],
     ['an upper-case tenant id', `https://login.microsoftonline.com/${ENTRA_TID.toUpperCase()}`],
   ])('refuses a tenant URL with %s, naming the variable only', (_why, url) => {
     const { status, out } = run(azureEnv({ AZURE_TENANT_URL: url }));
