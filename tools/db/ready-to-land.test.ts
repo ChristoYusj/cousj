@@ -204,6 +204,35 @@ describe('run', () => {
     expect(source).not.toMatch(/['"](commit|push|merge)['"]/);
   });
 
+  it('renames the last file first, so a rename that fails partway keeps the files in order', () => {
+    const f = fake({
+      failMvAt: 1,
+      disk: diskNames([mig('20261217090000', 'b40_a'), mig('20261217090500', 'b40_b')]),
+    });
+    expect(run([], f.deps)).toBe(1);
+    // b went first (to ...100002); a (still ...090000) was not moved, so a still sorts before b.
+    expect(f.moved).toEqual([
+      ['mv', '--', mig('20261217090500', 'b40_b'), mig('20261217100002', 'b40_b')],
+    ]);
+  });
+
+  it('compares the migrations of the branch with origin/main, not with HEAD', () => {
+    const f = fake({ disk: diskNames([mig('20261218000005')]) });
+    run([], f.deps);
+    const lsTree = f.calls.find((call) => call.startsWith('git ls-tree')) ?? '';
+    expect(lsTree).toContain(' refs/remotes/origin/main ');
+  });
+
+  it('never takes a version a file with an upper-case extension already holds', () => {
+    const f = fake({
+      disk: [baseName(mig('20261217090000', 'b40_a')), '20261217100001_b40_other.SQL'],
+    });
+    run([], f.deps);
+    expect(f.moved).toEqual([
+      ['mv', '--', mig('20261217090000', 'b40_a'), mig('20261217100002', 'b40_a')],
+    ]);
+  });
+
   it('refuses an unknown flag', () => {
     const f = fake({});
     expect(run(['--wat'], f.deps)).toBe(1);
