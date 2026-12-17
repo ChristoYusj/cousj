@@ -26,6 +26,8 @@ export function RequestsTab() {
         busyId={submitting ? withdrawing : undefined}
         onOpen={(id) => router.push(`/request/${id}` as Href)}
         onWithdraw={(id) => {
+          // A press while a withdraw runs sends nothing, so the busy mark stays on the card that is running.
+          if (submitting) return;
           setWithdrawing(id);
           // Whatever the answer (taken back, already expired or gone), the boxes are read again for the truth.
           void withdraw(id).then((answer) => {

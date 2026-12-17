@@ -43,6 +43,8 @@ const tripRef = ({ trip }: RideRequestRow): TripRef => ({
 
 /** The outcome the copy has words for (decisions log, B33); null for the others, which wait for their sentence. */
 function outcomeOf(row: RideRequestRow): HistoryItem['outcome'] | null {
+  // An invite (B32) has no words yet either.
+  if (row.kind !== 'request') return null;
   if (row.status === 'expired') return 'expired';
   if (row.role !== 'passenger') return null;
   if (row.status === 'accepted') return 'acceptedByThem';

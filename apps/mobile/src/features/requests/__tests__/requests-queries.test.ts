@@ -112,6 +112,7 @@ describe('toRequestsState', () => {
         closed({ id: 'h5', status: 'withdrawn' }),
         closed({ id: 'h6', role: 'driver' }),
         closed({ id: 'h7', status: 'cancelled', closedReason: 'blocked' }),
+        closed({ id: 'h8', kind: 'invite' }),
       ],
     });
     expect(state.status === 'ready' && state.history).toEqual([
