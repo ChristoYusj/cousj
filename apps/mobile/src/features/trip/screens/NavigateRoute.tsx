@@ -1,0 +1,142 @@
+// M37 wired for one trip (05 M37 as amended by S0-114; 04 §4.4; §3.2 `(app)/trip/[tripId]/navigate.tsx`; B38): the
+// Navigate hand-off. It reads the driver's stops left (useNavigationStops) and the per-device app (getNavApp).
+// A saved app opens at once with the stops it can take, with no sheet: Google Maps every stop, Waze and Android's
+// `geo:` link the next stop (navigate.ts). With none saved the chooser sheet is drawn over the page; a choice
+// opens that app, and only once the phone has taken the link is its name saved (so an app that is not
+// installed is never remembered), then the route goes back to the trip. A link the phone refuses shows the
+// sentence over the chooser, whether the app was chosen now or saved before, and saves nothing. Closing the
+// sheet goes back. Only coordinates leave the phone (a stop's label never goes into a link) and nothing is logged.
+// CoUSJ keeps no turn-by-turn of its own. Google Maps is always asked for its app's limit of 9 waypoints (04
+// §4.4.1's browser warning needs a queries entry: not built). No stop left, or a trip that is not the caller's,
+// says so with Back; a failed read shows an error with Try again.
+import { tokens } from '@cousj/design-tokens';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Linking, Platform, View } from 'react-native';
+import { useTranslation } from 'react-i18next';
+import { errorText } from '../../../lib/errors';
+import { useAppTheme } from '../../../theme/theme';
+import { EmptyState, ErrorState, ModalSheet } from '../../../ui';
+import { geoIntentUrl, googleMapsUrl, wazeUrl, type NavStop } from '../navigate';
+import { getNavApp, setNavApp, type NavApp } from '../nav-preference';
+import { useNavigationStops } from '../useNavigationStops';
+import { NavigateSheet } from './NavigateSheet';
+
+const REF = 'M37';
+
+/** The link that hands `stops` (the trip's stops left, in route order) to `app`. */
+function linkFor(app: NavApp, stops: readonly NavStop[]): string {
+  const next = stops[0];
+  if (next === undefined) throw new Error('no_stops');
+  if (app === 'google_maps') return googleMapsUrl(stops, false).url;
+  return app === 'waze' ? wazeUrl(next) : geoIntentUrl(next);
+}
+
+/** True once the phone took the link. */
+async function handOver(app: NavApp, stops: readonly NavStop[]): Promise<boolean> {
+  try {
+    await Linking.openURL(linkFor(app, stops));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function NavigateRoute() {
+  const theme = useAppTheme();
+  const { t } = useTranslation();
+  const router = useRouter();
+  const { tripId = '' } = useLocalSearchParams<{ tripId?: string }>();
+  const { query, refetch } = useNavigationStops(tripId);
+  // undefined until the phone's preference is read; null is "Ask each time".
+  const [saved, setSaved] = useState<NavApp | null | undefined>(undefined);
+  const [failed, setFailed] = useState(false);
+  const [opening, setOpening] = useState(false);
+  const auto = useRef(false);
+
+  useEffect(() => {
+    let live = true;
+    void getNavApp().then((app) => {
+      if (live) setSaved(app);
+    });
+    return () => {
+      live = false;
+    };
+  }, []);
+
+  const stops = query.status === 'ready' ? query.stops : null;
+  const back = useCallback(() => {
+    router.back();
+  }, [router]);
+
+  // A saved app opens once, as soon as the stops and the preference are both known.
+  useEffect(() => {
+    if (stops === null || saved === undefined || saved === null || auto.current) return;
+    auto.current = true;
+    void handOver(saved, stops).then((opened) => {
+      if (opened) back();
+      else setFailed(true);
+    });
+  }, [stops, saved, back]);
+
+  const choose = (app: NavApp) => {
+    if (stops === null) return;
+    setOpening(true);
+    setFailed(false);
+    void handOver(app, stops).then(async (opened) => {
+      if (!opened) {
+        setOpening(false);
+        setFailed(true);
+        return;
+      }
+      // A storage failure only means the sheet asks again next time.
+      await setNavApp(app).catch(() => undefined);
+      back();
+    });
+  };
+
+  const page = { flex: 1, backgroundColor: theme.colors.surface } as const;
+  if (query.status === 'loading' || saved === undefined) return <View style={page} />;
+  if (query.status === 'error') {
+    const failure = errorText(query.error, REF);
+    return (
+      <View style={page}>
+        <ErrorState
+          text={t(failure.key, failure.params)}
+          onRetry={refetch}
+          onHelp={() => router.push('/help')}
+          retrying={query.retrying}
+          testID="tripday.navigate.error"
+        />
+      </View>
+    );
+  }
+  if (stops === null) {
+    return (
+      <View style={[page, { justifyContent: 'center', paddingHorizontal: tokens.layout.gutter }]}>
+        <EmptyState
+          icon="status.info"
+          text={t('tripday.navigate.none')}
+          primary={{ label: t('common.back'), onPress: back }}
+          testID="tripday.navigate.none"
+        />
+      </View>
+    );
+  }
+  // A saved app is being opened (the page stays blank); the chooser only when none is saved or it failed.
+  const asking = saved === null || failed;
+  return (
+    <View style={page}>
+      <ModalSheet visible={asking} busy={opening} onDismiss={back} testID="tripday.navigate.sheet">
+        <NavigateSheet
+          stopsLeft={stops.length}
+          googleCovers={googleMapsUrl(stops, false).covers}
+          android={Platform.OS === 'android'}
+          failed={failed}
+          onChoose={choose}
+          onClose={back}
+        />
+      </ModalSheet>
+    </View>
+  );
+}

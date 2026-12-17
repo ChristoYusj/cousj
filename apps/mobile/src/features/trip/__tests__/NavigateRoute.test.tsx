@@ -7,7 +7,7 @@
 // chooser with a sentence and saves nothing. The Supabase client is a fake that answers as postgrest-js does.
 // Queried by role and name.
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
+import { fireEvent, screen, waitFor } from '@testing-library/react-native';
 import { Linking, Platform } from 'react-native';
 import { renderWithI18n, visibleTexts } from '../../../test/render';
 import { NAV_APP_KEY } from '../nav-preference';
@@ -76,7 +76,9 @@ beforeEach(async () => {
   mockParams = { tripId: TRIP };
   mockRespond = reads(() => ok(stopsAnswer));
   await AsyncStorage.clear();
-  openURL = jest.spyOn(Linking, 'openURL').mockResolvedValue(true);
+  openURL = jest.spyOn(Linking, 'openURL');
+  openURL.mockReset();
+  openURL.mockResolvedValue(true);
   jest.replaceProperty(Platform, 'OS', 'android');
 });
 afterEach(() => jest.restoreAllMocks());
@@ -110,7 +112,7 @@ describe('NavigateRoute (M37)', () => {
 
   it('opens Google Maps with every stop, remembers it, and goes back', async () => {
     await renderWithI18n(<NavigateRoute />);
-    fireEvent.press(await google());
+    await fireEvent.press(await google());
     await waitFor(() => expect(mockBack).toHaveBeenCalledTimes(1));
     expect(openURL).toHaveBeenCalledTimes(1);
     const url = new URL(String(openURL.mock.calls[0]?.[0]));
@@ -122,7 +124,7 @@ describe('NavigateRoute (M37)', () => {
 
   it('opens Waze at the next stop only', async () => {
     await renderWithI18n(<NavigateRoute />);
-    fireEvent.press(await waze());
+    await fireEvent.press(await waze());
     await waitFor(() => expect(mockBack).toHaveBeenCalledTimes(1));
     expect(String(openURL.mock.calls[0]?.[0])).toBe(
       'https://waze.com/ul?ll=33.98000%2C35.62000&navigate=yes&utm_source=cousj',
@@ -133,7 +135,7 @@ describe('NavigateRoute (M37)', () => {
   it('hands the next stop to any app on Android with the fixed label', async () => {
     await renderWithI18n(<NavigateRoute />);
     await google();
-    fireEvent.press(screen.getByRole('button', { name: 'Other app, Next stop only' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Other app, Next stop only' }));
     await waitFor(() => expect(mockBack).toHaveBeenCalledTimes(1));
     expect(String(openURL.mock.calls[0]?.[0])).toBe('geo:0,0?q=33.98000,35.62000(Next%20stop)');
     expect(await AsyncStorage.getItem(NAV_APP_KEY)).toBe('other');
@@ -141,7 +143,7 @@ describe('NavigateRoute (M37)', () => {
 
   it('never sends a stop label to the app', async () => {
     await renderWithI18n(<NavigateRoute />);
-    fireEvent.press(await google());
+    await fireEvent.press(await google());
     await waitFor(() => expect(openURL).toHaveBeenCalled());
     for (const [url] of openURL.mock.calls) {
       const text = decodeURIComponent(String(url));
@@ -170,7 +172,7 @@ describe('NavigateRoute (M37)', () => {
   it('keeps the chooser with a sentence when the app cannot open, and saves nothing', async () => {
     openURL.mockRejectedValue(new Error('no app'));
     await renderWithI18n(<NavigateRoute />);
-    fireEvent.press(await waze());
+    await fireEvent.press(await waze());
     expect(
       await screen.findByText("Couldn't open that app. Choose another one."),
     ).toBeOnTheScreen();
@@ -178,7 +180,8 @@ describe('NavigateRoute (M37)', () => {
     expect(await AsyncStorage.getItem(NAV_APP_KEY)).toBeNull();
     // A second app still works from the same sheet.
     openURL.mockResolvedValue(true);
-    fireEvent.press(await google());
+    const again = await google();
+    await fireEvent.press(again);
     await waitFor(() => expect(mockBack).toHaveBeenCalledTimes(1));
     expect(await AsyncStorage.getItem(NAV_APP_KEY)).toBe('google_maps');
   });
@@ -197,9 +200,7 @@ describe('NavigateRoute (M37)', () => {
   it('goes back and opens nothing when the sheet is closed', async () => {
     await renderWithI18n(<NavigateRoute />);
     await google();
-    await act(async () => {
-      fireEvent.press(screen.getByRole('button', { name: 'Close' }));
-    });
+    await fireEvent.press(screen.getByRole('button', { name: 'Close' }));
     expect(mockBack).toHaveBeenCalledTimes(1);
     expect(openURL).not.toHaveBeenCalled();
   });
@@ -225,7 +226,8 @@ describe('NavigateRoute (M37)', () => {
       return attempts === 1 ? raised('internal', 500) : ok(stopsAnswer);
     });
     await renderWithI18n(<NavigateRoute />);
-    fireEvent.press(await screen.findByRole('button', { name: 'Try again' }));
+    const retry = await screen.findByRole('button', { name: 'Try again' });
+    await fireEvent.press(retry);
     expect(await google()).toBeOnTheScreen();
     expect(mockCalls).toHaveLength(2);
   });
