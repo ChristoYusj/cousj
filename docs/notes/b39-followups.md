@@ -7,7 +7,7 @@ B39 follow-ups: a suspended member may report, and the report category `charter`
 ### Added
 
 - B39: a suspended member may report (a banned one, one being deleted and one still in first run may not), and the
-  report category `charter`, so "Didn't respect the charter" stops being filed as `other`; design 02, 03, 05, 06 and
+  report category `charter` (the server accepts it; the app still sends `other` until a screen follow-up); design 02, 03, 05, 06 and
   08 amended to match.
 
 ## AI-USAGE
