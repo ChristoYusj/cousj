@@ -39,6 +39,7 @@ security-critical:
           - 'security/osi-licences.json'
           - '**/.gitleaksignore'
           - '**/.semgrepignore'
+          - 'security/semgrep/**'
           - 'osv-scanner.toml'
           - 'pnpm-workspace.yaml'
           - 'security/splinter-allow.yaml'
