@@ -1,0 +1,75 @@
+// Home's attention line (05 M11, S0-87; B30): when something waits for the member, one info strip at the top of
+// the Where to? card, without its bottom line, the bell icon, the kinds joined by " · " and a chevron, the whole
+// strip one 48 dp button. One kind opens its page (requests and invites: Requests; changed trips: Trips); several
+// open a short list sheet, a row a kind. It reads the counts the Requests and Trips badges read. Nothing waits:
+// nothing is drawn. Notes as built: a changed trip opens Trips' "Changed · review" row, not the trip itself
+// (get_home sends counts, no trip id); contests and ratings join with B38 and X4.
+import { useState } from 'react';
+import { View } from 'react-native';
+import { useTranslation } from 'react-i18next';
+import { ListRow, ModalSheet, StatusStrip } from '../../../ui';
+
+export type AttentionKind = 'requests' | 'invites' | 'tripChanges';
+
+export interface AttentionLineProps {
+  attention: { requestsToAnswer: number; invites: number; tripChanges: number };
+  onOpen: (kind: AttentionKind) => void;
+}
+
+export function AttentionLine({ attention, onOpen }: AttentionLineProps) {
+  const { t } = useTranslation();
+  const [listing, setListing] = useState(false);
+  const kinds: { kind: AttentionKind; text: string }[] = [];
+  if (attention.requestsToAnswer > 0) {
+    kinds.push({
+      kind: 'requests',
+      text: t('home.attention.requests', { count: attention.requestsToAnswer }),
+    });
+  }
+  if (attention.invites > 0) {
+    kinds.push({
+      kind: 'invites',
+      text: t('home.attention.invites', { count: attention.invites }),
+    });
+  }
+  if (attention.tripChanges > 0) {
+    kinds.push({
+      kind: 'tripChanges',
+      text: t('home.attention.tripChanges', { count: attention.tripChanges }),
+    });
+  }
+  const [first] = kinds;
+  if (first === undefined) return null;
+  const open = (kind: AttentionKind) => {
+    setListing(false);
+    onOpen(kind);
+  };
+  return (
+    <View>
+      <StatusStrip
+        kind="info"
+        icon="inbox"
+        line={false}
+        text={kinds.map((k) => k.text).join(' · ')}
+        onPress={() => (kinds.length === 1 ? onOpen(first.kind) : setListing(true))}
+        testID="home.attention"
+      />
+      {kinds.length === 1 ? null : (
+        <ModalSheet
+          visible={listing}
+          onDismiss={() => setListing(false)}
+          testID="home.attention.sheet"
+        >
+          {kinds.map((k) => (
+            <ListRow
+              key={k.kind}
+              title={k.text}
+              onPress={() => open(k.kind)}
+              testID={`home.attention.${k.kind}`}
+            />
+          ))}
+        </ModalSheet>
+      )}
+    </View>
+  );
+}
