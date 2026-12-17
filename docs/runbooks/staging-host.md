@@ -1,51 +1,72 @@
 # Runbook: set up the staging host (B16a, B16c)
 
 - **Purpose:** turn the bare Ubuntu 24.04 VM of ADR 0017 into the staging host, ready for the first deploy.
+- **The host:** the Google Cloud free-trial VM `cousj-staging` (zone `europe-west1-b`, `e2-standard-2`: x86_64,
+  2 vCPU and 8 GB, 50 GB disk, Ubuntu 24.04). Its firewall opens inbound 22, 80 and 443 only. It answers at
+  `cousj-staging.duckdns.org` (DuckDNS). The trial is free until Sun 28 Feb 2027; do not upgrade it or add billing.
+  Staging does not use an Azure or Oracle host.
 - **Trigger:** once, before B16c's first deploy; again after a rebuild or a move to another host.
 - **Who:** the student, signed in to the VM as the administrator. Claude never signs in to the host, never
   sees a value and never runs these steps (01 §6.4; CLAUDE.md hard rules).
-- **Sources:** design 01 §5.4.1 to §5.4.5, §6.3, §6.4, §7.1; ADR 0017.
+- **Sign-in:** staging signs in through Keycloak (`AUTH_PROVIDER=keycloak`). It has no Microsoft (Entra) test
+  directory, no app registration and no test users; the Azure for Students subscription holds backup storage only
+  (ADR 0017; the 17 Dec 2026 correction in the decisions log).
+- **Sources:** design 01 §5.4.1 to §5.4.5, §6.3, §6.4, §7.1; ADR 0017; `docs/notes/correction-staging-host.md`.
 
 ## Steps
 
-1. **Packages.** `sudo apt-get update && sudo apt-get install -y ca-certificates curl git python3 postgresql-client
+1. **Confirm the host.** The student confirms `cousj-staging` (the Google VM) as the host on Fri 18 Dec 2026.
+   Check it is running and note its external IP.
+2. **Open the VM's shell.** Google Cloud console, Compute Engine, VM instances, `cousj-staging`, then the "SSH"
+   button (a browser window; no key needed for this step).
+3. **Get the code.** `git clone https://github.com/christoyaz/cousj.git ~/cousj && cd ~/cousj` (the `main` branch).
+4. **Make the deploy key on the student's PC.** `ssh-keygen -t ed25519 -f cousj-deploy -C cousj-deploy` (no
+   passphrase). Upload only the public file, `cousj-deploy.pub`, with the SSH window's "Upload file" button.
+   The private file goes into GitHub later (step 8 of the student's list) and is then deleted from the PC.
+5. **Packages.** `sudo apt-get update && sudo apt-get install -y ca-certificates curl git python3 postgresql-client
 fail2ban chrony unattended-upgrades`, then Docker Engine and the Compose plugin from Docker's own apt
    repository (docs.docker.com, "Install Docker Engine on Ubuntu"). `docker compose version` must be 2.24.4 or
-   later (`include:` with a list of paths, the `!override` and `!reset` tags); `deploy.sh` refuses an older one (that floor is UNVERIFIED).
-2. **Users.** One administrator account (`admin`, in the `sudo` group) and one deploy account:
+   later (`include:` with a list of paths, the `!override` and `!reset` tags); `deploy.sh` refuses an older one
+   (that floor is UNVERIFIED).
+6. **Users.** One administrator account (`admin`, in the `sudo` group) and one deploy account:
    `sudo adduser --disabled-password --gecos '' deploy`. `deploy` joins no group: not `sudo`, not `docker`.
-3. **SSH** (`/etc/ssh/sshd_config.d/10-cousj.conf`): `PasswordAuthentication no`,
+   If there is no `admin` account yet: `sudo adduser --disabled-password --gecos '' admin && sudo usermod -aG sudo admin`,
+   then give it your SSH key, so that step 7 does not lock you out (step 7 allows only `deploy` and `admin`).
+7. **SSH** (`/etc/ssh/sshd_config.d/10-cousj.conf`): `PasswordAuthentication no`,
    `KbdInteractiveAuthentication no`, `PermitRootLogin no`, `AllowUsers deploy admin`; then
-   `sudo systemctl reload ssh`. Keep a second session open until a new sign-in works.
-4. **Firewall.** In the Google Cloud console, the VM's network allows inbound 22, 80 and 443 only.
-5. **The layout.** `sudo mkdir -p /opt/cousj/bin /opt/cousj/data /opt/cousj/releases` (01 §5.4.2), then copy
-   the host scripts of the commit being deployed, root-owned and read-only for others:
+   `sudo systemctl reload ssh`. Keep the browser window open until a new sign-in works.
+8. **The layout.** `sudo mkdir -p /opt/cousj/bin /opt/cousj/data /opt/cousj/releases` (01 §5.4.2), then copy the
+   host scripts of the commit being deployed, root-owned and read-only for others:
    `sudo cp -r infra/scripts/deploy.sh infra/scripts/lib /opt/cousj/bin/ && sudo chown -R root:root /opt/cousj/bin && sudo chmod -R go-w /opt/cousj/bin`.
-6. **The deploy key.** On the student's own PC, make an Ed25519 key pair for GitHub Actions. Its public part
-   goes on one line of `/home/deploy/.ssh/authorized_keys` (owned by `deploy`, mode 0600):
+9. **The deploy key on the host.** The public part of the deploy key goes on one line of
+   `/home/deploy/.ssh/authorized_keys` (owned by `deploy`, mode 0600):
    `command="sudo -n /opt/cousj/bin/deploy.sh \"$SSH_ORIGINAL_COMMAND\"",no-port-forwarding,no-agent-forwarding,no-X11-forwarding,no-pty ssh-ed25519 <public key>`
    and one sudoers file, `sudo visudo -f /etc/sudoers.d/cousj-deploy`:
-   `deploy ALL=(root) NOPASSWD: /opt/cousj/bin/deploy.sh`. The private part goes only into GitHub (B16b's
-   secret names), then is deleted from the PC.
-7. **The values.** First `sudo mount -o remount,hidepid=2 /proc` (skip it if the bootstrap script already did): while upstream's key scripts run (a few seconds)
-   a secret is on their command line, and this hides other users' processes from `/proc` until the next reboot (the
-   VM has one administrator, so it is a second line only; ADR 0022). Then, from a checkout of the commit, run
-   `sudo infra/scripts/env-assemble.sh` once. It writes `/opt/cousj/.env` (root-owned, mode 0600) with every name of `infra/compose/.env.example`: the plain staging
-   values of `infra/compose/staging.plain.env`, fresh random secrets, and the Supabase key set (upstream's
-   `utils/generate-keys.sh` and `utils/add-new-auth-keys.sh`, run in a scratch folder with the pinned node image
-   and no network, then deleted). It prints no value, only `filled N names; type these 3 by hand:
-DUCKDNS_TOKEN EXPO_ACCESS_TOKEN ACME_EMAIL`. It refuses to overwrite an existing file (`--force` keeps the old
-   one beside the new one; new secrets would lock a running database out).
-   - Then `sudo nano /opt/cousj/.env` and type the three blank names: `DUCKDNS_TOKEN` (a new token; the old one was
-     shown once), `EXPO_ACCESS_TOKEN` and `ACME_EMAIL` (the project account address). Later steps add theirs
-     (the backup names, B17).
-   - Copy every value of the file into the password manager now: nothing else keeps them.
-   - `sudo infra/scripts/preflight.sh` must print `preflight: OK` before step 8. To change a plain value later,
-     change `infra/compose/staging.plain.env` in a pull request and edit the host's file by hand to match.
-8. **The name.** From a checkout of the commit, `sudo infra/scripts/dns-update.sh` once the token is in the
-   file, and again whenever the VM's address changes.
-9. **Later changes to `deploy.sh` or `lib/`** are not picked up by themselves: after one lands, repeat step 5
-   (the release notes of that change say so).
+   `deploy ALL=(root) NOPASSWD: /opt/cousj/bin/deploy.sh`. The private part goes only into GitHub (step 8 of
+   the student's list), then is deleted from the PC.
+10. **The DuckDNS name.** The student makes a new DuckDNS token (the old one was shown once) and points
+    `cousj-staging` at the VM's external IP on duckdns.org.
+11. **The values.** First `sudo mount -o remount,hidepid=2 /proc` (skip it if the bootstrap script already did):
+    while upstream's key scripts run (a few seconds) a secret is on their command line, and this hides other users'
+    processes from `/proc` until the next reboot (the VM has one administrator, so it is a second line only; ADR
+    0022). Then, from a checkout of the commit, run `sudo infra/scripts/env-assemble.sh` once. It writes
+    `/opt/cousj/.env` (root-owned, mode 0600) with every name of `infra/compose/.env.example`: the plain staging
+    values of `infra/compose/staging.plain.env`, fresh random secrets, and the Supabase key set (upstream's
+    `utils/generate-keys.sh` and `utils/add-new-auth-keys.sh`, run in a scratch folder with the pinned node image and
+    no network, then deleted). It prints no value, only `filled N names; type these 3 by hand: DUCKDNS_TOKEN
+EXPO_ACCESS_TOKEN ACME_EMAIL`. It refuses to overwrite an existing file (`--force` keeps the old one beside the
+    new one; new secrets would lock a running database out).
+    - Then `sudo nano /opt/cousj/.env` and type the three blank names: `DUCKDNS_TOKEN` (the new token of step 10),
+      `EXPO_ACCESS_TOKEN` (the push-send token from Expo) and `ACME_EMAIL` (the project account address). The
+      backup names come with the backup change (B17): no Azure sign-in value is set, and no Google key file is
+      needed for the VM itself.
+    - Copy every value of the file into the password manager now: nothing else keeps them.
+    - `sudo infra/scripts/preflight.sh` must print `preflight: OK` before step 12. To change a plain value later,
+      change `infra/compose/staging.plain.env` in a pull request and edit the host's file by hand to match.
+12. **The name.** From a checkout of the commit, `sudo infra/scripts/dns-update.sh` once the token is in the file,
+    and again whenever the VM's address changes.
+13. **Later changes to `deploy.sh` or `lib/`** are not picked up by themselves: after one lands, repeat step 8 (the
+    release notes of that change say so).
 
 ## Verification
 
@@ -57,4 +78,5 @@ DUCKDNS_TOKEN EXPO_ACCESS_TOKEN ACME_EMAIL`. It refuses to overwrite an existing
 ## Rollback
 
 Nothing here changes data. A wrong value: fix the file and deploy the same commit again. A lost or leaked key:
-remove its `authorized_keys` line, make a new pair (step 6) and replace the GitHub secret.
+remove its `authorized_keys` line, make a new pair (step 4) and replace the GitHub secret. The trial VM can be
+stopped and its data kept; do not delete it without the student's yes.
