@@ -30,12 +30,12 @@
    hashes make the repository's encryption the only protection), a manifest, and `data/storage`. The manifest has the
    migration count and newest version, and for each of our, Auth's and Storage's tables the lowest and highest row
    count seen while the dump ran (counted before and after it).
-4. **Order and retention.** Dump, verify with `pg_restore --list`, manifest, `restic backup`, then 7 daily, 4 weekly and
-   3 monthly snapshots (01 §13.1) with `--prune`, on Sundays `restic check --read-data-subset=5%`, and only then
+4. **Order and retention.** Dump, verify with `pg_restore --list`, manifest, `restic backup`, then 7 daily and 4 weekly
+   snapshots (about 28 days, so a deleted account leaves staging backups within the 30 days of 01 §13.1) with `--prune`, on Sundays `restic check --read-data-subset=5%`, and only then
    `backup_ok`: a failed prune or check leaves it stale. `restic init` runs only on restic's exit code 10 (no
-   repository); any other failure stops with a message. 01 §13.1 also says a deleted account leaves staging backups within 30 days, which 3
-   monthly snapshots contradict (about 90 days); staging holds fictitious data only, and production's retention is
-   settled with USJ's legal service.
+   repository); any other failure stops with a message. No monthly snapshots: the first draft kept 3 (about 90 days), which
+   contradicted the 30 days of 01 §13.1; on the student's instruction (Thu 17 Dec 2026, via the PC manager) the backup
+   follows the 30 days, and the privacy text is unchanged. Production's retention is settled with USJ's legal service.
 5. **Not in this part:** `restore.sh` and `restore-drill.sh` (part 2, which amends this ADR and 01 §13.2); the nightly
    timer inside a bootstrap or deploy script (the runbook has it); `ops-health`'s read of `backup_ok`; `preflight.sh`'s
    backup-age rule; a pre-deploy call of `backup.sh`; the replay of account deletions.

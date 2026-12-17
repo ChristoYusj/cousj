@@ -74,7 +74,7 @@
   step. Look at it weekly until the `ops-health` check reads it. `journalctl -u cousj-backup --since yesterday` shows a
   failed run's reason, with no secret in it.
 - Sundays, the job itself runs `restic check` on a 5 % sample.
-- Retention is 7 daily, 4 weekly and 3 monthly snapshots; the job prunes them.
+- Retention is 7 daily and 4 weekly snapshots (about 28 days, inside the 30 days of design 01 §13.1); the job prunes them.
 
 ## When it fails
 

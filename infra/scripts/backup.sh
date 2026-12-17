@@ -4,7 +4,7 @@
 # for Students storage account; a container SAS or the account key, no Entra object).
 # Steps: dump the database (pg_dump -Fc --create, and the roles) → refuse a dump pg_restore cannot list →
 # write the manifest (row counts taken before and after the dump) → restic backup of the dumps and of
-# data/storage → keep 7 daily, 4 weekly and 3 monthly snapshots → on Sundays, restic check of a 5 % sample →
+# data/storage → keep 7 daily and 4 weekly snapshots (28 days) → on Sundays, restic check of a 5 % sample →
 # backup_ok (last, so it stays old when the repository or its retention is unhealthy; the freshness checks read
 # it).
 # It never prints a value from the environment file; restic gets its settings from the environment.
@@ -56,7 +56,7 @@ restic_run -- cat config >/dev/null || {
 }
 restic_run --cap-add DAC_READ_SEARCH -v "$STAGE_DIR:/data/stage:ro" -v "$data_dir/storage:/data/storage:ro" -- \
   backup --tag nightly /data/stage /data/storage
-restic_run -- forget --keep-daily 7 --keep-weekly 4 --keep-monthly 3 --prune ||
+restic_run -- forget --keep-daily 7 --keep-weekly 4 --prune ||
   die 'restic forget --prune failed: the backup itself is in the repository, but backup_ok is not updated'
 if [[ "$(date -u +%u)" == 7 ]]; then
   restic_run -- check --read-data-subset=5% || die 'restic check failed: the repository may be damaged'

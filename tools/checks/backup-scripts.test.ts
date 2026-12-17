@@ -107,9 +107,7 @@ describe('backup.sh (01 §13.2)', () => {
     expect(at('pg_dump ')).toBeLessThan(at('pg_restore --list'));
     expect(at('pg_restore --list')).toBeLessThan(at(' backup '));
     expect(at(' backup ')).toBeLessThan(at(' forget '));
-    expect(calls[at(' forget ')]).toContain(
-      '--keep-daily 7 --keep-weekly 4 --keep-monthly 3 --prune',
-    );
+    expect(calls[at(' forget ')]).toContain('--keep-daily 7 --keep-weekly 4 --prune');
     expect(calls[at(' backup ')]).toContain('/data/stage');
     expect(calls[at(' backup ')]).toContain('/data/storage:ro');
     expect(calls[at(' backup ')]).toContain('--hostname cousj-staging');
