@@ -103,9 +103,9 @@ select is(pg_temp.read_as('U-ACC', format($q$select count(*)::text from jsonb_ar
 select is((select pg_temp.report('U-ACC', 'member', pg_temp.uid('U-DRV')::text, 'spam', p_keep => false) #>> '{ok,report_id}')::uuid,
   (select pg_temp.id_of(v) from d1), 'a repeat by the same reporter still returns its own open report');
 
--- Items 2 and 3. The extra threads: Cx1 is U-DRV's thread with U-PIN on T1 (another pair, same trip, same driver);
--- Cx2 is a thread where U-DRV is the passenger of U-UNR; Cx3 is U-ACC's second thread with U-DRV, on T2, opened
--- after C1 but with older messages; Cx4 is U-ACC's thread with another driver (U-UNR) on T1. Each holds one message that must never reach U-ACC's evidence.
+-- Items 2 and 3. The extra threads: Cx1 (id ...c3) is U-DRV's thread with U-PIN on T1 (another pair, same trip, same driver);
+-- Cx2 (...c4) is a thread where U-DRV is the passenger of U-UNR; Cx3 (...c5) is U-ACC's second thread with U-DRV, on T2, opened
+-- after C1 but with older messages; Cx4 (...c6) is U-ACC's thread with another driver (U-UNR) on T1. Each holds one message that must never reach U-ACC's evidence.
 insert into public.bookings
 select (jsonb_populate_record(b, jsonb_build_object('id', v.id::uuid, 'ride_request_id', null, 'status', 'completed',
   'passenger_id', v.passenger, 'driver_id', v.driver, 'trip_id', v.trip::uuid))).*
@@ -146,7 +146,8 @@ update public.conversations set legal_hold = false;
 
 -- Item 2. Retention: a report without the yes holds nothing; with the yes it holds the one thread it captured.
 create temp table h1 as select pg_temp.report('U-ACC', 'member', pg_temp.uid('U-DRV')::text, 'discrimination') as v;
-select is((select count(*)::int from public.conversations where legal_hold), 0, 'a member report without the yes holds no thread');
+select is((select row(pg_temp.out(h1.v), (select count(*)::int from public.conversations where legal_hold))::text from h1), '(ok,0)',
+  'a member report without the yes succeeds and holds no thread');
 create temp table h2 as select pg_temp.report('U-ACC', 'member', pg_temp.uid('U-DRV')::text, 'harassment', 'chat', null, true) as v;
 select is((select string_agg(id::text, ',' order by id) from public.conversations where legal_hold),
   'a3500000-0000-4000-8000-000000000001', 'with the yes, exactly the reported thread is held: no other thread of anyone');
