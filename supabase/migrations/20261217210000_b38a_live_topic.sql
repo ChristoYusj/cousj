@@ -21,17 +21,19 @@ grant execute on function private.rls_can_send_live(uuid) to authenticated;
 -- 02 §5.1, §7.2 (the trip: and conversation: branches' form): the live: branch's question about the caller. An RLS
 -- helper wraps topic_uuid, so authenticated executes only private.rls_* (T-FN-2); a malformed topic reads nothing.
 -- The driver joins to send (and to read nothing else of anyone's); a watcher is a confirmed or boarded passenger
--- while the session is active, unless a block separates them from the driver. A block does not end a boarded seat
+-- while the session is active, unless a block separates them from the driver; both must be active members (a
+-- suspended or banned account joins nothing new, as the conversation: branch). A block does not end a boarded seat
 -- (03 §3.17, DL-9), so the join checks it here, as the conversation: branch does: a new join is refused at once
 -- (PT-RT-03); the open channel's residual window is ended by the roster change's new topic (EB2).
 create function private.rls_live_topic(p_topic text) returns boolean
 language sql stable security definer set search_path = ''
 as $$
   select coalesce(
-    private.rls_can_send_live(t.id)
-    or (private.rls_can_watch_live(t.id)
-        and not exists (select 1 from public.live_sessions as s
-                        where s.id = t.id and private.is_blocked_between(s.driver_id, (select auth.uid())))),
+    private.is_active_member((select auth.uid()))
+    and (private.rls_can_send_live(t.id)
+         or (private.rls_can_watch_live(t.id)
+             and not exists (select 1 from public.live_sessions as s
+                             where s.id = t.id and private.is_blocked_between(s.driver_id, (select auth.uid()))))),
     false)
   from (select private.topic_uuid(p_topic) as id) as t
 $$;
@@ -44,7 +46,8 @@ grant execute on function private.rls_live_topic(text) to authenticated;
 create function private.rls_live_send_topic(p_topic text) returns boolean
 language sql stable security definer set search_path = ''
 as $$
-  select coalesce(private.rls_can_send_live(private.topic_uuid(p_topic)), false)
+  select coalesce(private.is_active_member((select auth.uid())) and private.rls_can_send_live(private.topic_uuid(p_topic)),
+    false)
 $$;
 revoke all on function private.rls_live_send_topic(text) from public, anon, service_role;
 grant execute on function private.rls_live_send_topic(text) to authenticated;

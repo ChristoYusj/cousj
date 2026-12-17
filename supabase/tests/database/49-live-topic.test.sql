@@ -7,7 +7,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(83);
+select plan(87);
 set local search_path = "$user", public, extensions;
 
 create function pg_temp.uid(p_code text) returns uuid
@@ -148,6 +148,20 @@ savepoint blocked_other_way;
 insert into public.blocks (blocker_id, blocked_id) values (pg_temp.uid('U-DRV'), pg_temp.uid('U-ACC'));
 select is(pg_temp.reads('U-ACC', 'live:a3a00000-0000-4000-8000-000000000001'), '0', 'after U-DRV blocks U-ACC, U-ACC reads nothing');
 rollback to savepoint blocked_other_way;
+
+-- 6b. An account that is not active joins and sends nothing new (the conversation: branch's rule); the session's end
+-- on a sanction is the moderation step's (03 §3.17), since an open channel keeps its authorisation until a new topic.
+savepoint suspended_driver;
+update public.profile_private set account_status = 'suspended', suspended_until = now() + interval '7 days'
+where user_id = pg_temp.uid('U-DRV');
+select is(pg_temp.reads('U-DRV', 'live:a3a00000-0000-4000-8000-000000000001'), '0', 'a suspended driver joins nothing');
+select is(pg_temp.sends('U-DRV', 'live:a3a00000-0000-4000-8000-000000000001'), '42501', 'and sends nothing');
+select is(pg_temp.reads('U-ACC', 'live:a3a00000-0000-4000-8000-000000000001'), '1', 'the passenger is unaffected');
+rollback to savepoint suspended_driver;
+savepoint banned_passenger;
+update public.profile_private set account_status = 'banned' where user_id = pg_temp.uid('U-ACC');
+select is(pg_temp.reads('U-ACC', 'live:a3a00000-0000-4000-8000-000000000001'), '0', 'a banned passenger joins nothing');
+rollback to savepoint banned_passenger;
 
 -- 7. A session that ended or passed its expiry is joined by no one, the driver included (PT-LIVE-01).
 savepoint ended_session;

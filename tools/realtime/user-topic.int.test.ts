@@ -862,15 +862,26 @@ function plantLiveSession(
   const bookingId = randomUUID();
   const sessionId = randomUUID();
   plantTrip(tripId, driverId);
-  execFileSync('docker', [...PSQL, '-v', 'ON_ERROR_STOP=1'], {
-    input: `insert into public.bookings (id, trip_id, passenger_id, driver_id, status, pickup_label, window_start_at,
+  // Both are marked onboarded for the test (the topic asks for an active member) and put back after.
+  const onboarded = execFileSync('docker', [...PSQL, '-v', 'ON_ERROR_STOP=1'], {
+    input: `create temp table onboarded_now as
+      with u as (update public.profile_private set onboarded_at = now()
+        where user_id in ('${driverId}', '${passengerId}') and onboarded_at is null returning user_id)
+      select user_id from u;
+    insert into public.bookings (id, trip_id, passenger_id, driver_id, status, pickup_label, window_start_at,
       window_end_at, edit_seq_seen)
     select '${bookingId}', t.id, '${passengerId}', t.driver_id, 'confirmed', 'Kaslik', t.departure_at, t.window_end_at, 1
     from public.trips as t where t.id = '${tripId}';
+    select coalesce(string_agg(user_id::text, ','), '') from onboarded_now;
     insert into public.live_sessions (id, trip_id, driver_id, consent_version, started_at, expires_at)
     values ('${sessionId}', '${tripId}', '${driverId}', 'live_location@v2', now(), now() + interval '2 hours');\n`,
-    stdio: ['pipe', 'ignore', 'pipe'],
-  });
+    encoding: 'utf8',
+    stdio: ['pipe', 'pipe', 'pipe'],
+  }).trim();
+  const reset = onboarded
+    .split(',')
+    .filter((id) => UUID.test(id))
+    .map((id) => `'${id}'`);
   return {
     sessionId,
     undo: () => {
@@ -879,7 +890,8 @@ function plantLiveSession(
         delete from public.live_sessions where id = '${sessionId}';
         delete from public.blocks where blocker_id in ('${driverId}', '${passengerId}')
           and blocked_id in ('${driverId}', '${passengerId}');
-        delete from public.bookings where id = '${bookingId}';\n`,
+        delete from public.bookings where id = '${bookingId}';
+        ${reset.length > 0 ? `update public.profile_private set onboarded_at = null where user_id in (${reset.join(', ')});` : ''}\n`,
         stdio: ['pipe', 'ignore', 'pipe'],
       });
       removeTrip(tripId);
