@@ -48,7 +48,7 @@ that so). EAS then takes the project's variables of that environment only:
    - There is no `EXPO_PUBLIC_GLITCHTIP_DSN`: the project runs no error-tracking server (15 Dec 2026).
 
 4. **The two tokens are different.**
-   - `EXPO_TOKEN`: a GitHub **repository secret**, for EAS builds started from Actions (`ios-fallback.yml`).
+   - `EXPO_TOKEN`: a GitHub **repository secret**, for EAS builds started from Actions (`ios-fallback.yml`, planned).
    - `EXPO_ACCESS_TOKEN`: the host's `/opt/cousj/.env`, for push sends (`notify-dispatch`); enhanced push security is on,
      so a send without it is refused. Make a separate Expo token for each, so one can be revoked alone.
 5. **The host's push URL** (`/opt/cousj/.env`): `EXPO_PUSH_URL=https://exp.host/--/api/v2` (not secret).
@@ -58,8 +58,7 @@ that so). EAS then takes the project's variables of that environment only:
 - `eas build --profile staging --platform android` (from `apps/mobile`, by the student) finishes; the build log's
   environment line names `preview`. UNVERIFIED until that run.
 - On the phone with the staging build: sign in as a persona, allow notifications, and check one row in
-  `public.push_tokens` for that member (platform `android`). The rest is the phone checklist of lane L6
-  (`lanes/L6/b13c-phone-check.md`).
+  `public.push_tokens` for that member (platform `android`). The lock-screen clip and the p95 count are B13c's Done-when (3) and (4), taken in the phone session.
 
 ## Rollback
 

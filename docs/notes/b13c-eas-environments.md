@@ -21,8 +21,8 @@ own `VITE_GLITCHTIP_DSN` reader (outside this step). B13c stays `planned`: the p
 
 ## AI-USAGE
 
-| Date | Step | What was done |
-| --------------- | ---- | --------------------------------------------------------------------------------------------- | ---------------- |
+| Date            | Step | What was done                                                                                 |
+| --------------- | ---- | --------------------------------------------------------------------------------------------- |
 | Thu 17 Dec 2026 | B13c | Cloud thread (Claude Sonnet): EAS profiles name their environment, push runbook, DSN removed. |
 
 ## decisions-log
