@@ -6,9 +6,9 @@
 #   (sudoers: deploy ALL=(root) NOPASSWD: /opt/cousj/bin/deploy.sh; docs/runbooks/staging-host.md)
 # so the request arrives as one argument, "deploy <40-hex sha>". An administrator may run `deploy.sh <sha>`.
 #
-# Steps: fetch the commit and refuse it unless it is on main → preflight.sh → a pre-deploy dump → the
+# Steps: fetch the commit and refuse it unless it is on main → preflight.sh → check its host files → a pre-deploy dump → the
 # database (Keycloak's own database and role, the migrations, the settings, the Vault entries, the Realtime
-# tenant, pg_net closed to members) → the functions → `up -d --wait` → smoke.sh → the `current` link.
+# tenant, pg_net closed to members) → the functions → `up -d --wait` → smoke.sh → its host files installed → the `current` link.
 # Once the database is touched, any failure (a step, a refused value, the smoke test) puts the previous
 # release back and fails the run; a first deploy that fails stops the stack, its data kept (01 §5.4.5:
 # migrations are forward-only, so a rollback never needs a down-migration; a bad one is fixed forward or
@@ -20,6 +20,8 @@ shopt -s inherit_errexit
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=lib/common.sh
 . "$SCRIPT_DIR/lib/common.sh"
+# shellcheck source=lib/host-install.sh
+. "$SCRIPT_DIR/lib/host-install.sh"
 
 REPO_URL="${COUSJ_REPO_URL:-https://github.com/ChristoYusj/cousj.git}"
 KEEP_RELEASES=5
@@ -73,6 +75,9 @@ log "deploying $sha (APP_ENV=$app_env)"
 # --- 2. Preflight (B16b): refuses a forbidden profile, an empty or default value, a plain-http URL ---
 [[ -x "$release/infra/scripts/preflight.sh" ]] || die 'this release has no preflight.sh: refusing to deploy'
 "$release/infra/scripts/preflight.sh"
+# The release's own host scripts and timers are checked now and installed after its smoke test (B16b): a
+# file outside the allowlists, a link or a syntax error refuses the deploy before anything changes.
+host_stage "$release"
 
 data_dir="$(env_get COUSJ_DATA_DIR)"
 [[ "$data_dir" == /* ]] || die 'COUSJ_DATA_DIR must be an absolute path'
@@ -124,6 +129,7 @@ on_exit() {
   trap - EXIT
   set +e
   log "the deploy of $sha failed"
+  host_restore || log 'the previous host scripts and timers could not all be restored'
   if [[ -n "$previous" ]]; then
     log "rolling back to $(basename "$previous")"
     stage_functions "$previous" || log 'the previous functions could not be staged'
@@ -296,9 +302,11 @@ compose "$release" up -d --wait
 
 # --- 6. The smoke test, then the switch (a failure rolls back through the EXIT trap) ---
 "$release/infra/scripts/smoke.sh" || die "the smoke test failed for $sha"
+host_install
 ln -sfn "$release" "$COUSJ_ROOT/current.next"
 mv -T "$COUSJ_ROOT/current.next" "$COUSJ_ROOT/current"
 trap - EXIT
+host_prune || log 'old host script folders were not all pruned'
 # shellcheck disable=SC2012
 ls -1dt "$COUSJ_ROOT"/releases/*/ | tail -n +$((KEEP_RELEASES + 1)) |
   while read -r old; do [[ "$(readlink -f "$old")" == "$(readlink -f "$COUSJ_ROOT/current")" ]] || rm -rf "$old"; done ||
