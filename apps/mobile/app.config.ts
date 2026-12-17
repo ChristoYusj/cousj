@@ -205,6 +205,23 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       'expo-notifications',
       { mode: ENV === 'staging' || ENV === 'production' ? 'production' : 'development' },
     ],
+    // The driver's live task (B38a; 04 §5.3, ADR 0019): foreground use only.
+    [
+      'expo-location',
+      {
+        // the iOS prompt text stays the one of ios.infoPlist above (05 §10.1); no motion purpose string is added
+        motionUsagePermission: false,
+        locationAlwaysAndWhenInUsePermission: false,
+        locationAlwaysPermission: false,
+        // Foreground only (08 L-2): no UIBackgroundModes location, which native-guard refuses.
+        isIosBackgroundLocationEnabled: false,
+        isAndroidBackgroundLocationEnabled: false,
+        // 04 §5.3: adds FOREGROUND_SERVICE and FOREGROUND_SERVICE_LOCATION, allowed by cleartext-guard (08 §16.2).
+        isAndroidForegroundServiceEnabled: true,
+      },
+    ],
+    // expo-task-manager's plugin adds the iOS `fetch` background mode; native-guard allows none (08 L-2).
+    './plugins/without-background-fetch',
     // Cleartext: the development build's LAN exception; none in any other profile (01 §5.2.4).
     ['./plugins/with-dev-cleartext', { development: ENV === 'development' }],
   ],

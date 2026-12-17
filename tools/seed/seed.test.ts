@@ -65,6 +65,19 @@ describe('Beirut dates (02 §14.2: relative to the reset, business time Asia/Bei
   });
 });
 
+describe('the Wednesday trip (demo script §8.2 (2): the CSH trip runs on Wednesdays)', () => {
+  const wednesdayOf = (iso: string): string =>
+    demoPlan(new Date(iso)).trips.find((t) => t.key === 'U06')?.occurrenceDate ?? '';
+
+  it('takes the first Wednesday inside the horizon: the same morning before 07:30, else the next one', () => {
+    expect(wednesdayOf('2026-12-02T04:00:00Z')).toBe('2026-12-02'); // Wed 06:00 Beirut
+    expect(wednesdayOf('2026-12-02T08:00:00Z')).toBe('2026-12-09'); // Wed 10:00 Beirut
+    expect(wednesdayOf('2026-12-03T08:00:00Z')).toBe('2026-12-09'); // Thursday
+    expect(wednesdayOf('2026-12-07T08:00:00Z')).toBe('2026-12-09'); // Monday
+    expect(wednesdayOf('2026-12-08T08:00:00Z')).toBe('2026-12-09'); // Tuesday
+  });
+});
+
 describe('the demo seed is deterministic (B23: two runs give byte-identical output)', () => {
   it('gives the same bytes for the same reset instant, and other dates for another', () => {
     expect(demoSql(WED)).toBe(demoSql(new Date(WED.getTime())));

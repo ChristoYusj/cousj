@@ -517,6 +517,7 @@ open ──take──▶ in_review ──sanction / remove content / security ca
   └──release──────┘  └──escalate (reason): sets escalated_at, stays in_review; from then only an admin decides
 actioned | dismissed ──reopen (admin, reason)──▶ in_review
 ```
+*(As built, B40 part 2, Thu 17 Dec 2026: a report that was escalated before it closed reopens as `escalated`, via `in_review`, so only an admin decides it again.)*
 *As built (B40 part 1, Thu 17 Dec 2026):* 02's enum as built (B39) is `open`, `in_review`, `escalated`, `actioned`, `dismissed`, so escalation is the state `escalated` and there is no `escalated_at`; `admin_list_reports` takes it as its `escalated` filter (`yes`, `no`, `any`) and lists it first. `admin_get_report` returns the evidence snapshot as filed and no live message.
 
 **Queue (`/reports`):**
@@ -556,8 +557,8 @@ actioned | dismissed ──reopen (admin, reason)──▶ in_review
 | View full conversation | `admin_get_report_conversation(id, reason)` | moderator | Only if `reports.conversation_id` is set (else `conversation_not_attached`); returns up to 500 messages of that conversation; reason mandatory; audit `report.conversation_view`; rate limit §6.5 |
 | Remove message | `admin_remove_message(report_id, message_id, reason, client_request_id)` | moderator | The message must belong to the report's conversation (`not_found` otherwise); both members then see "Message removed by moderation" in its place; the evidence snapshot keeps the original; a `moderation_actions` row `remove_content` (`content_kind = 'message'`, 02) |
 | Dismiss | `admin_dismiss_report(id, reason)` | moderator (escalated: admin) | → `dismissed` (report status and an `audit_log` row `report.dismiss`; no `moderation_actions` row, 02 enum); the reporter gets "Your report was reviewed. Thank you." |
-| Escalate | `admin_escalate_report(id, reason)` | moderator | Sets `escalated_at`; the report stays `in_review`; every admin gets `staff.report_escalated` |
-| Reopen | `admin_reopen_report(id, reason)` | admin | `actioned` or `dismissed` → `in_review` |
+| Escalate | `admin_escalate_report(id, reason)` | moderator | Sets `escalated_at`; the report stays `in_review`; every admin gets `staff.report_escalated` *(as built Thu 17 Dec 2026, B40 part 2: 02's `report_status` has the state `escalated`, which the queue already filters on, so the report moves `in_review` → `escalated` and no `escalated_at` column exists; the admins who are no party are told, not the actor; dismissing an escalated report is an admin's, and the reporter gets `report.closed` (03 §3.17), not 06's `report.reviewed` template)* |
+| Reopen | `admin_reopen_report(id, reason)` | admin | `actioned` or `dismissed` → `in_review` *(as built Thu 17 Dec 2026, B40 part 2: a report that was escalated before it closed reopens as `escalated`, so a moderator cannot decide it again; the closing is cleared and the assignee kept)* |
 | Warn / suspend / ban | `admin_apply_sanction(user_id, action, reason, user_message, report_ids, client_request_id)` after `admin_preview_sanction(user_id, action)` | warn, suspend: moderator; ban: admin; target is staff: admin | See the sanction table below. All listed reports (they must target this user) → `actioned`. The reporter of each gets "Your report was reviewed. Thank you." (never the outcome) |
 | Lift | `admin_lift_sanction(moderation_action_id, reason, client_request_id)` | suspension: moderator; ban: admin | Writes a **new** `moderation_actions` row `lift` (`lifts_action_id` = the original, 02) (the table is append-only, 02 DM-11); the account returns to `active`; cancelled trips are not restored; the member is notified |
 | Remove photo (X1) | `admin_remove_content(kind, target_id, reason, user_message, report_ids, client_request_id)` | moderator | `kind` = `profile_photo` (v1 has no car photo, 01 §11); the Storage object is deleted and the path cleared; a `moderation_actions` row `remove_content` (`content_kind = 'profile_photo'`, 02); the member is notified |
@@ -606,6 +607,7 @@ Late cancellations are not contestable (APP-CONCEPT §2 gives a contest only for
 **Detail:** `admin_get_dispute(id)` (audit `dispute.view`):
 - **Timeline** of the booking with each event's source and server time: accepted, the promised pickup time, the driver's « I'm here » (03 DL-1), « Absent », "driver didn't come", boarding, « Arrivé » / « Bien arrivé(e) » / geofence arrival (source + evidence **buckets only**, never a coordinate, 02 DM-10), auto-close, the promised latest arrival and the measured lateness (Core since S0-58; were X2).
 - The contester's reason and note; the other party's note if 03 lets them answer.
+- **Pending marks** (`pending_marks`, `[{event_id, role}]`): the booking's `disputed` no-show marks in event order (two for conflicting claims, none for a trip-level contest). `p_marks` of the decision lists exactly these, each with its decision.
 - Each party's dispute history (opened, decided for or against them; last 12 months).
 - Money (X6): held amount and what each outcome would do (`would_release_minor`, `would_refund_minor`), computed by the server.
 
@@ -1010,7 +1012,7 @@ Delivered through `private.emit` (03 §1.7) to the staff member's in-app inbox a
 | `staff.fuel_price_pending` | admins | a feed row enters `pending` | X3 |
 | `staff.release_blocked` | admins | a hold enters `release_blocked` | X6 |
 | `staff.wallet_invariants_red` | admins | the daily invariants job fails | X6 |
-| `staff.core_invariants_red` | admins | the nightly `core-invariants` job finds drift (one alert per kind: `seat_counter`, `booking_without_stop`, `booking_on_ended_trip`; `ctx` holds the check and the row count only) *(added Thu 17 Dec 2026, B47; decisions log)* | Core |
+| `staff.core_invariants_red` | admins | the nightly `core-invariants` job finds drift (one alert per kind: `seat_counter`, `booking_without_stop`, `booking_on_ended_trip`, `live_session_past_expiry` (a session open more than five minutes past its `expires_at`, B38a part 3); `ctx` holds the check and the row count only) *(added Thu 17 Dec 2026, B47; decisions log)* | Core |
 
 - Deduplication key per item (for example `staff.report_new:<report_id>`); at most one push per staff member per 10 minutes per event type (digest text "3 items need review") [I].
 - A staff member cannot mute these in v1 (per-type notification settings are X7 and cover them then).

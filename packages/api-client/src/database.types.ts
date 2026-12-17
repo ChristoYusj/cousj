@@ -2009,6 +2009,9 @@ export type Database = {
         Args: { p_booking_id: string; p_edit_seq: number };
         Returns: Json;
       };
+      admin_assign_report: { Args: { p_assignee?: string; p_report_id: string }; Returns: Json };
+      admin_dismiss_report: { Args: { p_reason: string; p_report_id: string }; Returns: Json };
+      admin_escalate_report: { Args: { p_reason: string; p_report_id: string }; Returns: Json };
       admin_get_dispute: { Args: { p_dispute_id: string }; Returns: Json };
       admin_get_report: { Args: { p_report_id: string }; Returns: Json };
       admin_get_user: { Args: { p_user_id: string }; Returns: Json };
@@ -2029,6 +2032,7 @@ export type Database = {
         Returns: Json;
       };
       admin_list_staff: { Args: Record<PropertyKey, never>; Returns: Json };
+      admin_reopen_report: { Args: { p_reason: string; p_report_id: string }; Returns: Json };
       admin_resolve_dispute: {
         Args: {
           p_booking_status: Database['public']['Enums']['booking_status'];

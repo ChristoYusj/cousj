@@ -5,8 +5,8 @@
 // still runs is aborted and its answer ignored (review round 1). `fresh()` hands Publish the held quote while it
 // has not expired, else asks at once (the 500 ms wait is then cancelled, and an ask already running for the
 // same request is shared), or always asks, with `force`, after publish_trip's quote_expired; it answers with
-// the quote or its error. A quoter that throws is `unknown`. The quoter is a port: the route passes B15's
-// `quotePublish`, the tests a fake.
+// the quote or its error. A quoter that throws is `unknown`. The quoter is a port: the
+// provider's default is publish-server's `publishQuoter` (B15's `quotePublish`), the tests a fake.
 import type { RpcResult } from '@cousj/api-client';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { AppError } from '../../lib/errors';

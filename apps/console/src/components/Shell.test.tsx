@@ -73,7 +73,7 @@ describe('the console shell (design 06 §8.1)', () => {
   });
 
   it('shows "Page not found" for a route no step has built yet (06 §1.3)', async () => {
-    await renderAt('/reports');
+    await renderAt('/wallet');
     expect(await screen.findByRole('heading', { level: 1, name: 'Page not found' })).toBeTruthy();
   });
 

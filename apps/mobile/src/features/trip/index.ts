@@ -25,6 +25,9 @@ export { DriverTripSheet, type DriverTripSheetProps } from './screens/DriverTrip
 export { TripRoute } from './screens/TripRoute';
 // B36 part 4c: M30's page, and the driver's page with M31's sheet.
 export { EditTripRoute } from './screens/EditTripRoute';
+// B38: M36's driver view (the passenger's view is part 2).
+export { TripDayRoute } from './screens/TripDayRoute';
+export { TripDayScreen, type TripDayScreenProps } from './screens/TripDayScreen';
 // B38: M37's Navigate hand-off (the chooser the first time, then the saved app).
 export { NavigateRoute } from './screens/NavigateRoute';
 export { DriverCancelSheet, type DriverCancelSheetProps } from './screens/DriverCancelSheet';
