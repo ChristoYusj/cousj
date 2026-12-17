@@ -2010,6 +2010,7 @@ export type Database = {
         Returns: Json;
       };
       admin_get_report: { Args: { p_report_id: string }; Returns: Json };
+      admin_get_user: { Args: { p_user_id: string }; Returns: Json };
       admin_grant_role: {
         Args: {
           p_reason: string;
@@ -2031,6 +2032,7 @@ export type Database = {
         };
         Returns: Json;
       };
+      admin_search_users: { Args: { p_mode: string; p_query: string }; Returns: Json };
       admin_session_start: { Args: Record<PropertyKey, never>; Returns: Json };
       admin_whoami: { Args: Record<PropertyKey, never>; Returns: Json };
       attest_driver: {
