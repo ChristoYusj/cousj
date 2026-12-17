@@ -2010,6 +2010,7 @@ export type Database = {
         Returns: Json;
       };
       admin_get_dispute: { Args: { p_dispute_id: string }; Returns: Json };
+      admin_get_report: { Args: { p_report_id: string }; Returns: Json };
       admin_get_user: { Args: { p_user_id: string }; Returns: Json };
       admin_grant_role: {
         Args: {
@@ -2021,6 +2022,10 @@ export type Database = {
       };
       admin_list_disputes: {
         Args: { p_cursor?: Json; p_filter?: Json; p_limit?: number };
+        Returns: Json;
+      };
+      admin_list_reports: {
+        Args: { p_cursor?: string; p_filter?: Json; p_limit?: number };
         Returns: Json;
       };
       admin_list_staff: { Args: Record<PropertyKey, never>; Returns: Json };

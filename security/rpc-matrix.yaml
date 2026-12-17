@@ -125,6 +125,36 @@ rpcs:
       unknown_member: not_found
       null_id: invalid_input
     audit: user.view
+  # B40 part 1b (03 §3.17; 06 §9.3, §10; 08 §6.7, §13.3): the two report reads, drafted by Claude from 06 §10's rows.
+  # The rules rows are proven by supabase/tests/database/52-admin-report-reads.test.sql.
+  admin_list_reports: # 06 §9.3: the queue, filtered and paged; moderator or admin, MFA
+    call: "public.admin_list_reports('{}'::jsonb, null, 25)"
+    allow: [MOD, ADM]
+    deny:
+      anon: '42501'
+      U-SUS: forbidden # a suspended member holds no staff power (02 §5.2)
+      MOD_aal1: mfa_required
+      ADM_aal1: mfa_required
+      svc: '42501'
+    others: forbidden
+    rules:
+      unknown_filter_key: invalid_input
+      limit_below_one: invalid_input
+      bad_cursor: invalid_input
+  admin_get_report: # 06 §9.3: one report with its evidence snapshot; every call is audited report.view
+    call: "public.admin_get_report('a3900000-0000-4000-8000-000000000001')"
+    allow: [MOD, ADM]
+    deny:
+      anon: '42501'
+      U-SUS: forbidden
+      MOD_aal1: mfa_required
+      ADM_aal1: mfa_required
+      svc: '42501'
+    others: forbidden
+    rules:
+      unknown_report: not_found
+      caller_is_a_party: not_found # the reporter, the target, the driver or a passenger of the trip (06 R-11)
+    audit: report.view
   # B42 part 1 (06 §9.4, §10): the contests' two reads, drafted by Claude from 06 §10's rows (cells that follow
   # the design are Claude's, the hand-over of Tue 15 Dec 2026). What each answers is proven by the hand-written
   # supabase/tests/database/51-console-disputes.test.sql.
@@ -1613,6 +1643,7 @@ private:
     # snapshot's trip block with role labels, the trip-report link, and the frozen-evidence trigger.
     - private.report_trip_block(uuid)
     - private.trip_reportable(uuid, uuid)
+    - private.is_report_party(uuid, uuid, uuid, uuid) # B40 part 1b, 06 R-11: the reporter, the target, the driver or a passenger of the trip
     - private.report_context(uuid, uuid)
     - private.report_conversation_member(uuid, uuid)
     # B39 follow-ups, 03 §4.9 (drafted by Claude): may a member report (onboarded, active or suspended).
