@@ -2,7 +2,7 @@
 // message in the sender's words (a quick reply written for the side that sent it), "Active" then "Past" in the
 // server's order, the time of the last message (or of the opening when nothing was said yet).
 import type { Conversation } from '@cousj/schemas';
-import { chatSections } from '../chat-rows';
+import { chatSections, unreadChatCount } from '../chat-rows';
 
 const t = (key: string, params?: Record<string, unknown>) =>
   params === undefined ? key : `${key}${JSON.stringify(params)}`;
@@ -123,5 +123,21 @@ describe('chatSections (05 M14)', () => {
 
   it('leaves out a thread whose other member is hidden (a block, a sanction, a deletion)', () => {
     expect(chatSections([{ ...base, otherMember: null }], t)).toEqual([]);
+  });
+});
+
+describe('unreadChatCount (the Chats tab badge, 05 §3.3: conversations with unread messages)', () => {
+  it('counts the threads with something unread, not the messages', () => {
+    const threads = [
+      { ...base, id: 'a', unreadCount: 7 },
+      { ...base, id: 'b', unreadCount: 0 },
+      { ...base, id: 'c', unreadCount: 1, state: 'read_only' as const },
+    ];
+    expect(unreadChatCount(threads)).toBe(2);
+  });
+
+  it('leaves out a thread whose other member is hidden (the list has no row for it)', () => {
+    expect(unreadChatCount([{ ...base, otherMember: null, unreadCount: 3 }])).toBe(0);
+    expect(unreadChatCount([])).toBe(0);
   });
 });
