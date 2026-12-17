@@ -84,7 +84,7 @@ else
 fi
 ops="$(printf 'x-ops-token: %s\n' "$(env_get OPS_HEALTH_TOKEN)" |
   request "api.$domain" /functions/v1/ops-health -H @- | sed '1,/^\r*$/d')"
-if RELEASE_NAME="${RELEASE##*/}" python3 -c '
+if RELEASE_NAME="${RELEASE##*/}" python3 -I -c '
 import json, os, sys
 h = json.loads(sys.stdin.read())
 sys.exit(0 if h.get("version") == os.environ["RELEASE_NAME"] and h.get("checks", {}).get("db") is True else 1)
@@ -95,7 +95,7 @@ else
 fi
 
 settings="$(request "api.$domain" /auth/v1/settings -H "apikey: $key" | sed '1,/^\r*$/d')"
-if python3 -c '
+if python3 -I -c '
 import json, sys
 s = json.loads(sys.stdin.read())
 ext = s["external"]
