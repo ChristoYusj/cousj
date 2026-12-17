@@ -263,6 +263,7 @@ describe('env-assemble.sh', () => {
     expect(calls).toHaveLength(1);
     const call = calls[0] ?? '';
     for (const flag of [
+      '--rm',
       '--network none',
       '--cap-drop ALL',
       '--security-opt no-new-privileges',
