@@ -39,6 +39,12 @@ jest.mock('@gorhom/bottom-sheet', () => ({
   BottomSheetModal: MockBottomSheetModal,
 }));
 
+// Home's own reads are not under test here (HomeScreen.test.tsx): the card at rest, the bell at 0.
+jest.mock('../home-queries', () => ({
+  useHome: () => ({ status: 'loading' }),
+  useHomeBell: () => 0,
+}));
+
 const TITLE = 'How CoUSJ works';
 const GOT_IT = 'Got it';
 
