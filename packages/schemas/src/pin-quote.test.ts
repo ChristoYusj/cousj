@@ -90,6 +90,24 @@ describe('parsePinQuote', () => {
     ['a place point off the globe', { places: [{ ...PLACE, point: { lat: 33, lng: 181 } }] }],
     ['a negative place time', { places: [{ ...PLACE, drive_to_campus_s: -5 }] }],
     ['estimated as text', { estimated: 'no' }],
+    ['a fractional snap distance', { snap_m: 62.5 }],
+    ['a fractional drive distance', { drive_to_campus_m: 17250.5 }],
+    ['a snap below the globe', { snapped: { lat: -91, lng: 35 } }],
+    ['a snap west of the globe', { snapped: { lat: 33.9, lng: -181 } }],
+    [
+      'a place point off the globe in latitude',
+      { places: [{ ...PLACE, point: { lat: 91, lng: 35 } }] },
+    ],
+    ['a fractional place distance', { places: [{ ...PLACE, distance_m: 450.5 }] }],
+    ['a place name over 120 characters', { places: [{ ...PLACE, name: 'x'.repeat(121) }] }],
+    [
+      'a distance without its snap, in an estimate with no place times',
+      { snapped: null, estimated: true, places: [] },
+    ],
+    [
+      'no snap that is not an estimate, with no places',
+      { snapped: null, snap_m: null, places: [] },
+    ],
   ])('refuses %s', (_label, over) => {
     expect(parsePinQuote({ ...answer, ...over })).toBeNull();
   });
