@@ -517,7 +517,7 @@ open ──take──▶ in_review ──sanction / remove content / security ca
 actioned | dismissed ──reopen (admin, reason)──▶ in_review
 ```
 **Queue (`/reports`):**
-- Filters: status (default `open` + `in_review`), escalated (yes / no / any), category (02 enum `report_category`: `harassment`, `inappropriate_message`, `unsafe_driving`, `asked_for_cash_or_fare`, `fake_identity`, `discrimination`, `spam`, `low_rating_followup` X4, `payment` X6, `other`), source (where it was filed: profile, chat, trip, rating X4, Urgence screen X5; the data-model section names the column), assigned (me / unassigned / anyone).
+- Filters: status (default `open` + `in_review`), escalated (yes / no / any), category (02 enum `report_category`: `harassment`, `inappropriate_message`, `unsafe_driving`, `asked_for_cash_or_fare`, `fake_identity`, `discrimination`, `spam`, `low_rating_followup` X4, `payment` X6, `charter`, `other`), source (where it was filed: profile, chat, trip, rating X4, Urgence screen X5; the data-model section names the column), assigned (me / unassigned / anyone).
 - Columns: age, category, source, target (`UserChip`), reporter (`UserChip`), open reports on the same target (count), assignee, status, "Escalated" badge, "money held" badge (X6).
 - Sort: escalated first, then oldest first. Overdue rows (see §9.2) show an "Overdue" badge.
 - `payment` reports (X6) also appear on `/wallet/disputes` when they concern a held amount.

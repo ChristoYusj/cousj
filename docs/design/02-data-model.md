@@ -233,7 +233,7 @@ Supabase-owned objects we add policies to: `realtime.messages` (§7.2). `storage
 | `outbox_status` | `pending`, `sending`, `sent`, `failed`, `dead`, `cancelled` | P1 |
 | `push_provider` | `expo`, `fcm`, `apns` | P1 |
 | `device_platform` | `android`, `ios` | P1 |
-| `report_category` | `harassment`, `inappropriate_message`, `unsafe_driving`, `asked_for_cash_or_fare`, `fake_identity`, `discrimination`, `spam`, `low_rating_followup`, `payment`, `other` | Core |
+| `report_category` | `harassment`, `inappropriate_message`, `unsafe_driving`, `asked_for_cash_or_fare`, `fake_identity`, `discrimination`, `spam`, `low_rating_followup`, `payment`, `charter`, `other` | Core *(Tue 15 Dec 2026, B39 follow-ups, decided by Claude: `charter` added before `other`, so "Didn't respect the charter" (05 M62) can be filed as `charter`; the app's category list still sends `other` until a screen follow-up)* |
 | `report_source` | `profile`, `chat`, `trip`, `rating` (X4), `urgence` (X5) | Core |
 | `report_status` | `open`, `in_review`, `escalated`, `actioned`, `dismissed` | Core |
 | `moderation_action_kind` | `warn`, `suspend`, `ban`, `lift`, `remove_content`, `security_cancel` | Core |
