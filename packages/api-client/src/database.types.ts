@@ -746,6 +746,55 @@ export type Database = {
           },
         ];
       };
+      live_sessions: {
+        Row: {
+          consent_version: string;
+          driver_id: string | null;
+          end_reason: Database['public']['Enums']['live_end_reason'] | null;
+          ended_at: string | null;
+          expires_at: string;
+          id: string;
+          started_at: string;
+          trip_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          consent_version: string;
+          driver_id?: string | null;
+          end_reason?: Database['public']['Enums']['live_end_reason'] | null;
+          ended_at?: string | null;
+          expires_at: string;
+          id?: string;
+          started_at?: string;
+          trip_id: string;
+        };
+        Update: {
+          consent_version?: string;
+          driver_id?: string | null;
+          end_reason?: Database['public']['Enums']['live_end_reason'] | null;
+          ended_at?: string | null;
+          expires_at?: string;
+          id?: string;
+          started_at?: string;
+          trip_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'live_sessions_driver_id_fkey';
+            columns: ['driver_id'];
+            isOneToOne: false;
+            referencedRelation: 'profiles';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'live_sessions_trip_id_fkey';
+            columns: ['trip_id'];
+            isOneToOne: false;
+            referencedRelation: 'trips';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
       messages: {
         Row: {
           body: string;
@@ -1706,6 +1755,7 @@ export type Database = {
           detached: boolean;
           direction: Database['public']['Enums']['trip_direction'];
           driver_id: string | null;
+          driver_started_at: string | null;
           edit_seq: number;
           home_label: string;
           home_pin: unknown;
@@ -1749,6 +1799,7 @@ export type Database = {
           detached?: boolean;
           direction: Database['public']['Enums']['trip_direction'];
           driver_id?: string | null;
+          driver_started_at?: string | null;
           edit_seq?: number;
           home_label: string;
           home_pin?: unknown;
@@ -1791,6 +1842,7 @@ export type Database = {
           detached?: boolean;
           direction?: Database['public']['Enums']['trip_direction'];
           driver_id?: string | null;
+          driver_started_at?: string | null;
           edit_seq?: number;
           home_label?: string;
           home_pin?: unknown;
@@ -2149,7 +2201,9 @@ export type Database = {
         Args: { p_booking_id: string; p_client_event_id: string };
         Returns: Json;
       };
+      start_live_session: { Args: { p_trip_id: string }; Returns: Json };
       start_trip: { Args: { p_trip_id: string }; Returns: Json };
+      stop_live_session: { Args: { p_reason: string; p_session_id: string }; Returns: Json };
       submit_pickup_code: {
         Args: { p_booking_id: string; p_client_event_id: string; p_code: string };
         Returns: Json;
@@ -2235,6 +2289,16 @@ export type Database = {
       holiday_kind: 'public' | 'usj' | 'closure';
       legal_document_kind:
         'charter' | 'privacy_notice' | 'live_location_notice' | 'wallet_terms' | 'licences';
+      live_end_reason:
+        | 'driver_stop'
+        | 'trip_completed'
+        | 'trip_cancelled'
+        | 'campus_reached'
+        | 'last_dropoff'
+        | 'cap'
+        | 'app_closed'
+        | 'roster_changed'
+        | 'switched_off';
       member_badge: 'student' | 'teacher' | 'psg';
       message_kind: 'text' | 'quick_reply' | 'system';
       outbox_status: 'pending' | 'sending' | 'sent' | 'failed' | 'dead' | 'cancelled';
@@ -2448,6 +2512,17 @@ export const Constants = {
         'live_location_notice',
         'wallet_terms',
         'licences',
+      ],
+      live_end_reason: [
+        'driver_stop',
+        'trip_completed',
+        'trip_cancelled',
+        'campus_reached',
+        'last_dropoff',
+        'cap',
+        'app_closed',
+        'roster_changed',
+        'switched_off',
       ],
       member_badge: ['student', 'teacher', 'psg'],
       message_kind: ['text', 'quick_reply', 'system'],
