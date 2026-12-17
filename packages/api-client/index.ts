@@ -292,28 +292,12 @@ export {
 // B30: Home's read.
 export type { DrivingOccurrence, Home, HomeOccurrence, RidingOccurrence } from '@cousj/schemas';
 export { getHome, type HomeClient } from './src/home.ts';
-// B38: the arrival and contest calls.
-export type {
-  ArrivalConfirmed,
-  ArrivalReport,
-  ContestOpened,
-  ContestReasonCode,
-  ContestSubject,
-  ContestWithdrawn,
-  InterruptReason,
-  LateStatus,
-  TripInterrupted,
-} from '@cousj/schemas';
-export { CONTEST_REASON_CODES, CONTEST_SUBJECTS, INTERRUPT_REASONS } from '@cousj/schemas';
+// B38: the arrival calls.
+export type { ArrivalConfirmed, ArrivalReport, LateStatus } from '@cousj/schemas';
 export {
   confirmArrival,
-  interruptTrip,
-  openContest,
   reportArrival,
-  withdrawContest,
   type ConfirmArrivalInput,
-  type InterruptTripInput,
-  type OpenContestInput,
   type ReportArrivalInput,
   type TripArrivalClient,
 } from './src/trip-arrival.ts';
