@@ -24,7 +24,41 @@ const ok =
   () =>
     Promise.resolve({ data, error: null, status: 200 });
 
+const REPORT = {
+  id: ID,
+  target_kind: 'member',
+  category: 'spam',
+  source: 'chat',
+  status: 'open',
+  escalated: false,
+  created_at: AT,
+  target: { user_id: ID, display_name: 'Maya Khoury' },
+  reporter: null,
+  assigned_to: null,
+  note: null,
+  resolution_reason: null,
+  updated_at: AT,
+  closed_at: null,
+  has_conversation: false,
+  evidence: null,
+  target_history: {
+    account_status: 'active',
+    reports_received_12m: 0,
+    blocking_cancellations: 0,
+    sanctions: [],
+  },
+  related: [],
+};
+
 describe('adminGetReport', () => {
+  it('returns the parsed report on success', async () => {
+    const { client } = rpcClient(ok(REPORT));
+    const result = await adminGetReport(client, ID, new AbortController().signal);
+    expect(result.error).toBeNull();
+    expect(result.data).toMatchObject({ id: ID, category: 'spam', evidence: null, reporter: null });
+    expect(result.data?.target).toEqual({ id: ID, displayName: 'Maya Khoury' });
+  });
+
   it('calls admin_get_report with the id and settles a malformed answer as unknown', async () => {
     const { client, calls } = rpcClient(ok({ id: ID, created_at: AT }));
     const controller = new AbortController();

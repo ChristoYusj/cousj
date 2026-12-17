@@ -96,7 +96,8 @@ const evidence = z.object({
     .nullable(),
   messages: z.array(
     z.object({
-      id: z.string(),
+      // A bigint in the table, so a JSON number in the snapshot; kept as text, only ever a list key.
+      id: z.union([z.number().int(), z.string()]).transform(String),
       sender: z.enum(['target', 'reporter', 'other']),
       sent_at: at,
       body: z.string(),

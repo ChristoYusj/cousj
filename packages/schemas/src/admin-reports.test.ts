@@ -44,7 +44,8 @@ const detail = {
         { seq: 2, label: 'CST Mar Roukoz' },
       ],
     },
-    messages: [{ id: 'm1', sender: 'target', sent_at: AT, body: '<b>hello</b>' }],
+    // messages.id is a bigint, so the snapshot (jsonb_build_object in create_report) holds it as a JSON number.
+    messages: [{ id: 42, sender: 'target', sent_at: AT, body: '<b>hello</b>' }],
     request_note: null,
     photo_path: 'reports/abc.jpg',
     rating: null,
@@ -75,7 +76,7 @@ describe('parseReportDetail (admin_get_report)', () => {
       { action: 'warn', suspendDays: null, startsAt: AT, endsAt: null, lifted: false },
     ]);
     expect(report?.evidence?.messages).toEqual([
-      { id: 'm1', sender: 'target', sentAt: AT, body: '<b>hello</b>' },
+      { id: '42', sender: 'target', sentAt: AT, body: '<b>hello</b>' },
     ]);
     expect(report?.evidence?.trip?.stops).toEqual([
       { seq: 1, label: 'Driver departure' },
