@@ -243,8 +243,8 @@ describe('PassengerTrip (M26, a passenger)', () => {
     expect(screen.queryByRole('button', { name: 'Withdraw request' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Request a seat' })).toBeNull();
     // The pickup is the seat's planned 07:40 (Beirut) with its promise 07:45, not the trip's 07:20 departure.
-    expect(screen.queryByText(/07:20/)).toBeNull();
-    expect(screen.getByText(/07:4[0-9]/)).toBeOnTheScreen();
+    // The range centres on the later of the two (03 §3.7): 07:43 to 07:47.
+    expect(screen.getByText('07:43\u2009\u2060\u2013\u2009\u206007:47')).toBeOnTheScreen();
     await fireEvent.press(screen.getByRole('button', { name: /Karim Haddad/ }));
     expect(screen.getByText('Signed in with a USJ account')).toBeOnTheScreen();
   });

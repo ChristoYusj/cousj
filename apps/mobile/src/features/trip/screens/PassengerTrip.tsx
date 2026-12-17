@@ -65,10 +65,11 @@ function fromPage(page: RequesterTrip | BookedTrip): Shown | null {
     seatsLeft: page.seatsLeft,
     departureAt: new Date(page.departureAt),
   };
-  // A booked seat's pickup is its stop's planned time (the card reads the range from it and the promise);
-  // a request's is the server's estimate at the caller's pin.
+  // A booked seat's pickup is its stop's planned time, and the card centres its range on the later of that and
+  // the stop's promise (03 §3.7); a request's is the server's estimate at the caller's pin.
   const pickupEtaAt =
     page.relation === 'passenger' ? page.myBooking.plannedEtaAt : page.estPickupEtaAt;
+  const promisedAt = page.relation === 'passenger' ? page.myBooking.promisedAt : null;
   let trip: CardTrip;
   if (page.direction === 'from_campus') {
     trip = { ...base, direction: 'from_campus', departsAt: new Date(page.departureAt) };
@@ -78,6 +79,7 @@ function fromPage(page: RequesterTrip | BookedTrip): Shown | null {
       ...base,
       direction: 'to_campus',
       pickupEtaAt: new Date(pickupEtaAt ?? page.departureAt),
+      ...(promisedAt === null ? {} : { promisedPickupAt: new Date(promisedAt) }),
       latestArrivalAt: new Date(page.latestArrivalAt),
     };
   }
