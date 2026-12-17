@@ -3,6 +3,8 @@
 // Beirut date is "YYYY-MM-DD". Pure: the clock is an argument and the zone is named here, so nothing
 // depends on the phone's zone; Lebanon's two clock changes are read from Intl's time-zone data.
 
+import { formatWeekday } from '../../lib/time';
+
 /** A Beirut calendar date, "YYYY-MM-DD". */
 export type LocalDate = string;
 
@@ -59,4 +61,14 @@ export function beirutInstant(date: LocalDate, time: string): Date {
   // The zone's offset at a first guess, then again at the answer: right on both sides of a clock change.
   const first = wall - (wallClockMs(wall) - wall);
   return new Date(wall - (wallClockMs(first) - first));
+}
+
+/** The weekday of a Beirut date, 1 = Monday … 7 = Sunday, as 03 §4.2's `p_repeat.weekdays` counts. */
+export function isoWeekday(date: LocalDate): number {
+  return new Date(utcMidnight(date)).getUTCDay() || 7;
+}
+
+/** The weekday of a Beirut date in words, "Monday" (05 S0-101: "Every Monday"). */
+export function weekdayName(date: LocalDate): string {
+  return formatWeekday(beirutInstant(date, '12:00'), 'long');
 }

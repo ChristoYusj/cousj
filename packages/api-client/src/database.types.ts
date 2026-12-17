@@ -213,6 +213,7 @@ export type Database = {
           edit_seq_seen: number;
           free_cancel_until: string | null;
           id: string;
+          late_by_s: number | null;
           late_cancel: boolean | null;
           leg_duration_s: number | null;
           passenger_id: string | null;
@@ -249,6 +250,7 @@ export type Database = {
           edit_seq_seen: number;
           free_cancel_until?: string | null;
           id?: string;
+          late_by_s?: number | null;
           late_cancel?: boolean | null;
           leg_duration_s?: number | null;
           passenger_id?: string | null;
@@ -284,6 +286,7 @@ export type Database = {
           edit_seq_seen?: number;
           free_cancel_until?: string | null;
           id?: string;
+          late_by_s?: number | null;
           late_cancel?: boolean | null;
           leg_duration_s?: number | null;
           passenger_id?: string | null;
@@ -1819,7 +1822,9 @@ export type Database = {
           home_pin: unknown;
           id: string;
           is_full: boolean;
+          late_by_s: number | null;
           late_cancel: boolean | null;
+          late_status: Database['public']['Enums']['late_status'] | null;
           latest_arrival_at: string | null;
           notes: string | null;
           occurrence_date: string;
@@ -1863,7 +1868,9 @@ export type Database = {
           home_pin?: unknown;
           id?: string;
           is_full?: never;
+          late_by_s?: number | null;
           late_cancel?: boolean | null;
+          late_status?: Database['public']['Enums']['late_status'] | null;
           latest_arrival_at?: string | null;
           notes?: string | null;
           occurrence_date: string;
@@ -1906,7 +1913,9 @@ export type Database = {
           home_pin?: unknown;
           id?: string;
           is_full?: never;
+          late_by_s?: number | null;
           late_cancel?: boolean | null;
+          late_status?: Database['public']['Enums']['late_status'] | null;
           latest_arrival_at?: string | null;
           notes?: string | null;
           occurrence_date?: string;
@@ -2327,7 +2336,7 @@ export type Database = {
       account_status: 'active' | 'suspended' | 'banned' | 'deleting';
       actor_kind: 'member' | 'moderator' | 'admin' | 'system';
       arrival_flag: 'too_early' | 'far' | 'mocked' | 'teleport' | 'offline_late';
-      arrival_source: 'driver_tap' | 'passenger_tap' | 'cron';
+      arrival_source: 'driver_tap' | 'geofence' | 'passenger_tap' | 'cron';
       attestation_kind: 'age_18_plus' | 'driver_licence_insurance';
       badge_source: 'idp_role' | 'email_domain' | 'self_declared' | 'admin';
       booking_status:
@@ -2374,6 +2383,7 @@ export type Database = {
         'passenger_no_show' | 'driver_no_show' | 'conflicting_no_show' | 'interrupted_trip';
       faculty_kind: 'faculty' | 'school' | 'institute' | 'service';
       holiday_kind: 'public' | 'usj' | 'closure';
+      late_status: 'on_time' | 'half' | 'full' | 'not_measured';
       legal_document_kind:
         'charter' | 'privacy_notice' | 'live_location_notice' | 'wallet_terms' | 'licences';
       live_end_reason:
@@ -2395,7 +2405,7 @@ export type Database = {
       payment_mode: 'none';
       place_kind: 'landmark' | 'highway_exit' | 'meeting_point' | 'campus_gate';
       push_provider: 'expo' | 'fcm' | 'apns';
-      reliability_kind: 'late_cancel' | 'no_show';
+      reliability_kind: 'late_cancel' | 'no_show' | 'late_arrival';
       reliability_status: 'pending' | 'confirmed' | 'disputed' | 'voided';
       report_category:
         | 'harassment'
@@ -2541,7 +2551,7 @@ export const Constants = {
       account_status: ['active', 'suspended', 'banned', 'deleting'],
       actor_kind: ['member', 'moderator', 'admin', 'system'],
       arrival_flag: ['too_early', 'far', 'mocked', 'teleport', 'offline_late'],
-      arrival_source: ['driver_tap', 'passenger_tap', 'cron'],
+      arrival_source: ['driver_tap', 'geofence', 'passenger_tap', 'cron'],
       attestation_kind: ['age_18_plus', 'driver_licence_insurance'],
       badge_source: ['idp_role', 'email_domain', 'self_declared', 'admin'],
       booking_status: [
@@ -2595,6 +2605,7 @@ export const Constants = {
       ],
       faculty_kind: ['faculty', 'school', 'institute', 'service'],
       holiday_kind: ['public', 'usj', 'closure'],
+      late_status: ['on_time', 'half', 'full', 'not_measured'],
       legal_document_kind: [
         'charter',
         'privacy_notice',
@@ -2628,7 +2639,7 @@ export const Constants = {
       payment_mode: ['none'],
       place_kind: ['landmark', 'highway_exit', 'meeting_point', 'campus_gate'],
       push_provider: ['expo', 'fcm', 'apns'],
-      reliability_kind: ['late_cancel', 'no_show'],
+      reliability_kind: ['late_cancel', 'no_show', 'late_arrival'],
       reliability_status: ['pending', 'confirmed', 'disputed', 'voided'],
       report_category: [
         'harassment',
