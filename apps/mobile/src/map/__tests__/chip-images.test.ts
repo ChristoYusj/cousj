@@ -22,12 +22,11 @@ import {
   type ChipSpec,
 } from '../chip-images';
 
-const CAMPUSES: readonly ChipCampus[] = [
-  { code: 'CSM', shortName: 'CSM Medical Sciences' },
-  { code: 'CSH', shortName: 'CSH Huvelin' },
-  { code: 'CIS', shortName: 'CIS Sciences' },
-  { code: 'CST', shortName: 'CST Mar Roukoz' },
-];
+const CSM: ChipCampus = { code: 'CSM', shortName: 'CSM Medical Sciences' };
+const CSH: ChipCampus = { code: 'CSH', shortName: 'CSH Huvelin' };
+const CIS: ChipCampus = { code: 'CIS', shortName: 'CIS Sciences' };
+const CST: ChipCampus = { code: 'CST', shortName: 'CST Mar Roukoz' };
+const CAMPUSES: readonly ChipCampus[] = [CSM, CSH, CIS, CST];
 
 const DEFAULT_SCALE = chipScale(1, 3, false);
 // The app's own i18n copy stands in here: the helper takes the count's words from its caller.
@@ -109,16 +108,12 @@ describe('chipId', () => {
 
 describe('campus and cluster ids', () => {
   it('names a campus chip chip-campus:{code}:{short_name}{sfx}', () => {
-    expect(campusChipId(CAMPUSES[0]!, DEFAULT_SCALE)).toBe(
-      'chip-campus:CSM:CSM Medical Sciences@1x3',
-    );
+    expect(campusChipId(CSM, DEFAULT_SCALE)).toBe('chip-campus:CSM:CSM Medical Sciences@1x3');
   });
 
   it('gives a renamed campus a new id', () => {
     const renamed = { code: 'CSM', shortName: 'CSM Médecine' };
-    expect(campusChipId(renamed, DEFAULT_SCALE)).not.toBe(
-      campusChipId(CAMPUSES[0]!, DEFAULT_SCALE),
-    );
+    expect(campusChipId(renamed, DEFAULT_SCALE)).not.toBe(campusChipId(CSM, DEFAULT_SCALE));
   });
 
   it('hashes the campus list as drawn to 8 hex digits', () => {
@@ -133,7 +128,7 @@ describe('campus and cluster ids', () => {
     );
     expect(listKey([...CAMPUSES, { code: 'CZB', shortName: 'CZB Zahlé' }])).not.toBe(base);
     expect(listKey(CAMPUSES.slice(1))).not.toBe(base);
-    expect(listKey([CAMPUSES[1]!, CAMPUSES[0]!, ...CAMPUSES.slice(2)])).not.toBe(base);
+    expect(listKey([CSH, CSM, ...CAMPUSES.slice(2)])).not.toBe(base);
   });
 
   it("keeps a code and a short name apart in the hash ('AB' + 'C' is not 'A' + 'BC')", () => {
@@ -202,7 +197,7 @@ describe('cluster chip text', () => {
   });
 
   it("makes a campus chip's code bold when the short name starts with it", () => {
-    expect(campusChipRuns(CAMPUSES[0]!)).toEqual([
+    expect(campusChipRuns(CSM)).toEqual([
       { text: 'CSM', bold: true },
       { text: ' Medical Sciences' },
     ]);
@@ -249,15 +244,15 @@ describe('chipGeometry', () => {
 
 function fakeRenderer() {
   const calls: ChipSpec[] = [];
-  const render = jest.fn(async (spec: ChipSpec): Promise<ChipImage> => {
+  const render = jest.fn((spec: ChipSpec): Promise<ChipImage> => {
     calls.push(spec);
     const n = calls.length;
-    return {
+    return Promise.resolve({
       uri: `file:///cache/chips/${n}.png`,
       width: 71,
       height: 36,
       pixelRatio: spec.pixelRatio,
-    };
+    });
   });
   return { render, calls };
 }
@@ -333,8 +328,9 @@ describe('createChipImageCache', () => {
     const cache = createChipImageCache({
       render,
       platform: 'android',
-      remove: async (uri) => {
+      remove: (uri) => {
         removed.push(uri);
+        return Promise.resolve();
       },
     });
     expect(MAX_CHIP_FILES).toBe(256);
@@ -356,7 +352,7 @@ describe('createChipImageCache', () => {
     const cache = createChipImageCache({
       render,
       platform: 'ios',
-      exists: async (uri) => !gone.has(uri),
+      exists: (uri) => Promise.resolve(!gone.has(uri)),
     });
     const first = await cache.ensure('id-a', TIME_SPEC('07:41'));
     gone.add(first.uri);
