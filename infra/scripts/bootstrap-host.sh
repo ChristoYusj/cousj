@@ -171,12 +171,17 @@ put_sudoers cousj-admin 'admin ALL=(ALL) NOPASSWD:ALL'
 # --- 5. The layout and the root-owned scripts ---
 log 'step 5: layout'
 mkdir -p "$BIN_DIR" "$COUSJ_ROOT/data" "$COUSJ_ROOT/releases"
-rm -rf "${BIN_DIR:?}/lib"
-cp -r "$SCRIPT_DIR/lib" "$BIN_DIR/lib"
-cp "$SCRIPT_DIR/deploy.sh" "$SCRIPT_DIR/dns-update.sh" "$BIN_DIR/"
-chmod 755 "$BIN_DIR/deploy.sh" "$BIN_DIR/dns-update.sh"
-chown -R root:root "$BIN_DIR"
-chmod -R go-w "$BIN_DIR"
+if [[ -L "$BIN_DIR" ]]; then
+  # A deploy has made bin a link to its own copy of the host scripts (lib/host-install.sh, B16b): it keeps them current.
+  log "$BIN_DIR is a link kept current by deploy.sh: not copying the scripts again"
+else
+  rm -rf "${BIN_DIR:?}/lib"
+  cp -r "$SCRIPT_DIR/lib" "$BIN_DIR/lib"
+  cp "$SCRIPT_DIR/deploy.sh" "$SCRIPT_DIR/dns-update.sh" "$BIN_DIR/"
+  chmod 755 "$BIN_DIR/deploy.sh" "$BIN_DIR/dns-update.sh"
+  chown -R root:root "$BIN_DIR"
+  chmod -R go-w "$BIN_DIR"
+fi
 
 # --- 6. The deploy key: one line, one command, one sudoers entry ---
 log 'step 6: deploy key'

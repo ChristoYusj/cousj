@@ -53,7 +53,8 @@ unattended-upgrades`, then Docker Engine and the Compose plugin from Docker's ow
    and 443 and nothing else (the VM needs no rule of its own). Check it in the Google Cloud console: the VM was created with "Allow HTTP traffic" and "Allow HTTPS traffic" ticked
    (without them the certificate check fails), and `default-allow-rdp` is deleted.
 5. **The layout** (done by the script). `/opt/cousj/bin`, `/opt/cousj/data` and `/opt/cousj/releases` (01 §5.4.2), and
-   `deploy.sh`, `dns-update.sh` and `lib/` of the checkout copied into `bin`, root-owned and read-only for others.
+   `deploy.sh`, `dns-update.sh` and `lib/` of the checkout copied into `bin`, root-owned and read-only for others. Use a checkout of `main` that has `infra/scripts/lib/host-install.sh` (B16b): from the first deploy on, `deploy.sh` keeps
+   `bin` and the timers current itself, `bin` becomes a link to its copy, and running the script again leaves it alone.
 6. **The deploy key.**
    - By hand, on the student's own PC: make an Ed25519 key pair for GitHub Actions
      (`ssh-keygen -t ed25519 -N '' -C cousj-deploy -f deploy`), and a second pair for yourself as `admin`
@@ -83,8 +84,8 @@ unattended-upgrades`, then Docker Engine and the Compose plugin from Docker's ow
    command line), and it does nothing until that file exists. Run `sudo infra/scripts/dns-update.sh` once by hand
    after the token is in the file, to see its answer; the timer then follows the VM's address by itself.
    `journalctl -u cousj-dns-update` shows the last run.
-9. **Later changes to `deploy.sh`, `dns-update.sh` or `lib/`** are not picked up by themselves: after one lands, run the
-   script again from a checkout of the new commit (the release notes of that change say so).
+9. **Later changes to `deploy.sh`, `dns-update.sh` or `lib/`** reach the host with the next deploy (B16b); run the
+   script again only to repeat steps 1 to 3 or 6, not for the scripts.
 
 ## Verification
 

@@ -897,6 +897,20 @@ if [ "$1" = -nG ]; then echo "\${FAKE_GROUPS:-deploy}"; exit 0; fi
     expect(out).not.toContain(KEY.split(' ')[1]);
   });
 
+  it('leaves /opt/cousj/bin alone when a deploy has made it a link to its own copy', () => {
+    const b = boot();
+    const release = join(b.root, 'bin-releases/abc');
+    mkdirSync(release, { recursive: true });
+    writeFileSync(join(release, 'deploy.sh'), 'from the deploy\n');
+    symlinkSync(release, join(b.root, 'bin'));
+    const { status, out } = b.run(good(b));
+    expect(status, out).toBe(0);
+    expect(out).toContain('is a link kept current by deploy.sh');
+    expect(readFileSync(join(release, 'deploy.sh'), 'utf8')).toBe('from the deploy\n');
+    expect(existsSync(join(release, 'lib'))).toBe(false);
+    expect(b.calls().filter((c) => c.startsWith('chown -R root:root'))).toEqual([]);
+  });
+
   it('mounts /proc with hidepid=2 in /etc/fstab, once, keeping the other lines, and remounts it now', () => {
     const b = boot();
     expect(b.run(good(b)).status).toBe(0);
