@@ -141,7 +141,7 @@ export function planRenames(
 
 /** `owner/name` of a GitHub remote URL, or null. */
 export function repoFromRemote(url: string): string | null {
-  const match = /github\.com[/:]([\w.-]+)\/([\w.-]+?)(?:\.git)?\s*$/.exec(url.trim());
+  const match = /(?:^|[/@])github\.com[/:]([\w.-]+)\/([\w.-]+?)(?:\.git)?\s*$/.exec(url.trim());
   return match === null ? null : `${match[1] ?? ''}/${match[2] ?? ''}`;
 }
 
@@ -168,6 +168,7 @@ export function fetchOpenPrVersions(
   gh: (args: string[]) => string,
   repo: string,
   ownBranch: string,
+  ownSha = '',
 ): { versions: string[]; prs: number; notes: string[] } {
   const versions = new Set<string>();
   const notes: string[] = [];
@@ -182,7 +183,9 @@ export function fetchOpenPrVersions(
     for (const pull of list) {
       const head = isRecord(pull['head']) ? pull['head'] : {};
       const number = pull['number'];
-      if (typeof number !== 'number' || head['ref'] === ownBranch) continue;
+      if (typeof number !== 'number') continue;
+      // Its own PR, by branch name or (a detached HEAD, a branch pushed under another name) by head commit.
+      if (head['ref'] === ownBranch || (ownSha !== '' && head['sha'] === ownSha)) continue;
       // A fork's files are untrusted: anyone can open such a PR on a public repository.
       const from = isRecord(head['repo']) ? head['repo']['full_name'] : undefined;
       if (typeof from !== 'string' || from.toLowerCase() !== repo.toLowerCase()) {
@@ -272,9 +275,10 @@ export function run(argv: string[], deps: Deps): number {
   } else {
     try {
       const branch = git(['rev-parse', '--abbrev-ref', 'HEAD']).trim();
+      const sha = git(['rev-parse', 'HEAD']).trim();
       const repo = repoFromRemote(git(['remote', 'get-url', 'origin']));
       if (repo === null) throw new Error('no GitHub remote');
-      const found = fetchOpenPrVersions(deps.gh, repo, branch);
+      const found = fetchOpenPrVersions(deps.gh, repo, branch, sha);
       // A reserved version is a day or two ahead; one a year past main would raise the floor for good.
       const top = newest(baseVersions);
       const ceiling =

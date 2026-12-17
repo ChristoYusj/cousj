@@ -1,7 +1,7 @@
 // B02a: pnpm db:ready (design 09 §6.2), the "ready to land" helper of a database pull request. It renames the
 // branch's added migrations above main's newest and every open pull request's version, regenerates the generated
-// files when the local stack is up (or prints the commands), and prints what is left to commit (part 1 of 2: the
-// renames, the open PR list and the printed commands; part 2 runs the commands and prints the summary). It is advisory:
+// files when the local stack is up (or prints the commands), and prints what is left to commit (part 2 of 3: the
+// renames, the open PR list and the printed commands; part 3 runs the commands and prints the summary). It is advisory:
 // it never commits, pushes, merges or posts, and never edits a migration's content. The checks stay as they are.
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
@@ -15,6 +15,8 @@ import {
   run,
 } from './ready-to-land.ts';
 
+const OWN_SHA = 'a'.repeat(40);
+const OTHER_SHA = 'b'.repeat(40);
 const DIR = 'supabase/migrations';
 const mig = (version: string, rest = 'b40_reports'): string => `${DIR}/${version}_${rest}.sql`;
 
@@ -148,6 +150,18 @@ describe('fetchOpenPrVersions', () => {
     }
   });
 
+  it('knows its own PR by its head commit when the branch name differs or HEAD is detached', () => {
+    const sha = 'c'.repeat(40);
+    const gh = answer(
+      [{ number: 9, head: { ref: 'step/mine', sha, repo: { full_name: 'o/r' } } }],
+      { '9': files([mig('20261218000000')]) },
+    );
+    expect(fetchOpenPrVersions(gh, 'o/r', 'HEAD', sha).versions).toEqual([]);
+    expect(fetchOpenPrVersions(gh, 'o/r', 'HEAD', 'd'.repeat(40)).versions).toEqual([
+      '20261218000000',
+    ]);
+  });
+
   it('ignores a fork pull request, whose files are untrusted, and says so', () => {
     const gh = answer([pull(2, 'x', 'someone/cousj'), pull(3, 'y')], {
       '2': files([mig('20991231000000')]),
@@ -241,6 +255,11 @@ describe('fetchOpenPrVersions', () => {
 });
 
 describe('repoFromRemote', () => {
+  it('reads only github.com, not a host that merely contains the name', () => {
+    expect(repoFromRemote('https://notgithub.com/a/b')).toBeNull();
+    expect(repoFromRemote('https://github.com.evil.test/a/b')).toBeNull();
+  });
+
   it('reads owner/name from the usual remote forms', () => {
     expect(repoFromRemote('https://github.com/christoyaz/cousj')).toBe('christoyaz/cousj');
     expect(repoFromRemote('https://github.com/christoyaz/cousj.git\n')).toBe('christoyaz/cousj');
@@ -256,9 +275,12 @@ describe('repoFromRemote', () => {
 function fake(options: {
   base?: string[];
   disk?: string[];
+  branch?: string;
   ghFails?: boolean;
   failMvAt?: number;
   openFile?: string;
+  openRef?: string;
+  openSha?: string;
   tracked?: boolean;
 }): {
   deps: Deps;
@@ -279,7 +301,11 @@ function fake(options: {
       if (args[0] === 'ls-tree') {
         return base.map((name) => `${name}\0`).join('');
       }
-      if (args[0] === 'rev-parse') return 'step/mine\n';
+      if (args[0] === 'rev-parse') {
+        return args.includes('--abbrev-ref')
+          ? `${options.branch ?? 'step/mine'}\n`
+          : `${OWN_SHA}\n`;
+      }
       if (args[0] === 'remote') return 'https://github.com/christoyaz/cousj\n';
       if (args[0] === 'ls-files') {
         if (options.tracked === false) throw new Error('untracked');
@@ -298,7 +324,14 @@ function fake(options: {
       const url = args.find((arg) => arg.startsWith('repos/')) ?? '';
       if (url.includes('/pulls?'))
         return JSON.stringify([
-          { number: 7, head: { ref: 'step/other', repo: { full_name: 'christoyaz/cousj' } } },
+          {
+            number: 7,
+            head: {
+              ref: options.openRef ?? 'step/other',
+              sha: options.openSha ?? OTHER_SHA,
+              repo: { full_name: 'christoyaz/cousj' },
+            },
+          },
         ]);
       return JSON.stringify([
         { filename: options.openFile ?? mig('20261218000000', 'b41_x'), status: 'added' },
@@ -333,6 +366,27 @@ describe('run', () => {
     expect(run([], f.deps)).toBe(0);
     expect(f.moved).toEqual([['mv', '--', mig('20261217090000'), mig('20261217100001')]]);
     expect(f.out.join('\n')).toContain('open pull requests were not checked');
+  });
+
+  it('does not count its own pushed PR under another branch name as an open PR', () => {
+    const f = fake({
+      branch: 'HEAD',
+      openRef: 'step/mine',
+      openSha: OWN_SHA,
+      openFile: mig('20261218000000', 'b40_reports'),
+      disk: diskNames([mig('20261218000000', 'b40_reports')]),
+    });
+    expect(run([], f.deps)).toBe(0);
+    expect(f.moved).toEqual([]);
+  });
+
+  it('goes on with main only when the remote is not a GitHub one, and says so', () => {
+    const f = fake({ disk: diskNames([mig('20261217090000')]) });
+    const git = f.deps.git;
+    f.deps.git = (args) => (args[0] === 'remote' ? 'https://example.com/a/b\n' : git(args));
+    expect(run([], f.deps)).toBe(0);
+    expect(f.calls.some((call) => call.startsWith('gh '))).toBe(false);
+    expect(f.out.join('\n')).toContain('open pull requests were not checked (no GitHub remote)');
   });
 
   it('skips gh with --no-gh', () => {
