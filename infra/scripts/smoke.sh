@@ -75,7 +75,7 @@ else
 fi
 
 settings="$(request "api.$domain" /auth/v1/settings -H "apikey: $key" | sed '1,/^\r*$/d')"
-if python3 -c '
+if python3 -I -c '
 import json, sys
 s = json.loads(sys.stdin.read())
 ext = s["external"]

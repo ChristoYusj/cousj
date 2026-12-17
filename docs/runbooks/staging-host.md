@@ -86,6 +86,15 @@ fail2ban chrony unattended-upgrades`, then Docker Engine and the Compose plugin 
     a later one. A commit from before this change (no `lib/host-install.sh`) can no longer be deployed. If a bad
     `deploy.sh` ever blocks every deploy, run `sudo rm /opt/cousj/bin` (it is only a link) and repeat step 8 from a
     good commit.
+14. **The console build.** The host has no Node, so the deploy-staging job builds the console and sends it over the
+    same deploy key: `ssh deploy@<host> "console <sha>" < console.tar` (the tar of `apps/console/dist`; the forced
+    command of step 9 passes the words to `deploy.sh`, so the key and the sudoers line stay as they are). `deploy.sh
+console <sha>` refuses a commit that is not on main, an archive over 50 MB, one that is not a plain tar, one with
+    a link, a device, an absolute or `..` name, a name with anything but letters, digits and `._@+=,-`, or no
+    `index.html`; it unpacks into a fresh folder and replaces the contents of `/opt/cousj/data/console` (the folder
+    Caddy serves; the folder itself is never renamed) after saving them in `/opt/cousj/console-previous`.
+    `ssh deploy@<host> console-rollback` swaps the two back (again to go forward). The host's `config.js` is kept
+    over the build's stub. The subcommand exists from the _next_ deploy after the commit that adds it (step 13).
 
 ## Verification
 

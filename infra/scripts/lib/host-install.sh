@@ -136,7 +136,7 @@ host_install() {
   if [[ -L "$HOST_BIN" ]]; then
     host_point "$HOST_BIN" "$HOST_BIN_NEW"
   elif [[ -d "$HOST_BIN" ]]; then
-    # The first copy was made by hand (runbook step 5): it becomes the first folder kept for a rollback.
+    # The first copy was made by hand (runbook step 8): it becomes the first folder kept for a rollback.
     rm -rf "$HOST_BIN_RELEASES/initial"
     ln -sfn "$HOST_BIN_NEW" "$HOST_BIN.next"
     mv "$HOST_BIN" "$HOST_BIN_RELEASES/initial"

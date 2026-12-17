@@ -5,6 +5,9 @@
 #   command="sudo -n /opt/cousj/bin/deploy.sh \"$SSH_ORIGINAL_COMMAND\"",no-port-forwarding,no-agent-forwarding,no-X11-forwarding,no-pty
 #   (sudoers: deploy ALL=(root) NOPASSWD: /opt/cousj/bin/deploy.sh; docs/runbooks/staging-host.md)
 # so the request arrives as one argument, "deploy <40-hex sha>". An administrator may run `deploy.sh <sha>`.
+# Two more requests use the same key and the same line (B18c): "console <40-hex sha>" reads the built console as a
+# plain tar archive on its standard input and puts it in the folder Caddy serves; "console-rollback" puts the
+# previous console back (see install_console below).
 #
 # Steps: fetch the commit and refuse it unless it is on main → preflight.sh → check its host files → a pre-deploy dump → the
 # database (Keycloak's own database and role, the migrations, the settings, the Vault entries, the Realtime
@@ -29,8 +32,16 @@ KEEP_DUMPS=5
 
 request="${SSH_ORIGINAL_COMMAND:-${1:-}}"
 [[ "$request" =~ ^[0-9a-f]{40}$ ]] && request="deploy $request"
-[[ "$request" =~ ^deploy\ ([0-9a-f]{40})$ ]] || die 'usage: deploy.sh <40-character commit sha>'
-sha="${BASH_REMATCH[1]}"
+mode=''
+sha=''
+if [[ "$request" =~ ^(deploy|console)\ ([0-9a-f]{40})$ ]]; then
+  mode="${BASH_REMATCH[1]}"
+  sha="${BASH_REMATCH[2]}"
+elif [[ "$request" == console-rollback ]]; then
+  mode=console-rollback
+else
+  die 'usage: deploy.sh <40-character commit sha> (or "console <sha>" with the build on standard input, or "console-rollback")'
+fi
 
 exec 9>"$COUSJ_ROOT/deploy.lock"
 flock -n 9 || die 'another deploy is running'
@@ -42,6 +53,106 @@ app_env="$(env_get APP_ENV)"
 [[ "$app_env" == staging || "$app_env" == production ]] || die 'APP_ENV must be staging or production'
 # The single-name layout of the PC host (01 §7.1, option c) is not built (Caddyfile.tmpl, ADR 0017).
 [[ "$(env_get PUBLIC_HOST_MODE)" == subdomains ]] || die 'PUBLIC_HOST_MODE must be subdomains'
+
+# --- The console build (B18c): the host has no Node, so the deploy-staging job builds the console and sends it here ---
+# "console <sha>" reads a plain tar archive on standard input (the job runs `tar -C apps/console/dist -cf - .`)
+# and puts it in $COUSJ_DATA_DIR/console, the folder Caddy serves read-only (infra/caddy/sites/console.caddy).
+# The archive comes from a job that holds the deploy key, which can already deploy any commit of main, so no new
+# principal is trusted; the checks below are for a mistake or a hostile archive, and every one runs before the
+# live folder is touched:
+#   - the commit is on main (fetch_release, as for a deploy);
+#   - at most COUSJ_CONSOLE_MAX_BYTES (50 MB) are read, and the file is a plain tar (the "ustar" magic), not
+#     gzip or another format that could unpack to far more;
+#   - every member is a regular file or a folder with a name of plain characters (no space, quote, newline, `..`
+#     or `.` component, never absolute), at most COUSJ_CONSOLE_MAX_FILES members and COUSJ_CONSOLE_MAX_UNPACKED
+#     bytes in total; links, devices and pipes are refused; and index.html must be there;
+#   - it is unpacked as root into a fresh folder with --no-same-owner --no-same-permissions, and the result is
+#     checked again for anything that is neither a file nor a folder.
+# Then the live folder's contents are copied to $COUSJ_ROOT/console-previous and replaced. Caddy mounts the
+# folder itself, so the folder is never renamed (a rename would leave Caddy on the old inode): its contents change
+# in place, and a failed copy puts the saved contents back. The host's own config.js (write_console_config, #494)
+# stays over the build's stub, so the order of a deploy and a console install does not matter.
+CONSOLE_MAX_BYTES="${COUSJ_CONSOLE_MAX_BYTES:-52428800}"
+CONSOLE_MAX_UNPACKED="${COUSJ_CONSOLE_MAX_UNPACKED:-209715200}"
+CONSOLE_MAX_FILES="${COUSJ_CONSOLE_MAX_FILES:-5000}"
+
+# console_scan TARFILE: refuses the archive unless every member is safe (see above).
+console_scan() {
+  local tarfile="$1" size count=0 total=0 listing mode bytes name part parts
+  size="$(wc -c <"$tarfile")"
+  ((size > 0)) || die 'the console archive is empty'
+  ((size <= CONSOLE_MAX_BYTES)) || die "the console archive is over $CONSOLE_MAX_BYTES bytes"
+  [[ "$(head -c 262 "$tarfile" | tail -c 5)" == ustar ]] || die 'the console archive is not a plain tar file'
+  listing="$(tar -tvf "$tarfile" --quoting-style=escape)" || die 'the console archive could not be read'
+  while read -r mode _ bytes _ _ name; do
+    [[ "$mode" =~ ^[-d] ]] || die "the console archive holds a member that is not a file or a folder: ${name:-?}"
+    [[ "$bytes" =~ ^[0-9]+$ ]] || die 'the console archive listing is not readable'
+    count=$((count + 1))
+    ((count <= CONSOLE_MAX_FILES)) || die "the console archive holds more than $CONSOLE_MAX_FILES members"
+    total=$((total + bytes))
+    ((total <= CONSOLE_MAX_UNPACKED)) || die "the console archive unpacks to more than $CONSOLE_MAX_UNPACKED bytes"
+    [[ "$name" == ./ ]] && continue
+    name="${name#./}"
+    [[ "$name" =~ ^[A-Za-z0-9._@+=,-]+(/[A-Za-z0-9._@+=,-]+)*/?$ ]] ||
+      die "the console archive holds a name that is not plain: $name"
+    IFS=/ read -ra parts <<<"$name"
+    for part in "${parts[@]}"; do
+      [[ "$part" != . && "$part" != .. ]] || die "the console archive holds a . or .. name: $name"
+    done
+  done <<<"$listing"
+  ((count > 0)) || die 'the console archive is empty'
+}
+
+# console_swap SOURCE: the live folder's contents go to console-previous, SOURCE's contents take their place.
+console_swap() {
+  local src="$1" live="$data_dir/console" prev="$COUSJ_ROOT/console-previous"
+  mkdir -p "$live"
+  rm -rf "$prev.new"
+  mkdir -p "$prev.new"
+  cp -a "$live/." "$prev.new/" || die 'the live console could not be saved: nothing was changed'
+  if [[ -f "$live/config.js" && -f "$src/config.js" ]]; then cp -f "$live/config.js" "$src/config.js"; fi
+  if ! { find "$live" -mindepth 1 -delete && cp -a "$src/." "$live/"; }; then
+    find "$live" -mindepth 1 -delete || true
+    cp -a "$prev.new/." "$live/" || log 'the previous console could not be put back: install it again'
+    rm -rf "$prev.new"
+    die 'the console could not be installed; the previous one is back'
+  fi
+  rm -rf "$prev"
+  mv -T "$prev.new" "$prev"
+}
+
+install_console() {
+  local incoming="$COUSJ_ROOT/console-incoming" tarfile="$COUSJ_ROOT/console-incoming.tar"
+  rm -rf "$incoming" "$tarfile"
+  # One byte more than the cap is enough to see it is over; the rest of the input is never read.
+  (umask 077 && head -c $((CONSOLE_MAX_BYTES + 1)) >"$tarfile") || die 'the console archive could not be read'
+  console_scan "$tarfile"
+  mkdir -m 700 "$incoming"
+  tar -xf "$tarfile" -C "$incoming" --no-same-owner --no-same-permissions || {
+    rm -rf "$incoming" "$tarfile"
+    die 'the console archive could not be unpacked'
+  }
+  rm -f "$tarfile"
+  if [[ -n "$(find "$incoming" ! -type f ! -type d -print -quit)" ]]; then
+    rm -rf "$incoming"
+    die 'the unpacked console holds something that is not a file or a folder'
+  fi
+  [[ -f "$incoming/index.html" ]] || {
+    rm -rf "$incoming"
+    die 'the console archive has no index.html'
+  }
+  chmod -R u+rwX,go+rX,go-w "$incoming"
+  console_swap "$incoming"
+  rm -rf "$incoming"
+  log "console of $sha installed"
+}
+
+rollback_console() {
+  local prev="$COUSJ_ROOT/console-previous"
+  [[ -f "$prev/index.html" ]] || die 'no earlier console to go back to'
+  console_swap "$prev"
+  log 'the previous console is back (a second console-rollback goes forward again)'
+}
 
 # --- 1. The release: only a commit of main, fetched by its full sha over HTTPS (the repository is public) ---
 fetch_release() {
@@ -59,6 +170,22 @@ fetch_release() {
   fi
   printf '%s' "$dir"
 }
+
+case "$mode" in
+  console | console-rollback)
+    data_dir="$(env_get COUSJ_DATA_DIR)"
+    [[ "$data_dir" == /* ]] || die 'COUSJ_DATA_DIR must be an absolute path'
+    ;;&
+  console)
+    fetch_release >/dev/null
+    install_console
+    exit 0
+    ;;
+  console-rollback)
+    rollback_console
+    exit 0
+    ;;
+esac
 
 release="$(fetch_release)"
 # Compose's !override and !reset merge tags (docker-compose.cousj.yml) need Compose 2.24.4 or later: an
@@ -272,7 +399,7 @@ tenant_users="$(env_get REALTIME_TENANT_MAX_CONCURRENT_USERS)"
 [[ -z "$tenant_users" || "$tenant_users" =~ ^[0-9]{1,6}$ ]] || die 'REALTIME_TENANT_MAX_CONCURRENT_USERS must be a number'
 tenant_env=staging
 [[ "$app_env" == production ]] && tenant_env=production-pilot
-mapfile -t limits < <(python3 - "$release/infra/realtime/tenant.json" "$tenant_env" <<'PY'
+mapfile -t limits < <(python3 -I - "$release/infra/realtime/tenant.json" "$tenant_env" <<'PY'
 import json, sys
 tenant = json.load(open(sys.argv[1]))["environments"][sys.argv[2]]["tenant"]
 for key in ("max_concurrent_users", "max_events_per_second", "max_joins_per_second",
