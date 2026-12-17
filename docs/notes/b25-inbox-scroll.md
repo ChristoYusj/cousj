@@ -7,7 +7,7 @@ B25: the inbox keeps its scroll place over M68 (M43).
 ### Fixed
 
 - B25 (M43): a row that leads nowhere valid shows M68 over the rows instead of in their place, so Back returns to
-  the list where it was, with its scroll place and the older pages already loaded.
+  the list where it was, with its scroll place.
 
 ## AI-USAGE
 

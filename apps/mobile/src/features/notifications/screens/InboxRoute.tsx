@@ -4,7 +4,7 @@
 // sends it once the page has answered, or when the inbox closes first. A tapped row's notificationRoute answer
 // (05 §11) is navigated to; a row that leads to the inbox itself (a type the app does not know) leaves it as
 // it is; a row that leads nowhere valid shows M68 under the bar, over the rows (kept mounted: their scroll place
-// and loaded pages stay), whose Back (and Android's) returns to them. A failed read
+// stays), whose Back (and Android's) returns to them. A failed read
 // is the error state with Try again and Get help (M67). Older pages load as the list nears its end (loadOlder);
 // a failed one shows under the rows with Try again (lane review, 15 Dec 2026). Not yet: the campus codes of the rows' second line (no campus read
 // exists yet: the line is left out, as for a campus not in the list), and the sheets M32 and M40 a route
@@ -151,8 +151,8 @@ export function InboxRoute() {
           {t('notifications.title')}
         </AppText>
       </View>
-      {/* The rows stay mounted under M68, so Back finds the list, and the pages loaded so far, where they were
-          (05 M43); M68 covers them and hides them from a screen reader. */}
+      {/* The rows stay mounted under M68, so Back finds the list, with its scroll place
+          (05 M43). M68 covers them and hides them from a screen reader. */}
       <View style={{ flex: 1 }}>
         <View
           style={{ flex: 1 }}
