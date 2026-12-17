@@ -62,9 +62,13 @@ function row(stop: TripStop, n: number | null): DayStop {
   };
 }
 
-/** A seat that still needs the driver at its pickup: not reached yet, or the passenger says the driver missed it. */
+/**
+ * A seat that still needs the driver at its pickup: waiting (« I'm here » comes first, « Absent » follows from the
+ * pickup + 5 min, DL-1, so a reached seat stays until it boards or is marked absent), or the passenger says the
+ * driver missed it.
+ */
 const needsDriver = (seat: DriverTripSeat): boolean =>
-  (seat.status === 'confirmed' && seat.atPickupAt === null) || seat.status === 'driver_no_show';
+  seat.status === 'confirmed' || seat.status === 'driver_no_show';
 
 export function driverDay(trip: DriverTrip, now: Date): DriverDay {
   const ordered = [...trip.stops].sort((a, b) => a.seq - b.seq);
@@ -74,25 +78,16 @@ export function driverDay(trip: DriverTrip, now: Date): DriverDay {
     .map((s) => ({ stop: s, row: row(s, s.kind === 'pickup' ? (pickups += 1) : null) }))
     .filter(({ stop }) => stop.status === 'pending');
   // No call marks a pickup stop done before the arrival, so progress comes from the seats: a stop is left behind
-  // once none of its seats needs the driver (reached, on board, absent, cancelled). With no seat data (an older
+  // once none of its seats needs the driver (on board, absent, cancelled). With no seat data (an older
   // server) the stop's own status is all there is.
   const seatsAt = (seq: number) => trip.seats.filter((s) => s.pickupSeq === seq);
   const waiting = (seq: number) => seatsAt(seq).find(needsDriver);
   const actionable = people.filter(
     ({ stop }) => stop.kind !== 'pickup' || seatsAt(stop.seq).length === 0 || waiting(stop.seq),
   );
-  // When everyone has been reached the last stop stays, with « I'm here » shown as sent.
-  const reached = people.filter(
-    ({ stop }) => stop.kind === 'pickup' && seatsAt(stop.seq).some((s) => s.status === 'confirmed'),
-  );
-  const first = actionable[0] ?? reached[reached.length - 1];
+  const first = actionable[0];
   const seat =
-    first === undefined
-      ? undefined
-      : first.stop.kind !== 'pickup'
-        ? undefined
-        : (waiting(first.stop.seq) ??
-          seatsAt(first.stop.seq).find((s) => s.status === 'confirmed'));
+    first === undefined || first.stop.kind !== 'pickup' ? undefined : waiting(first.stop.seq);
   const campusStop = ordered.find((s) =>
     trip.direction === 'to_campus' ? s.kind === 'destination' : s.kind === 'origin',
   );
@@ -111,12 +106,7 @@ export function driverDay(trip: DriverTrip, now: Date): DriverDay {
               : seat.atPickupAt !== null
                 ? 'done'
                 : button(seat.hereOpensAt),
-          absent:
-            seat === undefined || !(needsDriver(seat) || seat.status === 'confirmed')
-              ? 'none'
-              : seat.atPickupAt !== null
-                ? 'none'
-                : button(seat.absentOpensAt),
+          absent: seat === undefined ? 'none' : button(seat.absentOpensAt),
           absentOpensAt: seat === undefined ? null : new Date(seat.absentOpensAt),
         };
   const live = trip.seats.some((s) => LIVE.has(s.status));

@@ -130,18 +130,13 @@ describe('driverDay: the two buttons of the next stop', () => {
     expect(driverDay(trip(), at('07:50')).next?.absent).toBe('ready');
   });
 
-  it("« I'm here » signalled: the peek moves on to the next passenger still waiting", () => {
+  it("« I'm here » signalled: the stop stays next, « Absent » still follows its time (DL-1)", () => {
     const signalled = trip({ seats: [seat(1, { atPickupAt: T('07:31') }), seat(2)] });
-    // No RPC marks a pickup stop done before arrival, so progress is read from the seats.
-    const moved = driverDay(signalled, at('07:35'));
-    expect(moved.next?.stop.n).toBe(2);
-    expect(moved.next?.bookingId).toBe(seat(2).bookingId);
-    expect(moved.later).toEqual([]);
-    // Everyone reached: the last stop stays, with « I'm here » shown as sent.
-    const all = trip({
-      seats: [seat(1, { atPickupAt: T('07:31') }), seat(2, { atPickupAt: T('07:50') })],
-    });
-    expect(driverDay(all, at('07:55')).next).toMatchObject({ here: 'done', stop: { n: 2 } });
+    const early = driverDay(signalled, at('07:35'));
+    expect(early.next).toMatchObject({ here: 'done', absent: 'waiting', stop: { n: 1 } });
+    expect(early.later.map((s) => s.n)).toEqual([2]);
+    // Five minutes after the pickup the passenger has not boarded: « Absent » opens on the same stop.
+    expect(driverDay(signalled, at('07:51')).next).toMatchObject({ here: 'done', absent: 'ready' });
   });
 
   it('a seat no longer waiting is passed over, with its stop', () => {
