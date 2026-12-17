@@ -207,6 +207,30 @@ describe('env-assemble.sh', () => {
     expect(preflight.status).toBe(0);
   });
 
+  it('writes the strict subset of env_lint, with JSON and spaces in single quotes, so nothing is wrapped by hand', () => {
+    const run = assemble();
+    expect(run.status, run.out).toBe(0);
+    const lint = spawnSync(
+      'bash',
+      ['-c', `. "${join(repoRoot, 'infra/scripts/lib/common.sh')}"; env_lint`],
+      {
+        encoding: 'utf8',
+        env: { ...process.env, COUSJ_ROOT: run.home, COUSJ_ENV_FILE: run.envFile },
+      },
+    );
+    expect(`${lint.stdout}${lint.stderr}`).toBe('');
+    expect(lint.status).toBe(0);
+    const file = parse(run.envFile);
+    for (const name of ['JWT_KEYS', 'JWT_JWKS', 'SMTP_SENDER_NAME']) {
+      expect(file.get(name), name).toMatch(/^'[^']+'$/);
+    }
+    const jwks: unknown = JSON.parse((file.get('JWT_JWKS') ?? '').slice(1, -1));
+    expect(jwks).toHaveProperty('keys');
+    expect(JSON.parse((file.get('JWT_KEYS') ?? '').slice(1, -1))).toBeInstanceOf(Array);
+    // A bare value stays bare.
+    expect(file.get('APP_ENV')).toBe('staging');
+  });
+
   it('prints no value, only names and counts', () => {
     const run = assemble();
     expect(run.status, run.out).toBe(0);

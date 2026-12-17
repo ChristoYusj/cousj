@@ -1274,6 +1274,7 @@ These moderation and role RPCs are specified in full by section 06 §10; the nam
 |---|---|---|
 | `svc.get_trip_for_quote`, `svc.store_route_quote`, `svc.apply_route_recompute` | `trip-quote` | §4.3 |
 | `svc.outbox_claim(batch int)`, `svc.outbox_mark(results jsonb)`, `svc.push_receipts_due()`, `svc.prune_push_token(token)` | `notify-dispatch`, `push-receipts` | §3.20 |
+| `svc.ops_health(p_now)` (*added Tue 15 Dec 2026, B16a*) | `ops-health` | 01 §14.5: counts and times only (outbox lag, dead push rows of 24 h, each pg_cron job's schedule, last success in `job_runs` and failures of 24 h); the function decides what is stale |
 | `svc.attach_topup_ref`, `svc.apply_wallet_event`, `svc.attach_withdrawal_ref` | the wallet Edge Functions | §4.11 (`svc.statement_rows` is go-live only, with reconciliation) |
 | `svc.export_account(uid)`, `svc.delete_account(uid)` | the privacy Edge Functions | §4.10 |
 

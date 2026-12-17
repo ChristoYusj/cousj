@@ -142,6 +142,20 @@ for name in "${KEY_NAMES[@]}"; do
   generated[$name]="$value"
 done
 
+# emit NAME VALUE: one line in the strict subset of env_lint (lib/common.sh): a bare value when it has no space, #, $,
+# quote or backslash; otherwise in single quotes (the JSON of JWT_KEYS and JWT_JWKS, a name with spaces); a value that
+# no form can hold is a fault here, never written. Prints the line only; the caller owns where it goes.
+emit() {
+  local name="$1" value="$2" LC_ALL=C
+  if [[ "$value" =~ ^[[:graph:]]*$ && "$value" != *[\#\$\"\'\\]* ]]; then
+    printf '%s=%s\n' "$name" "$value"
+  elif [[ "$value" =~ ^[[:print:]]*$ && "$value" != *\'* && "$value" != *\\* ]]; then
+    printf "%s='%s'\n" "$name" "$value"
+  else
+    die "$name has a value the environment file cannot hold (env_lint)"
+  fi
+}
+
 # The file: .env.example's order, the new one beside the target, then moved into place without overwriting.
 tmp_out="$(mktemp "$ENV_FILE.XXXXXX")"
 {
@@ -149,9 +163,9 @@ tmp_out="$(mktemp "$ENV_FILE.XXXXXX")"
     "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
   for name in "${names[@]}"; do
     if [[ -n "${generated[$name]+set}" ]]; then
-      printf '%s=%s\n' "$name" "${generated[$name]}"
+      emit "$name" "${generated[$name]}"
     elif [[ -n "${plain[$name]+set}" ]]; then
-      printf '%s=%s\n' "$name" "${plain[$name]}"
+      emit "$name" "${plain[$name]}"
     else
       printf '%s=\n' "$name"
     fi

@@ -8,7 +8,11 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
+  readlinkSync,
+  rmSync,
+  symlinkSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -101,10 +105,11 @@ interface Host {
   ) => { status: number | null; out: string };
 }
 
-/** A scratch host: COUSJ_ROOT with an environment file, and a bin folder of stub commands first on PATH. */
+/** A scratch host: COUSJ_ROOT with an environment file, and a stubs folder of stub commands first on PATH. */
 function host(values: Record<string, string>, stubs: Record<string, string> = {}): Host {
   const root = mkdtempSync(join(tmpdir(), 'cousj-host-'));
-  const bin = join(root, 'bin');
+  // The stub commands live beside, not in, the host's own bin folder that deploy.sh now swaps (B16b).
+  const bin = join(root, 'stubs');
   const log = join(root, 'calls.log');
   mkdirSync(bin);
   writeFileSync(
@@ -160,6 +165,254 @@ describe('lib/common.sh env_get: reads the file, never runs it', () => {
     });
     expect(result.stdout).toBe('last|two words|three|$(touch pwned)||');
     expect(existsSync(join(h.root, 'pwned'))).toBe(false);
+  });
+});
+
+/** Runs lib/common.sh's env_lint on a file with exactly this content (raw, so CR, tabs and odd lines are kept). */
+function lint(
+  content: string,
+  env: Record<string, string> = {},
+): { status: number | null; out: string } {
+  const h = host({});
+  writeFileSync(join(h.root, '.env'), content);
+  const script = join(h.root, 'lint.sh');
+  writeFileSync(script, `. "${join(SCRIPTS, 'lib/common.sh').split('\\').join('/')}"\nenv_lint\n`);
+  const result = spawnSync(bash(), [script], {
+    encoding: 'utf8',
+    cwd: h.root,
+    env: { ...process.env, COUSJ_ROOT: h.root, ...env },
+  });
+  return { status: result.status, out: `${result.stdout}${result.stderr}` };
+}
+
+// A fictitious JWKS shaped like the output of upstream's utils/add-new-auth-keys.sh (JSON.stringify, no spaces).
+const JWKS =
+  '{"keys":[{"kty":"EC","kid":"00000000-0000-4000-8000-000000000002","use":"sig","key_ops":["verify"],"alg":"ES256","ext":true,"crv":"P-256","x":"fictitious_x-0123456789abcdefghijklmnopqrstuvwxy","y":"fictitious_y-0123456789abcdefghijklmnopqrstuvwxy"},{"kty":"oct","k":"ZmljdGl0aW91cy1vY3Qta2V5LTAxMjM0NTY3ODk","alg":"HS256"}]}';
+// Built at run time (a literal of this shape is a secret to gitleaks): header.payload.signature, all fictitious.
+const HEX = '0123456789abcdef';
+const b64url = (text: string): string => Buffer.from(text).toString('base64url');
+const JWT = [
+  b64url('{"alg":"ES256","typ":"JWT"}'),
+  b64url('{"role":"anon"}'),
+  'fictitious-signature_0123456789',
+].join('.');
+
+describe('lib/common.sh env_lint: one strict subset that preflight and Compose read the same way (B16a)', () => {
+  it.each([
+    [
+      'a blank line, a full-line comment, plain values, and both quote forms',
+      'A=one\n\n# a comment\nB="two words"\nC=\'three four\'\nD=\nE=""\nF=\'\'\n',
+    ],
+    ['a last line with no line end', 'A=one\nB=two'],
+    [
+      'base64 with + / = and a JWT with dots and dashes',
+      `A=ab+cd/ef==\nB=${JWT}\nC=sb_publishable_AbCdEfGhIjKlMnOpQrStUv_AbCdEfGh\n`,
+    ],
+    [
+      'the JWKS JSON, single-quoted as the runbook tells',
+      `JWT_JWKS='${JWKS}'\nJWT_KEYS='[${JWKS}]'\n`,
+    ],
+    ['an empty file', ''],
+  ])('accepts %s', (_what, content) => {
+    expect(lint(content)).toEqual({ status: 0, out: '' });
+  });
+
+  it('accepts infra/compose/.env.example as it ships, and a file of every value gen-secrets.sh prints', () => {
+    expect(lint(read('infra/compose/.env.example')).status).toBe(0);
+    const secrets = [
+      `POSTGRES_PASSWORD=${HEX.repeat(3)}`,
+      'SECRET_KEY_BASE=AbCdEfGhIjKlMnOpQrStUvWxYz0123456789AbCdEfGhIjKlMnOpQrStUvWxYz01',
+      'PG_META_CRYPTO_KEY=AbCdEfGhIjKlMnOpQrStUvWxYz012345',
+      `KEYCLOAK_SECRET=${HEX.repeat(4)}`,
+      'LOGFLARE_PUBLIC_ACCESS_TOKEN=fictitiousBase64+/Value0123456789abcdefghij==',
+    ];
+    expect(lint(`${secrets.join('\n')}\n`).status).toBe(0);
+  });
+
+  // One case per pattern of #476's Round 2 proof (Compose and env_get read these differently), then the rest.
+  it.each([
+    ['a trailing comment', 'A=weak #c\n', 'line 1', 'A'],
+    ['a trailing space', 'A=weak \n', 'line 1', 'A'],
+    ['a trailing tab', 'A=weak\t\n', 'line 1', 'A'],
+    ['a quote closed on a later line', 'A="weak\nB=x"\n', 'line 1', 'A'],
+    ['a ${B:-x} default', 'A=${B:-x}\n', 'line 1', 'A'],
+    ['a $ inside double quotes', 'A="${B:-x}"\n', 'line 1', 'A'],
+    ['a $ alone', 'A=pa$$word\n', 'line 1', 'A'],
+    ['a duplicate name', 'A=one\nB=two\nA=three\n', 'line 3', 'A'],
+    ['an export prefix', 'export A=one\n', 'line 1', 'A'],
+    ['a CR line end', 'A=one\r\n', 'line 1', 'A'],
+    ['a space before the name', ' A=one\n', 'line 1', ''],
+    ['spaces around the equals sign', 'A = one\n', 'line 1', ''],
+    ['an indented comment', '  # note\n', 'line 1', ''],
+    ['a whitespace-only line', 'A=one\n \n', 'line 2', ''],
+    ['a backslash', 'A=on\\e\n', 'line 1', 'A'],
+    ['a quote in an unquoted value', 'A=on"e\n', 'line 1', 'A'],
+    ['an apostrophe in an unquoted value', "A=on'e\n", 'line 1', 'A'],
+    ['text after a closing quote', "A='one' two\n", 'line 1', 'A'],
+    ['a quote inside single quotes', "A='on'e'\n", 'line 1', 'A'],
+    ['a backtick inside double quotes', 'A="on`e"\n', 'line 1', 'A'],
+    ['a backslash inside double quotes', 'A="on\\e"\n', 'line 1', 'A'],
+    ['a hash inside an unquoted value', 'A=one#two\n', 'line 1', 'A'],
+    ['raw JSON, unquoted', 'JWT_JWKS={"keys":[]}\n', 'line 1', 'JWT_JWKS'],
+    ['a lower-case name', 'a=one\n', 'line 1', ''],
+    ['a colon form (NAME: value)', 'A: one\n', 'line 1', ''],
+    ['a backslash inside single quotes', "A='on\\e'\n", 'line 1', 'A'],
+    // Compose reads \' as an escaped quote, so this value would run on into the lines below it (hides B)
+    ['a single-quoted value ending in a backslash', "A='x\\'\nB=weak\n# '\n", 'line 1', 'A'],
+    ['a name with no equals sign', 'justaword\n', 'line 1', ''],
+    ['a non-ASCII value', 'A=caf\u00e9\n', 'line 1', 'A'],
+    ['a control character', 'A=on\u0001e\n', 'line 1', 'A'],
+  ])('refuses %s, naming the line number and the variable only', (_what, content, where, name) => {
+    const { status, out } = lint(content);
+    expect(status).toBe(1);
+    expect(out).toContain(where);
+    if (name) expect(out).toContain(name);
+    // never a value: every fixture's value text is absent from the message
+    for (const leaked of ['weak', 'three', 'pa$$word', 'justaword', 'one#two', 'keys']) {
+      expect(out).not.toContain(leaked);
+    }
+  });
+
+  it('refuses non-ASCII bytes whatever the locale of the caller (C.UTF-8 is the usual one on Ubuntu)', () => {
+    for (const content of [
+      'A=caf\u00e9\n',
+      "A='caf\u00e9'\n",
+      'A="caf\u00e9"\n',
+      "A='on\u0001e'\n",
+    ]) {
+      expect(lint(content, { LC_ALL: 'C.UTF-8' }).status).toBe(1);
+    }
+  });
+
+  it('refuses a directory in place of the file', () => {
+    const h = host({});
+    const script = join(h.root, 'dir.sh');
+    writeFileSync(
+      script,
+      `. "${join(SCRIPTS, 'lib/common.sh').split('\\').join('/')}"\nenv_lint\n`,
+    );
+    mkdirSync(join(h.root, 'adir'));
+    const result = spawnSync(bash(), [script], {
+      encoding: 'utf8',
+      env: { ...process.env, COUSJ_ROOT: h.root, COUSJ_ENV_FILE: join(h.root, 'adir') },
+    });
+    expect(result.status).toBe(1);
+  });
+
+  it('refuses a NUL byte, and says every bad line at once', () => {
+    expect(lint('A=one\0two\n').status).toBe(1);
+    const { status, out } = lint('A=x #c\nB=ok\nC=$D\n');
+    expect(status).toBe(1);
+    expect(out).toContain('line 1');
+    expect(out).toContain('line 3');
+    expect(out).not.toContain('line 2');
+  });
+
+  it('tells the student to single-quote a value that needs a quote or a brace', () => {
+    expect(lint('JWT_KEYS=[{"kty":"EC"}]\n').out).toContain('single quotes');
+  });
+
+  it('agrees with docker compose on every value of an accepted file (when Docker Compose is installed)', () => {
+    const compose = spawnSync('docker', ['compose', 'version', '--short'], { encoding: 'utf8' });
+    if (compose.status !== 0) {
+      // No Docker here: the PR says so. CI's runners have it.
+      return;
+    }
+    const values: Record<string, string> = {
+      PLAIN: 'ab+cd/ef==',
+      JWT: JWT,
+      DOUBLE: 'two words',
+      SINGLE: 'three four',
+      JSON_VALUE: JWKS,
+      EMPTY: '',
+      SINGLE_EMPTY: '',
+    };
+    const content = [
+      '# a comment',
+      '',
+      'PLAIN=ab+cd/ef==',
+      `JWT=${JWT}`,
+      'DOUBLE="two words"',
+      "SINGLE='three four'",
+      `JSON_VALUE='${JWKS}'`,
+      'EMPTY=',
+      "SINGLE_EMPTY=''",
+      '',
+    ].join('\n');
+    expect(lint(content).status).toBe(0);
+    const h = host({});
+    writeFileSync(join(h.root, '.env'), content);
+    writeFileSync(
+      join(h.root, 'compose.yml'),
+      `services:\n  x:\n    image: scratch\n    environment:\n${Object.keys(values)
+        .map((name) => `      ${name}: "\${${name}-}"`)
+        .join('\n')}\n`,
+    );
+    const config = spawnSync(
+      'docker',
+      [
+        'compose',
+        '--env-file',
+        join(h.root, '.env'),
+        '-f',
+        join(h.root, 'compose.yml'),
+        'config',
+        '--format',
+        'json',
+      ],
+      { encoding: 'utf8' },
+    );
+    expect(config.status).toBe(0);
+    const seen = (
+      JSON.parse(config.stdout) as { services: { x: { environment: Record<string, string> } } }
+    ).services.x.environment;
+    const script = join(h.root, 'read.sh');
+    writeFileSync(
+      script,
+      `. "${join(SCRIPTS, 'lib/common.sh').split('\\').join('/')}"\nfor n in ${Object.keys(values).join(' ')}; do printf '%s\\0' "$(env_get $n)"; done\n`,
+    );
+    const mine = spawnSync(bash(), [script], {
+      encoding: 'utf8',
+      cwd: h.root,
+      env: { ...process.env, COUSJ_ROOT: h.root },
+    }).stdout.split('\0');
+    Object.keys(values).forEach((name, index) => {
+      expect(seen[name]).toBe(values[name]);
+      expect(mine[index]).toBe(values[name]);
+    });
+  });
+});
+
+describe('env_lint runs first in preflight.sh and deploy.sh', () => {
+  const weak = (name: string): Record<string, string> => ({ [name]: 'weak #c' });
+
+  it('preflight refuses a line Compose would read differently, before any of its own checks', () => {
+    const { status, out } = host(stagingEnv(weak('KEYCLOAK_SECRET'))).run('preflight.sh');
+    expect(status).toBe(1);
+    expect(out).toContain('KEYCLOAK_SECRET');
+    expect(out).toContain('line ');
+    expect(out).not.toContain('weak');
+    expect(out).not.toContain('preflight: OK');
+  });
+
+  it('preflight refuses a duplicate that would have hidden a weak first value from Compose', () => {
+    const h = host(stagingEnv());
+    const file = join(h.root, '.env');
+    writeFileSync(file, `${readFileSync(file, 'utf8')}\nPOSTGRES_PASSWORD=${SECRET}-again\n`);
+    const { status, out } = h.run('preflight.sh');
+    expect(status).toBe(1);
+    expect(out).toContain('POSTGRES_PASSWORD');
+  });
+
+  it('deploy.sh refuses the file before it reads APP_ENV, fetches or runs Docker', () => {
+    const h = host(stagingEnv(weak('APP_ENV')));
+    const sha = 'a'.repeat(40);
+    const { status, out } = h.run('deploy.sh', [sha], { COUSJ_REPO_URL: join(h.root, 'nowhere') });
+    expect(status).toBe(1);
+    expect(out).toContain('APP_ENV');
+    expect(out).toContain('line ');
+    expect(existsSync(h.log)).toBe(false);
+    expect(existsSync(join(h.root, 'repo.git'))).toBe(false);
   });
 });
 
@@ -231,7 +484,7 @@ describe('preflight.sh (01 §5.4.4)', () => {
         SITE_URL: 'http://localhost:3000',
         KEYCLOAK_ISSUER_URL: 'https://idp.example.test/realms/usj-dev',
         ENABLE_EMAIL_SIGNUP: 'true',
-        TRUSTED_PROXY_CIDRS: '10.0.0.0/8 0.0.0.0/0',
+        TRUSTED_PROXY_CIDRS: "'10.0.0.0/8 0.0.0.0/0'",
         PUBLIC_HOST_MODE: 'single',
         OPENAI_API_KEY: SECRET,
       }),
@@ -254,7 +507,7 @@ describe('preflight.sh (01 §5.4.4)', () => {
   it.each(['0.0.0.0/1', '::/1', '10.0.0.0/007', '10.0.0.0', 'anywhere', '2001:db8::/15'])(
     'refuses %s in TRUSTED_PROXY_CIDRS (only /8 or narrower, /16 for IPv6)',
     (cidr) => {
-      const { status, out } = host(stagingEnv({ TRUSTED_PROXY_CIDRS: `10.0.0.0/8 ${cidr}` })).run(
+      const { status, out } = host(stagingEnv({ TRUSTED_PROXY_CIDRS: `'10.0.0.0/8 ${cidr}'` })).run(
         'preflight.sh',
       );
       expect(status).toBe(1);
@@ -265,9 +518,9 @@ describe('preflight.sh (01 §5.4.4)', () => {
   it('refuses a psql-bound secret or the Keycloak role name with characters that could end their quotes', () => {
     const { status, out } = host(
       stagingEnv({
-        KC_DB_PASSWORD: "pa'ss word",
-        BAN_HASH_KEY: `${SECRET}\\x`,
-        KC_DB_USERNAME: 'Keycloak; drop',
+        KC_DB_PASSWORD: '"pa\'ss word"',
+        BAN_HASH_KEY: `'${SECRET};x'`,
+        KC_DB_USERNAME: "'Keycloak; drop'",
       }),
     ).run('preflight.sh');
     expect(status).toBe(1);
@@ -283,7 +536,7 @@ describe('preflight.sh (01 §5.4.4)', () => {
 
   it('accepts narrow proxy lists', () => {
     const { status } = host(
-      stagingEnv({ TRUSTED_PROXY_CIDRS: '10.0.0.0/8 192.168.1.10/32 2001:db8::/32' }),
+      stagingEnv({ TRUSTED_PROXY_CIDRS: "'10.0.0.0/8 192.168.1.10/32 2001:db8::/32'" }),
     ).run('preflight.sh');
     expect(status).toBe(0);
   });
@@ -350,50 +603,74 @@ describe('deploy.sh (01 §5.4.5, 09 §5.7)', () => {
   });
 });
 
-describe('deploy.sh: the whole run, with a stub Docker (01 §5.4.5)', { timeout: RUN_MS }, () => {
-  const gitEnv = {
-    ...process.env,
-    GIT_AUTHOR_NAME: 'Test',
-    GIT_AUTHOR_EMAIL: 'test@example.test',
-    GIT_COMMITTER_NAME: 'Test',
-    GIT_COMMITTER_EMAIL: 'test@example.test',
-  };
+const gitEnv = {
+  ...process.env,
+  GIT_AUTHOR_NAME: 'Test',
+  GIT_AUTHOR_EMAIL: 'test@example.test',
+  GIT_COMMITTER_NAME: 'Test',
+  GIT_COMMITTER_EMAIL: 'test@example.test',
+};
 
-  /** An origin repository whose main holds a release with stub preflight and smoke scripts. */
-  function origin(): { dir: string; commit: (marker: string) => string } {
-    const dir = mkdtempSync(join(tmpdir(), 'cousj-origin-'));
-    const git = (...args: string[]): string =>
-      spawnSync('git', ['-C', dir, ...args], { encoding: 'utf8', env: gitEnv }).stdout.trim();
-    git('init', '--quiet', '--initial-branch=main');
-    const files: Record<string, string> = {
-      'infra/scripts/preflight.sh': '#!/usr/bin/env bash\nexit 0\n',
-      // Fails when this release's commit is listed in $COUSJ_ROOT/smoke-fails.
-      'infra/scripts/smoke.sh':
-        '#!/usr/bin/env bash\nrelease="$(basename "$(cd "$(dirname "$0")/../.." && pwd)")"\n' +
-        'echo "smoke $release" >> "$COUSJ_ROOT/calls.log"\n' +
-        '! grep -qx "$release" "$COUSJ_ROOT/smoke-fails" 2>/dev/null\n',
-      'infra/compose/docker-compose.yml': 'name: cousj\n',
-      'infra/supabase-docker/volumes/functions/main/index.ts': '// router\n',
-      'infra/realtime/tenant.json': read('infra/realtime/tenant.json'),
-      'supabase/migrations/20261201000000_b16a_stub.sql': 'select 1;\n',
-    };
-    for (const [path, body] of Object.entries(files)) {
-      mkdirSync(join(dir, path, '..'), { recursive: true });
+/** A file of a fixture release: its text, or a symbolic link to a path. */
+type ReleaseFile = string | { symlink: string };
+
+/**
+ * An origin repository whose main holds a release with stub preflight and smoke scripts, and the host files
+ * every release carries (B16b: deploy.sh, lib/common.sh, lib/host-install.sh and dns-update.sh). `commit` adds
+ * or overrides files (a null removes one), writes the marker and commits.
+ */
+function origin(): {
+  dir: string;
+  commit: (marker: string, extra?: Record<string, ReleaseFile | null>) => string;
+} {
+  const dir = mkdtempSync(join(tmpdir(), 'cousj-origin-'));
+  const git = (...args: string[]): string =>
+    spawnSync('git', ['-C', dir, ...args], { encoding: 'utf8', env: gitEnv }).stdout.trim();
+  git('init', '--quiet', '--initial-branch=main');
+  const files: Record<string, string> = {
+    'infra/scripts/preflight.sh': '#!/usr/bin/env bash\nexit 0\n',
+    // Fails when this release's commit is listed in $COUSJ_ROOT/smoke-fails.
+    'infra/scripts/smoke.sh':
+      '#!/usr/bin/env bash\nrelease="$(basename "$(cd "$(dirname "$0")/../.." && pwd)")"\n' +
+      'echo "smoke $release" >> "$COUSJ_ROOT/calls.log"\n' +
+      '! grep -qx "$release" "$COUSJ_ROOT/smoke-fails" 2>/dev/null\n',
+    'infra/scripts/deploy.sh': '#!/usr/bin/env bash\n# stub deploy.sh\nexit 0\n',
+    'infra/scripts/lib/common.sh': '# stub common.sh\n',
+    'infra/scripts/lib/host-install.sh': '# stub host-install.sh\n',
+    'infra/scripts/dns-update.sh': '#!/usr/bin/env bash\nexit 0\n',
+    'infra/compose/docker-compose.yml': 'name: cousj\n',
+    'infra/supabase-docker/volumes/functions/main/index.ts': '// router\n',
+    'infra/realtime/tenant.json': read('infra/realtime/tenant.json'),
+    'supabase/migrations/20261201000000_b16a_stub.sql': 'select 1;\n',
+  };
+  const write = (path: string, body: ReleaseFile): void => {
+    mkdirSync(join(dir, path, '..'), { recursive: true });
+    rmSync(join(dir, path), { force: true });
+    if (typeof body === 'string') {
       writeFileSync(join(dir, path), body);
       if (path.endsWith('.sh')) chmodSync(join(dir, path), 0o755);
+    } else {
+      symlinkSync(body.symlink, join(dir, path));
     }
-    return {
-      dir,
-      commit: (marker) => {
-        mkdirSync(join(dir, 'supabase/functions/hello'), { recursive: true });
-        writeFileSync(join(dir, 'supabase/functions/hello/version.txt'), marker);
-        git('add', '-A');
-        git('commit', '--quiet', '-m', marker);
-        return git('rev-parse', 'HEAD');
-      },
-    };
-  }
+  };
+  for (const [path, body] of Object.entries(files)) write(path, body);
+  return {
+    dir,
+    commit: (marker, extra = {}) => {
+      for (const [path, body] of Object.entries(extra)) {
+        if (body === null) rmSync(join(dir, path), { force: true });
+        else write(path, body);
+      }
+      mkdirSync(join(dir, 'supabase/functions/hello'), { recursive: true });
+      writeFileSync(join(dir, 'supabase/functions/hello/version.txt'), marker);
+      git('add', '-A');
+      git('commit', '--quiet', '-m', marker);
+      return git('rev-parse', 'HEAD');
+    },
+  };
+}
 
+describe('deploy.sh: the whole run, with a stub Docker (01 §5.4.5)', { timeout: RUN_MS }, () => {
   /** A host whose stub Docker logs its arguments and its standard input, and fails on a listed pattern. */
   function deployHost(overrides: Record<string, string> = {}): Host {
     const root = mkdtempSync(join(tmpdir(), 'cousj-deploy-'));
@@ -533,13 +810,270 @@ describe('deploy.sh: the whole run, with a stub Docker (01 §5.4.5)', { timeout:
   it('refuses a secret that could end its quotes, before psql runs', () => {
     const repo = origin();
     const a = repo.commit('A');
-    const h = deployHost({ BAN_HASH_KEY: "abc'; drop table x; --" });
+    const h = deployHost({ BAN_HASH_KEY: '"abc\'; drop table x; --"' });
     const run = h.run('deploy.sh', [a], { COUSJ_REPO_URL: repo.dir });
     expect(run.status).toBe(1);
     expect(run.out).toContain('BAN_HASH_KEY must hold letters, digits and ._~+/=- only');
     expect(readFileSync(join(h.root, 'stdin.log'), 'utf8')).not.toContain('drop table');
   });
 });
+
+describe(
+  'deploy.sh: the host scripts and timers update themselves (01 §5.4.2, §6.3; B16b)',
+  { timeout: RUN_MS },
+  () => {
+    const UNIT_TEXT = (extra: string): string =>
+      `[Service]\nType=oneshot\nExecStart=/bin/true\n${extra}\n`;
+    const TIMER_TEXT = (extra: string): string =>
+      `[Timer]\n${extra}\n[Install]\nWantedBy=timers.target\n`;
+    const SCRIPT = (marker: string): string => `#!/usr/bin/env bash\n# ${marker}\nexit 0\n`;
+    const backupUnits = (when: string): Record<string, string> => ({
+      'infra/scripts/backup.sh': SCRIPT('backup'),
+      'infra/systemd/cousj-backup.service': UNIT_TEXT(''),
+      'infra/systemd/cousj-backup.timer': TIMER_TEXT(`OnCalendar=${when}`),
+    });
+    const dnsUnits: Record<string, string> = {
+      'infra/systemd/cousj-dns-update.service': UNIT_TEXT(''),
+      'infra/systemd/cousj-dns-update.timer': TIMER_TEXT('OnUnitActiveSec=5min'),
+    };
+
+    /** A host with a stub Docker and a stub systemctl, which logs its arguments and fails on a listed pattern. */
+    function setup(): { h: Host; units: string; systemctlFails: string; calls: () => string } {
+      const root = mkdtempSync(join(tmpdir(), 'cousj-selfupdate-'));
+      const units = join(root, 'units');
+      mkdirSync(units);
+      const h = host(
+        stagingEnv({
+          COUSJ_DATA_DIR: join(root, 'data'),
+          REALTIME_TENANT_MAX_CONCURRENT_USERS: '',
+        }),
+        {
+          docker: [
+            'if [[ "$*" == "compose version --short" ]]; then echo 2.30.1; exit 0; fi',
+            'echo "docker $*" >> "$COUSJ_ROOT/calls.log"',
+            'cat >> "$COUSJ_ROOT/stdin.log"',
+            'exit 0',
+          ].join('\n'),
+          // Logs the swaps, then does them, so a test can see how the bin link changes.
+          mv: [
+            'echo "mv $*" >> "$COUSJ_ROOT/mv.log"',
+            // A listed swap fails once: the rollback's own swap must work.
+            'if [[ -s "$COUSJ_ROOT/mv-fails" ]] && grep -qEf "$COUSJ_ROOT/mv-fails" <<<"$*"; then : >"$COUSJ_ROOT/mv-fails"; exit 1; fi',
+            'PATH=/usr/bin:/bin exec mv "$@"',
+          ].join('\n'),
+          systemctl: [
+            'echo "systemctl $*" >> "$COUSJ_ROOT/calls.log"',
+            'if [[ -s "$COUSJ_ROOT/systemctl-fails" ]] && grep -qEf "$COUSJ_ROOT/systemctl-fails" <<<"$*"; then exit 1; fi',
+            'exit 0',
+          ].join('\n'),
+        },
+      );
+      return {
+        h,
+        units,
+        systemctlFails: join(h.root, 'systemctl-fails'),
+        calls: () => (existsSync(h.log) ? readFileSync(h.log, 'utf8') : ''),
+      };
+    }
+    const link = (h: Host): string => readlinkSync(join(h.root, 'bin'));
+    const runDeploy = (h: Host, repo: { dir: string }, sha: string, units: string) =>
+      h.run('deploy.sh', [sha], { COUSJ_REPO_URL: repo.dir, COUSJ_SYSTEMD_DIR: units });
+
+    it('installs the allowlisted scripts and the units whose script it has, then updates only what changed', () => {
+      const repo = origin();
+      const a = repo.commit('A', { ...dnsUnits, ...backupUnits('*-*-* 00:30:00 UTC') });
+      const { h, units, calls } = setup();
+      // The first copy was put there by hand (runbook step 5): a real folder, not a link.
+      mkdirSync(join(h.root, 'bin'));
+      writeFileSync(join(h.root, 'bin/first-copy.txt'), 'by hand');
+
+      expect(runDeploy(h, repo, a, units).status).toBe(0);
+      const bin = join(h.root, 'bin');
+      expect(link(h)).toBe(join(h.root, 'bin-releases', a));
+      for (const file of [
+        'deploy.sh',
+        'dns-update.sh',
+        'backup.sh',
+        'lib/common.sh',
+        'lib/host-install.sh',
+      ]) {
+        expect(existsSync(join(bin, file)), file).toBe(true);
+      }
+      // Only the allowlist is copied: not preflight.sh, smoke.sh or anything else of infra/scripts.
+      expect(existsSync(join(bin, 'preflight.sh'))).toBe(false);
+      expect(existsSync(join(bin, 'smoke.sh'))).toBe(false);
+      // Nobody but the owner can write there, and the by-hand copy is kept for a rollback.
+      expect(
+        spawnSync('find', [join(h.root, 'bin-releases', a), '-perm', '/022'], { encoding: 'utf8' })
+          .stdout,
+      ).toBe('');
+      expect(readFileSync(join(h.root, 'bin-releases/initial/first-copy.txt'), 'utf8')).toBe(
+        'by hand',
+      );
+      // The units whose script exists are installed, enabled and started; restore-drill has no script yet.
+      expect(readdirSync(units).sort()).toEqual([
+        'cousj-backup.service',
+        'cousj-backup.timer',
+        'cousj-dns-update.service',
+        'cousj-dns-update.timer',
+      ]);
+      expect(calls()).toContain('systemctl daemon-reload');
+      expect(calls()).toContain('systemctl enable --now cousj-dns-update.timer');
+      expect(calls()).toContain('systemctl enable --now cousj-backup.timer');
+      expect(calls()).not.toContain('restore-drill');
+
+      // B changes the backup time only: the new folder is swapped in, A's is kept, one timer restarts.
+      const b = repo.commit('B', backupUnits('*-*-* 01:00:00 UTC'));
+      expect(runDeploy(h, repo, b, units).status).toBe(0);
+      expect(link(h)).toBe(join(h.root, 'bin-releases', b));
+      expect(existsSync(join(h.root, 'bin-releases', a, 'deploy.sh'))).toBe(true);
+      expect(readFileSync(join(units, 'cousj-backup.timer'), 'utf8')).toContain('01:00:00');
+      const second = calls().slice(calls().indexOf(`releases/${b}/`));
+      expect(second).toContain('systemctl try-restart cousj-backup.timer');
+      // The link changes with one rename over the old link (never a delete first), so bin is never missing.
+      const swaps = readFileSync(join(h.root, 'mv.log'), 'utf8')
+        .split('\n')
+        .filter((line) => line.includes('bin.next'));
+      expect(swaps.at(-1)).toBe(`mv -T ${bin}.next ${bin}`);
+      expect(readdirSync(h.root)).not.toContain('bin.next');
+      expect(second).not.toContain('try-restart cousj-dns-update.timer');
+    });
+
+    it('puts the previous scripts and units back when a step after the swap fails', () => {
+      const repo = origin();
+      const a = repo.commit('A', { ...dnsUnits, ...backupUnits('*-*-* 00:30:00 UTC') });
+      const { h, units, systemctlFails, calls } = setup();
+      expect(runDeploy(h, repo, a, units).status).toBe(0);
+
+      // B changes the backup timer and adds restore-drill; enabling restore-drill, the last step, fails.
+      const b = repo.commit('B', {
+        ...backupUnits('*-*-* 01:00:00 UTC'),
+        'infra/scripts/restore-drill.sh': SCRIPT('drill'),
+        'infra/systemd/cousj-restore-drill.service': UNIT_TEXT(''),
+        'infra/systemd/cousj-restore-drill.timer': TIMER_TEXT('OnCalendar=monthly'),
+      });
+      writeFileSync(systemctlFails, 'enable --now cousj-restore-drill.timer\n');
+      const run = runDeploy(h, repo, b, units);
+      expect(run.status).toBe(1);
+      expect(run.out).toContain(`rolling back to ${a}`);
+      expect(link(h)).toBe(join(h.root, 'bin-releases', a));
+      expect(readFileSync(join(units, 'cousj-backup.timer'), 'utf8')).toContain('00:30:00');
+      expect(existsSync(join(units, 'cousj-restore-drill.service'))).toBe(false);
+      expect(existsSync(join(units, 'cousj-restore-drill.timer'))).toBe(false);
+      expect(calls()).toContain('systemctl disable --now cousj-restore-drill.timer');
+      // The changed backup timer was restarted once by the install and once more by the rollback.
+      expect(calls().split('systemctl try-restart cousj-backup.timer').length - 1).toBe(2);
+      expect(readlinkSync(join(h.root, 'current'))).toBe(join(h.root, 'releases', a));
+    });
+
+    it('keeps the units an earlier deploy installed when the bin swap itself fails', () => {
+      const repo = origin();
+      const a = repo.commit('A', { ...dnsUnits, ...backupUnits('*-*-* 00:30:00 UTC') });
+      const { h, units, calls } = setup();
+      expect(runDeploy(h, repo, a, units).status).toBe(0);
+      const b = repo.commit('B', backupUnits('*-*-* 01:00:00 UTC'));
+      writeFileSync(join(h.root, 'mv-fails'), '-T .*/bin\\.next .*/bin$\n');
+      const run = runDeploy(h, repo, b, units);
+      expect(run.status).toBe(1);
+      expect(run.out).toContain(`rolling back to ${a}`);
+      expect(link(h)).toBe(join(h.root, 'bin-releases', a));
+      // A's units are still there: the rollback never replays the notes of A's own install.
+      expect(readdirSync(units).sort()).toEqual([
+        'cousj-backup.service',
+        'cousj-backup.timer',
+        'cousj-dns-update.service',
+        'cousj-dns-update.timer',
+      ]);
+      expect(readFileSync(join(units, 'cousj-backup.timer'), 'utf8')).toContain('00:30:00');
+      expect(calls()).not.toContain('systemctl disable --now');
+    });
+
+    it('puts the first by-hand folder back when the first swap fails, and refuses a bin that is a file', () => {
+      const repo = origin();
+      const a = repo.commit('A');
+      const { h, units } = setup();
+      mkdirSync(join(h.root, 'bin'));
+      writeFileSync(join(h.root, 'bin/first-copy.txt'), 'by hand');
+      writeFileSync(join(h.root, 'mv-fails'), '-T .*/bin\\.next .*/bin$\n');
+      expect(runDeploy(h, repo, a, units).status).toBe(1);
+      // The folder was moved to initial and the link did not follow; the rollback links bin to it again.
+      expect(link(h)).toBe(join(h.root, 'bin-releases/initial'));
+      expect(existsSync(join(h.root, 'bin/first-copy.txt'))).toBe(true);
+
+      const other = setup();
+      writeFileSync(join(other.h.root, 'bin'), 'not a folder');
+      const run = runDeploy(other.h, repo, a, other.units);
+      expect(run.status).toBe(1);
+      expect(run.out).toContain('is not a folder or a link');
+      expect(other.calls()).toBe('');
+    });
+
+    it('deploys the same commit twice without touching the folder in use', () => {
+      const repo = origin();
+      const a = repo.commit('A', { ...dnsUnits });
+      const { h, units } = setup();
+      expect(runDeploy(h, repo, a, units).status).toBe(0);
+      writeFileSync(join(h.root, 'bin-releases', a, 'marker.txt'), 'kept');
+      expect(runDeploy(h, repo, a, units).status).toBe(0);
+      expect(link(h)).toBe(join(h.root, 'bin-releases', a));
+      expect(readFileSync(join(h.root, 'bin-releases', a, 'marker.txt'), 'utf8')).toBe('kept');
+    });
+
+    // A link that points outside the release folder never reaches the check: tar saves it as a plain file. One that
+    // points inside survives the unpacking, and the check refuses it.
+    it.each([
+      [
+        'a file outside the unit allowlist',
+        { 'infra/systemd/cousj-evil.service': UNIT_TEXT('') },
+        'cousj-evil.service',
+      ],
+      [
+        'a file outside the lib allowlist',
+        { 'infra/scripts/lib/evil.sh': SCRIPT('evil') },
+        'lib/evil.sh',
+      ],
+      [
+        'a service without its timer',
+        { 'infra/systemd/cousj-dns-update.service': UNIT_TEXT('') },
+        'cousj-dns-update',
+      ],
+      [
+        'a script that is a link',
+        { 'infra/scripts/dns-update.sh': { symlink: 'deploy.sh' } },
+        'dns-update.sh',
+      ],
+      [
+        'a unit that is a link',
+        {
+          'infra/systemd/cousj-dns-update.timer': { symlink: 'cousj-dns-update.service' },
+          'infra/systemd/cousj-dns-update.service': UNIT_TEXT(''),
+        },
+        'cousj-dns-update.timer',
+      ],
+      ['a script with a syntax error', { 'infra/scripts/backup.sh': 'if then\n' }, 'backup.sh'],
+      ['a release without deploy.sh', { 'infra/scripts/deploy.sh': null }, 'deploy.sh'],
+    ] as [string, Record<string, ReleaseFile | null>, string][])(
+      'refuses %s before it touches the stack or the host',
+      (_label, extra, named) => {
+        const repo = origin();
+        const a = repo.commit('A', extra);
+        const { h, units, calls } = setup();
+        const run = runDeploy(h, repo, a, units);
+        expect(run.status).toBe(1);
+        expect(run.out).toContain(named);
+        expect(run.out).toContain('refusing to install');
+        // No Docker call, no new bin folder, no stage leftover, no unit.
+        expect(calls()).toBe('');
+        expect(existsSync(join(h.root, 'bin'))).toBe(false);
+        const leftovers = existsSync(join(h.root, 'bin-releases'))
+          ? readdirSync(join(h.root, 'bin-releases'))
+          : [];
+        expect(leftovers).toEqual([]);
+        expect(readdirSync(units)).toEqual([]);
+      },
+    );
+  },
+);
 
 describe('host-audit.sh: published ports (01 §5.4.3)', () => {
   const audit = (ports: string): string => {
@@ -575,6 +1109,21 @@ describe('host-audit.sh: published ports (01 §5.4.3)', () => {
     ]) {
       expect(out).toContain(bad);
     }
+  });
+});
+
+describe('host-audit.sh: the bin link (01 §5.4.2; B16b)', () => {
+  it('looks inside the folder /opt/cousj/bin links to', () => {
+    const h = host(stagingEnv(), { docker: 'exit 0', sshd: 'exit 0', systemctl: 'exit 0' });
+    const target = join(h.root, 'bin-releases/abc');
+    mkdirSync(target, { recursive: true });
+    writeFileSync(join(target, 'deploy.sh'), '#!/usr/bin/env bash\n');
+    chmodSync(join(target, 'deploy.sh'), 0o777);
+    symlinkSync(target, join(h.root, 'bin'));
+    // The runner is not root, so the check fails either way: what matters is that it names the file inside.
+    const out = h.run('host-audit.sh', [], { COUSJ_BIN_DIR: join(h.root, 'bin') }).out;
+    expect(out).toContain(`FAIL writable by others or not root's:`);
+    expect(out).toContain(join(h.root, 'bin/deploy.sh'));
   });
 });
 
