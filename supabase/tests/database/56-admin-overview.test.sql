@@ -52,7 +52,8 @@ $$;
 
 -- Fixtures (personas.sql): T1 at CST tomorrow (1 seat booked), T2 at CSM in 2 days, 3 open pins at CST, RP1 (in_review,
 -- taken by MOD, on T1), DP1 (open, on T1). More, as the owner:
--- Trips at CSM: T3 in 10 days (outside the week), T4 cancelled in 3 days, T5 scheduled in 3 days with 2 seats booked.
+-- Trips at CSM: T3 in 10 days (outside the week), T4 cancelled in 3 days, T5 scheduled in 3 days with 2 seats booked,
+-- T7 scheduled with 3 seats booked but a day in the past, T8 lapsed in 4 days with 3 seats booked (neither is counted).
 insert into public.trips (id, occurrence_date, driver_id, campus_id, direction, home_pin, home_label, departure_at,
   latest_arrival_at, planned_arrival_at, window_end_at, seats_total, seats_booked, status, cancelled_at, route_line, route_distance_m,
   route_duration_s, route_version)
@@ -63,7 +64,9 @@ select v.id::uuid, t.occurrence_date + v.shift, t.driver_id, t.campus_id, t.dire
 from public.trips as t
 cross join (values ('b4400000-0000-4000-8000-000000000003', 8, 2, 'scheduled'),
                    ('b4400000-0000-4000-8000-000000000004', 1, 0, 'cancelled'),
-                   ('b4400000-0000-4000-8000-000000000005', 1, 2, 'scheduled')) as v (id, shift, booked, status)
+                   ('b4400000-0000-4000-8000-000000000005', 1, 2, 'scheduled'),
+                   ('b4400000-0000-4000-8000-000000000007', -3, 3, 'scheduled'),
+                   ('b4400000-0000-4000-8000-000000000008', 2, 3, 'lapsed')) as v (id, shift, booked, status)
 where t.id = 'a2800000-0000-4000-8000-000000000002';
 -- T6 at the closed fixture campus FXTC (its reports and contests still count under that filter, never in the tile).
 insert into public.trips (id, occurrence_date, driver_id, campus_id, direction, home_pin, home_label, departure_at,
@@ -82,7 +85,8 @@ select p.passenger_id, pg_temp.campus('CSM'), p.direction, p.pin, p.pin_label, p
 from (select * from public.passenger_requests as q where q.campus_id = pg_temp.campus('CST') limit 1) as p
 cross join (values ('cancelled', now() + interval '1 hour'), ('open', now() - interval '1 hour')) as v (status, expires);
 -- Reports: R2 escalated (2 days old, no trip), R3 open (3 days, overdue), R4 dismissed, R5 open on T2 (CSM, 1 hour),
--- R6 open and filed by ADM (1 hour: ADM is a party), R7 in_review, taken by ADM, on T1 (60 hours), R8 open on T6 (FXTC, 2 hours).
+-- R6 open and filed by ADM (1 hour: ADM is a party), R7 in_review, taken by ADM, on T1 (60 hours), R8 open on T6 (FXTC, 2 hours),
+-- R9 open and already assigned to MOD (no trip, 1 hour: not "open unassigned"), R10 open for exactly 48 hours (no trip: not overdue yet).
 insert into public.reports (id, reporter_id, target_kind, target_user_id, trip_id, category, source, note, evidence,
   status, assigned_to, created_at, closed_at, closed_by, resolution_reason)
 select v.id::uuid, rp.user_id, 'member', tg.user_id, v.trip::uuid, v.category::public.report_category,
@@ -98,7 +102,9 @@ from (values
   ('a3900000-0000-4000-8000-000000000005', 'U-UNR', 'U-BLK', 'a2800000-0000-4000-8000-000000000002', 'other', 'trip', 'Late again.', 'open', null, '1 hour'),
   ('a3900000-0000-4000-8000-000000000006', 'ADM', 'U-SUS', null, 'spam', 'profile', 'Another spam link.', 'open', null, '1 hour'),
   ('a3900000-0000-4000-8000-000000000007', 'U-REQ', 'U-BLK', 'a2800000-0000-4000-8000-000000000001', 'other', 'chat', 'Rude.', 'in_review', 'ADM', '60 hours'),
-  ('a3900000-0000-4000-8000-000000000008', 'U-UNR', 'U-BLK', 'b4400000-0000-4000-8000-000000000006', 'other', 'trip', 'Closed campus.', 'open', null, '2 hours')
+  ('a3900000-0000-4000-8000-000000000008', 'U-UNR', 'U-BLK', 'b4400000-0000-4000-8000-000000000006', 'other', 'trip', 'Closed campus.', 'open', null, '2 hours'),
+  ('a3900000-0000-4000-8000-000000000009', 'U-REQ', 'U-SUS', null, 'spam', 'profile', 'Taken already.', 'open', 'MOD', '1 hour'),
+  ('a3900000-0000-4000-8000-000000000010', 'U-ACC', 'U-BLK', null, 'other', 'profile', 'Exactly at the target.', 'open', null, '48 hours')
 ) as v (id, reporter, target, trip, category, source, note, status, assignee, age)
 join tests.personas as rp on rp.code = v.reporter
 join tests.personas as tg on tg.code = v.target;
@@ -110,6 +116,10 @@ values ('b4400000-0000-4000-8000-0000000000d2', 'passenger_no_show', 'a2800000-0
     now(), 'withdrawn', now() - interval '300 hours'),
   ('b4400000-0000-4000-8000-0000000000d4', 'passenger_no_show', 'b4400000-0000-4000-8000-000000000006', 'passenger',
     now() + interval '1 day', 'open', now() - interval '1 hour');
+-- D6 open for exactly 120 hours on T1 (CST): not overdue yet (the target is passed only after 120 hours).
+insert into public.disputes (id, subject, trip_id, opened_role, window_ends_at, status, opened_at)
+values ('b4400000-0000-4000-8000-0000000000d6', 'driver_no_show', 'a2800000-0000-4000-8000-000000000001', 'passenger',
+    now() + interval '1 day', 'open', now() - interval '120 hours');
 -- D5 on T2 (CSM), opened by ADM as a passenger: ADM is a party, so ADM never counts it (06 R-11).
 insert into public.disputes (id, subject, trip_id, opened_by, opened_role, window_ends_at, status, opened_at)
 values ('b4400000-0000-4000-8000-0000000000d5', 'driver_no_show', 'a2800000-0000-4000-8000-000000000002',
@@ -120,13 +130,13 @@ select count(*) as audit_before from private.audit_log \gset
 create temp table mod_all as select pg_temp.overview('MOD') as dto;
 select is((select dto -> 'campus_id' from mod_all), 'null'::jsonb, 'the all-campuses DTO says campus_id null');
 select is((select dto -> 'reports' from mod_all) - 'oldest_open_at',
-  '{"open_unassigned": 4, "assigned_to_me": 1, "escalated": 1, "overdue": 1, "queue_total": 7}'::jsonb,
-  'MOD: unassigned open R3, R5, R6, R8 (7 in the queue, with RP1, R2 and R7); assigned to MOD RP1; escalated R2; overdue R3 (open for 72 h, past 48 h)');
+  '{"open_unassigned": 5, "assigned_to_me": 1, "escalated": 1, "overdue": 1, "queue_total": 9}'::jsonb,
+  'MOD: unassigned open R3, R5, R6, R8, R10 (9 in the queue, with RP1, R2, R7 and the taken R9); assigned to MOD RP1; escalated R2; overdue R3 only (72 h, past 48 h; R10 at exactly 48 h is not)');
 select is((select (dto #>> '{reports,oldest_open_at}')::timestamptz from mod_all),
   (select r.created_at from public.reports as r where r.id = 'a3900000-0000-4000-8000-000000000003'),
   'the oldest open report is R3, not the dismissed R4');
-select is((select dto -> 'contests' from mod_all), '{"open": 4, "overdue": 1}'::jsonb,
-  'contests: DP1, D2, D4 and D5 are open, D2 is overdue (130 h), the withdrawn D3 is not counted');
+select is((select dto -> 'contests' from mod_all), '{"open": 5, "overdue": 1}'::jsonb,
+  'contests: DP1, D2, D4, D5 and D6 are open, D2 is overdue (130 h, D6 at exactly 120 h is not), the withdrawn D3 is not counted');
 select is((select jsonb_array_length(dto -> 'campuses') from mod_all), 9, 'every active campus is listed, the closed fixture campus is not');
 select is(pg_temp.row((select dto from mod_all), 'CST'),
   jsonb_build_object('campus_id', pg_temp.campus('CST'), 'code', 'CST', 'short_name',
@@ -134,14 +144,14 @@ select is(pg_temp.row((select dto from mod_all), 'CST'),
   'CST: T1 with 1 seat booked and 3 open pins');
 select is(pg_temp.row((select dto from mod_all), 'CSM') - 'campus_id' - 'short_name',
   '{"code": "CSM", "trips_next_7d": 2, "booked_seats": 2, "open_pins": 0}'::jsonb,
-  'CSM: T2 and T5 in the week (T3 is 10 days out, T4 is cancelled), 2 seats booked, the cancelled and the expired pins not counted');
+  'CSM: T2 and T5 in the week (T3 is 10 days out, T4 is cancelled, T7 is past, T8 is lapsed), 2 seats booked, the cancelled and the expired pins not counted');
 select is((select count(*) from mod_all, jsonb_array_elements(dto -> 'campuses') as t (e)
            where e ->> 'code' not in ('CST', 'CSM') and (e ->> 'trips_next_7d')::int + (e ->> 'booked_seats')::int
              + (e ->> 'open_pins')::int > 0), 0::bigint, 'a campus with nothing is listed with 0, never hidden');
 select is((select sum((e ->> 'trips_next_7d')::int) from mod_all, jsonb_array_elements(dto -> 'campuses') as t (e)),
   (select count(*) from public.trips as t join public.campuses as c on c.id = t.campus_id
    where c.active and t.status not in ('cancelled', 'lapsed') and t.departure_at >= now()
-     and t.departure_at < now() + interval '7 days'),
+     and t.departure_at < now() + make_interval(hours => 168)),
   'the per-campus trips add up to the trips of the week');
 
 -- 2. The campus filter (06 §9.2: items tied to a trip of that campus; a report with no trip only under all campuses)
@@ -151,7 +161,7 @@ select is((pg_temp.overview('MOD', 'CST') -> 'reports') - 'oldest_open_at',
 select is((pg_temp.overview('MOD', 'CST') #>> '{reports,oldest_open_at}')::timestamptz,
   (select r.created_at from public.reports as r where r.id = 'a3900000-0000-4000-8000-000000000007'),
   'CST: the oldest open report is R7 (60 h)');
-select is(pg_temp.overview('MOD', 'CST') -> 'contests', '{"open": 1, "overdue": 0}'::jsonb, 'CST contests: DP1');
+select is(pg_temp.overview('MOD', 'CST') -> 'contests', '{"open": 2, "overdue": 0}'::jsonb, 'CST contests: DP1 and D6');
 select is(pg_temp.overview('MOD', 'CST') ->> 'campus_id', pg_temp.campus('CST')::text, 'the DTO echoes the campus');
 select is(jsonb_array_length(pg_temp.overview('MOD', 'CST') -> 'campuses'), 1, 'a campus filter lists that campus only');
 select is((pg_temp.overview('MOD', 'CSM') -> 'reports') - 'oldest_open_at',
@@ -168,15 +178,15 @@ select is((pg_temp.overview('MOD') #>> '{reports,queue_total}')::int,
 select is((pg_temp.overview('ADM') #>> '{reports,queue_total}')::int,
   jsonb_array_length(pg_temp.run_as('ADM', $q$select public.admin_list_reports('{}'::jsonb, null, 100)$q$) -> 'rows'),
   'and for ADM, who is a party to R6 (left out of both)');
-select is((select sum(((pg_temp.overview('MOD', c.code) -> 'contests') ->> 'open')::int) from public.campuses as c ), 4::bigint,
+select is((select sum(((pg_temp.overview('MOD', c.code) -> 'contests') ->> 'open')::int) from public.campuses as c ), 5::bigint,
   'the per-campus contests add up to the all-campus count (every contest has a trip)');
 
 -- 3. Role and party (06 §5.3, R-11: a staff member never counts a report they are a party to)
 create temp table adm_all as select pg_temp.overview('ADM') as dto;
 select is((select dto -> 'reports' from adm_all) - 'oldest_open_at',
-  '{"open_unassigned": 3, "assigned_to_me": 1, "escalated": 1, "overdue": 1, "queue_total": 6}'::jsonb,
-  'ADM: R6 (filed by ADM) is not counted; R7 is assigned to ADM; RP1 is not');
-select is((select dto -> 'contests' from adm_all), '{"open": 3, "overdue": 1}'::jsonb, 'ADM, a party to D5, counts every other contest but not D5');
+  '{"open_unassigned": 4, "assigned_to_me": 1, "escalated": 1, "overdue": 1, "queue_total": 8}'::jsonb,
+  'ADM: R6 (filed by ADM) is not counted; R7 is assigned to ADM; RP1 and R9 are not');
+select is((select dto -> 'contests' from adm_all), '{"open": 4, "overdue": 1}'::jsonb, 'ADM, a party to D5, counts every other contest but not D5');
 select is((pg_temp.overview('ADM') #>> '{contests,open}')::int,
   jsonb_array_length(pg_temp.run_as('ADM', $q$select public.admin_list_disputes('{}'::jsonb, null, 50)$q$) -> 'rows'),
   'the contests count is the size of the contests queue for ADM');

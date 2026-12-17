@@ -1,6 +1,7 @@
 -- B46 (design 06 §9.2 Overview, §8.1 the sidebar badges, §10's row for admin_overview; 02 §6.7; 08 §13): the counts
 -- behind the Overview's "Needs you" list, the "Campuses this week" table and the sidebar's count badges. One read,
 -- counts only: no id of a person, report or contest, no name, no e-mail, no coordinate. Not audited (06 §10).
+-- The week is 168 hours (make_interval), never a calendar interval, so no session time zone moves it.
 -- Core tiles only (Campuses, Reports, Contests): every one is visible to a moderator and an admin (06 §9.2), so nothing
 -- is role-filtered yet. The X tiles (fuel price, vehicle review, traffic, wallet; admin or moderator by tile) are added
 -- by their own steps, each in its own re-creation of this function behind its tables and flag.
@@ -73,10 +74,10 @@ begin
     select
       (select count(*) from public.trips as t
         where t.campus_id = c.id and t.status not in ('cancelled', 'lapsed')
-          and t.departure_at >= v_now and t.departure_at < v_now + interval '7 days') as trips,
+          and t.departure_at >= v_now and t.departure_at < v_now + pg_catalog.make_interval(hours => 168)) as trips,
       (select coalesce(sum(t.seats_booked), 0) from public.trips as t
         where t.campus_id = c.id and t.status not in ('cancelled', 'lapsed')
-          and t.departure_at >= v_now and t.departure_at < v_now + interval '7 days') as seats,
+          and t.departure_at >= v_now and t.departure_at < v_now + pg_catalog.make_interval(hours => 168)) as seats,
       (select count(*) from public.passenger_requests as p
         where p.campus_id = c.id and p.status = 'open' and p.expires_at > v_now) as pins
   ) as x
