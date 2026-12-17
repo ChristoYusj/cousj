@@ -133,8 +133,11 @@ select json_build_object('n', (select count(*) from public.trips), 'only', (sele
         'quiet', (select count(*) from public.conversations as c
                   where (select count(*) from public.messages where conversation_id = c.id) < 3),
         'future', (select count(*) from public.messages where created_at > now()),
-        'seats_ok', (select bool_and(t.seats_booked = (select count(*) from public.bookings as b where b.trip_id = t.id))
-                     from public.trips as t where t.status in ('scheduled', 'completed')))`),
+        'seats_ok', (select bool_and(t.seats_booked = (select count(*) from public.bookings as b
+                       where b.trip_id = t.id and b.status in ('confirmed', 'boarded'))) from public.trips as t),
+        'open_done_stops', (select count(*) from public.trip_stops as s join public.bookings as b on b.id = s.booking_id
+                            where b.status = 'completed' and s.status <> 'done'),
+        'unsourced', (select count(*) from public.bookings where status = 'completed' and arrival_source is null))`),
     ).toEqual({
       confirmed: 7,
       completed: 6,
@@ -144,6 +147,8 @@ select json_build_object('n', (select count(*) from public.trips), 'only', (sele
       quiet: 0,
       future: 0,
       seats_ok: true,
+      open_done_stops: 0,
+      unsourced: 0,
     });
   });
 

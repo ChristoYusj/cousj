@@ -221,6 +221,14 @@ from demo_seats as v join public.trips as t on t.id = v.trip;
 update public.ride_requests as r set status = 'accepted', booking_id = b.id, decided_at = b.confirmed_at + interval '2 minutes'
 from public.bookings as b where b.ride_request_id = r.id;
 `);
+  // A past ride: confirmed, then completed the way the trip day leaves it (at the pickup, boarded, completed).
+  out.push(`update public.bookings as b set status = 'completed', at_pickup_at = v.pickup::timestamptz,
+  boarded_at = v.pickup::timestamptz + interval '1 minute', completed_at = v.done::timestamptz,
+  arrival_source = 'driver_tap', pickup_code_at = v.pickup::timestamptz + interval '1 minute'
+from (values
+${rows(done.map((b) => [lit(b.id), lit(b.pickup.etaAt), lit(arrival(b.trip))]))}
+) as v (id, pickup, done) where b.id = v.id::uuid;
+`);
   // The destination makes room, then each pickup takes its place along the line (02 §6.3.4, seq 0..5).
   out.push(
     [...perTrip]
@@ -236,17 +244,10 @@ select b.trip_id, v.seq, 'pickup', b.passenger_id, b.id, v.pin::extensions.geogr
   case when b.status = 'completed' then 'done' else 'pending' end::public.stop_status
 from demo_seats as v join public.bookings as b on b.id = v.id;
 update public.bookings as b set pickup_stop_id = s.id from public.trip_stops as s where s.booking_id = b.id;
-update public.trips as t set seats_booked = v.n, route_version = t.route_version + v.n
+update public.trips as t set seats_booked = v.n - v.done, route_version = t.route_version + v.n
 from (values
-${rows([...perTrip].map(([key, n]) => [tripId(key), String(n)]))}
-) as v (id, n) where t.id = v.id::uuid;
-`);
-  // A past ride: confirmed, then completed the way the trip day leaves it (at the pickup, boarded, completed).
-  out.push(`update public.bookings as b set status = 'completed', at_pickup_at = v.pickup::timestamptz,
-  boarded_at = v.pickup::timestamptz + interval '1 minute', completed_at = v.done::timestamptz
-from (values
-${rows(done.map((b) => [lit(b.id), lit(b.pickup.etaAt), lit(arrival(b.trip))]))}
-) as v (id, pickup, done) where b.id = v.id::uuid;
+${rows([...perTrip].map(([key, n]) => [tripId(key), String(n), String(done.filter((b) => b.trip === key).length)]))}
+) as v (id, n, done) where t.id = v.id::uuid;
 `);
   out.push(`update public.conversations as c set opened_at = b.confirmed_at
 from public.bookings as b where b.id = c.booking_id;

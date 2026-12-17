@@ -36,7 +36,7 @@
       "chat": [
         {
           "from": "driver",
-          "text": "Hi Maya, I will pass the Kaslik exit at 07:52.",
+          "text": "Hi {first}, I will pass the {pickup} at {time}.",
           "at": "c+10"
         },
         {
