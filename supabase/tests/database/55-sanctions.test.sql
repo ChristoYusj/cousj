@@ -7,7 +7,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(42);
+select plan(44);
 set local search_path = "$user", public, extensions;
 
 create function pg_temp.uid(p_code text) returns uuid
@@ -87,7 +87,8 @@ select is(pg_temp.preview('MOD', 'U-DRV', 'warn'),
 select is(pg_temp.preview('MOD', 'U-ACC', 'suspend_30d') - 'suggested',
   jsonb_build_object('trips_cancelled', 0, 'bookings_cancelled', 1, 'passengers_affected', 0, 'series_affected', 0,
     'held_amount_returned_minor', 0), 'a passenger''s suspension cancels their own seat only');
-select is(pg_temp.preview('MOD', 'U-DRV', 'ban') ->> 'message', 'invalid_input', 'a ban is not available yet');
+select is(pg_temp.run_as('MOD', format('select public.admin_preview_sanction(%L::uuid, ''ban'')', pg_temp.uid('U-DRV'))) ->> 'message',
+  'invalid_input', 'a ban is not available yet');
 select is(pg_temp.preview('MOD', 'U-DRV', 'suspend_90d') ->> 'message', 'invalid_input', 'an unknown step is refused');
 select is(pg_temp.preview('MOD', 'MOD', 'warn') ->> 'message', 'self_action_forbidden', 'never one''s own account');
 select is(pg_temp.preview('MOD', 'U-PIN', 'warn') ->> 'message', 'forbidden', 'a moderator cannot sanction staff');
@@ -183,6 +184,11 @@ select is((select count(*) from public.moderation_actions as m where m.target_us
 -- ================================================================================================================
 select is((select count(*) from public.profiles as p join pre_verified as v on v.id = p.id
     where p.verified_at is distinct from v.verified_at), 0::bigint, 'no profile''s verified_at changed');
+
+-- A member's block on the moderator never hides the notice (the notice is sent as the system's own).
+insert into public.blocks (blocker_id, blocked_id) values (pg_temp.uid('U-NEW'), pg_temp.uid('MOD'));
+select is(pg_temp.apply('MOD', 'U-NEW', 'warn', 'Another warning, after a block.') ->> 'action', 'warn', 'a member who blocked the moderator is warned');
+select is(pg_temp.notes('U-NEW', 'moderation.warned'), 2::bigint, 'and is told');
 
 select * from finish();
 rollback;

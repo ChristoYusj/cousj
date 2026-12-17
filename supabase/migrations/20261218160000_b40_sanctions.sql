@@ -200,7 +200,7 @@ declare
   v_until constant timestamptz := case when v_days > 0 then v_now + make_interval(hours => v_days * 24) end;
   v_reports constant uuid[] := (select coalesce(array_agg(distinct x order by x), '{}') from unnest(coalesce(p_report_ids, '{}')) as x
     where x is not null);
-  v_suggested constant text := private.sanction_suggestion(p_user_id, v_now);
+  v_suggested text;
   v_response jsonb;
   v_impact jsonb;
   v_action uuid;
@@ -221,6 +221,7 @@ begin
     return v_response;
   end if;
   perform private.sanction_target(v_actor, p_user_id, true);
+  v_suggested := private.sanction_suggestion(p_user_id, v_now);
   for v_report in select r.* from public.reports as r where r.id = any (v_reports) order by r.id for update loop
     v_found := v_found + 1;
     if v_report.target_user_id is distinct from p_user_id then

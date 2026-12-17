@@ -718,7 +718,7 @@ Section 02 §6.8.1 stores a mark as `kind` (`late_cancel`, `no_show`, `late_arri
 
 | Action | Effects |
 |---|---|
-| `warn` | `moderation.warned` (push "Account notice", in-app text with the reason) |
+| `warn` | `moderation.warned` (push "Account notice", in-app text with the reason) *(as built Thu 17 Dec 2026, B40 part 3: the notice carries the staff's optional `user_message`, never the internal reason (06 R-3), and no category)* |
 | `suspend` | Until `ends_at`: `assert_active_member` fails with `suspended`. Future trips as a driver departing before `ends_at` → `cancelled_by_system` (passengers refunded, no marks); the driver's series → `paused` until `ends_at`; bookings as a passenger before `ends_at` → `cancelled_by_system`; standing bookings → `paused`; pending requests, invites and pins → `cancelled`; live sessions ended. A trip already `in_progress` may finish. Read, export, delete and withdraw stay possible |
 | `ban` | As `suspend` without an end; series and standing bookings → `ended`; the RPC emits an internal `account.revoke_sessions` event and an Edge Function signs the member out through the Auth admin API [I]; a `banned_subjects` row stores `hmac(tid ‖ oid)`, so the Before-User-Created hook refuses a new sign-up even after the account is deleted |
 | `lift` | Ends a suspension early (appeal); paused series and standing bookings resume |
