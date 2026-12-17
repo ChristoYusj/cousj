@@ -139,6 +139,13 @@ describe('driverDay: the two buttons of the next stop', () => {
     expect(driverDay(signalled, at('07:51')).next).toMatchObject({ here: 'done', absent: 'ready' });
   });
 
+  it('two seats at one stop: the one not reached yet comes first', () => {
+    const second = { ...seat(1, { bookingId: 'b-second' }) };
+    const both = trip({ seats: [seat(1, { atPickupAt: T('07:31') }), second, seat(2)] });
+    const next = driverDay(both, at('07:35')).next;
+    expect(next).toMatchObject({ bookingId: 'b-second', here: 'ready', stop: { n: 1 } });
+  });
+
   it('a seat no longer waiting is passed over, with its stop', () => {
     for (const status of ['no_show', 'boarded', 'completed', 'disputed'] as const) {
       const gone = trip({ seats: [seat(1, { status }), seat(2)] });

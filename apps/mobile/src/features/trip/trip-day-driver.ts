@@ -81,7 +81,10 @@ export function driverDay(trip: DriverTrip, now: Date): DriverDay {
   // once none of its seats needs the driver (on board, absent, cancelled). With no seat data (an older
   // server) the stop's own status is all there is.
   const seatsAt = (seq: number) => trip.seats.filter((s) => s.pickupSeq === seq);
-  const waiting = (seq: number) => seatsAt(seq).find(needsDriver);
+  // At a stop shared by two seats, the one not reached yet comes first.
+  const waiting = (seq: number) =>
+    seatsAt(seq).find((s) => s.status === 'confirmed' && s.atPickupAt === null) ??
+    seatsAt(seq).find(needsDriver);
   const actionable = people.filter(
     ({ stop }) => stop.kind !== 'pickup' || seatsAt(stop.seq).length === 0 || waiting(stop.seq),
   );
