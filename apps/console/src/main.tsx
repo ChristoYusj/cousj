@@ -13,6 +13,7 @@ import { I18nextProvider } from 'react-i18next';
 import { createBrowserRouter, RouterProvider } from 'react-router';
 import { createConsoleClient } from './api/client';
 import { createQueryClient } from './api/query-client';
+import { createConsoleAuthStorage } from './auth/consoleAuthStorage';
 import { PublicConfigGate } from './boot/PublicConfigGate';
 import { Toaster } from './components/Toaster';
 import { parseConfig, readEnv } from './config';
@@ -22,7 +23,7 @@ import { createRoutes } from './router';
 
 const config = parseConfig(readEnv());
 applyStyleNonce(document);
-const client = createConsoleClient(config);
+const client = createConsoleClient(config, createConsoleAuthStorage());
 const queryClient = createQueryClient();
 const root = document.getElementById('root');
 if (root === null) throw new Error('index.html has no #root element');
