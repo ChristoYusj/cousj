@@ -34,22 +34,40 @@ const IDLE: PinCheckState = { status: 'idle' };
 const CHECKING: PinCheckState = { status: 'checking' };
 const UNKNOWN: AppError = { code: 'unknown', params: {} };
 
+const RETRYABLE: readonly AppError['code'][] = [
+  'network',
+  'timeout',
+  'unknown',
+  'edge_blocked',
+  'rate_limited',
+];
+
+/** A failure worth asking again (the network, the limit, a throw, a blocked edge): never a refusal of the point itself. */
+export function isRetryable(error: AppError): boolean {
+  return RETRYABLE.includes(error.code);
+}
+
 // The server's own precision (about 1 m).
 const round5 = (n: number): number => Math.round(n * 1e5) / 1e5;
 
-function keyOf(request: PinCheckRequest | null): string | null {
+function keyOf(request: PinCheckRequest | null, attempt: number): string | null {
   if (request === null) return null;
   const { campusId, direction, purpose, point } = request;
-  return [campusId, direction, purpose, round5(point.lat), round5(point.lng)].join('|');
+  return [campusId, direction, purpose, round5(point.lat), round5(point.lng), attempt].join('|');
 }
 
-export function usePinCheck(quoter: PinQuoter, request: PinCheckRequest | null): PinCheckState {
+/** `attempt` goes up by one for "Try again": the same point is then asked for anew. */
+export function usePinCheck(
+  quoter: PinQuoter,
+  request: PinCheckRequest | null,
+  attempt = 0,
+): PinCheckState {
   // The state names the request it belongs to; another request's is never shown.
   const [held, setHeld] = useState<{ key: string | null; state: PinCheckState }>({
     key: null,
     state: IDLE,
   });
-  const key = keyOf(request);
+  const key = keyOf(request, attempt);
   const latest = useRef({ request, quoter });
   useEffect(() => {
     latest.current = { request, quoter };
