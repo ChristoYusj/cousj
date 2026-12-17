@@ -21,6 +21,7 @@ const repoFile = (path: string): string =>
 const DOMAIN = 'cousj-staging.test';
 const TOKEN = 'fake-ops-token';
 const NOW = new Date('2026-12-20T00:10:00Z');
+const NOT_AN_ERROR: unknown = 'plain';
 const FAR = '2027-03-01T00:00:00Z';
 const base = { STAGING_PUBLIC_DOMAIN: DOMAIN };
 const all = { ...base, STAGING_PROBES: 'console, tiles ,www,ops-health', OPS_HEALTH_TOKEN: TOKEN };
@@ -218,7 +219,12 @@ describe('probe', () => {
   });
 
   it('prints "error" for a thrown value that is no Error', async () => {
-    const { lines } = await run(base, { fetch: () => Promise.reject('plain') });
+    const { lines } = await run(base, {
+      fetch: () =>
+        Promise.resolve().then(() => {
+          throw NOT_AN_ERROR;
+        }),
+    });
     expect(lines).toContain('FAIL api healthz: error');
   });
 
