@@ -228,7 +228,9 @@ export function PassengerDayScreen({
       >
         <View style={{ gap: theme.space['2'] }}>
           <View style={{ paddingHorizontal: edge, gap: theme.space['2'] }}>
-            <SectionHeader title={t('tripday.pickupAt')} />
+            <SectionHeader
+              title={t(toCampus ? tk('tripday.pickupAt') : tk('trip.request.dropoff.label'))}
+            />
             <View accessible style={{ minHeight: theme.size.touchMin }}>
               <AppText role="body">{trip.myBooking.pickupLabel}</AppText>
             </View>

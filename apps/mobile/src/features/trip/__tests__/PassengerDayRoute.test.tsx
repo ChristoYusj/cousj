@@ -59,16 +59,19 @@ const T = (hhmm: string) => `2026-12-18T${hhmm}:00+02:00`;
 const at = (hhmm: string) => new Date(T(hhmm));
 
 /** get_trip's passenger page as the server sends it, through the real parser (the route test fakes only the read). */
-function page(over: { status?: string } = {}, seat: { status?: string; boardedAt?: string } = {}) {
+function page(
+  over: { status?: string; direction?: 'to_campus' | 'from_campus' } = {},
+  seat: { status?: string; boardedAt?: string } = {},
+) {
   const parsed = parsePassengerTrip({
     relation: 'passenger',
     id: TRIP,
     status: over.status ?? 'boarding',
     is_full: false,
-    direction: 'to_campus',
+    direction: over.direction ?? 'to_campus',
     campus: { id: CAMPUS, code: 'CST', short_name: 'CST Mar Roukoz' },
     departure_at: T('07:25'),
-    latest_arrival_at: T('08:30'),
+    latest_arrival_at: over.direction === 'from_campus' ? null : T('08:30'),
     seats_left: 1,
     edit_seq: 0,
     route_version: 1,
@@ -191,6 +194,14 @@ describe('TripDayRoute for a booked passenger', () => {
     expect(await screen.findByText('On the way · live')).toBeOnTheScreen();
     expect(screen.getByText('by 08:30')).toBeOnTheScreen();
     expect(screen.queryByText('Pickup')).not.toBeOnTheScreen();
+  });
+
+  it('names my stop a drop-off and shows when the trip leaves, on a trip from the campus', async () => {
+    mockTrip = page({ direction: 'from_campus' });
+    await renderWithI18n(<TripDayRoute />);
+    expect(await screen.findByText('Leaves CST 07:25')).toBeOnTheScreen();
+    expect(screen.getByText('Your drop-off')).toBeOnTheScreen();
+    expect(screen.queryByText('Your pickup')).not.toBeOnTheScreen();
   });
 
   it("« I'm on board » sends one fresh event id and reads the trip again", async () => {
