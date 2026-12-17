@@ -90,7 +90,11 @@ Deno.test('readInsertContext refuses a shape the computation cannot trust', () =
     ['a bad time', (c) => (c.departure_at = 'soon')],
     [
       'six stops already',
-      (c) => (c.stops = [...(c.stops as unknown[]), ...(c.stops as unknown[])].slice(0, 6)),
+      (c) => {
+        // Every kind in its place, so only the count refuses it: origin, four pick-ups, the campus.
+        const [o, b1, b2, d] = c.stops as unknown[];
+        c.stops = [o, b1, b2, b1, b2, d];
+      },
     ],
     ['one stop only', (c) => (c.stops = (c.stops as unknown[]).slice(0, 1))],
     ['a bad request id', (c) => ((c.request as { id: unknown }).id = 'x')],
