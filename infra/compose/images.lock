@@ -22,3 +22,7 @@ supabase/edge-runtime:v1.79.2@sha256:24e7dcf98a5da18ee8bbb2f7ed9de8852bdc482a276
 supabase/supavisor:2.10.2@sha256:f3b520dbbb6cac7963d82a59c853346e69d0fe1d1900128cfe104a1a0b0832cf
 caddy:2.11.9@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7
 caddy:2.11.9-builder@sha256:409a9e515de42fb07fda78ac23b0c37f75d6a039858c399cad3de5c1c97eeeeb
+
+# The console's build on the staging host (deploy.sh build_console, B18c): the official Node image, Debian slim, run
+# with Node >= 24.15 (jsdom 30's engines; package.json asks >= 24.12). Index digest of the multi-architecture tag (amd64, arm64, ...).
+node:24.24.0-bookworm-slim@sha256:115c0283a4266dd3efe6c0cd3841738842d8fd66fb8b4fd2eebbaee2ff7d27b8

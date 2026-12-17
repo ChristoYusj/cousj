@@ -5,13 +5,13 @@
 #   command="sudo -n /opt/cousj/bin/deploy.sh \"$SSH_ORIGINAL_COMMAND\"",no-port-forwarding,no-agent-forwarding,no-X11-forwarding,no-pty
 #   (sudoers: deploy ALL=(root) NOPASSWD: /opt/cousj/bin/deploy.sh; docs/runbooks/staging-host.md)
 # so the request arrives as one argument, "deploy <40-hex sha>". An administrator may run `deploy.sh <sha>`.
-# Two more requests use the same key and the same line (B18c): "console <40-hex sha>" reads the built console as a
-# plain tar archive on its standard input and puts it in the folder Caddy serves; "console-rollback" puts the
-# previous console back (see install_console below).
+# One more request uses the same key and line (B18c): "console-rollback" puts the previous console back. The console
+# itself is built by a deploy, on the host, from the commit (see build_console below).
 #
-# Steps: fetch the commit and refuse it unless it is on main → preflight.sh → check its host files → a pre-deploy dump → the
+# Steps: fetch the commit and refuse it unless it is on main → preflight.sh → check its host files → build its console
+# → a pre-deploy dump → the
 # database (Keycloak's own database and role, the migrations, the settings, the Vault entries, the Realtime
-# tenant, pg_net closed to members) → the functions → `up -d --wait` → smoke.sh → its host files installed → the `current` link.
+# tenant, pg_net closed to members) → the functions → `up -d --wait` → smoke.sh → its host files and console installed → the `current` link.
 # Once the database is touched, any failure (a step, a refused value, the smoke test) puts the previous
 # release back and fails the run; a first deploy that fails stops the stack, its data kept (01 §5.4.5:
 # migrations are forward-only, so a rollback never needs a down-migration; a bad one is fixed forward or
@@ -34,13 +34,13 @@ request="${SSH_ORIGINAL_COMMAND:-${1:-}}"
 [[ "$request" =~ ^[0-9a-f]{40}$ ]] && request="deploy $request"
 mode=''
 sha=''
-if [[ "$request" =~ ^(deploy|console)\ ([0-9a-f]{40})$ ]]; then
-  mode="${BASH_REMATCH[1]}"
-  sha="${BASH_REMATCH[2]}"
+if [[ "$request" =~ ^deploy\ ([0-9a-f]{40})$ ]]; then
+  mode=deploy
+  sha="${BASH_REMATCH[1]}"
 elif [[ "$request" == console-rollback ]]; then
   mode=console-rollback
 else
-  die 'usage: deploy.sh <40-character commit sha> (or "console <sha>" with the build on standard input, or "console-rollback")'
+  die 'usage: deploy.sh <40-character commit sha> (or "console-rollback")'
 fi
 
 exec 9>"$COUSJ_ROOT/deploy.lock"
@@ -54,60 +54,69 @@ app_env="$(env_get APP_ENV)"
 # The single-name layout of the PC host (01 §7.1, option c) is not built (Caddyfile.tmpl, ADR 0017).
 [[ "$(env_get PUBLIC_HOST_MODE)" == subdomains ]] || die 'PUBLIC_HOST_MODE must be subdomains'
 
-# --- The console build (B18c): the host has no Node, so the deploy-staging job builds the console and sends it here ---
-# "console <sha>" reads a plain tar archive on standard input (the job runs `tar -C apps/console/dist -cf - .`)
-# and puts it in $COUSJ_DATA_DIR/console, the folder Caddy serves read-only (infra/caddy/sites/console.caddy).
-# The archive comes from a job that holds the deploy key, which can already deploy any commit of main, so no new
-# principal is trusted; the checks below are for a mistake or a hostile archive, and every one runs before the
-# live folder is touched:
-#   - the commit is on main (fetch_release, as for a deploy);
-#   - at most COUSJ_CONSOLE_MAX_BYTES (50 MB) are read, and the file is a plain tar (the "ustar" magic), not
-#     gzip or another format that could unpack to far more;
-#   - every member is a regular file or a folder with a name of plain characters (no space, quote, newline, `..`
-#     or `.` component, never absolute), at most COUSJ_CONSOLE_MAX_FILES members and COUSJ_CONSOLE_MAX_UNPACKED
-#     bytes in total; links, devices and pipes are refused; and index.html must be there;
-#   - it is unpacked as root into a fresh folder with --no-same-owner --no-same-permissions, and the result is
-#     checked again for anything that is neither a file nor a folder.
-# Then the live folder's contents are copied to $COUSJ_ROOT/console-previous and replaced. Caddy mounts the
-# folder itself, so the folder is never renamed (a rename would leave Caddy on the old inode): its contents change
-# in place, and a failed copy puts the saved contents back. The host's own config.js (write_console_config, #494)
-# stays in place, with or without a stub in the build, so the order of a deploy and a console install does not matter.
-CONSOLE_MAX_BYTES="${COUSJ_CONSOLE_MAX_BYTES:-52428800}"
-CONSOLE_MAX_UNPACKED="${COUSJ_CONSOLE_MAX_UNPACKED:-209715200}"
-CONSOLE_MAX_FILES="${COUSJ_CONSOLE_MAX_FILES:-5000}"
+# --- The console (B18c): built on the host from the release being deployed, never uploaded ---
+# The host has no Node, so the build runs in the node image pinned in the release's own infra/compose/images.lock
+# (by digest, like every image of the stack): `pnpm install --frozen-lockfile --ignore-scripts` for the console and
+# the workspace packages it imports, then `pnpm --filter @cousj/console build`. Nothing is sent over the deploy
+# key but the commit's name, so the key's power is what it was: the console is what the reviewed commit builds.
+#   - it runs after preflight and before the database, the functions and the stack are touched, so a failed build
+#     refuses the deploy with nothing changed, and it is done before the stack's own images come up;
+#   - the container is capped (memory and swap CONSOLE_BUILD_MEMORY, Node's heap CONSOLE_BUILD_HEAP_MB, CPUs, PIDs,
+#     COUSJ_CONSOLE_BUILD_SECONDS), runs as an ordinary user with every capability dropped, no new privileges and a
+#     read-only root, and sees two folders only: a copy of the release (the build folder) and the package store
+#     (a cache whose files pnpm checks against the lockfile's hashes). It gets none of the host's environment
+#     file and no Docker socket. The build needs no value of ours: the console reads its public values at run time
+#     from config.js (write_console_config, #494), so nothing from the host file is baked in;
+#   - the result is checked (a plain folder tree with an index.html, no link, device or pipe) and held in
+#     $COUSJ_ROOT/console-incoming; it goes live only after the smoke test, just before the `current` link.
+# Caddy mounts $COUSJ_DATA_DIR/console itself, so that folder is never renamed (a rename would leave Caddy on the
+# old inode): its contents are saved in $COUSJ_ROOT/console-previous, then emptied and refilled in place, and a
+# failed copy puts the saved contents back. The host's own config.js stays over the build's stub, so a deploy and
+# a later console-rollback keep the host's values.
+CONSOLE_BUILD_MEMORY="${COUSJ_CONSOLE_BUILD_MEMORY:-2560m}"
+CONSOLE_BUILD_HEAP_MB="${COUSJ_CONSOLE_BUILD_HEAP_MB:-1536}"
+CONSOLE_BUILD_SECONDS="${COUSJ_CONSOLE_BUILD_SECONDS:-1200}"
+# The build is refused, with nothing changed, when the host has less memory available than the container may use
+# (MemAvailable counts what the kernel can free, such as file cache; COUSJ_MEMINFO is a test seam).
+CONSOLE_BUILD_MIN_AVAILABLE_KB=2621440
+# The node image's own non-root user (uid and gid 1000 in the official image).
+CONSOLE_BUILD_USER=1000:1000
 
-# console_scan TARFILE: refuses the archive unless every member is safe (see above).
-console_scan() {
-  local tarfile="$1" size count=0 total=0 listing line mode bytes name part parts
-  size="$(wc -c <"$tarfile")"
-  ((size > 0)) || die 'the console archive is empty'
-  ((size <= CONSOLE_MAX_BYTES)) || die "the console archive is over $CONSOLE_MAX_BYTES bytes"
-  [[ "$(head -c 262 "$tarfile" | tail -c 5)" == ustar ]] || die 'the console archive is not a plain tar file'
-  listing="$(tar -tvf "$tarfile" --quoting-style=escape)" || die 'the console archive could not be read'
-  while IFS= read -r line; do
-    # mode, owner/group, size, date, time, then the name exactly as listed (nothing trimmed: a space at either end is refused below)
-    [[ "$line" =~ ^([^\ ]+)\ +[^\ ]+\ +([0-9]{1,15})\ +[^\ ]+\ +[^\ ]+\ (.*)$ ]] ||
-      die 'the console archive listing is not readable'
-    mode="${BASH_REMATCH[1]}"
-    bytes="${BASH_REMATCH[2]}"
-    name="${BASH_REMATCH[3]}"
-    [[ "$mode" =~ ^[-d] ]] || die "the console archive holds a member that is not a file or a folder: $name"
-    count=$((count + 1))
-    ((count <= CONSOLE_MAX_FILES)) || die "the console archive holds more than $CONSOLE_MAX_FILES members"
-    # Checked before the addition, and the size has at most 15 digits, so the sum can never wrap.
-    ((bytes <= CONSOLE_MAX_UNPACKED - total)) ||
-      die "the console archive unpacks to more than $CONSOLE_MAX_UNPACKED bytes"
-    total=$((total + bytes))
-    [[ "$name" == ./ ]] && continue
-    name="${name#./}"
-    [[ "$name" =~ ^[A-Za-z0-9._@+=,-]+(/[A-Za-z0-9._@+=,-]+)*/?$ ]] ||
-      die "the console archive holds a name that is not plain: $name"
-    IFS=/ read -ra parts <<<"$name"
-    for part in "${parts[@]}"; do
-      [[ "$part" != . && "$part" != .. ]] || die "the console archive holds a . or .. name: $name"
-    done
-  done <<<"$listing"
-  ((count > 0)) || die 'the console archive is empty'
+# build_console RELEASE: builds RELEASE's console into $COUSJ_ROOT/console-incoming, or dies with nothing changed.
+build_console() {
+  local src="$1" build="$COUSJ_ROOT/console-build" store="$COUSJ_ROOT/cache/pnpm-store"
+  local incoming="$COUSJ_ROOT/console-incoming" image available
+  image="$(grep -E '^node:[^ ]+@sha256:[0-9a-f]{64}$' "$src/infra/compose/images.lock" | head -n 1)" || true
+  [[ -n "$image" ]] || die 'infra/compose/images.lock pins no node image (node:<tag>@sha256:...): no console build'
+  available="$(awk '/^MemAvailable:/ { print $2 }' "${COUSJ_MEMINFO:-/proc/meminfo}")"
+  [[ "$available" =~ ^[0-9]+$ ]] || die 'the available memory could not be read: no console build'
+  ((available >= CONSOLE_BUILD_MIN_AVAILABLE_KB)) ||
+    die "not enough memory for the console build ($((available / 1024)) MB available, $((CONSOLE_BUILD_MIN_AVAILABLE_KB / 1024)) MB needed): nothing was changed"
+  rm -rf "$build" "$incoming"
+  mkdir -p "$build" "$store"
+  cp -a "$src/." "$build/" || die 'the release could not be copied for the console build'
+  chown -R "$CONSOLE_BUILD_USER" "$build" "$store" 2>/dev/null || [[ "$(id -u)" != 0 ]] ||
+    die 'the console build folders could not be handed to the build user'
+  log "building the console of $sha in $image (heap ${CONSOLE_BUILD_HEAP_MB} MB, container ${CONSOLE_BUILD_MEMORY})"
+  timeout --kill-after=30 "$CONSOLE_BUILD_SECONDS" docker run --rm --name cousj-console-build \
+    --user="$CONSOLE_BUILD_USER" --memory="$CONSOLE_BUILD_MEMORY" --memory-swap="$CONSOLE_BUILD_MEMORY" \
+    --cpus=2 --pids-limit=1024 --cap-drop=ALL --security-opt=no-new-privileges --read-only \
+    --tmpfs /tmp:rw,size=256m,mode=1777 \
+    -e NODE_OPTIONS="--max-old-space-size=$CONSOLE_BUILD_HEAP_MB" -e COREPACK_HOME=/tmp/corepack \
+    -e CI=true -e HOME=/tmp \
+    -v "$build:/work" -v "$store:/pnpm-store" -w /work "$image" \
+    sh -c 'corepack pnpm install --frozen-lockfile --ignore-scripts --store-dir /pnpm-store --filter "@cousj/console..." &&
+      corepack pnpm --filter @cousj/console build' >&2 ||
+    die 'the console build failed: nothing was changed (the log above says why)'
+  [[ -f "$build/apps/console/dist/index.html" ]] || die 'the console build has no index.html'
+  [[ -z "$(find "$build/apps/console/dist" ! -type f ! -type d -print -quit)" ]] ||
+    die 'the console build holds something that is not a file or a folder'
+  mkdir -m 755 "$incoming"
+  cp -a "$build/apps/console/dist/." "$incoming/" || die 'the console build could not be copied'
+  rm -rf "$build"
+  # Whatever the build user owned is root's now, plain files and folders only.
+  chown -R 0:0 "$incoming" 2>/dev/null || true
+  chmod -R u+rwX,go+rX,go-w "$incoming"
 }
 
 # console_fill SOURCE LIVE: empties LIVE and copies SOURCE's contents in (a function, since semgrep's bash parser
@@ -137,32 +146,6 @@ console_swap() {
   mv -T "$prev.new" "$prev"
 }
 
-install_console() {
-  local incoming="$COUSJ_ROOT/console-incoming" tarfile="$COUSJ_ROOT/console-incoming.tar"
-  rm -rf "$incoming" "$tarfile"
-  # One byte more than the cap is enough to see it is over; the rest of the input is never read.
-  (umask 077 && head -c $((CONSOLE_MAX_BYTES + 1)) >"$tarfile") || die 'the console archive could not be read'
-  console_scan "$tarfile"
-  mkdir -m 700 "$incoming"
-  tar -xf "$tarfile" -C "$incoming" --no-same-owner --no-same-permissions || {
-    rm -rf "$incoming" "$tarfile"
-    die 'the console archive could not be unpacked'
-  }
-  rm -f "$tarfile"
-  if [[ -n "$(find "$incoming" ! -type f ! -type d -print -quit)" ]]; then
-    rm -rf "$incoming"
-    die 'the unpacked console holds something that is not a file or a folder'
-  fi
-  [[ -f "$incoming/index.html" ]] || {
-    rm -rf "$incoming"
-    die 'the console archive has no index.html'
-  }
-  chmod -R u+rwX,go+rX,go-w "$incoming"
-  console_swap "$incoming"
-  rm -rf "$incoming"
-  log "console of $sha installed"
-}
-
 rollback_console() {
   local prev="$COUSJ_ROOT/console-previous"
   [[ -f "$prev/index.html" ]] || die 'no earlier console to go back to'
@@ -187,21 +170,12 @@ fetch_release() {
   printf '%s' "$dir"
 }
 
-case "$mode" in
-  console | console-rollback)
-    data_dir="$(env_get COUSJ_DATA_DIR)"
-    [[ "$data_dir" == /* ]] || die 'COUSJ_DATA_DIR must be an absolute path'
-    ;;&
-  console)
-    fetch_release >/dev/null
-    install_console
-    exit 0
-    ;;
-  console-rollback)
-    rollback_console
-    exit 0
-    ;;
-esac
+if [[ "$mode" == console-rollback ]]; then
+  data_dir="$(env_get COUSJ_DATA_DIR)"
+  [[ "$data_dir" == /* ]] || die 'COUSJ_DATA_DIR must be an absolute path'
+  rollback_console
+  exit 0
+fi
 
 release="$(fetch_release)"
 # Compose's !override and !reset merge tags (docker-compose.cousj.yml) need Compose 2.24.4 or later: an
@@ -226,6 +200,9 @@ data_dir="$(env_get COUSJ_DATA_DIR)"
 [[ "$data_dir" == /* ]] || die 'COUSJ_DATA_DIR must be an absolute path'
 mkdir -p "$data_dir"/{db,storage,functions,snippets,caddy,caddy-config,console,tiles,www} \
   "$COUSJ_ROOT/backups/pre-deploy"
+
+# The console is built now, before anything changes and before the stack restarts; it goes live after the smoke test.
+build_console "$release"
 
 # psql inside the database container, as the given role; extra arguments are psql's (-v name=value...).
 psql_as() {
@@ -446,6 +423,7 @@ compose "$release" up -d --wait
 # --- 6. The smoke test, then the switch (a failure rolls back through the EXIT trap) ---
 "$release/infra/scripts/smoke.sh" || die "the smoke test failed for $sha"
 host_install
+console_swap "$COUSJ_ROOT/console-incoming"
 ln -sfn "$release" "$COUSJ_ROOT/current.next"
 mv -T "$COUSJ_ROOT/current.next" "$COUSJ_ROOT/current"
 trap - EXIT

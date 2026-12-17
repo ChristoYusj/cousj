@@ -86,17 +86,22 @@ fail2ban chrony unattended-upgrades`, then Docker Engine and the Compose plugin 
     a later one. A commit from before this change (no `lib/host-install.sh`) can no longer be deployed. If a bad
     `deploy.sh` ever blocks every deploy, run `sudo rm /opt/cousj/bin` (it is only a link) and repeat step 8 from a
     good commit.
-14. **The console build.** The host has no Node, so the deploy-staging job builds the console and sends it over the
-    same deploy key: `ssh deploy@<host> "console <sha>" < console.tar` (the tar of `apps/console/dist`; the forced
-    command of step 9 passes the words to `deploy.sh`, so the key and the sudoers line stay as they are). `deploy.sh
-console <sha>` refuses a commit that is not on main, an archive over 50 MB, one that is not a plain tar, one with
-    a link, a device, an absolute or `..` name, a name with anything but letters, digits and `._@+=,-`, or no
-    `index.html`; it unpacks into a fresh folder and replaces the contents of `/opt/cousj/data/console` (the folder
-    Caddy serves; the folder itself is never renamed) after saving them in `/opt/cousj/console-previous`.
-    `ssh deploy@<host> console-rollback` swaps the two back (again to go forward). The host's `config.js` is kept
-    over the build's stub. A crash between the two renames that end an install can lose the rollback copy (the live console is fine); a
-    failed install that could not restore the old console leaves it in `/opt/cousj/console-previous.new` for a hand
-    copy (do that before any further `console` or `console-rollback`, which would replace it). The subcommand exists from the _next_ deploy after the commit that adds it (step 13).
+14. **The console is built on the host, by the deploy.** The host has no Node, so after its preflight and before it
+    touches the database or the stack, `deploy.sh` copies the release to `/opt/cousj/console-build` and runs the
+    build in the node image pinned in the release's `infra/compose/images.lock` (`docker run`, no host value, no
+    Docker socket, every capability dropped, a read-only root, 2.5 GB of memory and swap, Node's heap capped at 1.5
+    GB, 20 minutes at most; the package store `/opt/cousj/cache/pnpm-store` is kept between deploys). Nothing is
+    uploaded: the deploy key carries a commit name only. The result (a plain folder tree with an `index.html`, no
+    link) waits in `/opt/cousj/console-incoming` and goes live after the smoke test: the contents of
+    `/opt/cousj/data/console` (the folder Caddy mounts, never renamed) are saved in `/opt/cousj/console-previous`,
+    then replaced. A failed build refuses the deploy with nothing changed; a failed copy puts the saved contents back
+    and rolls the release back. `ssh deploy@<host> console-rollback` swaps the live and previous console (again to go
+    forward). The host's `config.js` is kept over the build's stub. A crash between the two renames that end an
+    install can lose the rollback copy (the live console is fine); a failed install that could not restore the old
+    console leaves it in `/opt/cousj/console-previous.new` for a hand copy, to be done before any further deploy
+    or `console-rollback`. The host needs `registry-1.docker.io` (the node image, once) and `registry.npmjs.org`
+    (the packages, by the lockfile's hashes). The first deploy after a change to this step runs the previous
+    `deploy.sh` (step 13); the console is built from the deploy after it.
 
 ## Verification
 

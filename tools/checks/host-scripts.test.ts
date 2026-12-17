@@ -113,6 +113,8 @@ function host(values: Record<string, string>, stubs: Record<string, string> = {}
   const bin = join(root, 'stubs');
   const log = join(root, 'calls.log');
   mkdirSync(bin);
+  // A host with plenty of memory, whatever the machine running the tests has (deploy.sh's console build checks it).
+  writeFileSync(join(root, 'meminfo'), 'MemTotal: 16000000 kB\nMemAvailable: 12000000 kB\n');
   writeFileSync(
     join(root, '.env'),
     Object.entries(values)
@@ -138,6 +140,7 @@ function host(values: Record<string, string>, stubs: Record<string, string> = {}
           ...process.env,
           PATH: `${bin}${process.platform === 'win32' ? ';' : ':'}${process.env['PATH'] ?? ''}`,
           COUSJ_ROOT: root,
+          COUSJ_MEMINFO: join(root, 'meminfo'),
           SMOKE_WAIT_SECONDS: '0',
           ...env,
         },
@@ -614,6 +617,37 @@ const gitEnv = {
   GIT_COMMITTER_EMAIL: 'test@example.test',
 };
 
+/**
+ * The part of a stub `docker` that answers `docker run` (the console build, B18c): it logs the call, can fail on a
+ * marker file, and writes a fake Vite build into the folder mounted at /work (a copy of the release, so the page it
+ * writes names the release's marker). DIST_MODE picks a bad build: noindex, symlink.
+ */
+const DOCKER_RUN_STUB = [
+  'if [[ "$1" == run ]]; then',
+  '  echo "docker $*" >> "$COUSJ_ROOT/calls.log"',
+  '  [[ -s "$COUSJ_ROOT/build-fails" ]] && exit 1',
+  '  work=""',
+  '  for arg in "$@"; do [[ "$arg" == *:/work ]] && work="${arg%:/work}"; done',
+  '  [[ -n "$work" ]] || exit 2',
+  '  dist="$work/apps/console/dist"',
+  '  mkdir -p "$dist/assets"',
+  '  version="$(cat "$work/supabase/functions/hello/version.txt")"',
+  '  case "${DIST_MODE:-ok}" in',
+  '    noindex) echo x > "$dist/assets/a.js" ;;',
+  '    symlink) echo "<html>$version</html>" > "$dist/index.html"; ln -s /etc "$dist/link" ;;',
+  '    *)',
+  '      echo "<html>$version</html>" > "$dist/index.html"',
+  '      echo "// $version" > "$dist/assets/index-$version.js"',
+  '      echo "// the build stub" > "$dist/config.js"',
+  '      ;;',
+  '  esac',
+  '  exit 0',
+  'fi',
+];
+
+/** The node image the fixture releases pin (infra/compose/images.lock); the digest is fictitious. */
+const NODE_IMAGE = `node:24.12.0-bookworm-slim@sha256:${'1'.repeat(64)}`;
+
 /** A file of a fixture release: its text, or a symbolic link to a path. */
 type ReleaseFile = string | { symlink: string };
 
@@ -642,6 +676,7 @@ function origin(): {
     'infra/scripts/lib/host-install.sh': '# stub host-install.sh\n',
     'infra/scripts/dns-update.sh': '#!/usr/bin/env bash\nexit 0\n',
     'infra/compose/docker-compose.yml': 'name: cousj\n',
+    'infra/compose/images.lock': `# fixture\n${NODE_IMAGE}\n`,
     'infra/supabase-docker/volumes/functions/main/index.ts': '// router\n',
     'infra/realtime/tenant.json': read('infra/realtime/tenant.json'),
     'supabase/migrations/20261201000000_b16a_stub.sql': 'select 1;\n',
@@ -686,6 +721,7 @@ describe('deploy.sh: the whole run, with a stub Docker (01 §5.4.5)', { timeout:
       {
         docker: [
           'if [[ "$*" == "compose version --short" ]]; then echo "${COMPOSE_STUB_VERSION:-2.30.1}"; exit 0; fi',
+          ...DOCKER_RUN_STUB,
           'echo "docker $*" >> "$COUSJ_ROOT/calls.log"',
           'cat >> "$COUSJ_ROOT/stdin.log"',
           'if [[ -s "$COUSJ_ROOT/docker-fails" ]] && grep -qEf "$COUSJ_ROOT/docker-fails" <<<"$*"; then exit 1; fi',
@@ -853,6 +889,7 @@ describe(
         {
           docker: [
             'if [[ "$*" == "compose version --short" ]]; then echo 2.30.1; exit 0; fi',
+            ...DOCKER_RUN_STUB,
             'echo "docker $*" >> "$COUSJ_ROOT/calls.log"',
             'cat >> "$COUSJ_ROOT/stdin.log"',
             'exit 0',
@@ -1374,297 +1411,178 @@ describe('gen-secrets.sh (01 §6.4)', () => {
   });
 });
 
-/** One member of a crafted console archive (the job sends `tar -C dist -cf - .`; these are the hostile shapes). */
-interface TarEntry {
-  name: string;
-  kind?: 'file' | 'dir' | 'symlink' | 'hardlink' | 'chr' | 'fifo';
-  body?: string;
-  link?: string;
-}
-
-/** A tar archive, built with Python's tarfile so names such as `../x` and `/etc/x` and special members are possible. */
-function makeTar(entries: TarEntry[], gzip = false): Buffer {
-  const script = [
-    'import io, json, sys, tarfile',
-    'spec = json.loads(sys.argv[1])',
-    'buf = io.BytesIO()',
-    "t = tarfile.open(fileobj=buf, mode='w:gz' if spec['gzip'] else 'w', format=tarfile.GNU_FORMAT)",
-    "kinds = {'dir': tarfile.DIRTYPE, 'symlink': tarfile.SYMTYPE, 'hardlink': tarfile.LNKTYPE,",
-    "         'chr': tarfile.CHRTYPE, 'fifo': tarfile.FIFOTYPE}",
-    "for e in spec['entries']:",
-    "    kind = e.get('kind', 'file')",
-    "    body = e.get('body', 'x').encode()",
-    "    info = tarfile.TarInfo(e['name'])",
-    "    info.mode = 0o755 if kind == 'dir' else 0o644",
-    "    if kind == 'file':",
-    '        info.size = len(body)',
-    '        t.addfile(info, io.BytesIO(body))',
-    '    else:',
-    '        info.type = kinds[kind]',
-    "        info.linkname = e.get('link', '')",
-    '        t.addfile(info)',
-    't.close()',
-    'sys.stdout.buffer.write(buf.getvalue())',
-  ].join('\n');
-  const result = spawnSync('python3', ['-I', '-c', script, JSON.stringify({ entries, gzip })]);
-  if (result.status !== 0) throw new Error(`makeTar: ${String(result.stderr)}`);
-  return result.stdout;
-}
-
-const goodConsole = (version: string): TarEntry[] => [
-  { name: './', kind: 'dir' },
-  { name: './index.html', body: `<html>${version}</html>` },
-  { name: './assets/', kind: 'dir' },
-  { name: `./assets/index-${version}.js`, body: `console.log("${version}")` },
-  { name: './config.js', body: '// the build stub\n' },
-];
-
 describe(
-  "deploy.sh console: the built console put in Caddy's folder (B18c)",
+  "deploy.sh builds the console on the host and puts it in Caddy's folder (B18c)",
   { timeout: RUN_MS },
   () => {
-    const sha = 'a'.repeat(40);
-
-    /** A host with one release of main, its data folder and a stub Docker that must never be called. */
-    function consoleHost(): { h: Host; env: Record<string, string>; live: string; commit: string } {
+    /** A host and a repository of main; `deploy(commit)` runs a deploy with the stub Docker and the repository. */
+    function consoleHost(): {
+      h: Host;
+      repo: ReturnType<typeof origin>;
+      live: string;
+      deploy: (
+        commit: string,
+        env?: Record<string, string>,
+      ) => { status: number | null; out: string };
+      calls: () => string;
+    } {
       const repo = origin();
-      const commit = repo.commit('A');
       const root = mkdtempSync(join(tmpdir(), 'cousj-console-'));
-      const h = host(stagingEnv({ COUSJ_DATA_DIR: join(root, 'data') }));
-      return { h, env: { COUSJ_REPO_URL: repo.dir }, live: join(root, 'data', 'console'), commit };
+      const h = host(
+        stagingEnv({
+          COUSJ_DATA_DIR: join(root, 'data'),
+          REALTIME_TENANT_MAX_CONCURRENT_USERS: '',
+        }),
+        {
+          docker: [
+            'if [[ "$*" == "compose version --short" ]]; then echo 2.30.1; exit 0; fi',
+            ...DOCKER_RUN_STUB,
+            'echo "docker $*" >> "$COUSJ_ROOT/calls.log"',
+            'cat >> "$COUSJ_ROOT/stdin.log"',
+            'exit 0',
+          ].join('\n'),
+        },
+      );
+      return {
+        h,
+        repo,
+        live: join(root, 'data', 'console'),
+        deploy: (commit, env = {}) =>
+          h.run('deploy.sh', [commit], { COUSJ_REPO_URL: repo.dir, ...env }),
+        calls: () => (existsSync(h.log) ? readFileSync(h.log, 'utf8') : ''),
+      };
     }
     const files = (dir: string): string[] =>
       existsSync(dir) ? readdirSync(dir, { recursive: true }).map(String).sort() : [];
+    const index = (dir: string): string => readFileSync(join(dir, 'index.html'), 'utf8');
 
-    it('takes "console <sha>" and "console-rollback" from the forced command, and nothing else', () => {
-      for (const request of [
-        `console ${sha}; rm -rf /`,
-        'console main',
-        `console  ${sha}`,
-        'console-rollback now',
-        'console',
-      ]) {
+    it('takes only "console-rollback" as a console request: an upload "console <sha>" is gone', () => {
+      for (const request of [`console ${'a'.repeat(40)}`, 'console', 'console-rollback now']) {
         const { h } = consoleHost();
-        const { status, out } = h.run('deploy.sh', [request], {}, makeTar(goodConsole('1')));
+        const { status, out } = h.run('deploy.sh', [request]);
         expect(status).toBe(1);
         expect(out).toContain('usage: deploy.sh <40-character commit sha>');
         expect(existsSync(h.log)).toBe(false);
       }
     });
 
-    it('installs the build, keeps the previous one, and never calls Docker', () => {
-      const { h, env, live, commit } = consoleHost();
-      let run = h.run('deploy.sh', [`console ${commit}`], env, makeTar(goodConsole('1')));
-      expect(run.status).toBe(0);
-      expect(files(live)).toEqual(['assets', 'assets/index-1.js', 'config.js', 'index.html']);
-      expect(readFileSync(join(live, 'index.html'), 'utf8')).toBe('<html>1</html>');
-      expect(statSync(join(live, 'index.html')).mode & 0o777).toBe(0o644);
-      run = h.run('deploy.sh', [`console ${commit}`], env, makeTar(goodConsole('2')));
-      expect(run.status).toBe(0);
-      expect(files(live)).toEqual(['assets', 'assets/index-2.js', 'config.js', 'index.html']);
-      expect(readFileSync(join(h.root, 'console-previous', 'index.html'), 'utf8')).toBe(
-        '<html>1</html>',
-      );
-      expect(existsSync(h.log)).toBe(false);
-    });
-
-    it('accepts the archive the workflow makes: `tar -C dist -cf - .` of a Vite build folder', () => {
-      const { h, env, live, commit } = consoleHost();
-      const dist = mkdtempSync(join(tmpdir(), 'cousj-dist-'));
-      mkdirSync(join(dist, 'assets'));
-      writeFileSync(join(dist, 'index.html'), '<html>real</html>');
-      writeFileSync(join(dist, 'assets', 'index-Dk3_-xY9.js'), 'x');
-      writeFileSync(join(dist, 'assets', 'index-Dk3_-xY9.js.map'), 'x');
-      writeFileSync(join(dist, 'favicon.svg'), '<svg/>');
-      const tar = spawnSync('tar', ['-C', dist, '-cf', '-', '.']).stdout;
-      const run = h.run('deploy.sh', [`console ${commit}`], env, tar);
+    it('builds from the release in the pinned node image, capped and unprivileged, before the stack restarts', () => {
+      const c = consoleHost();
+      const a = c.repo.commit('A');
+      const run = c.deploy(a);
       expect(run.status, run.out).toBe(0);
-      expect(files(live)).toEqual([
-        'assets',
-        'assets/index-Dk3_-xY9.js',
-        'assets/index-Dk3_-xY9.js.map',
-        'favicon.svg',
-        'index.html',
-      ]);
-    });
-
-    it('refuses a commit that is not on main, before it reads the archive', () => {
-      const { h, env, live } = consoleHost();
-      const { status, out } = h.run(
-        'deploy.sh',
-        [`console ${sha}`],
-        env,
-        makeTar(goodConsole('1')),
-      );
-      expect(status).toBe(1);
-      expect(out).toContain(`commit ${sha} is not on main`);
-      expect(files(live)).toEqual([]);
-    });
-
-    it('refuses every archive with an unsafe member, and changes nothing', () => {
-      const { h, env, live, commit } = consoleHost();
-      expect(h.run('deploy.sh', [`console ${commit}`], env, makeTar(goodConsole('1'))).status).toBe(
-        0,
-      );
-      const before = files(live);
-      const bad: Array<[string, TarEntry[], string?]> = [
-        ['a ../ member', [...goodConsole('2'), { name: '../evil.js' }]],
-        ['a member under ../', [...goodConsole('2'), { name: './a/../../evil.js' }]],
-        ['an absolute path', [...goodConsole('2'), { name: '/etc/cron.d/evil' }]],
-        [
-          'a symbolic link',
-          [...goodConsole('2'), { name: './link', kind: 'symlink', link: '/etc' }],
-        ],
-        [
-          'a hard link',
-          [...goodConsole('2'), { name: './hard', kind: 'hardlink', link: 'index.html' }],
-        ],
-        ['a device file', [...goodConsole('2'), { name: './dev', kind: 'chr' }]],
-        ['a named pipe', [...goodConsole('2'), { name: './pipe', kind: 'fifo' }]],
-        ['a name with a space', [...goodConsole('2'), { name: './a b.js' }]],
-        ['a name with a newline', [...goodConsole('2'), { name: './a\nb.js' }]],
-        ['a name with a leading space', [...goodConsole('2'), { name: './ a.js' }]],
-        ['a name with a trailing space', [...goodConsole('2'), { name: './a.js ' }]],
-        ['a name with a quote', [...goodConsole('2'), { name: "./a'b.js" }]],
-        ['a "." component', [...goodConsole('2'), { name: './a/./b.js' }]],
-        ['no index.html', [{ name: './assets/', kind: 'dir' }, { name: './assets/a.js' }]],
-      ];
-      for (const [label, entries] of bad) {
-        const run = h.run('deploy.sh', [`console ${commit}`], env, makeTar(entries));
-        expect(run.status, label).toBe(1);
-        expect(run.out, label).toContain('error:');
-        expect(files(live), label).toEqual(before);
-        expect(readFileSync(join(live, 'index.html'), 'utf8'), label).toBe('<html>1</html>');
-      }
-      // Nothing was written outside the folder, whichever name the archive used.
-      expect(existsSync(join(h.root, 'evil.js'))).toBe(false);
-      expect(existsSync(join(h.root, '..', 'evil.js'))).toBe(false);
-    });
-
-    it('refuses an archive that is not a plain tar: gzip, text, empty', () => {
-      const { h, env, live, commit } = consoleHost();
-      for (const input of [
-        makeTar(goodConsole('1'), true),
-        Buffer.from('not a tar'),
-        Buffer.alloc(0),
+      const calls = c.calls();
+      const runs = calls.split('\n').filter((line) => line.startsWith('docker run '));
+      expect(runs).toHaveLength(1);
+      const line = runs[0] ?? '';
+      expect(line).toContain(NODE_IMAGE);
+      expect(line).toContain('--memory=');
+      expect(line).toContain('--cap-drop=ALL');
+      expect(line).toContain('--security-opt=no-new-privileges');
+      expect(line).toContain('--read-only');
+      expect(line).toMatch(/--user=\d+:\d+/);
+      expect(line).toMatch(/NODE_OPTIONS=--max-old-space-size=\d+/);
+      for (const forbidden of [
+        '--privileged',
+        'docker.sock',
+        '--env-file',
+        '--network=host',
+        '/opt/cousj',
       ]) {
-        const run = h.run('deploy.sh', [`console ${commit}`], env, input);
-        expect(run.status).toBe(1);
-        expect(run.out).toContain('error:');
-        expect(files(live)).toEqual([]);
+        expect(line, forbidden).not.toContain(forbidden);
       }
+      // Two mounts only (the build folder and the package store), no value of the host's environment file.
+      expect(line.match(/ -v | --volume[= ]/g)).toHaveLength(2);
+      expect(line).not.toContain('fictitious-test-value');
+      // Before the database is touched and before the stack is brought up.
+      expect(calls.indexOf('docker run ')).toBeGreaterThan(-1);
+      expect(calls.indexOf('docker run ')).toBeLessThan(calls.indexOf('exec -T db pg_dump'));
+      expect(calls.indexOf('docker run ')).toBeLessThan(
+        calls.indexOf('up -d --wait --remove-orphans'),
+      );
+      // The build ran on this release's files, and its result is what Caddy serves.
+      expect(index(c.live)).toBe('<html>A</html>\n');
+      expect(files(c.live)).toEqual(['assets', 'assets/index-A.js', 'config.js', 'index.html']);
     });
 
-    it('caps the archive, its unpacked size and its member count', () => {
-      const { h, env, live, commit } = consoleHost();
-      const tar = makeTar(goodConsole('1'));
-      for (const [name, limit, text] of [
-        ['COUSJ_CONSOLE_MAX_BYTES', String(tar.length - 1), 'is over'],
-        ['COUSJ_CONSOLE_MAX_UNPACKED', '10', 'unpacks to more than'],
-        ['COUSJ_CONSOLE_MAX_FILES', '2', 'more than 2 members'],
-      ] as const) {
-        const run = h.run('deploy.sh', [`console ${commit}`], { ...env, [name]: limit }, tar);
-        expect(run.status, name).toBe(1);
-        expect(run.out, name).toContain(text);
-        expect(files(live), name).toEqual([]);
+    it('installs the new console after the smoke test, keeps the previous one, and leaves it on a failed smoke test', () => {
+      const c = consoleHost();
+      const a = c.repo.commit('A');
+      const b = c.repo.commit('B');
+      expect(c.deploy(a).status).toBe(0);
+      writeFileSync(join(c.h.root, 'smoke-fails'), `${b}\n`);
+      const failed = c.deploy(b);
+      expect(failed.status).toBe(1);
+      expect(index(c.live)).toBe('<html>A</html>\n');
+      writeFileSync(join(c.h.root, 'smoke-fails'), '');
+      expect(c.deploy(b).status).toBe(0);
+      expect(index(c.live)).toBe('<html>B</html>\n');
+      expect(index(join(c.h.root, 'console-previous'))).toBe('<html>A</html>\n');
+      expect(statSync(join(c.live, 'index.html')).mode & 0o777).toBe(0o644);
+    });
+
+    it('stops a deploy whose build fails before anything changes', () => {
+      const c = consoleHost();
+      const a = c.repo.commit('A');
+      writeFileSync(join(c.h.root, 'build-fails'), 'x');
+      const run = c.deploy(a);
+      expect(run.status).toBe(1);
+      expect(run.out).toContain('the console build failed');
+      expect(c.calls()).not.toContain('pg_dump');
+      expect(c.calls()).not.toContain('up -d');
+      expect(existsSync(join(c.h.root, 'current'))).toBe(false);
+      expect(files(c.live)).toEqual([]);
+    });
+
+    it('refuses a build when the host has too little memory available, before anything changes', () => {
+      const c = consoleHost();
+      const a = c.repo.commit('A');
+      const meminfo = join(c.h.root, 'meminfo');
+      writeFileSync(meminfo, 'MemTotal: 8000000 kB\nMemAvailable: 1048576 kB\n');
+      const run = c.deploy(a, { COUSJ_MEMINFO: meminfo });
+      expect(run.status).toBe(1);
+      expect(run.out).toContain('not enough memory');
+      expect(c.calls()).not.toContain('docker run');
+      expect(c.calls()).not.toContain('pg_dump');
+      writeFileSync(meminfo, 'MemTotal: 8000000 kB\nMemAvailable: 4194304 kB\n');
+      expect(c.deploy(a, { COUSJ_MEMINFO: meminfo }).status).toBe(0);
+    });
+
+    it('refuses a build with a link in it or without index.html, and a release that pins no node image', () => {
+      for (const mode of ['symlink', 'noindex']) {
+        const c = consoleHost();
+        const a = c.repo.commit('A');
+        const run = c.deploy(a, { DIST_MODE: mode });
+        expect(run.status, mode).toBe(1);
+        expect(run.out, mode).toContain('error:');
+        expect(c.calls(), mode).not.toContain('pg_dump');
+        expect(files(c.live), mode).toEqual([]);
       }
-      // At the limit it passes.
-      const ok = h.run(
-        'deploy.sh',
-        [`console ${commit}`],
-        { ...env, COUSJ_CONSOLE_MAX_BYTES: String(tar.length) },
-        tar,
-      );
-      expect(ok.status).toBe(0);
-    });
-
-    it('refuses a member size that could wrap the running total', () => {
-      const { h, env, live, commit } = consoleHost();
-      // A fake `tar` that lists members of 9223372036854775807 and 300 bytes, as the listing of a sparse archive.
-      const tar = makeTar(goodConsole('1'));
-      writeFileSync(
-        join(h.bin, 'tar'),
-        [
-          '#!/usr/bin/env bash',
-          'if [[ "$1" == -tvf ]]; then',
-          "  printf '%s\\n' '-rw-r--r-- 0/0 1 2026-12-17 19:00 ./index.html' \\",
-          "    '-rw-r--r-- 0/0 9223372036854775807 2026-12-17 19:00 ./big.bin' \\",
-          "    '-rw-r--r-- 0/0 300 2026-12-17 19:00 ./more.bin'",
-          '  exit 0',
-          'fi',
-          'exec /usr/bin/env -i PATH=/usr/bin:/bin tar "$@"',
-        ].join('\n'),
-      );
-      chmodSync(join(h.bin, 'tar'), 0o755);
-      const run = h.run('deploy.sh', [`console ${commit}`], env, tar);
+      const c = consoleHost();
+      const a = c.repo.commit('A', { 'infra/compose/images.lock': '# no node image here\n' });
+      const run = c.deploy(a);
       expect(run.status).toBe(1);
-      expect(run.out).toContain('error:');
-      expect(files(live)).toEqual([]);
+      expect(run.out).toContain('pins no node image');
+      expect(c.calls()).not.toContain('docker run');
+      expect(c.calls()).not.toContain('pg_dump');
     });
 
-    it('keeps the saved copy and says so when the restore fails too', () => {
-      const { h, env, live, commit } = consoleHost();
-      expect(h.run('deploy.sh', [`console ${commit}`], env, makeTar(goodConsole('1'))).status).toBe(
-        0,
-      );
-      const stub = join(h.bin, 'cp');
-      writeFileSync(
-        stub,
-        [
-          '#!/usr/bin/env bash',
-          'last="${*: -1}"',
-          'if [[ "$last" == */data/console/ ]]; then exit 1; fi',
-          'exec /bin/cp "$@"',
-        ].join('\n'),
-      );
-      chmodSync(stub, 0o755);
-      const run = h.run('deploy.sh', [`console ${commit}`], env, makeTar(goodConsole('2')));
-      expect(run.status).toBe(1);
-      expect(run.out).not.toContain('the previous one is back');
-      expect(run.out).toContain('by hand');
-      expect(readFileSync(join(h.root, 'console-previous.new', 'index.html'), 'utf8')).toBe(
-        '<html>1</html>',
-      );
-      expect(existsSync(live)).toBe(true);
+    it("keeps the host's config.js over the build's stub", () => {
+      const c = consoleHost();
+      const a = c.repo.commit('A');
+      mkdirSync(c.live, { recursive: true });
+      writeFileSync(join(c.live, 'config.js'), 'window.__COUSJ_CONFIG__ = {host: true};\n');
+      expect(c.deploy(a).status).toBe(0);
+      expect(readFileSync(join(c.live, 'config.js'), 'utf8')).toContain('host: true');
     });
 
-    it("keeps the host's config.js over the build's stub, whichever came first", () => {
-      const { h, env, live, commit } = consoleHost();
-      mkdirSync(live, { recursive: true });
-      writeFileSync(join(live, 'config.js'), 'window.__COUSJ_CONFIG__ = {host: true};\n');
-      expect(h.run('deploy.sh', [`console ${commit}`], env, makeTar(goodConsole('1'))).status).toBe(
-        0,
-      );
-      expect(readFileSync(join(live, 'config.js'), 'utf8')).toContain('host: true');
-      // The host's config.js also stays when the build ships none.
-      const third = consoleHost();
-      mkdirSync(third.live, { recursive: true });
-      writeFileSync(join(third.live, 'config.js'), 'window.__COUSJ_CONFIG__ = {host: true};\n');
-      const noStub = goodConsole('1').filter((entry) => entry.name !== './config.js');
-      expect(
-        third.h.run('deploy.sh', [`console ${third.commit}`], third.env, makeTar(noStub)).status,
-      ).toBe(0);
-      expect(readFileSync(join(third.live, 'config.js'), 'utf8')).toContain('host: true');
-      // A host with no config.js yet gets the build's own.
-      const second = consoleHost();
-      expect(
-        second.h.run(
-          'deploy.sh',
-          [`console ${second.commit}`],
-          second.env,
-          makeTar(goodConsole('1')),
-        ).status,
-      ).toBe(0);
-      expect(readFileSync(join(second.live, 'config.js'), 'utf8')).toContain('the build stub');
-    });
-
-    it('puts the previous console back when the copy fails half way', () => {
-      const { h, env, live, commit } = consoleHost();
-      expect(h.run('deploy.sh', [`console ${commit}`], env, makeTar(goodConsole('1'))).status).toBe(
-        0,
-      );
+    it('puts the previous release and console back when the console cannot be put in place', () => {
+      const c = consoleHost();
+      const a = c.repo.commit('A');
+      const b = c.repo.commit('B');
+      expect(c.deploy(a).status).toBe(0);
       // A cp that fails once when it writes into the live folder, then works (for the restore).
-      const stub = join(h.bin, 'cp');
+      const stub = join(c.h.bin, 'cp');
       writeFileSync(
         stub,
         [
@@ -1677,27 +1595,59 @@ describe(
         ].join('\n'),
       );
       chmodSync(stub, 0o755);
-      const run = h.run('deploy.sh', [`console ${commit}`], env, makeTar(goodConsole('2')));
+      const run = c.deploy(b);
       expect(run.status).toBe(1);
       expect(run.out).toContain('the previous one is back');
-      expect(files(live)).toEqual(['assets', 'assets/index-1.js', 'config.js', 'index.html']);
+      expect(run.out).toContain(`rolling back to ${a}`);
+      expect(index(c.live)).toBe('<html>A</html>\n');
+      expect(readlinkSync(join(c.h.root, 'current'))).toBe(join(c.h.root, 'releases', a));
+    });
+
+    it('keeps the saved copy and says so when the restore fails too', () => {
+      const c = consoleHost();
+      const a = c.repo.commit('A');
+      const b = c.repo.commit('B');
+      expect(c.deploy(a).status).toBe(0);
+      const stub = join(c.h.bin, 'cp');
+      writeFileSync(
+        stub,
+        [
+          '#!/usr/bin/env bash',
+          'last="${*: -1}"',
+          'if [[ "$last" == */data/console/ ]]; then exit 1; fi',
+          'exec /bin/cp "$@"',
+        ].join('\n'),
+      );
+      chmodSync(stub, 0o755);
+      const run = c.deploy(b);
+      expect(run.status).toBe(1);
+      expect(run.out).not.toContain('the previous one is back');
+      expect(run.out).toContain('by hand');
+      expect(index(join(c.h.root, 'console-previous.new'))).toBe('<html>A</html>\n');
     });
 
     it('rolls back to the previous console, and rolling back again goes forward', () => {
-      const { h, env, live, commit } = consoleHost();
-      const refused = h.run('deploy.sh', ['console-rollback'], env);
+      const c = consoleHost();
+      const a = c.repo.commit('A');
+      const b = c.repo.commit('B');
+      const refused = c.h.run('deploy.sh', ['console-rollback']);
       expect(refused.status).toBe(1);
       expect(refused.out).toContain('no earlier console');
-      for (const version of ['1', '2']) {
-        expect(
-          h.run('deploy.sh', [`console ${commit}`], env, makeTar(goodConsole(version))).status,
-        ).toBe(0);
-      }
-      // The first install had nothing before it: only the second one left a console to go back to.
-      expect(h.run('deploy.sh', ['console-rollback'], env).status).toBe(0);
-      expect(readFileSync(join(live, 'index.html'), 'utf8')).toBe('<html>1</html>');
-      expect(h.run('deploy.sh', ['console-rollback'], env).status).toBe(0);
-      expect(readFileSync(join(live, 'index.html'), 'utf8')).toBe('<html>2</html>');
+      expect(c.deploy(a).status).toBe(0);
+      expect(c.deploy(b).status).toBe(0);
+      expect(c.h.run('deploy.sh', ['console-rollback']).status).toBe(0);
+      expect(index(c.live)).toBe('<html>A</html>\n');
+      expect(c.h.run('deploy.sh', ['console-rollback']).status).toBe(0);
+      expect(index(c.live)).toBe('<html>B</html>\n');
+    });
+
+    it('pins one node image by digest in images.lock, as new as the jsdom engines ask (24.15)', () => {
+      const lock = read('infra/compose/images.lock')
+        .split('\n')
+        .filter((line) => line.startsWith('node:'));
+      expect(lock).toHaveLength(1);
+      expect(lock[0]).toMatch(/^node:24\.\d+\.\d+-bookworm-slim@sha256:[0-9a-f]{64}$/);
+      expect(Number((lock[0] ?? '').split('.')[1])).toBeGreaterThanOrEqual(15);
     });
 
     it('runs every python3 of the host scripts isolated (python3 -I), so a file in the cwd is never imported', () => {
