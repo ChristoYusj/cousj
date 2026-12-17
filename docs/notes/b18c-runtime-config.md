@@ -1,8 +1,9 @@
 # b18c-runtime-config
 
-The console's staging config comes from the host at deploy (B18c, brief RI). Not done here, and still B16c's: nothing
-yet puts the built console in `$COUSJ_DATA_DIR/console` (the host has no Node; deploy-staging runs no repository
-code); whatever copies it must keep `config.js`. A changed `deploy.sh` runs from the next deploy on. Only Keycloak's
+The console's staging config comes from the host at deploy (B18c, brief RI). `deploy.sh` builds the console on the
+host (#498) and writes `config.js` into that build right after it, before the database is touched, so a refused value
+stops the deploy with nothing changed; the file goes live with the console after the smoke test and replaces the live
+one (a `console-rollback` keeps the live one). A changed `deploy.sh` runs from the next deploy on. Only Keycloak's
 end-session URL is written, not Entra's (production, the student's release).
 
 ## CHANGELOG
