@@ -48,28 +48,26 @@ fail2ban chrony unattended-upgrades`, then Docker Engine and the Compose plugin 
    the student's list), then is deleted from the PC.
 10. **The DuckDNS name.** The student makes a new DuckDNS token (the old one was shown once) and points
     `cousj-staging` at the VM's external IP on duckdns.org.
-11. **The values.** Create `/opt/cousj/.env` with `sudo`, then `sudo chown root:root /opt/cousj/.env && sudo chmod 600 /opt/cousj/.env`.
-    Every name is listed in `infra/compose/.env.example` (names only). Fill it in as follows. One value per line; quote with single quotes if it has spaces; no comments after a value; no backslash in a value. `preflight.sh` (and `deploy.sh`) refuses any other line and names its number and variable, never the value.
-    - **Plain settings, no secret:** `APP_ENV=staging`, `PUBLIC_BASE_DOMAIN=cousj-staging.duckdns.org`,
-      `PUBLIC_HOST_MODE=subdomains`, `COMPOSE_PROFILES=core,pooler,studio,edge,idp-dev`, `CADDY_IDP_SITE=on`,
-      `COUSJ_DATA_DIR=/opt/cousj/data`, `AUTH_PROVIDER=keycloak`, `KEYCLOAK_ENABLED=true`, `AZURE_ENABLED=false`,
-      the `https://api.<domain>` URLs, `KEYCLOAK_ISSUER_URL` ending `/realms/usj-dev`, `TRUSTED_PROXY_CIDRS` empty
-      (nothing in front of Caddy), `EXPO_PUSH_URL=https://exp.host/--/api/v2`, and the Postgres and pooler names
-      (`POSTGRES_HOST`, `POSTGRES_DB`, `POSTGRES_PORT`, the `POOLER_*` names, `DASHBOARD_USERNAME`, `JWT_EXPIRY`,
-      `PGRST_DB_SCHEMAS`) that the stack needs for this host.
-    - **Generated secrets:** `infra/scripts/gen-secrets.sh` prints fresh random values on the terminal for the names
-      it lists.
-    - **The Supabase key set** (`JWT_SECRET`, `ANON_KEY`, `SERVICE_ROLE_KEY`, `SUPABASE_PUBLISHABLE_KEY`,
-      `SUPABASE_SECRET_KEY`, `JWT_KEYS`, `JWT_JWKS`, `ANON_KEY_ASYMMETRIC`, `SERVICE_ROLE_KEY_ASYMMETRIC`): run
-      upstream's `utils/generate-keys.sh`, then `utils/add-new-auth-keys.sh`, in a scratch copy of
-      `infra/supabase-docker` on the host (`/root/keys-scratch`; they need node 16 or later, or Docker), copy the
-      values over, then delete the copy.
-      `JWT_KEYS` and `JWT_JWKS` are JSON: write each as `JWT_KEYS='[...]'` and `JWT_JWKS='{...}'`, in single quotes.
-    - **Typed by the student:** `DUCKDNS_TOKEN`, `EXPO_ACCESS_TOKEN` (the push-send token from Expo) and
-      `ACME_EMAIL`. Every value goes into the password manager too.
-    - **Backups:** the backup names (the restic repository and password, and the Azure storage account name with a
-      container-scoped SAS or account key) come with the backup change (B17). No Azure sign-in value is set.
-    - **Google Cloud:** no key file and no `GOOGLE_*` secret is needed for the VM itself.
+11. **The values.** First `sudo mount -o remount,hidepid=2 /proc` (skip it if the bootstrap script already did):
+    while upstream's key scripts run (a few seconds) a secret is on their command line, and this hides other users'
+    processes from `/proc` until the next reboot (the VM has one administrator, so it is a second line only; ADR
+    0022). Then, from a checkout of the commit, run `sudo infra/scripts/env-assemble.sh` once. It writes
+    `/opt/cousj/.env` (root-owned, mode 0600) with every name of `infra/compose/.env.example`: the plain staging
+    values of `infra/compose/staging.plain.env`, fresh random secrets, and the Supabase key set (upstream's
+    `utils/generate-keys.sh` and `utils/add-new-auth-keys.sh`, run in a scratch folder with the pinned node image and
+    no network, then deleted). It prints no value, only `filled N names; type these 3 by hand: DUCKDNS_TOKEN
+EXPO_ACCESS_TOKEN ACME_EMAIL`. It refuses to overwrite an existing file (`--force` keeps the old one beside the
+    new one; new secrets would lock a running database out).
+    - Then `sudo nano /opt/cousj/.env` and type the three blank names: `DUCKDNS_TOKEN` (the new token of step 10),
+      `EXPO_ACCESS_TOKEN` (the push-send token from Expo) and `ACME_EMAIL` (the project account address). The
+      backup names come with the backup change (B17): no Azure sign-in value is set, and no Google key file is
+      needed for the VM itself.
+    - One value per line; a value with spaces goes in single quotes, no comment after a value, no backslash (the
+      script already quotes `JWT_KEYS`, `JWT_JWKS` and every plain value that needs it; `preflight.sh` refuses any
+      other shape and says which line).
+    - Copy every value of the file into the password manager now: nothing else keeps them.
+    - `sudo infra/scripts/preflight.sh` must print `preflight: OK` before step 12. To change a plain value later,
+      change `infra/compose/staging.plain.env` in a pull request and edit the host's file by hand to match.
 12. **The name.** From a checkout of the commit, `sudo infra/scripts/dns-update.sh` once the token is in the file,
     and again whenever the VM's address changes.
 13. **The host keeps its own scripts current.** After a release's smoke test passes, `deploy.sh` copies the release's
