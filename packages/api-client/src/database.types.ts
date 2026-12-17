@@ -1683,6 +1683,7 @@ export type Database = {
         Args: { p_has_insurance: boolean; p_has_licence: boolean; p_version: string };
         Returns: Json;
       };
+      begin_insert_quote: { Args: { p_request_id: string }; Returns: Json };
       begin_trip_quote: {
         Args: {
           p_campus_id: string;
@@ -1693,6 +1694,7 @@ export type Database = {
         };
         Returns: Json;
       };
+      block_user: { Args: { p_client_request_id?: string; p_user_id: string }; Returns: Json };
       cancel_booking: {
         Args: {
           p_ack_late?: boolean;
@@ -1748,6 +1750,7 @@ export type Database = {
         Args: { p_client_request_id?: string; p_request_id: string };
         Returns: Json;
       };
+      get_block_effects: { Args: { p_user_id: string }; Returns: Json };
       get_cancel_terms: {
         Args: { p_booking_id?: string; p_scope?: string; p_trip_id?: string };
         Returns: Json;
@@ -1769,6 +1772,7 @@ export type Database = {
         Args: { p_client_event_id: string; p_note: string; p_reason: string; p_trip_id: string };
         Returns: Json;
       };
+      list_blocked_users: { Args: Record<PropertyKey, never>; Returns: Json };
       list_conversations: { Args: Record<PropertyKey, never>; Returns: Json };
       list_faculties: { Args: Record<PropertyKey, never>; Returns: Json };
       list_messages: {
@@ -1890,6 +1894,7 @@ export type Database = {
         Args: { p_booking_id: string; p_client_event_id: string; p_code: string };
         Returns: Json;
       };
+      unblock_user: { Args: { p_user_id: string }; Returns: Json };
       unregister_push_token: { Args: { p_token: string }; Returns: Json };
       update_my_preferences: {
         Args: { p_accept_invites: boolean; p_locale: string };

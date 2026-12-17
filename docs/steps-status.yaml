@@ -226,7 +226,7 @@ steps:
     notes: "the own profile, faculties and the person card database merged (#128); the legal texts' Markdown reader (lib/markdown-lite.ts) built ahead of M66 (#161); the own profile's typed calls (getMyProfile, updateMyProfile) (#169) and data hooks (#175); the person card and faculty list typed reads (getPersonCard, listFaculties) (#177) and hooks (#178); open: the screens M15, M35, M44, M64, M66, M66b, M67, their RPC calls and routes"
   B27:
     status: in-progress
-    notes: 'part built: the location guard, a lint rule that refuses requestBackgroundPermissionsAsync, useBackgroundPermissions and startGeofencingAsync in every app TypeScript file (08 L-2); the database reads list_places and get_my_recent_pins; the pin picker M17 waits for the map (B14b)'
+    notes: 'part built: the location guard, a lint rule that refuses requestBackgroundPermissionsAsync, useBackgroundPermissions and startGeofencingAsync in every app TypeScript file (08 L-2); the database reads list_places and get_my_recent_pins; the map sheet AppBottomSheet and the CousjMap camera handle; the pin picker M17 to come'
   B28:
     status: in-progress
     notes: 'part merged: the trips and trip_stops tables (#129); publish_trip (one-off), get_trip, svc.get_trip_for_quote and the trip: topic (batch 1 of the merge train); the screens to come'
@@ -264,3 +264,6 @@ steps:
   B33:
     status: in-progress
     notes: "parts merged: the Requests cards M13 and screen, the ConfirmSheet and M29 answering a request or an invite (#213), the bookings database with accept and decline (#205), the To answer card's hint and spoken day (#237), own seats block publishing and requests (part 3a, #244); open: the route cut (part 2d), hardening (part 4) and the rest of issue #212"
+  B39:
+    status: in-progress
+    notes: 'part 2 merged: public.reports, create_report, list_my_reports; part 1 (block_user) and part 3 (screens) next'

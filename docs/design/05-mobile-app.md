@@ -1075,6 +1075,7 @@ Format per screen: **Route** · i18n namespace · test-ID prefix; **Purpose**; *
 - **States** S-EMPTY: "No notifications yet."
 - **Accept** every push has an inbox row (the inbox is the source of truth, APP-CONCEPT §2 Notifications); unknown types render a generic row "Trip update" and never crash.
 - *As built Sat 28 Nov 2026 (B25, the screen):* the screen hands the tap's `notificationRoute` answer to the route, which navigates (the Actions note above). The time at a row's end is the clock today, "Yesterday", the weekday within the week, then the date (07 §8.4, the S10-Inbox board), not a relative time. A type the app has no sentence for, and a row whose ctx lacks its title's values, shows "Trip update". *As built Tue 15 Dec 2026 (B34, Done when 2):* every event of 03 §3.20's catalogue has a title of its own that needs no ctx value ("Request accepted", "Your ride is in 15 minutes"); a title with a name ("Maya Khoury asks for a seat") falls back to it when the name is missing, a trip event's second line is the trip ("Mon 12 Oct · to CST"), and a driver's reminder shows the trip. Only a type the app does not know shows "Trip update". Good news (the teal disc): an accepted request or invite, and a lifted sanction.
+- *As built Wed 9 Dec 2026 (B25, the route):* the mark (`mark_notifications_read('all')`) is asked for when the inbox opens and sent once the newest page has answered, or when the inbox closes before it does; never twice in a visit. A row whose `notificationRoute` answer carries a sheet (M32 `changes`, M40 `wrapUp`) opens only the trip's page until B36 and B39 present those sheets. M68 shows under the inbox's bar; its Back, and Android's own Back, return to the rows.
 
 ### 5.H Profile, car, ratings, emergency
 
@@ -1595,6 +1596,7 @@ Config plugin: `isAndroidForegroundServiceEnabled: true`, `isAndroidBackgroundLo
 | `trip.started` / `driver.at_pickup` | booked passengers | `/trip/{trip_id}/day` |
 | `trip.materialised` / `trip.holiday_prompt` / `series.holiday_skipped` / `series.conflict_skipped` | driver (skips: also standing passengers) | `/series/{series_id}` |
 | `booking.cancelled_by_passenger` / `booking.removed_by_driver` | the other side | `/trip/{trip_id}` |
+| `booking.cancelled_by_system` *(added Wed 16 Dec 2026, B39 part 1)* | the other member of a booking a block cancels | `/trip/{trip_id}` |
 | `booking.renewed` / `booking.renewal_needs_funds` (X6) | passenger | `/trip/{trip_id}` |
 | `series_booking.ended` | the other side | `/series-booking/{series_booking_id}` (passenger) · `/series/{series_id}` (driver) |
 | `reminder.t60` / `reminder.t15` | driver + booked | `/trip/{trip_id}/day` |

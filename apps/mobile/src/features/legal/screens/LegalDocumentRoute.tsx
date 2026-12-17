@@ -39,6 +39,7 @@ function useBack(): () => void {
 
 function SignedInViewer({ kind }: { kind: ViewerKind }) {
   const { t } = useTranslation();
+  const router = useRouter();
   const onBack = useBack();
   const { query, retry } = useLegalDocument(kind);
   if (query.status === 'error' && query.error.code === 'not_found') return <NotFoundRoute />;
@@ -50,12 +51,19 @@ function SignedInViewer({ kind }: { kind: ViewerKind }) {
     state = { status: 'error', text: t(key, params) };
   }
   return (
-    <LegalDocumentScreen name={t(NAMES[kind])} state={state} onBack={onBack} onRetry={retry} />
+    <LegalDocumentScreen
+      name={t(NAMES[kind])}
+      state={state}
+      onBack={onBack}
+      onRetry={retry}
+      onHelp={() => router.push('/help')}
+    />
   );
 }
 
 export function LegalDocumentRoute() {
   const { t } = useTranslation();
+  const router = useRouter();
   const onBack = useBack();
   const { doc } = useLocalSearchParams<{ doc?: string | string[] }>();
   const kind = viewerKind(doc);
@@ -68,6 +76,7 @@ export function LegalDocumentRoute() {
         state={{ status: 'loading' }}
         onBack={onBack}
         onRetry={() => undefined}
+        onHelp={() => router.push('/help')}
       />
     );
   }

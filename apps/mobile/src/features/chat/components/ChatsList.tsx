@@ -17,7 +17,7 @@ export type { ChatRow, ChatSection } from '../chat-rows';
 
 export type ChatsListState =
   | { kind: 'loading' }
-  | { kind: 'error'; text: string; onRetry: () => void; retrying?: boolean }
+  | { kind: 'error'; text: string; onRetry: () => void; onHelp: () => void; retrying?: boolean }
   | { kind: 'ready'; sections: readonly ChatSection[] };
 
 export interface ChatsListProps {
@@ -56,7 +56,12 @@ export function ChatsList({ state, now, onOpen }: ChatsListProps) {
   if (state.kind === 'error') {
     return (
       <View style={padded}>
-        <ErrorState text={state.text} onRetry={state.onRetry} retrying={state.retrying} />
+        <ErrorState
+          text={state.text}
+          onRetry={state.onRetry}
+          onHelp={state.onHelp}
+          retrying={state.retrying}
+        />
       </View>
     );
   }

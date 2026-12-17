@@ -87,6 +87,7 @@ function renderTrips() {
       'trips/index': TripsScreen,
       'find/index': () => <View testID="find-stub" />,
       'publish/index': () => <View testID="publish-stub" />,
+      help: () => <View testID="help-stub" />,
       'trip/[tripId]/index': () => <View testID="trip-stub" />,
     },
     { initialUrl: '/trips' },
@@ -167,5 +168,18 @@ describe('TripsScreen (M12) wired to list_my_trips', () => {
     mockRespond = answerUpcoming([drive]);
     await fireEvent.press(retry);
     expect(await screen.findByRole('button', { name: /From CST Mar Roukoz/ })).toBeOnTheScreen();
+  });
+
+  it('a failed read has Get help, which opens M67 (B26)', async () => {
+    mockRespond = () =>
+      Promise.resolve({
+        data: null,
+        error: { code: 'PGRST301', message: 'x', details: null, hint: null },
+        status: 500,
+      });
+    const rendered = renderTrips();
+    await Promise.resolve(rendered);
+    await fireEvent.press(await screen.findByRole('button', { name: 'Get help' }));
+    expect(rendered.getPathname()).toBe('/help');
   });
 });

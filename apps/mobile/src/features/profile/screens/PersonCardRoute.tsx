@@ -61,6 +61,7 @@ export function PersonCardRoute() {
         <ErrorState
           text={t(message.key, message.params)}
           onRetry={retry}
+          onHelp={() => router.push('/help')}
           retrying={query.retrying}
           testID="person-card-error"
         />

@@ -343,6 +343,23 @@ rpcs:
       pin_not_lat_lng: invalid_input
       pin_outside_lebanon_or_not_1_to_100_km: pin_out_of_area # 04 E11
       more_than_limits_quotes_per_min_a_minute: rate_limited # 03 §4.3
+  begin_insert_quote: # B15 part 5a; 03 §3.7, §4.3: trip-quote's insert mode calls it with the member's own token
+    call: public.begin_insert_quote('a3100000-0000-4000-8000-000000000001')
+    # The trip's driver only (#216: an insert quote's requester is the driver); everyone else is not_found.
+    allow: [U-DRV]
+    deny:
+      anon: '42501'
+      U-NEW: account_inactive # 03 §1.2: an active member (onboarding_incomplete)
+      U-SUS: account_inactive # 02 §12.1
+      U-BAN: account_inactive # 02 §12.1
+      svc: '42501'
+    others: not_found
+    rules:
+      not_the_trips_driver_or_blocked_either_way: not_found # 03 §1.3, as accept_ride_request
+      request_not_pending: invalid_state
+      trip_not_scheduled: invalid_state
+      trip_full: seat_unavailable # as accept_ride_request
+      more_than_limits_quotes_per_min_a_minute: rate_limited # shared with begin_trip_quote
   search_trips:
     call: >-
       public.search_trips('to_campus', (select c.id from public.campuses as c where c.code = 'CST'), 33.97, 35.60,
@@ -951,6 +968,56 @@ rpcs:
     others: not_found
     rules:
       account_deleting: account_inactive
+  # B39 part 1 (03 §3.17, §4.9, DL-9, RQ-6, BK-11; 02 DM-7, §6.7.1; 05 M63, M63b; 08 §6.6, §14): drafted by Claude from
+  # those rows. The shared history is private.report_context's (a request in any state or a shared conversation, a block
+  # ignored), so the members in a ride context with U-DRV may block it: C1, RQ1, Ccx and Cblk (U-BLK, whom U-DRV
+  # blocked, may block back). The rules rows are proven by supabase/tests/database/40-block.test.sql.
+  block_user: # 03 §4.9: an active member, with a shared history with the target
+    call: "public.block_user('5b000000-0000-4000-8000-000000000001', null)"
+    allow: [U-ACC, U-REQ, U-CXL, U-BLK] # C1, RQ1, Ccx, Cblk
+    deny:
+      anon: '42501'
+      U-DRV: invalid_input # not oneself
+      U-NEW: account_inactive
+      U-SUS: account_inactive
+      U-BAN: account_inactive
+      svc: '42501'
+    others: not_found # no shared history: never a directory (08 §6.6)
+    rules:
+      no_shared_history_or_an_unknown_id: not_found
+      a_block_the_other_way: no effect on the answer # report_context ignores blocks
+      the_51st_of_a_beirut_day: rate_limited # limits.blocks_per_day
+      an_existing_block: '{blocked: true, cancelled_bookings: 0, cancelled_requests: 0}'
+      same_key_other_arguments: idempotency_key_reused
+    audit: block.system_cancel # {trip_id, booking_id} per cancelled booking (DL-9, 08 §13.4); none for the block
+  unblock_user: # 03 §4.9: the blocker; nothing is restored
+    call: "public.unblock_user('5b000000-0000-4000-8000-000000000007')"
+    allow: [members] # not deleted (03 §1.2): a suspended or banned member may unblock
+    deny:
+      anon: '42501'
+      svc: '42501'
+    others: not_found
+    rules:
+      no_such_block: '{unblocked: true}' # idempotent
+      a_null_target: invalid_input
+  list_blocked_users: # 05 M63b: the caller's own blocks, newest first, {user_id, display_name, blocked_at}
+    call: 'public.list_blocked_users()'
+    allow: [members] # not deleted (03 §1.2)
+    deny:
+      anon: '42501'
+      svc: '42501'
+    others: not_found
+  get_block_effects: # 05 M63: the shared future active bookings block_user would cancel; read only
+    call: "public.get_block_effects('5b000000-0000-4000-8000-000000000001')"
+    allow: [U-ACC, U-REQ, U-CXL, U-BLK] # as block_user
+    deny:
+      anon: '42501'
+      U-DRV: invalid_input
+      U-NEW: account_inactive
+      U-SUS: account_inactive
+      U-BAN: account_inactive
+      svc: '42501'
+    others: not_found
   svc.outbox_claim: # 03 §3.20 step 3, §4.13: notify-dispatch only, with the service key
     call: 'svc.outbox_claim(1)'
     allow: [svc]
@@ -1055,6 +1122,17 @@ rpcs:
       campus_closed_missing_or_null: not_found
       pin_not_lat_lng: invalid_input
       departure_missing_or_infinite: invalid_input
+  svc.insert_quote_context: # B15 part 5a; 03 §4.3: trip-quote's insert read with the service key
+    call: svc.insert_quote_context('a3100000-0000-4000-8000-000000000001')
+    allow: [svc]
+    deny:
+      anon: '42501'
+    others: '42501'
+    rules:
+      request_missing: not_found
+      request_not_pending: invalid_state
+      trip_not_scheduled: invalid_state
+      trip_full: seat_unavailable
 private:
   # Internal helpers (02 §5.1): the owner only, for SECURITY DEFINER RPCs, hooks and jobs.
   owner_only:
@@ -1156,6 +1234,9 @@ private:
     # (owner)"): the request expiry and the minute tick that runs it.
     - private.job_expire_requests(timestamp with time zone)
     - private.job_trip_tick(timestamp with time zone)
+    # B34 part 1 (03 §3.20 Reminders, §6 trip-tick; drafted by Claude from 03 §1.1 "Internal: other functions and
+    # pg_cron (owner)"): the T−60 and T−15 reminders the minute tick runs.
+    - private.job_enqueue_reminders(timestamp with time zone)
     # B28 part 2a, review round 1 (08 §15.2, 03 §4.2 step 6; drafted by Claude): the free-text normalisation
     # and the publish horizon.
     - private.clean_text(text, boolean)
@@ -1247,6 +1328,10 @@ private:
     - private.report_context(uuid, uuid)
     - private.report_conversation_member(uuid, uuid)
     - private.reports_evidence_frozen()
+    # B39 part 1, 03 DL-9 (drafted by Claude from 02 §5.1's internal-helper family): the shared future active
+    # bookings of a pair, the one predicate block_user and get_block_effects share.
+    - private.block_shared_bookings(uuid, uuid, timestamp with time zone)
+    - private.check_block_target(uuid, uuid) # the target check block_user and get_block_effects share
   # RLS helpers: authenticated, with no viewer parameter.
   authenticated:
     - private.rls_in_ride_context(uuid)

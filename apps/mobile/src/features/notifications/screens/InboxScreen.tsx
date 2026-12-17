@@ -7,7 +7,7 @@
 // were new keep their dot for this visit. A tap hands notificationRoute's answer (05 §11) to the route,
 // which navigates or, for an invalid one, shows M68; the screen never navigates. The empty state has no
 // action (07 §5.11). The app bar and its title are the route's.
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, type ReactElement } from 'react';
 import { FlatList, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import type { LinkResult } from '../../../lib/links';
@@ -33,7 +33,19 @@ export interface InboxRow {
 export type InboxState =
   | { kind: 'loading' }
   | { kind: 'error'; text: string; onRetry: () => void; retrying?: boolean }
-  | { kind: 'ready'; notifications: readonly InboxRow[] };
+  | { kind: 'ready'; notifications: readonly InboxRow[]; older?: OlderPages };
+
+/** The rows before the newest page (lane review, 15 Dec 2026): asked for as the list nears its end. */
+export interface OlderPages {
+  /** Older rows remain on the server. */
+  hasMore: boolean;
+  /** An older page is on its way: a placeholder row shows under the rows. */
+  loading: boolean;
+  /** The last older page's error, mapped (05 §4.4): shown under the rows, which stay, with Try again. */
+  errorText: string | null;
+  /** Asks for the next older page. */
+  onLoad: () => void;
+}
 
 export interface InboxScreenProps {
   state: InboxState;
@@ -43,6 +55,8 @@ export interface InboxScreenProps {
   campusCodes: ReadonlyMap<string, string>;
   /** Called once, the first time the rows or the empty state show: the route marks everything read. */
   onSeen: () => void;
+  /** Opens Help & contact (M67), from the error's "Get help". */
+  onHelp: () => void;
   /** A tap on a row: notificationRoute's answer for its type and ctx. */
   onOpen: (destination: LinkResult) => void;
 }
@@ -56,7 +70,7 @@ type Item =
   | { kind: 'header'; key: string; label: string }
   | { kind: 'row'; key: string; notification: InboxRow; today: boolean };
 
-export function InboxScreen({ state, now, campusCodes, onSeen, onOpen }: InboxScreenProps) {
+export function InboxScreen({ state, now, campusCodes, onSeen, onOpen, onHelp }: InboxScreenProps) {
   const theme = useAppTheme();
   const { t } = useTranslation();
   const seen = useRef(false);
@@ -80,7 +94,12 @@ export function InboxScreen({ state, now, campusCodes, onSeen, onOpen }: InboxSc
   if (state.kind === 'error') {
     return (
       <View style={[page, { justifyContent: 'center', padding: theme.space['4'] }]}>
-        <ErrorState text={state.text} onRetry={state.onRetry} retrying={state.retrying} />
+        <ErrorState
+          text={state.text}
+          onRetry={state.onRetry}
+          retrying={state.retrying}
+          onHelp={onHelp}
+        />
       </View>
     );
   }
@@ -118,11 +137,34 @@ export function InboxScreen({ state, now, campusCodes, onSeen, onOpen }: InboxSc
       : []),
   ];
 
+  const { older } = state;
+  let footer: ReactElement | null = null;
+  if (older?.errorText != null) {
+    footer = (
+      <View style={{ padding: theme.space['4'] }}>
+        <ErrorState text={older.errorText} onRetry={older.onLoad} onHelp={onHelp} />
+      </View>
+    );
+  } else if (older?.loading === true) {
+    footer = (
+      <View testID="inbox.older.loading" style={{ padding: theme.space['4'] }}>
+        <Skeleton screen={t('notifications.title')} rows={1} />
+      </View>
+    );
+  }
+
   return (
     <FlatList
+      testID="inbox.list"
       style={page}
       data={items}
       keyExtractor={(item) => item.key}
+      // Older pages: one at a time, never after a failure (Try again asks again), never past the last.
+      onEndReached={() => {
+        if (older?.hasMore === true && !older.loading && older.errorText === null) older.onLoad();
+      }}
+      onEndReachedThreshold={0.5}
+      ListFooterComponent={footer}
       renderItem={({ item }) => {
         if (item.kind === 'header') {
           return (

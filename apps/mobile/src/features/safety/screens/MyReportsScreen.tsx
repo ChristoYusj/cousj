@@ -32,6 +32,8 @@ export type MyReportsState =
 export interface MyReportsScreenProps {
   state: MyReportsState;
   onRetry: () => void;
+  /** Get help under the error: opens the help screen (M67). */
+  onHelp: () => void;
 }
 
 function ReportRow({ report }: { report: MyReportRow }) {
@@ -66,7 +68,7 @@ function ReportRow({ report }: { report: MyReportRow }) {
   );
 }
 
-export function MyReportsScreen({ state, onRetry }: MyReportsScreenProps) {
+export function MyReportsScreen({ state, onRetry, onHelp }: MyReportsScreenProps) {
   const theme = useAppTheme();
   const { t } = useTranslation();
   const page = {
@@ -84,7 +86,12 @@ export function MyReportsScreen({ state, onRetry }: MyReportsScreenProps) {
   if (state.status === 'error') {
     return (
       <View testID="my-reports" style={page}>
-        <ErrorState text={t('profile.reports.error')} onRetry={onRetry} retrying={state.retrying} />
+        <ErrorState
+          text={t('profile.reports.error')}
+          onRetry={onRetry}
+          onHelp={onHelp}
+          retrying={state.retrying}
+        />
       </View>
     );
   }

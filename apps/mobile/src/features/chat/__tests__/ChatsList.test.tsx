@@ -96,7 +96,7 @@ describe('ChatsList (05 M14)', () => {
     const onRetry = jest.fn();
     await renderWithI18n(
       <ChatsList
-        state={{ kind: 'error', text: 'No connection.', onRetry }}
+        state={{ kind: 'error', text: 'No connection.', onRetry, onHelp: jest.fn() }}
         now={NOW}
         onOpen={() => undefined}
       />,
@@ -104,5 +104,18 @@ describe('ChatsList (05 M14)', () => {
     expect(screen.getByText('No connection.')).toBeTruthy();
     await fireEvent.press(screen.getByRole('button', { name: /Try again/ }));
     expect(onRetry).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows Get help under the error, which calls onHelp (B26)', async () => {
+    const onHelp = jest.fn();
+    await renderWithI18n(
+      <ChatsList
+        state={{ kind: 'error', text: 'No connection.', onRetry: jest.fn(), onHelp }}
+        now={NOW}
+        onOpen={() => undefined}
+      />,
+    );
+    await fireEvent.press(screen.getByRole('button', { name: 'Get help' }));
+    expect(onHelp).toHaveBeenCalledTimes(1);
   });
 });
