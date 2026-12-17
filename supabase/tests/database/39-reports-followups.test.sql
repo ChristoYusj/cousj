@@ -1,11 +1,11 @@
 -- B39 follow-ups (the student's card of 15 Dec; decided by Claude, decisions log): a SUSPENDED member may report, a
--- BANNED or deleting one stays refused (03 §4.9, 02 §5.3); report_category gains `charter` (so "Didn't respect the
--- charter" stops using `other`, 05 M62); list_my_reports still carries no outcome category (02 §6.7.2's grant).
+-- BANNED or deleting one stays refused (03 §4.9, 02 §5.3). (The category `charter` and list_my_reports' status columns
+-- are tested in 39-reports-charter.test.sql.)
 -- Fictitious people and public corners only; everything rolls back.
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(21);
+select plan(16);
 set local search_path = "$user", public, extensions;
 
 create function pg_temp.uid(p_code text) returns uuid
@@ -95,24 +95,7 @@ end;
 $$;
 
 
--- 1. report_category: 02's ten values plus `charter`, `other` still last.
-select enum_has_labels('public', 'report_category', array['harassment', 'inappropriate_message', 'unsafe_driving',
-  'asked_for_cash_or_fare', 'fake_identity', 'discrimination', 'spam', 'low_rating_followup', 'payment', 'charter',
-  'other'], 'report_category: 02 §4 plus charter');
-select is(pg_temp.out(pg_temp.report('U-ACC', 'member', pg_temp.uid('U-DRV')::text, 'charter', p_keep => false)), 'ok',
-  'a report with the category charter is accepted');
-create temp table rc as select pg_temp.report('U-ACC', 'member', pg_temp.uid('U-DRV')::text, 'charter', 'chat') as v;
-select is((select x.category::text from rc, pg_temp.row_of(rc.v) as x), 'charter', 'and stored as charter, not other');
-select is(pg_temp.read_as('U-ACC', $q$select e ->> 'category'
-  from jsonb_array_elements(public.list_my_reports()) as e where e ->> 'category' = 'charter'$q$), 'charter',
-  'list_my_reports lists the category charter');
-
--- 2. list_my_reports keeps the status columns of 02's grant: still no outcome category (05 M63b is amended).
-select is(pg_temp.read_as('U-ACC', $q$select string_agg(distinct k, ',' order by k)
-  from jsonb_array_elements(public.list_my_reports()) as e, jsonb_object_keys(e) as k$q$),
-  'category,closed_at,created_at,id,source,status,target_kind', 'list_my_reports: still the status columns, no outcome');
-
--- 3. A suspended member reports (U-ACC is in U-DRV's ride context: C1, RQ1).
+-- 1. A suspended member reports (U-ACC is in U-DRV's ride context: C1, RQ1).
 update public.profile_private set account_status = 'suspended', suspended_until = now() + interval '7 days'
   where user_id = pg_temp.uid('U-ACC');
 select is(pg_temp.out(pg_temp.report('U-ACC', 'member', pg_temp.uid('U-DRV')::text, 'harassment', p_keep => false)), 'ok',
@@ -144,7 +127,7 @@ update public.profile_private set suspended_until = now() - interval '1 day' whe
 select is(pg_temp.out(pg_temp.report('U-ACC', 'member', pg_temp.uid('U-DRV')::text, 'harassment', p_keep => false)), 'ok',
   'a suspension past its end, not yet cleared, reports too (also true before: is_active_member allows it)');
 
--- 4. A banned member is refused, whatever the target (the subject rule's twin, 02 §5.3).
+-- 2. A banned member is refused, whatever the target (the subject rule's twin, 02 §5.3).
 update public.profile_private set account_status = 'banned', suspended_until = null where user_id = pg_temp.uid('U-ACC');
 select is(pg_temp.out(pg_temp.report('U-ACC', 'member', pg_temp.uid('U-DRV')::text, 'harassment', p_keep => false)), 'not_found',
   'a banned member cannot report a member');
@@ -159,7 +142,7 @@ select is(pg_temp.out(pg_temp.report('U-BAN', 'trip',
     (select t.id::text from public.trips as t where t.status = 'scheduled' and t.driver_id = pg_temp.uid('U-DRV') limit 1),
     'other', 'trip', p_keep => false)), 'not_found', 'nor a trip seen in search');
 
--- 5. A member being deleted is refused at the door (03 §1.2), a not-onboarded one finds no context.
+-- 3. A member being deleted is refused at the door (03 §1.2), a not-onboarded one finds no context.
 update public.profile_private set account_status = 'deleting', suspended_until = null where user_id = pg_temp.uid('U-ACC');
 select is(pg_temp.out(pg_temp.report('U-ACC', 'member', pg_temp.uid('U-DRV')::text, 'harassment', p_keep => false)),
   'account_inactive', 'a member being deleted: account_inactive');
@@ -168,7 +151,7 @@ select is(pg_temp.out(pg_temp.report('U-ACC', 'member', pg_temp.uid('U-DRV')::te
   'a member with a ride context but no finished first run: not_found');
 update public.profile_private set onboarded_at = now() where user_id = pg_temp.uid('U-ACC');
 
--- 6. The subject side is unchanged: a suspended SUBJECT is still reportable, a banned or deleting one is not.
+-- 4. The subject side is unchanged: a suspended SUBJECT is still reportable, a banned or deleting one is not.
 update public.profile_private set account_status = 'active', suspended_until = null where user_id = pg_temp.uid('U-ACC');
 update public.profile_private set account_status = 'suspended', suspended_until = now() + interval '7 days'
   where user_id = pg_temp.uid('U-DRV');

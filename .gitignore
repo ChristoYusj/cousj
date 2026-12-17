@@ -54,3 +54,7 @@ Thumbs.db
 
 # The map files pnpm tiles:build writes (ADR 0016)
 /.tiles/
+
+# Playwright's output (console-e2e, B18b)
+apps/console/test-results/
+apps/console/playwright-report/

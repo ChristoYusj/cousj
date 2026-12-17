@@ -353,7 +353,7 @@ Presentation: **card** = push, **modal** = full-screen modal, **sheet** = `prese
 | `(app)/wallet/holds.tsx` | M54 Held amounts | card | X6 |
 | `(app)/wallet/history/index.tsx`, `[entryId].tsx` | M55 History, M55b Entry | card | X6 |
 | `(app)/wallet/withdraw/index.tsx`, `[withdrawalId].tsx` | M56 Withdraw, M56b Status | card | X6 |
-| `(account)/privacy/index.tsx`, `consents.tsx`, `export.tsx`, `delete.tsx` | M58–M61 Privacy centre | card | Core |
+| `(account)/privacy/index.tsx`, `what-we-keep.tsx` (M58's list, *as built, B43*), `consents.tsx`, `export.tsx`, `delete.tsx` | M58–M61 Privacy centre | card | Core |
 | `(app)/settings/index.tsx`, `notifications.tsx`, `about.tsx` | M64, M65 (X7), M66b About | card | Core (+X7) |
 | `(public)/help.tsx` | M67 Help & contact | card | Core |
 | `(public)/legal/[doc].tsx` | M66 Legal document viewer | card | Core |
@@ -935,6 +935,7 @@ Format per screen: **Route** · i18n namespace · test-ID prefix; **Purpose**; *
 - **Actions** **Accept** (with the warning, the confirm dialog says "Accept anyway"); **Decline** (no reason required); sender: **Withdraw**.
 - **States** `route_changed` / `quote_expired` → S-STALE with recomputed numbers; `trip_full` / `invalid_state` → closed state; X6 `insufficient_funds` on an accept → "Maya Khoury's balance is too low. We've asked her to top up." (driver) / top-up link (passenger accepting an invite).
 - **Accept** accepting inserts the pin as a stop and the recomputed ETAs appear on M26 for everyone booked; the chat for that pair opens at acceptance (M42).
+- *As built Thu 17 Dec 2026 (B33, M29 with the insert quote; decisions log):* the driver's preview is not part of `get_ride_request`: M29 asks `trip-quote` mode `insert` (`quoteInsert`) when it opens and shows its numbers (the detour to the nearest minute, the late minutes rounded up); until the quote is in, "Working out your detour" stands in the effect lines and Accept waits; a refused quote shows its error and Try again. The app never judges the quote's expiry itself: `route_changed` or `quote_expired` from the accept asks for a new quote and shows S-STALE's line above the new numbers; any other refusal of the accept shows as a red line above the bar until the next Accept (the closed states come later).
 
 #### M30 · Edit trip · Core
 - **Amended (S0-111, Thu 15 Oct 2026)** on a weekly trip the page starts with "Only Mon 12 Oct" / "Every Monday" (the scope); "Save changes" in the bar; see S0-111 in the header.

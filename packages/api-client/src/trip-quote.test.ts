@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { quotePublish, type PublishQuoteInput, type TripQuoteClient } from '../index.ts';
+import {
+  quoteInsert,
+  quotePin,
+  quotePublish,
+  type PinQuoteInput,
+  type PublishQuoteInput,
+  type TripQuoteClient,
+} from '../index.ts';
 
 const answer = {
   quote_id: '3f0c1c52-8a57-4d0e-9a52-0d5d3a1f7b11',
@@ -147,6 +154,236 @@ describe('quotePublish', () => {
   it('maps a malformed 200 answer to unknown, without echoing the server', async () => {
     const { client } = fake(() => ({ data: { ...answer, quote_id: 'secret-text' }, error: null }));
     const result = await quotePublish(client, input, new AbortController().signal);
+    expect(result).toStrictEqual({
+      data: null,
+      error: { code: 'unknown', params: {}, hint: null },
+    });
+    expect(JSON.stringify(result)).not.toContain('secret-text');
+  });
+});
+
+// Mode insert (B15 part 5b; B33 M29): the driver's quote for one pending request on their trip.
+const insertAnswer = {
+  quote_id: '4f0c1c52-8a57-4d0e-9a52-0d5d3a1f7b66',
+  expires_at: '2026-12-21T05:20:00.000Z',
+  route_version: 3,
+  detour_s: 150,
+  detour_m: 900,
+  new_stop_eta_at: '2026-12-21T05:31:00.000Z',
+  campus_eta_at: '2026-12-21T05:50:00.000Z',
+  breaks_promise: false,
+  late_by_s: 0,
+  shifts: [],
+  estimated: true,
+  route: '_p~iF~ps|U',
+  stops: [
+    {
+      seq: 0,
+      kind: 'origin',
+      stop_id: '7b0c1c52-8a57-4d0e-9a52-0d5d3a1f7b44',
+      eta_at: '2026-12-21T05:20:00.000Z',
+    },
+    { seq: 1, kind: 'pickup', stop_id: null, eta_at: '2026-12-21T05:31:00.000Z' },
+    {
+      seq: 2,
+      kind: 'destination',
+      stop_id: '8b0c1c52-8a57-4d0e-9a52-0d5d3a1f7b55',
+      eta_at: '2026-12-21T05:50:00.000Z',
+    },
+  ],
+};
+const requestId = '5e0c1c52-8a57-4d0e-9a52-0d5d3a1f7b77';
+
+describe('quoteInsert', () => {
+  it('sends only the mode and the request id, and parses the answer', async () => {
+    const { client, calls } = fake(() => ({ data: insertAnswer, error: null }));
+    const signal = new AbortController().signal;
+    const result = await quoteInsert(client, requestId, signal);
+    expect(result.error).toBeNull();
+    expect(result.data).toMatchObject({
+      quoteId: insertAnswer.quote_id,
+      routeVersion: 3,
+      detourS: 150,
+      campusEtaAt: insertAnswer.campus_eta_at,
+      breaksPromise: false,
+      lateByS: 0,
+      estimated: true,
+    });
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.name).toBe('trip-quote');
+    expect(calls[0]?.signal).toBe(signal);
+    expect(calls[0]?.body).toStrictEqual({ mode: 'insert', request_id: requestId });
+  });
+
+  it.each([
+    [404, 'not_found', '{"field":"request_id"}', { field: 'request_id' }],
+    [409, 'invalid_state', '{"field":"request_id"}', { field: 'request_id' }],
+    [409, 'route_changed', '{"field":"request_id"}', { field: 'request_id' }],
+    [409, 'seat_unavailable', null, {}],
+    [400, 'pin_off_road', '{"field":"pin"}', { field: 'pin' }],
+    [429, 'rate_limited', null, {}],
+  ] as const)('reads a %i %s refusal', async (status, code, details, params) => {
+    const body = JSON.stringify({
+      code: `PT${String(status)}`,
+      message: code,
+      details,
+      hint: `errors.${code}`,
+    });
+    const { client } = fake(failure(status, body));
+    expect(await quoteInsert(client, requestId, new AbortController().signal)).toStrictEqual({
+      data: null,
+      error: { code, params, hint: `errors.${code}` },
+    });
+  });
+
+  it('maps a fetch fault to network, an abort to timeout and a block page to edge_blocked', async () => {
+    const down = fake(fault);
+    expect(
+      (await quoteInsert(down.client, requestId, new AbortController().signal)).error,
+    ).toMatchObject({ code: 'network', status: 0 });
+    const controller = new AbortController();
+    controller.abort();
+    expect((await quoteInsert(down.client, requestId, controller.signal)).error).toMatchObject({
+      code: 'timeout',
+      status: 0,
+    });
+    const page = '<html><body>Request blocked. Your support ID is: 12345</body></html>';
+    const blocked = fake(() => ({ data: page, error: null }));
+    expect(
+      (await quoteInsert(blocked.client, requestId, new AbortController().signal)).error,
+    ).toMatchObject({ code: 'edge_blocked', status: 200 });
+  });
+
+  it('maps a malformed 200 answer to unknown, without echoing the server', async () => {
+    const { client } = fake(() => ({
+      data: { ...insertAnswer, route_version: 'secret-text' },
+      error: null,
+    }));
+    const result = await quoteInsert(client, requestId, new AbortController().signal);
+    expect(result).toStrictEqual({
+      data: null,
+      error: { code: 'unknown', params: {}, hint: null },
+    });
+    expect(JSON.stringify(result)).not.toContain('secret-text');
+  });
+});
+
+// Mode pin (B15 pin mode; B27 M17): the pin picker's check of one point for the campus already picked.
+const pinAnswer = {
+  snapped: { lat: 33.97812, lng: 35.6149 },
+  snap_m: 62,
+  place_label: 'Kaslik',
+  drive_to_campus_s: 1380,
+  drive_to_campus_m: 17250,
+  estimated: false,
+  places: [
+    {
+      place_id: '5b0c1c52-8a57-4d0e-9a52-0d5d3a1f7b66',
+      name: 'Kaslik Highway Exit',
+      point: { lat: 33.98101, lng: 35.61702 },
+      distance_m: 450,
+      drive_to_campus_s: null,
+    },
+  ],
+};
+const pinInput: PinQuoteInput = {
+  campusId: '8f0c1c52-8a57-4d0e-9a52-0d5d3a1f7b22',
+  direction: 'to_campus',
+  purpose: 'pickup',
+  point: { lat: 33.978123456, lng: 35.614987654 },
+};
+
+describe('quotePin', () => {
+  it('sends the five keys, the point rounded to 5 decimals, and parses the answer', async () => {
+    const { client, calls } = fake(() => ({ data: pinAnswer, error: null }));
+    const signal = new AbortController().signal;
+    const result = await quotePin(client, pinInput, signal);
+    expect(result.error).toBeNull();
+    expect(result.data).toMatchObject({
+      snapM: 62,
+      label: 'Kaslik',
+      driveS: 1380,
+      estimated: false,
+      places: [{ name: 'Kaslik Highway Exit', driveS: null }],
+    });
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.name).toBe('trip-quote');
+    expect(calls[0]?.signal).toBe(signal);
+    expect(calls[0]?.body).toStrictEqual({
+      mode: 'pin',
+      campus_id: pinInput.campusId,
+      direction: 'to_campus',
+      purpose: 'pickup',
+      point: { lat: 33.97812, lng: 35.61499 },
+    });
+  });
+
+  it('never sends a price, a fuel figure or a departure', async () => {
+    const { client, calls } = fake(() => ({ data: pinAnswer, error: null }));
+    await quotePin(client, pinInput, new AbortController().signal);
+    expect(Object.keys(calls[0]?.body ?? {}).sort()).toStrictEqual([
+      'campus_id',
+      'direction',
+      'mode',
+      'point',
+      'purpose',
+    ]);
+  });
+
+  it.each([
+    [400, 'pin_off_road', '{"field":"pin"}', { field: 'pin' }],
+    [
+      400,
+      'pin_out_of_area',
+      '{"field":"pin","rule":"too_close"}',
+      { field: 'pin', rule: 'too_close' },
+    ],
+    [
+      400,
+      'invalid_input',
+      '{"field":"purpose","rule":"direction"}',
+      { field: 'purpose', rule: 'direction' },
+    ],
+    [404, 'not_found', '{"field":"campus_id"}', { field: 'campus_id' }],
+    [403, 'account_inactive', null, {}],
+    [429, 'rate_limited', null, {}],
+  ] as const)('reads a %i %s refusal', async (status, code, details, params) => {
+    const body = JSON.stringify({
+      code: `PT${String(status)}`,
+      message: code,
+      details,
+      hint: `errors.${code}`,
+    });
+    const { client } = fake(failure(status, body));
+    expect(await quotePin(client, pinInput, new AbortController().signal)).toStrictEqual({
+      data: null,
+      error: { code, params, hint: `errors.${code}` },
+    });
+  });
+
+  it('maps a fetch fault to network, an abort to timeout and a block page to edge_blocked', async () => {
+    const down = fake(fault);
+    const network = await quotePin(down.client, pinInput, new AbortController().signal);
+    expect(network.error).toMatchObject({ code: 'network', status: 0 });
+    const controller = new AbortController();
+    controller.abort();
+    const timeout = await quotePin(down.client, pinInput, controller.signal);
+    expect(timeout.error).toMatchObject({ code: 'timeout', status: 0 });
+    const page = '<html><body>Request blocked. Your support ID is: 12345</body></html>';
+    const blocked = fake(() => ({ data: page, error: null }));
+    expect(
+      (await quotePin(blocked.client, pinInput, new AbortController().signal)).error,
+    ).toMatchObject({ code: 'edge_blocked', status: 200 });
+    // No error carries the point the member placed (08 V-8).
+    for (const r of [network, timeout]) expect(JSON.stringify(r)).not.toMatch(/33\.97|35\.61/);
+  });
+
+  it('maps a malformed 200 answer to unknown, without echoing the server', async () => {
+    const { client } = fake(() => ({
+      data: { ...pinAnswer, place_label: 7, secret: 'secret-text' },
+      error: null,
+    }));
+    const result = await quotePin(client, pinInput, new AbortController().signal);
     expect(result).toStrictEqual({
       data: null,
       error: { code: 'unknown', params: {}, hint: null },

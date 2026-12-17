@@ -4,6 +4,7 @@
 import assert from 'node:assert/strict';
 import type { Osrm } from '../_shared/osrm.ts';
 import { tripQuoteHandler, type TripQuoteConfig } from './handler.ts';
+import type { PinRouter } from './pin.ts';
 
 const CONFIG: TripQuoteConfig = {
   supabaseUrl: 'http://kong:8000',
@@ -77,6 +78,7 @@ function fakeApi(
     store?: Response;
     beginInsert?: Response;
     insertCtx?: Response;
+    pinCtx?: Response;
   } = {},
 ) {
   const calls: Call[] = [];
@@ -112,6 +114,23 @@ function fakeApi(
         return over.beginInsert ?? Response.json({ requested_by: ME, trip_id: TRIP });
       case '/rest/v1/rpc/insert_quote_context':
         return over.insertCtx ?? Response.json(INSERT_CTX);
+      case '/rest/v1/rpc/pin_context':
+        return (
+          over.pinCtx ??
+          Response.json({
+            campus: { point: [35.5635, 33.8654], label: 'CST Mar Roukoz' },
+            place_label: 'Fixture Near',
+            settings: { max_snap_m: 500 },
+            places: [
+              {
+                place_id: 'p0000000-0000-4000-8000-00000000000a',
+                name: 'Fixture corner',
+                point: [35.6, 33.925],
+                distance_m: 450,
+              },
+            ],
+          })
+        );
       case '/rest/v1/rpc/store_route_quote':
         return (
           over.store ??
@@ -611,3 +630,234 @@ Deno.test(
     }
   },
 );
+
+// --- B15 pin mode (03 §4.3 `pin`, 04 §3.3.1, §3.3.6, 05 M17) --------------------------------------------------------
+
+const pinRouter: PinRouter = {
+  snap: (point) => Promise.resolve({ distanceM: 12.3, point: [point[0] + 0.0001, point[1]] }),
+  drive: () => Promise.resolve({ distanceM: 9_000, durationS: 700 }),
+};
+
+const pinBody = (over: Record<string, unknown> = {}) =>
+  JSON.stringify({
+    mode: 'pin',
+    campus_id: CAMPUS,
+    direction: 'to_campus',
+    purpose: 'pickup',
+    point: { lat: 33.923534, lng: 35.595124 },
+    ...over,
+  });
+
+function runPin(
+  request: Request,
+  api = fakeApi(),
+): Promise<{ response: Response; logs: string[]; calls: Call[] }> {
+  const logs: string[] = [];
+  const handler = tripQuoteHandler({
+    config: CONFIG,
+    fetch: api.fetcher,
+    osrm,
+    pinRouter,
+    now: () => NOW,
+    log: (l) => logs.push(l),
+  });
+  return handler(request).then((response) => ({ response, logs, calls: api.calls }));
+}
+
+Deno.test(
+  'a pin check: begin_trip_quote in mode pin with the member token, pin_context with the server key, nothing stored',
+  async () => {
+    const { response, logs, calls } = await runPin(post(pinBody()));
+    assert.equal(response.status, 200);
+    const out = (await response.json()) as Record<string, unknown>;
+    assert.deepEqual(Object.keys(out).sort(), [
+      'drive_to_campus_m',
+      'drive_to_campus_s',
+      'estimated',
+      'place_label',
+      'places',
+      'snap_m',
+      'snapped',
+    ]);
+    assert.deepEqual(out.snapped, { lat: 33.92353, lng: 35.59522 });
+    assert.equal(out.snap_m, 12);
+    assert.equal(out.drive_to_campus_s, 700);
+    assert.deepEqual(
+      calls.map((c) => c.path),
+      ['/rest/v1/rpc/begin_trip_quote', '/rest/v1/rpc/pin_context'],
+    );
+    // The member's own call: the member's token, the publishable key, the pin rounded to 5 decimals.
+    assert.equal(calls[0]!.headers.authorization, TOKEN);
+    assert.equal(calls[0]!.headers.apikey, CONFIG.publicKey);
+    assert.deepEqual(calls[0]!.body, {
+      p_mode: 'pin',
+      p_campus_id: CAMPUS,
+      p_direction: 'to_campus',
+      p_pin_lat: 33.92353,
+      p_pin_lng: 35.59512,
+    });
+    // The service read: the server key, the svc profile, the same rounded pin.
+    assert.equal(calls[1]!.headers.apikey, CONFIG.serverKey);
+    assert.equal(calls[1]!.headers['content-profile'], 'svc');
+    assert.deepEqual(calls[1]!.body, {
+      p_campus_id: CAMPUS,
+      p_pin_lat: 33.92353,
+      p_pin_lng: 35.59512,
+    });
+    assert.deepEqual(logs, ['trip-quote: pin_ok 200']);
+  },
+);
+
+Deno.test(
+  'a pin check: the body is checked before any call; a refusal passes through',
+  async () => {
+    for (const [over, field, rule] of [
+      [{ purpose: 'dropoff' }, 'purpose', 'direction'],
+      [{ departure_at: '2026-10-06T07:20:00+03:00' }, 'departure_at', 'unknown_key'],
+      [{ point: { lat: 'x', lng: 1 } }, 'pin', 'lat_lng'],
+    ] as const) {
+      const { response, calls } = await runPin(post(pinBody(over)));
+      assert.equal(response.status, 400);
+      const out = (await response.json()) as Record<string, string>;
+      assert.equal(out.message, 'invalid_input');
+      assert.deepEqual(JSON.parse(out.details!), { field, rule });
+      assert.equal(calls.length, 0);
+    }
+    const refusal = Response.json(
+      {
+        code: 'PT400',
+        message: 'pin_out_of_area',
+        details: '{"field":"pin","rule":"too_close"}',
+        hint: 'errors.pin_out_of_area',
+      },
+      { status: 400 },
+    );
+    const { response, calls, logs } = await runPin(post(pinBody()), fakeApi({ begin: refusal }));
+    assert.equal(response.status, 400);
+    assert.equal(((await response.json()) as Record<string, string>).message, 'pin_out_of_area');
+    assert.equal(calls.length, 1);
+    assert.deepEqual(logs, ['trip-quote: refused 400']);
+  },
+);
+
+Deno.test(
+  'a pin check: pin_off_road keeps 03 §1.3 shape; a svc fault is a bare 500; no coordinate logged',
+  async () => {
+    const logs: string[] = [];
+    const handler = tripQuoteHandler({
+      config: CONFIG,
+      fetch: fakeApi().fetcher,
+      osrm,
+      pinRouter: {
+        ...pinRouter,
+        snap: () => Promise.resolve({ distanceM: 900, point: [35.5, 33.9] }),
+      },
+      now: () => NOW,
+      log: (l) => logs.push(l),
+    });
+    const response = await handler(post(pinBody()));
+    assert.equal(response.status, 400);
+    assert.deepEqual(await response.json(), {
+      code: 'PT400',
+      message: 'pin_off_road',
+      details: '{"field":"pin"}',
+      hint: 'errors.pin_off_road',
+    });
+    assert.deepEqual(logs, ['trip-quote: pin_off_road 400']);
+
+    const faulty = await runPin(
+      post(pinBody()),
+      fakeApi({ pinCtx: new Response('{"message":"33.92353"}', { status: 500 }) }),
+    );
+    assert.equal(faulty.response.status, 500);
+    assert.deepEqual(await faulty.response.json(), { message: 'internal' });
+    assert.deepEqual(faulty.logs, ['trip-quote: internal 500']);
+    assert.ok(!faulty.logs.join(' ').includes('33.9') && !logs.join(' ').includes('35.5'));
+  },
+);
+
+Deno.test('a pin check with OSRM unset answers the estimate', async () => {
+  const logs: string[] = [];
+  const handler = tripQuoteHandler({
+    config: CONFIG,
+    fetch: fakeApi().fetcher,
+    now: () => NOW,
+    log: (l) => logs.push(l),
+  });
+  const response = await handler(post(pinBody()));
+  assert.equal(response.status, 200);
+  const out = (await response.json()) as Record<string, unknown>;
+  assert.equal(out.estimated, true);
+  assert.equal(out.snapped, null);
+  assert.deepEqual(logs, ['trip-quote: pin_ok_estimated 200']);
+});
+
+Deno.test(
+  'a pin check: OSRM gets the pin rounded to 5 decimals, the campus at the trip end in the direction',
+  async () => {
+    const seen: { snap: unknown[]; drive: unknown[] } = { snap: [], drive: [] };
+    const recording: PinRouter = {
+      snap: (point) => {
+        seen.snap.push(point);
+        return pinRouter.snap(point);
+      },
+      drive: (ends) => {
+        seen.drive.push(ends);
+        return pinRouter.drive(ends);
+      },
+    };
+    for (const [direction, purpose] of [
+      ['to_campus', 'pickup'],
+      ['from_campus', 'dropoff'],
+    ] as const) {
+      seen.snap.length = 0;
+      seen.drive.length = 0;
+      const handler = tripQuoteHandler({
+        config: CONFIG,
+        fetch: fakeApi().fetcher,
+        osrm,
+        pinRouter: recording,
+        now: () => NOW,
+        log: () => {},
+      });
+      const response = await handler(
+        post(pinBody({ direction, purpose, point: { lat: 33.92353449999, lng: 35.59512449999 } })),
+      );
+      assert.equal(response.status, 200);
+      const pin = [35.59512, 33.92353];
+      const campus = [35.5635, 33.8654];
+      assert.deepEqual(seen.snap, [pin]);
+      // The pin's own drive and the one place's, each in the trip's direction.
+      const place = [35.6, 33.925];
+      const order = (p: number[]) => (direction === 'to_campus' ? [p, campus] : [campus, p]);
+      assert.deepEqual(
+        [...seen.drive].sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b))),
+        [order(pin), order(place)].sort((a, b) =>
+          JSON.stringify(a).localeCompare(JSON.stringify(b)),
+        ),
+      );
+    }
+  },
+);
+
+Deno.test('the mode picks the keys: purpose only in pin, request_id only in insert', async () => {
+  const publish = JSON.stringify({
+    mode: 'publish',
+    campus_id: CAMPUS,
+    direction: 'to_campus',
+    purpose: 'pickup',
+    point: { lat: 33.9, lng: 35.5 },
+    departure_at: '2026-10-06T07:20:00+03:00',
+  });
+  for (const [text, field] of [
+    [publish, 'purpose'],
+    [pinBody({ request_id: REQ }), 'request_id'],
+    [insertBody({ purpose: 'pickup' }), 'purpose'],
+  ] as const) {
+    const { response, calls } = await runPin(post(text));
+    assert.equal(response.status, 400);
+    const out = (await response.json()) as Record<string, string>;
+    assert.deepEqual(JSON.parse(out.details!), { field, rule: 'unknown_key' });
+    assert.equal(calls.length, 0);
+  }
+});

@@ -28,6 +28,7 @@ export const RPC_ERROR_CODES = [
   'late_fee_not_acknowledged',
   'late_risk_not_acknowledged',
   'live_consent_required',
+  'mfa_required',
   'not_found',
   'pin_out_of_area',
   'promise_impossible',

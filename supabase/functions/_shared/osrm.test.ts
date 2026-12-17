@@ -178,3 +178,86 @@ Deno.test('no OSRM_URL, or a URL that is not one, is unavailable without a call'
     );
   }
 });
+
+// B15 pin mode (04 §3.3.1 `pin`, §3.3.6): `snap` reads where OSRM puts the point and how far; `drive` asks for no
+// geometry and reads the distance and the time only.
+Deno.test('snap reads the snapped point and its distance; drive asks for no geometry', async () => {
+  await withOsrm(
+    [
+      {
+        status: 200,
+        body: { code: 'Ok', waypoints: [{ distance: 61.4, location: [35.595, 33.9231] }] },
+      },
+      { status: 200, body: { code: 'Ok', routes: [{ distance: 20_300.4, duration: 1_199.2 }] } },
+    ],
+    async (url, paths) => {
+      const osrm = osrmClient({ url });
+      assert.deepEqual(await osrm.snap([35.59512, 33.92353]), {
+        distanceM: 61.4,
+        point: [35.595, 33.9231],
+      });
+      assert.deepEqual(
+        await osrm.drive([
+          [35.59512, 33.92353],
+          [35.5635, 33.8654],
+        ]),
+        { distanceM: 20_300, durationS: 1_200 },
+      );
+      assert.equal(paths[0], '/nearest/v1/driving/35.595120,33.923530?number=1');
+      assert.equal(
+        paths[1],
+        '/route/v1/driving/35.595120,33.923530;35.563500,33.865400?overview=false&steps=false&annotations=false',
+      );
+    },
+  );
+});
+
+Deno.test('snap and drive: a wrong shape is unavailable, NoSegment is no_route', async () => {
+  const badSnaps = [
+    { code: 'Ok', waypoints: [] },
+    { code: 'Ok', waypoints: [{ distance: 3 }] },
+    { code: 'Ok', waypoints: [{ distance: 3, location: [200, 0] }] },
+    { code: 'Ok', waypoints: [{ distance: -1, location: [35.5, 33.9] }] },
+  ];
+  for (const body of badSnaps) {
+    await withOsrm(
+      [
+        { status: 200, body },
+        { status: 200, body },
+      ],
+      async (url) => {
+        await assert.rejects(
+          osrmClient({ url }).snap([35.59512, 33.92353]),
+          (e: unknown) => e instanceof OsrmError && e.kind === 'unavailable',
+        );
+      },
+    );
+  }
+  for (const body of [
+    { code: 'Ok', routes: [] },
+    { code: 'Ok', routes: [{ distance: 5 }] },
+  ]) {
+    await withOsrm(
+      [
+        { status: 200, body },
+        { status: 200, body },
+      ],
+      async (url) => {
+        await assert.rejects(
+          osrmClient({ url }).drive([
+            [35.59512, 33.92353],
+            [35.5635, 33.8654],
+          ]),
+          (e: unknown) => e instanceof OsrmError && e.kind === 'unavailable',
+        );
+      },
+    );
+  }
+  await withOsrm([{ status: 400, body: { code: 'NoSegment' } }], async (url, paths) => {
+    await assert.rejects(
+      osrmClient({ url }).snap([35.59512, 33.92353]),
+      (e: unknown) => e instanceof OsrmError && e.kind === 'no_route',
+    );
+    assert.equal(paths.length, 1);
+  });
+});

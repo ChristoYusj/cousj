@@ -57,7 +57,7 @@ export interface InboxQuery {
 export interface BellCount {
   /** The caller's unread inbox rows: null until the first read answers; a failed read keeps the last. */
   count: number | null;
-  refetch(): void;
+  refetch: () => void;
 }
 
 type Outcome<T> = { data: T; error: null } | { data: null; error: AppError };

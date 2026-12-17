@@ -1,16 +1,29 @@
 // useHome: get_home once per focus, under the time limit; an answer is ready, a refusal or a throw an error.
-import { renderHook, waitFor } from '@testing-library/react-native';
-import { useHome } from '../home-queries';
+// useHomeBell: the bell's unread count, read again each time Home regains focus (05 M11; B25's note).
+import { act, renderHook, waitFor } from '@testing-library/react-native';
+import { useHome, useHomeBell } from '../home-queries';
 
 const mockGetHome = jest.fn<Promise<unknown>, [unknown, AbortSignal]>();
 jest.mock('@cousj/api-client', () => ({
   getHome: (client: unknown, signal: AbortSignal) => mockGetHome(client, signal),
 }));
 jest.mock('../../../lib/supabase', () => ({ getSupabase: () => ({}) }));
+// The last focus effect Home asked for: calling it again is the page regaining focus.
+let mockFocusEffect: (() => void | (() => void)) | undefined;
 jest.mock('expo-router', () => {
   const { useEffect } = jest.requireActual<typeof import('react')>('react');
-  return { useFocusEffect: (effect: () => () => void) => useEffect(effect, [effect]) };
+  return {
+    useFocusEffect: (effect: () => () => void) => {
+      mockFocusEffect = effect;
+      useEffect(effect, [effect]);
+    },
+  };
 });
+const mockRefetch = jest.fn();
+let mockBellCount: number | null = null;
+jest.mock('../../notifications', () => ({
+  useBellCount: () => ({ count: mockBellCount, refetch: mockRefetch }),
+}));
 
 const home = {
   firstName: 'Rana',
@@ -47,5 +60,33 @@ describe('useHome', () => {
     const { unmount } = await renderHook(() => useHome());
     await unmount();
     expect(seen?.aborted).toBe(true);
+  });
+});
+
+describe('useHomeBell', () => {
+  beforeEach(() => {
+    mockRefetch.mockReset();
+    mockBellCount = null;
+  });
+
+  it('answers the unread count, 0 until the first read answers', async () => {
+    const { result, rerender } = await renderHook(() => useHomeBell());
+    expect(result.current).toBe(0);
+    mockBellCount = 3;
+    await rerender({});
+    expect(result.current).toBe(3);
+  });
+
+  it("leaves the first read to the bell's own mount, then reads again each time Home regains focus", async () => {
+    await renderHook(() => useHomeBell());
+    expect(mockRefetch).not.toHaveBeenCalled();
+    await act(() => {
+      mockFocusEffect?.();
+    });
+    expect(mockRefetch).toHaveBeenCalledTimes(1);
+    await act(() => {
+      mockFocusEffect?.();
+    });
+    expect(mockRefetch).toHaveBeenCalledTimes(2);
   });
 });
