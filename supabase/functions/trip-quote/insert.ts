@@ -1,12 +1,8 @@
-// trip-quote's insert mode (B15 part 5b; 03 §3.7, §4.3; 04 §3.3.2, §3.4, §3.7): the driver's quote for accepting one
-// pending request. `readInsertContext` checks `svc.insert_quote_context`'s answer and trusts nothing (a shape the
-// service read should never have is a fault, a 500, never a refusal). `insertQuote` tries the request's pin at every
-// position between the trip's first and last stop; the existing stops keep their order (D4-4), and the winner is the
-// smallest last arrival (the campus to it, the whole trip from it), then the smallest largest shift of an existing
-// stop, then the earliest position (03 §3.7 step 4). Each position is one OSRM `route` through all its stops (03 §3.7
-// step 2 allows it; at most five, in parallel), so every leg comes from the same dataset. OSRM down gives 04 §3.7's
-// straight line for the two legs that touch the pin and the stored legs elsewhere (`estimated`). Pure apart from the
-// OSRM client; it never logs.
+// trip-quote's insert mode (B15 part 5b; 03 §3.7, §4.3; 04 §3.3.2): the driver's quote for accepting one pending
+// request. This file starts with the reader of `svc.insert_quote_context`'s answer: the computation that tries the
+// request's pin at every position between the trip's first and last stop follows it (`insertQuote`), then comes the
+// handler's mode. The reader trusts nothing it is given: the service read is ours, so a shape it should never have
+// is a fault (a 500), never a refusal. Pure apart from the OSRM client; it never logs.
 import { planStopTimes, type StopKind } from '../_shared/eta-model.ts';
 import { encodePolyline, fallbackLeg, simplify, type LngLat } from '../_shared/geo.ts';
 import { OsrmError, type Osrm } from '../_shared/osrm.ts';
@@ -193,6 +189,11 @@ async function sha256Hex(text: string): Promise<string> {
 
 const sum = (legs: Leg[], k: keyof Leg): number => legs.reduce((a, l) => a + l[k], 0);
 
+/**
+ * The pin at every position between the trip's ends, the existing order kept (D4-4). Each position is one OSRM
+ * `route` through all its stops (03 §3.7 step 2 allows it), so every leg comes from one dataset; OSRM down gives
+ * 04 §3.7's straight line for the two legs at the pin and the stored legs elsewhere (`estimated`).
+ */
 export async function insertQuote(
   ctx: InsertContext,
   osrm: Osrm,

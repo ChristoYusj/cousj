@@ -1,10 +1,6 @@
-// insert.ts (B15 part 5b; 03 §3.7, §4.3; 04 §3.3.2): the reader of `svc.insert_quote_context`'s answer, then the
-// insert computation with a fake OSRM. The reader takes the ends first and last, the passenger stops of the trip's
-// one kind between them, at most five stops, every point, time and count in range, and refuses anything else as a
-// fault. The computation's tests check the winner rule (the smallest last arrival, then the smallest largest shift,
-// then the earliest position), the ETA chain with the existing promises, the detour, the promise check, the shifts,
-// the straight-line fallback and the row the store takes (the trip's live stops in order with their ids, one new stop
-// without one, no leg on the origin).
+// insert.ts (B15 part 5b; 03 §3.7, §4.3; 04 §3.3.2): the reader of `svc.insert_quote_context`'s answer. It takes the
+// ends first and last, the passenger stops of the trip's one kind between them, at most five stops, every point, time
+// and count in range, and refuses anything else as a fault. The insert computation's tests join this file with it.
 import assert from 'node:assert/strict';
 import { fallbackLeg, type LngLat } from '../_shared/geo.ts';
 import { OsrmError, type Osrm } from '../_shared/osrm.ts';
@@ -377,6 +373,28 @@ Deno.test(
 Deno.test('a snap check OSRM cannot answer falls back too', async () => {
   const q = await insertQuote(empty(), fakeOsrm({ snap: new OsrmError('unavailable') }), ME);
   assert.equal(q.view.estimated, true);
+});
+
+// Critique round 1 (B15 part 5b, G2): the last tie-break, the detour floor and the promise's edge.
+Deno.test('the winner: a full tie goes to the earliest position', async () => {
+  // B1 promised 04:20: before it and after it both give B1 04:20, B2 04:40, CST 04:51, no shift.
+  const ctx = twoRiders();
+  const t = '2026-10-06T04:20:00+00:00';
+  ctx.stops[1] = stop(S_B1, 1, 'pickup', 'B1', t, t, 600);
+  const q = await insertQuote(ctx, fakeOsrm(), ME);
+  assert.equal(q.view.stops[1]!.stop_id, null, 'the pin goes first');
+  assert.equal(q.view.campus_eta_at, '2026-10-06T04:51:00.000Z');
+});
+
+Deno.test('the detour is never below zero; a promise kept to the second is kept', async () => {
+  const view = async (over: Partial<InsertContext>) =>
+    (await insertQuote(empty(over), fakeOsrm(), ME)).view;
+  const v = await view({ route_distance_m: 99_000, route_duration_s: 9_999 });
+  assert.deepEqual([v.detour_m, v.detour_s], [0, 0]);
+  const on = await view({ latest_arrival_at: '2026-10-06T04:26:00+00:00' });
+  assert.deepEqual([on.breaks_promise, on.late_by_s], [false, 0]);
+  const late = await view({ latest_arrival_at: '2026-10-06T04:25:59.500+00:00' });
+  assert.deepEqual([late.breaks_promise, late.late_by_s], [true, 1], 'a part of a second is late');
 });
 
 // Review round 1 (B15 part 5b): a fault that is not OSRM's rejects the quote, and the direct leg's own rejection is
