@@ -358,6 +358,43 @@ describe('the console rules (design 06 R-2, R-5, R-6; 09 §2.6; B18)', () => {
     expect(await findings(code)).toEqual([expect.stringMatching(/right-to-left/)]);
   });
 
+  // B18b carried line (scaffold gap 5): a class string in cva(...), cn(...) or a class constant.
+  it.each([
+    ['a cva base', "const v = cva('flex ml-2');"],
+    [
+      'a cva variant value',
+      "const v = cva('flex', { variants: { size: { sm: 'pr-4 text-sm' } } });",
+    ],
+    [
+      'a cva compound class',
+      "const v = cva('flex', { compoundVariants: [{ size: 'sm', class: 'border-l' }] });",
+    ],
+    ['a cn argument', "const c = cn('flex', 'text-left');"],
+    ['a cn argument behind a variant and !', "const c = cn('lg:!ml-2');"],
+    ['a clsx key', "const c = clsx({ 'ml-2': open });"],
+    ['a twMerge template', 'const c = twMerge(`pl-4 ${x}`);'],
+    ['a class constant', "const baseClasses = 'rounded-l border';"],
+    ['a class constant in a template', 'const rowClass = `flex pr-2`;'],
+    ['a className property', "const p = { className: 'mr-2' };"],
+  ])('refuses the physical class in %s: logical start/end only', async (_kind, code) => {
+    expect(await findings(code)).toEqual([expect.stringMatching(/right-to-left/)]);
+  });
+
+  it('accepts logical classes in cva, cn and class constants, and words that are not classes', async () => {
+    expect(
+      await findings(
+        [
+          "const v = cva('flex ms-2 pe-4', { variants: { align: { start: 'text-start', end: 'text-end' } }, defaultVariants: { align: 'left' } });",
+          "const c = cn('ms-2', open && 'pe-4', { 'border-s': flag });",
+          "const baseClasses = 'rounded-s border-e';",
+          "const textAlign = 'left';",
+          'const c = twMerge(`ps-4 ${x}`);',
+          "const p = { className: 'me-2' };",
+        ].join('\n'),
+      ),
+    ).toEqual([]);
+  });
+
   it('refuses console output and @supabase/supabase-js', async () => {
     const found = await findings(
       "import { createClient } from '@supabase/supabase-js';\nconsole.log(createClient);",

@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { repoRoot } from '../checks/lib/repo.ts';
@@ -7,12 +7,19 @@ import {
   containerName,
   dockerRemoveArgs,
   dockerRunArgs,
+  dockerTestRunArgs,
   ensureImage,
   PULL_DELAYS_MS,
   PULL_LIMIT_MS,
   pullRefs,
+  RULE_PREFIX,
+  RULES_DIR,
+  rulesTestProblems,
+  RULES_TEST_LIMIT_MS,
   SCAN_LIMIT_MS,
   semgrepArgs,
+  semgrepTestArgs,
+  TESTS_DIR,
   semgrepVersionArgs,
   semgrepVersionMatches,
   VERSION_LIMIT_MS,
@@ -210,6 +217,7 @@ describe('the time limits of the Semgrep run (B02a time limits)', () => {
     expect(jobMs).toBeGreaterThan(0);
     expect(VERSION_LIMIT_MS).toBeGreaterThanOrEqual(jobMs);
     expect(SCAN_LIMIT_MS).toBeGreaterThanOrEqual(jobMs);
+    expect(RULES_TEST_LIMIT_MS).toBeGreaterThanOrEqual(jobMs);
     expect(PULL_LIMIT_MS).toBeGreaterThanOrEqual(jobMs);
   });
 });
@@ -341,5 +349,116 @@ describe('the pinned image pull (CI outages, Wed 16 Dec 2026)', () => {
     expect(dockerRunArgs('/repo', '/tmp/x', mirror)).toContain('--pull=never');
     const args = dockerRunArgs('/repo', '/tmp/x', mirror);
     expect(args.indexOf('--pull=never')).toBeLessThan(args.indexOf(mirror));
+  });
+});
+
+// B18b carried line (scaffold gap 4): design 06 R-2 names a Semgrep rule on apps/console, the one check that
+// follows a write split from its .from(...) chain. Our own rules sit in security/semgrep/rules, each with a
+// fixture of planted cases in security/semgrep/tests that `semgrep --test` runs in the same gate.
+describe('our own Semgrep rules (08 §15.3, 06 R-2)', () => {
+  const image = `docker.io/semgrep/semgrep@sha256:${'a'.repeat(64)}`;
+  const rulesDir = join(repoRoot, RULES_DIR);
+  const testsDir = join(repoRoot, TESTS_DIR);
+  const ruleFiles = (): string[] =>
+    existsSync(rulesDir) ? readdirSync(rulesDir).filter((name) => name.endsWith('.yaml')) : [];
+
+  it('loads the rules folder in the scan, and keeps the fixtures of planted cases out of it', () => {
+    const args = semgrepArgs();
+    expect(args.join(' ')).toContain(`--config ${RULES_DIR}`);
+    expect(args).toContain(`--exclude=/${TESTS_DIR}`);
+  });
+
+  it('names the rules by their folder, which is the prefix that blocking() refuses', () => {
+    expect(RULE_PREFIX).toBe(`${RULES_DIR.replaceAll('/', '.')}.`);
+    expect(blocking({ results: [result(`${RULE_PREFIX}console-table-write`, 'ERROR')] })).toEqual([
+      `tools/x.ts:3 ERROR ${RULE_PREFIX}console-table-write`,
+    ]);
+  });
+
+  it('runs the rules against their fixtures with no network, apart from the scan', () => {
+    expect(semgrepTestArgs()).toEqual([
+      'semgrep',
+      'scan',
+      '--test',
+      '--config',
+      RULES_DIR,
+      TESTS_DIR,
+      '--metrics=off',
+      '--disable-version-check',
+      '--json',
+      '--output',
+      '/out/semgrep-test.json',
+    ]);
+    const args = dockerTestRunArgs(
+      '/home/runner/work/cousj/',
+      '/tmp/x',
+      image,
+      'cousj-semgrep-test-9',
+    );
+    expect(args).toContain('--network=none');
+    expect(args).toContain('--name=cousj-semgrep-test-9');
+    expect(args).toContain('--volume=/home/runner/work/cousj:/src:ro');
+    expect(args.slice(args.indexOf(image) + 1)).toEqual(semgrepTestArgs());
+  });
+
+  it('passes a report in which every rule found its planted cases and nothing else', () => {
+    const report = {
+      config_missing_tests: [],
+      config_with_errors: [],
+      results: {
+        'security/semgrep/rules/a.yaml': { checks: { a: { passed: true, errors: [] } } },
+      },
+    };
+    expect(rulesTestProblems(report)).toEqual([]);
+  });
+
+  it('refuses a report with a missed planted case, a rule with no fixture, an error, or no report', () => {
+    const report = {
+      config_missing_tests: ['security/semgrep/rules/b.yaml'],
+      config_with_errors: ['security/semgrep/rules/c.yaml'],
+      results: {
+        'security/semgrep/rules/a.yaml': {
+          checks: {
+            a: { passed: false, errors: [] },
+            a2: { passed: true, errors: [{ message: 'boom' }] },
+          },
+        },
+      },
+    };
+    expect(rulesTestProblems(report)).toEqual([
+      'rule test failed: a (a planted case was missed, or a clean case was reported)',
+      'rule test error in a2: boom',
+      'rule has no fixture: security/semgrep/rules/b.yaml',
+      'rule has an error: security/semgrep/rules/c.yaml',
+    ]);
+    expect(rulesTestProblems({})).toEqual([
+      'rule test error: no results in the Semgrep test report',
+    ]);
+    expect(rulesTestProblems({ results: {} })).toEqual(['rule test error: no rule was tested']);
+  });
+
+  it('keeps R-2 as a rule, and gives every rule a fixture with a planted and a clean case', () => {
+    const files = ruleFiles();
+    expect(files).toContain('console-table-write.yaml');
+    for (const file of files) {
+      const rules = readFileSync(join(rulesDir, file), 'utf8');
+      const ids = [...rules.matchAll(/^ {2}- id: (\S+)$/gm)].map((match) => match[1] ?? '');
+      expect(ids.length).toBeGreaterThan(0);
+      const fixture = ['tsx', 'ts']
+        .map((extension) => join(testsDir, file.replace(/\.yaml$/, `.${extension}`)))
+        .find((path) => existsSync(path));
+      expect(fixture, `${file} needs a fixture in ${TESTS_DIR}`).toBeDefined();
+      const text = readFileSync(fixture ?? '', 'utf8');
+      for (const id of ids) {
+        expect(text, `${id} needs a planted case`).toContain(`// ruleid: ${id}`);
+      }
+      expect(text, `${file}'s fixture needs a clean case`).toMatch(/\/\/ ok: /);
+    }
+  });
+
+  it('limits R-2 to the console and never to a test, so the seed and the tools may use .from()', () => {
+    const rule = readFileSync(join(rulesDir, 'console-table-write.yaml'), 'utf8');
+    expect(rule).toContain('/apps/console/src/');
+    expect(rule).toContain('admin_* RPC');
   });
 });
