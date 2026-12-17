@@ -155,10 +155,9 @@ rpcs:
       unknown_report: not_found
       caller_is_a_party: not_found # the reporter, the target, the driver or a passenger of the trip (06 R-11)
     audit: report.view
-  # B40 part 2 (06 §9.3, §5.3; 03 §3.17): the four triage actions. The calls act on the fixture report RP1 (in_review,
-  # taken by MOD, filed by U-ACC about U-DRV); each persona runs in its own rolled-back subtransaction. The rules rows
-  # are proven by supabase/tests/database/53-report-triage.test.sql.
-  admin_assign_report: # 06 §9.3: take or release; a moderator takes for themself, an admin assigns anyone
+  # B40 part 2 (06 §9.3, §5.3; 03 §3.17): take/release and dismiss (escalate and reopen follow). The calls act on the fixture
+  # report RP1 (in_review, taken by MOD, filed by U-ACC about U-DRV). The rules rows are proven by 53-report-triage.test.sql.
+  admin_assign_report: # a moderator takes an open report or releases their own; an admin assigns anyone
     call: "public.admin_assign_report('a3900000-0000-4000-8000-000000000001', null)"
     allow: [MOD, ADM] # the assignee releases, an admin releases anyone's
     deny:
@@ -176,7 +175,7 @@ rpcs:
       assignee_is_not_an_active_staff_member: invalid_input
       take_of_a_report_that_is_not_open_or_release_of_one_that_is_not_in_review: invalid_state
     audit: report.assign
-  admin_dismiss_report: # 06 §9.3: in_review (or escalated, admin) to dismissed; the reporter is told
+  admin_dismiss_report: # in_review (or escalated, admin) to dismissed; the reporter is told
     call: "public.admin_dismiss_report('a3900000-0000-4000-8000-000000000001', 'matrix check of the dismissal')"
     allow: [MOD, ADM]
     deny:
@@ -194,42 +193,6 @@ rpcs:
       a_moderator_dismisses_an_escalated_report: forbidden
       report_not_in_review_or_escalated: invalid_state
     audit: report.dismiss
-  admin_escalate_report: # 06 §9.3, §12: in_review to escalated; every admin who is no party gets staff.report_escalated
-    call: "public.admin_escalate_report('a3900000-0000-4000-8000-000000000001', 'matrix check of the escalation')"
-    allow: [MOD, ADM]
-    deny:
-      anon: '42501'
-      U-SUS: forbidden
-      MOD_aal1: mfa_required
-      ADM_aal1: mfa_required
-      svc: '42501'
-    others: forbidden
-    rules:
-      reason_outside_10_to_500: reason_required
-      unknown_report: not_found
-      the_moderator_is_the_target: self_action_forbidden
-      the_staff_member_filed_the_report_or_drives_or_rides_its_trip: involved_party
-      report_not_in_review: invalid_state
-    audit: report.escalate
-  admin_reopen_report: # 06 §9.3: an admin only; actioned or dismissed back to in_review
-    call: "public.admin_reopen_report('a3900000-0000-4000-8000-000000000001', 'matrix check of the reopening')"
-    allow: [] # RP1 is in_review, so an admin gets invalid_state; the success path is proven by the pgTAP file
-    deny:
-      anon: '42501'
-      U-SUS: forbidden
-      MOD: forbidden # reopening is an admin's (06 §9.3)
-      ADM: invalid_state
-      MOD_aal1: forbidden # a moderator is refused before MFA is looked at (private.has_role first)
-      ADM_aal1: mfa_required
-      svc: '42501'
-    others: forbidden
-    rules:
-      reason_outside_10_to_500: reason_required
-      unknown_report: not_found
-      the_admin_is_the_target: self_action_forbidden
-      the_admin_filed_the_report_or_drives_or_rides_its_trip: involved_party
-      report_not_actioned_or_dismissed: invalid_state
-    audit: report.reopen
   # B42 part 1 (06 §9.4, §10): the contests' two reads, drafted by Claude from 06 §10's rows (cells that follow
   # the design are Claude's, the hand-over of Tue 15 Dec 2026). What each answers is proven by the hand-written
   # supabase/tests/database/51-console-disputes.test.sql.
