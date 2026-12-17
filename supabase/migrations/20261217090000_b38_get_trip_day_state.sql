@@ -3,7 +3,7 @@
 -- every guard kept, and no table, column or grant is changed. Added, so M36 needs no second call:
 --   driver:    the trip's boarding_at, started_at and arrived_at; `seats`, one entry per live-or-ended seat (every
 --              status but a cancelled one), in pickup order, with its booking id, status, pickup stop `seq`
---              (null once the stop went back), at_pickup_at, boarded_at, and the instants « I'm here » (the pickup
+--              (null only for a seat with no pickup stop; a removed stop keeps its number), at_pickup_at, boarded_at, and the instants « I'm here » (the pickup
 --              - 15 min, the fixed lead signal_at_pickup and mark_boarded check) and « Absent » (the pickup +
 --              noshow.absent_after_pickup, DL-1) open. The seat's rider is not here: that is the stop list's.
 --   passenger: the same three trip instants, and in my_booking its own at_pickup_at and boarded_at and the instant

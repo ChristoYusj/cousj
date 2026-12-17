@@ -85,7 +85,7 @@ export type SeatStatus = (typeof SEAT_STATUSES)[number];
 export interface DriverTripSeat {
   bookingId: string;
   status: SeatStatus;
-  /** The pickup stop's `seq`, null once the stop went back (an absent or driver-no-show seat). */
+  /** The pickup stop's `seq` (a removed stop keeps its number, so it may be missing from `stops`); null with no stop. */
   pickupSeq: number | null;
   /** « I'm here » was signalled, ISO 8601. */
   atPickupAt: string | null;
