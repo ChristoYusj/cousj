@@ -76,7 +76,7 @@ const wholeSeconds = (s: number): number => Math.min(MAX_ETA_S, Math.max(0, Math
 
 /**
  * The eta as the schema accepts it (review round 1, L-2, L-3): whole seconds in 0..86399, at most 4 stops, in
- * route order with strictly rising `seq`; an entry that is not a number (an overdue or unknown stop) is left out,
+ * route order with strictly rising `seq`; an overdue stop reads 0, and an entry that is not a number is left out,
  * so one bad ETA never makes the schema refuse the message and silence the position with it.
  */
 function cleanEta(eta: LiveEta): LiveEta {
@@ -144,6 +144,7 @@ export function createThrottle(options: { startMaskM?: number }): Throttle {
   let origin: Point | undefined;
   let left = false;
   let lastSentAt: number | undefined;
+  let lastSentWall: number | undefined;
   let lastSentPoint: Point | undefined;
 
   return {
@@ -170,22 +171,28 @@ export function createThrottle(options: { startMaskM?: number }): Throttle {
       if (!left && origin !== undefined && distanceM(origin, here) - fix.accuracy > maskM) {
         left = true;
       }
-      // Every fix time is within 30 s of the wall clock, so a send leaves lastSentAt at most 30 s ahead of it. Further
-      // ahead can only mean the device clock itself was set back: forget that send, or sharing would go dark
-      // until the clock caught up. Otherwise a fix time before the last send is no time passed (L5): the spacing
-      // cannot be bypassed by stamps that run backwards.
-      if (lastSentAt !== undefined && lastSentAt > wallMs + MAX_FIX_AGE_MS) lastSentAt = undefined;
+      // Fix times are within 30 s of the wall clock, and the wall clock only moves forward unless the device clock
+      // is set back: if it reads earlier than at the last send, forget that send, or sharing would go dark until
+      // the clock caught up (and repeated small set-backs would stretch the silence past the heartbeat). A fix
+      // time before the last send is otherwise no time passed (L5): stamps that run backwards cannot bypass
+      // the 5 s spacing.
+      if (lastSentWall !== undefined && lastSentWall > wallMs) {
+        lastSentAt = undefined;
+        lastSentWall = undefined;
+      }
       const gap = lastSentAt === undefined ? Infinity : Math.max(0, nowMs - lastSentAt);
 
       if (!left) {
         // inside the start zone: only the first message and the heartbeat, never a coordinate
         if (lastSentAt !== undefined && gap < HEARTBEAT_MS) return null;
         lastSentAt = Math.max(lastSentAt ?? nowMs, nowMs);
+        lastSentWall = wallMs;
         return { status: 'starting' };
       }
       const moved = lastSentPoint === undefined ? Infinity : distanceM(lastSentPoint, here);
       if (gap < MIN_GAP_MS || (moved < MIN_MOVE_M && gap < HEARTBEAT_MS)) return null;
       lastSentAt = Math.max(lastSentAt ?? nowMs, nowMs);
+      lastSentWall = wallMs;
       lastSentPoint = here;
       const fields: PosFields = {
         status: 'moving',

@@ -309,6 +309,19 @@ describe('the 5 s spacing holds against fix times that go backwards (L5, review 
     });
   });
 
+  it('is due again after a set-back of the device clock of any size, even 1 s (review round 2)', () => {
+    const throttle = moving();
+    // a send stamped 29 s ahead of the wall, then the clock reads 1 s earlier: a 30 s rule would stay silent
+    expect(
+      feed(throttle, fix(north(500), { timestamp: W + 29_000 }), W + 29_000, W),
+    ).not.toBeNull();
+    expect(
+      feed(throttle, fix(north(900), { timestamp: W - 1000 }), W - 1000, W - 1000),
+    ).toMatchObject({
+      status: 'moving',
+    });
+  });
+
   it('still counts the last send from the wall window it was made in', () => {
     const throttle = moving();
     // a stamp 30 s ahead of the wall is allowed in, and 4 s later on the wall the spacing still holds
