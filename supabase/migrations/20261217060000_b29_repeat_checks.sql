@@ -49,6 +49,11 @@ declare
   v_val jsonb;
   v_gap_s integer;
 begin
+  -- Fail closed: the caller passes its direction and the clock, so a null is its own fault, never accepted as a
+  -- from-campus repeat or a date that is never "before today".
+  if p_to is null or p_now is null then
+    perform private.invalid_input('repeat', 'context');
+  end if;
   if p_repeat is null or jsonb_typeof(p_repeat) <> 'object' then
     perform private.invalid_input('repeat', 'object');
   end if;
@@ -62,7 +67,7 @@ begin
     perform private.invalid_input('repeat.weekdays', 'required');
   end if;
   if (case when jsonb_typeof(v_val) <> 'array' then true
-    else jsonb_array_length(v_val) = 0
+    else jsonb_array_length(v_val) = 0 or jsonb_array_length(v_val) > 7
       or exists (select 1 from jsonb_array_elements(v_val) as e where e::text !~ '^[1-7]$')
       or (select count(distinct e::text) from jsonb_array_elements(v_val) as e) <> jsonb_array_length(v_val) end) then
     perform private.invalid_input('repeat.weekdays', 'weekdays');

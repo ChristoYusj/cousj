@@ -4,7 +4,7 @@
 -- instant so Beirut's date is not the UTC date. No private data: the repeat is a plain JSON object. Everything
 -- rolls back.
 begin;
-select plan(84);
+select plan(93);
 
 -- The instant of the calls: 23:30 UTC on Thu 10 Jun 2027 is 02:30 on Fri 11 Jun in Beirut (UTC+3), so "today"
 -- (Beirut) is 2027-06-11 and the UTC date is a day earlier.
@@ -62,6 +62,12 @@ select has_function('private', 'repeat_date', array['jsonb', 'text'], 'private.r
 select has_function('private', 'check_repeat', array['jsonb', 'boolean', 'integer', 'timestamp with time zone'],
   'private.check_repeat exists');
 
+-- 0b. A missing direction or clock fails closed.
+select throws_ok($$select * from private.check_repeat('{}'::jsonb, null, 1320, now())$$, 'PT400', 'invalid_input',
+  'a null direction is refused');
+select throws_ok($$select * from private.check_repeat('{}'::jsonb, true, 1320, null)$$, 'PT400', 'invalid_input',
+  'a null clock is refused');
+
 -- 1. repeat_date: a "YYYY-MM-DD" and a real day, else invalid_input (p_field, date); a JSON null or a missing key is null.
 select is(private.repeat_date('"2027-06-12"'::jsonb, 'repeat.starts_on'), date '2027-06-12', 'a real date');
 select is(private.repeat_date(null, 'repeat.ends_on'), null, 'a missing key is null');
@@ -111,6 +117,9 @@ select is(pg_temp.t('{"weekdays": [1.5]}'), 'invalid_input weekdays', 'a fractio
 select is(pg_temp.t('{"weekdays": 1}'), 'invalid_input weekdays', 'weekdays that are not a list');
 select is(pg_temp.field('{"weekdays": [8]}'), 'repeat.weekdays', 'the weekdays field is named');
 select is(pg_temp.t('{"weekdays": [1]}'), 'ok', 'one weekday');
+select is(pg_temp.t('{"weekdays": [1, 2, 3, 4, 5, 6, 7, 1]}'), 'invalid_input weekdays', 'eight entries cannot be distinct');
+select is(pg_temp.t(jsonb_build_object('weekdays', (select jsonb_agg(n) from generate_series(1, 1000) as n))),
+  'invalid_input weekdays', 'a long list is refused');
 
 -- 5. The departure time (DL-6: 05:00-22:59).
 select is(pg_temp.t('{}', '{local_departure_time}'), 'invalid_input required', 'no departure time');
@@ -124,6 +133,18 @@ select is(pg_temp.t('{"local_departure_time": "05:00", "local_latest_arrival_tim
 select is(pg_temp.t('{"local_departure_time": "23:00", "local_latest_arrival_time": "23:30"}'),
   'invalid_input local_time_window', 'a departure at 23:00');
 select is(pg_temp.field('{"local_departure_time": "23:00"}'), 'repeat.local_departure_time', 'the departure field is named');
+select is(pg_temp.t('{"local_departure_time": "22:59"}', '{local_latest_arrival_time}', false), 'ok',
+  'a departure at 22:59 from the campus');
+-- The window is the setting's, not a constant.
+select pg_temp.set('trip.local_time_window', '{"start": "06:00", "end": "21:00"}');
+select is(pg_temp.t('{"local_departure_time": "05:30", "local_latest_arrival_time": "06:30"}'), 'invalid_input local_time_window',
+  'a departure before the setting''s start');
+select is(pg_temp.t('{"local_departure_time": "21:30", "local_latest_arrival_time": "21:59"}'), 'invalid_input local_time_window',
+  'a departure after the setting''s end');
+select is(pg_temp.t('{"local_departure_time": "20:30", "local_latest_arrival_time": "21:15"}'), 'invalid_input local_time_window',
+  'a latest arrival after the setting''s end');
+select is(pg_temp.t('{"local_departure_time": "06:00", "local_latest_arrival_time": "06:45"}'), 'ok', 'the setting''s start');
+select pg_temp.set('trip.local_time_window', '{"start": "05:00", "end": "22:59"}');
 
 -- 6. The latest arrival (to the campus: at least the drive, at most trip.max_promise_span, by 22:59; from it: none).
 select is(pg_temp.t('{}', '{local_latest_arrival_time}'), 'invalid_input required', 'to the campus a latest arrival is required');
