@@ -6,10 +6,10 @@
 -- and turning features.live_location on). publish_trip is not re-created: its consent guard is B28's.
 -- Expand only: an enum, a nullable column, a table, one RLS helper and two RPCs.
 
--- 02 §4. driver_stop and app_closed are never written in v1 (no Stop button, S0-58); the enum keeps them for the
+-- 02 §4 (nine values; switched_off is the kill switch's, part 2). driver_stop and app_closed are never written in v1 (no Stop button, S0-58); the enum keeps them for the
 -- fallback where sharing becomes optional again, and stop_live_session refuses them.
 create type public.live_end_reason as enum ('driver_stop', 'trip_completed', 'trip_cancelled', 'campus_reached',
-  'last_dropoff', 'cap', 'app_closed', 'roster_changed');
+  'last_dropoff', 'cap', 'app_closed', 'roster_changed', 'switched_off');
 
 -- 02 §6.3.3: set once, only by the driver's Start trip (TR-3, part 2); null = "Ride hasn't started yet". trips is
 -- granted column by column, so the new column is granted here; nobody but SECURITY DEFINER code writes it.

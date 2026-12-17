@@ -5,7 +5,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(89);
+select plan(91);
 set local search_path = "$user", public, extensions;
 
 -- Runs one statement as a persona and keeps its effects. Returns the jsonb it gives, or '<SQLSTATE>:<message>' with
@@ -118,7 +118,7 @@ select is((select array_agg(c.column_name::text order by c.ordinal_position) fro
   'T-LIVE-SCHEMA: the columns are exactly 02 §6.10.1''s');
 select is(enum_range(null::public.live_end_reason)::text[],
   array['driver_stop', 'trip_completed', 'trip_cancelled', 'campus_reached', 'last_dropoff', 'cap', 'app_closed',
-    'roster_changed'], 'live_end_reason holds the eight values of 02 §4');
+    'roster_changed', 'switched_off'], 'live_end_reason holds the nine values of 02 §4');
 select is((select count(*)::int from pg_catalog.pg_attribute as a
     where a.attrelid = 'public.trips'::regclass and a.attname = 'driver_started_at' and not a.attisdropped), 1,
   'trips.driver_started_at exists');
@@ -276,6 +276,11 @@ select is(pg_temp.call_as('U-SUS', format($$select public.stop_live_session(%L, 
 select matches(tests.call_as('anon', $$select public.stop_live_session('a3a00000-0000-4000-8000-000000000001', 'last_dropoff')$$),
   '^42501:', 'anon is refused');
 select is(pg_temp.active(), 1::bigint, 'none of that ended it');
+-- A boarded seat is a live seat too: the driver cannot end the share, and the passenger still reads it.
+select pg_temp.reset($$ update public.bookings set status = 'boarded' where id = 'a3300000-0000-4000-8000-000000000001' $$);
+select is(pg_temp.call_as('U-DRV', format($$select public.stop_live_session(%L, 'last_dropoff')$$, (select id from cur))),
+  'PT409:invalid_state', 'a boarded seat blocks the stop too');
+select is(pg_temp.reads_as('U-ACC'), 1, 'and the boarded passenger reads the session');
 select pg_temp.reset($$ update public.bookings set status = 'completed' where id = 'a3300000-0000-4000-8000-000000000001' $$);
 select is(pg_temp.call_as('U-DRV', format($$select public.stop_live_session(%L, 'last_dropoff')$$, (select id from cur)))::jsonb ->> 'end_reason',
   'last_dropoff', 'with every seat over, the last drop-off ends it');

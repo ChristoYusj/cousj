@@ -2292,7 +2292,8 @@ export type Database = {
         | 'last_dropoff'
         | 'cap'
         | 'app_closed'
-        | 'roster_changed';
+        | 'roster_changed'
+        | 'switched_off';
       member_badge: 'student' | 'teacher' | 'psg';
       message_kind: 'text' | 'quick_reply' | 'system';
       outbox_status: 'pending' | 'sending' | 'sent' | 'failed' | 'dead' | 'cancelled';
@@ -2516,6 +2517,7 @@ export const Constants = {
         'cap',
         'app_closed',
         'roster_changed',
+        'switched_off',
       ],
       member_badge: ['student', 'teacher', 'psg'],
       message_kind: ['text', 'quick_reply', 'system'],
