@@ -1,16 +1,12 @@
 # b27-pin-route
 
-B27 part 2a: the pin picker's route (`(app)/pin.tsx`, M17) wired to the point check. B27's status line does not
-move here: "Use my location" and the privacy tip's count (part 2b) are still to come.
-
 ## CHANGELOG
 
 ### Added
 
-- B27 (part 2a, the pin route): M17 opens at `/pin?purpose&direction&campus`, asks trip-quote's pin mode for the
-  point under the pin once the map has rested for 400 ms (the older ask is aborted when it moves), shows the place
-  and the drive time to or from the campus, or the refusal's words, and Confirm hands the road point back to the
-  page that opened it.
+- B27 (part 2a, the pin route): M17 opens at `/pin`, checks the point under the pin through trip-quote's pin mode
+  once the map has rested for 400 ms, shows the place and the drive or the refusal's words, and Confirm hands the
+  road point back to the page that opened it.
 
 ## AI-USAGE
 

@@ -1,27 +1,20 @@
-// M17's point check (05 M17 Reads and States; 03 §4.3; 04 §3.3.1; B27 part 2a, trip-quote's mode `pin`). Once the
-// request is known (the campus, the direction, the purpose and the point under the pin), the hook asks for the
-// check after 400 ms of quiet, under 05 §4.4's 10 s limit (the ask is then aborted, which the client answers as
-// `timeout`). A check belongs to its request: when the pin moves, the ask that waits or runs is dropped (the one
-// running is aborted) and its answer ignored, and the state is `checking` until the new point's answer comes; the
-// screen gone does the same. An answer or a refusal is held only for the point it was asked for, so a refused
-// point stops holding Confirm once the pin leaves it. A quoter that throws is `unknown`. The quoter is a port:
-// the route passes @cousj/api-client's `quotePin`, the tests a fake. The point is personal data: it lives in this
-// state only, never in a log or an error.
+// M17's point check (05 M17; 03 §4.3; B27 part 2a, trip-quote's mode `pin`): once the request is known, it is asked
+// for after 400 ms of quiet, under 05 §4.4's 10 s limit (the ask is then aborted: the client answers `timeout`).
+// When the pin moves or the screen goes, the waiting or running ask is dropped (aborted) and its answer ignored; an
+// answer or a refusal is held only for the point it was asked for. A quoter that throws is `unknown`. The quoter is
+// a port: the route passes `quotePin`, the tests a fake. The point is personal data: state only, never logged.
 import type { PinQuote, RpcResult } from '@cousj/api-client';
 import { useEffect, useRef, useState } from 'react';
 import type { AppError } from '../../lib/errors';
 import type { PinPurpose } from '../../lib/pin-result';
 
-/** The camera must rest this long before the point is asked for (05 M17: the pin moves under a fixed centre). */
 export const PIN_CHECK_DEBOUNCE_MS = 400;
-/** 05 §4.4's limit for a read. */
 export const PIN_CHECK_LIMIT_MS = 10_000;
 
 export interface PinCheckRequest {
   campusId: string;
   direction: 'to_campus' | 'from_campus';
   purpose: PinPurpose;
-  /** The map's centre. */
   point: { lat: number; lng: number };
 }
 
@@ -41,7 +34,7 @@ const IDLE: PinCheckState = { status: 'idle' };
 const CHECKING: PinCheckState = { status: 'checking' };
 const UNKNOWN: AppError = { code: 'unknown', params: {} };
 
-/** The server's own precision (about 1 m): the key and the answer's point are read at it. */
+// The server's own precision (about 1 m).
 const round5 = (n: number): number => Math.round(n * 1e5) / 1e5;
 
 function keyOf(request: PinCheckRequest | null): string | null {

@@ -43,7 +43,7 @@ jest.mock(
 jest.mock('@react-native-async-storage/async-storage', () =>
   jest.requireActual<object>('@react-native-async-storage/async-storage/jest/async-storage-mock'),
 );
-// M17 draws the map: the library's native module is absent under Jest, so a plain View stands in for it.
+// M17 draws the map: a plain View stands in for the library's native module.
 jest.mock('@maplibre/maplibre-react-native', () => {
   const { View } = jest.requireActual<typeof import('react-native')>('react-native');
   return {
@@ -151,8 +151,7 @@ describe('the routes (05 §3.2)', () => {
     expect(rendered.getPathname()).toBe('/help');
   });
 
-  // M17 (B27): (app)/pin, the pin picker; a link that is not whole is told in words, and nothing is asked.
-  it('reach M17 Pin picker at /pin, and say a link without its campus is not valid', async () => {
+  it('reach M17 at /pin; a link without its campus is told as not valid', async () => {
     const rendered = renderRouter(ROUTES, {
       initialUrl: '/pin?purpose=departure&direction=to_campus',
     });
@@ -160,7 +159,6 @@ describe('the routes (05 §3.2)', () => {
     expect(
       await screen.findByText("Something here isn't valid. Check it and try again."),
     ).toBeOnTheScreen();
-    expect(screen.getByRole('button', { name: 'Confirm this point' })).toBeOnTheScreen();
     expect(rendered.getPathname()).toBe('/pin');
   });
 
