@@ -17,6 +17,7 @@ import {
   type PublishTripInput,
   type RpcResult,
   type TripClient,
+  withdrawConsent,
 } from '../index.ts';
 
 type Client = PublishTripClient & TripClient & ConsentClient;
@@ -115,6 +116,23 @@ const calls: Call[] = [
       null,
       { purpose: 'notifications', action: 'grant', recorded: true },
       { purpose: 'live_location', action: 'withdraw', recorded: true },
+    ],
+    refused: {
+      code: 'invalid_input',
+      status: 400,
+      params: { field: 'text_version', rule: 'stale_version' },
+    },
+  },
+  {
+    // B43 M59: a withdrawal names the version its grant named (03 §4.1).
+    name: 'record_consent',
+    call: (client, signal) => withdrawConsent(client, 'live_location', 'live_location@v2', signal),
+    args: { p_purpose: 'live_location', p_text_version: 'live_location@v2', p_action: 'withdraw' },
+    answer: { purpose: 'live_location', action: 'withdraw', recorded: true },
+    malformed: [
+      null,
+      { purpose: 'notifications', action: 'withdraw', recorded: true },
+      { purpose: 'live_location', action: 'grant', recorded: true },
     ],
     refused: {
       code: 'invalid_input',

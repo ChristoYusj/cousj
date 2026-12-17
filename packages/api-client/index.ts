@@ -152,6 +152,7 @@ export {
   listCampuses,
   publishTrip,
   recordConsent,
+  withdrawConsent,
   type ConsentClient,
   type PublishTripClient,
   type PublishTripInput,
@@ -205,6 +206,10 @@ export {
   type PlacesClient,
   type RecentPinsClient,
 } from './src/places.ts';
+// B43: the privacy centre's reads.
+export { listMyConsents, type ConsentsClient } from './src/privacy.ts';
+export type { Consent, ConsentListPurpose } from '@cousj/schemas';
+export { CONSENT_LIST_PURPOSES } from '@cousj/schemas';
 
 /** What bindRealtimeAuth needs of a client: its auth events and its socket (a SupabaseClient has both). */
 export interface RealtimeAuthTarget {
@@ -292,6 +297,29 @@ export {
 // B30: Home's read.
 export type { DrivingOccurrence, Home, HomeOccurrence, RidingOccurrence } from '@cousj/schemas';
 export { getHome, type HomeClient } from './src/home.ts';
+// B38: the day actions.
+export type {
+  AtPickup,
+  Boarded,
+  NoShowOutcome,
+  PickupCode,
+  PickupCodeAnswer,
+  PickupCodeState,
+  TripStarted,
+} from '@cousj/schemas';
+export {
+  getPickupCode,
+  markAbsent,
+  markBoarded,
+  reportDriverNoShow,
+  signalAtPickup,
+  startTrip,
+  submitPickupCode,
+  type BookingEventInput,
+  type SubmitPickupCodeInput,
+  type TripDayClient,
+} from './src/trip-day.ts';
+
 // B38: the arrival calls.
 export type { ArrivalConfirmed, ArrivalReport, LateStatus } from '@cousj/schemas';
 export {
@@ -301,3 +329,35 @@ export {
   type ReportArrivalInput,
   type TripArrivalClient,
 } from './src/trip-arrival.ts';
+// B38: the incident calls (interrupt a trip, open and withdraw a contest).
+export type {
+  ContestOpened,
+  ContestReasonCode,
+  ContestSubject,
+  ContestWithdrawn,
+  InterruptReason,
+  TripInterrupted,
+} from '@cousj/schemas';
+export { CONTEST_REASON_CODES, CONTEST_SUBJECTS, INTERRUPT_REASONS } from '@cousj/schemas';
+export {
+  interruptTrip,
+  openContest,
+  withdrawContest,
+  type InterruptTripInput,
+  type OpenContestInput,
+  type TripIncidentClient,
+} from './src/trip-incident.ts';
+// B38: the trip day's two reads (the driver's stops left, M40's wrap-up).
+export type {
+  NavigationStop,
+  NavigationStopKind,
+  NavigationStops,
+  TripWrapUp,
+  WrapUpBooking,
+  WrapUpRider,
+} from '@cousj/schemas';
+export {
+  getNavigationStops,
+  getTripWrapUp,
+  type TripDayReadsClient,
+} from './src/trip-day-reads.ts';
