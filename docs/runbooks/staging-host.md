@@ -55,13 +55,16 @@ fail2ban chrony unattended-upgrades`, then Docker Engine and the Compose plugin 
     `/opt/cousj/.env` (root-owned, mode 0600) with every name of `infra/compose/.env.example`: the plain staging
     values of `infra/compose/staging.plain.env`, fresh random secrets, and the Supabase key set (upstream's
     `utils/generate-keys.sh` and `utils/add-new-auth-keys.sh`, run in a scratch folder with the pinned node image and
-    no network, then deleted). It prints no value, only `filled N names; type these 3 by hand: DUCKDNS_TOKEN
-EXPO_ACCESS_TOKEN ACME_EMAIL`. It refuses to overwrite an existing file (`--force` keeps the old one beside the
+    no network, then deleted). It prints no value, only
+    `filled N names; type these 7 by hand: DUCKDNS_TOKEN EXPO_ACCESS_TOKEN ACME_EMAIL RESTIC_REPOSITORY
+AZURE_ACCOUNT_NAME AZURE_ACCOUNT_SAS AZURE_ACCOUNT_KEY`. It refuses to overwrite an existing file (`--force` keeps the old one beside the
     new one; new secrets would lock a running database out).
-    - Then `sudo nano /opt/cousj/.env` and type the three blank names: `DUCKDNS_TOKEN` (the new token of step 10),
-      `EXPO_ACCESS_TOKEN` (the push-send token from Expo) and `ACME_EMAIL` (the project account address). The
-      backup names come with the backup change (B17): no Azure sign-in value is set, and no Google key file is
-      needed for the VM itself.
+    - Then `sudo nano /opt/cousj/.env` and type the blank names: `DUCKDNS_TOKEN` (the new token of step 10),
+      `EXPO_ACCESS_TOKEN` (the push-send token from Expo), `ACME_EMAIL` (the project account address) and the four
+      backup names (`docs/runbooks/backups.md`): `RESTIC_REPOSITORY` (`azure:cousj-backups:/staging`),
+      `AZURE_ACCOUNT_NAME`, and one of `AZURE_ACCOUNT_SAS` (a container SAS, preferred) or `AZURE_ACCOUNT_KEY`
+      (the fallback; leave the other one blank). `RESTIC_PASSWORD` is already filled: copy it to the password
+      manager. No Azure sign-in value is set, and no Google key file is needed for the VM itself.
     - One value per line; a value with spaces goes in single quotes, no comment after a value, no backslash (the
       script already quotes `JWT_KEYS`, `JWT_JWKS` and every plain value that needs it; `preflight.sh` refuses any
       other shape and says which line).

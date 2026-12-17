@@ -24,7 +24,15 @@ import { parseEnvNames } from './env-check.ts';
 import { read, repoRoot } from './lib/repo.ts';
 
 const POSIX = process.platform !== 'win32';
-const HAND = ['DUCKDNS_TOKEN', 'EXPO_ACCESS_TOKEN', 'ACME_EMAIL'];
+const HAND = [
+  'DUCKDNS_TOKEN',
+  'EXPO_ACCESS_TOKEN',
+  'ACME_EMAIL',
+  'RESTIC_REPOSITORY',
+  'AZURE_ACCOUNT_NAME',
+  'AZURE_ACCOUNT_SAS',
+  'AZURE_ACCOUNT_KEY',
+];
 // Empty by rule (preflight refuses a value); the script holds it, because a secret scanner flags the plain line.
 const EMPTY = 'OPENAI_API_KEY';
 
@@ -191,11 +199,12 @@ describe('env-assemble.sh', () => {
       'SERVICE_ROLE_KEY_ASYMMETRIC',
       'KEYCLOAK_SECRET',
       'OPS_HEALTH_TOKEN',
+      'RESTIC_PASSWORD',
     ]) {
       expect(file.get(name), name).not.toBe('');
     }
     expect(run.out).toMatch(
-      /filled \d+ names; type these 3 by hand: DUCKDNS_TOKEN EXPO_ACCESS_TOKEN ACME_EMAIL/,
+      /filled \d+ names; type these 7 by hand: DUCKDNS_TOKEN EXPO_ACCESS_TOKEN ACME_EMAIL RESTIC_REPOSITORY AZURE_ACCOUNT_NAME AZURE_ACCOUNT_SAS AZURE_ACCOUNT_KEY/,
     );
   });
 
