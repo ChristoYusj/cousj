@@ -113,9 +113,9 @@ select ok(not has_function_privilege('service_role', 'private.idem_begin(uuid, t
 select ok(not has_function_privilege('anon', 'private.idem_finish(uuid, uuid, jsonb)', 'execute'), 'anon may not execute private.idem_finish(uuid, uuid, jsonb)');
 select ok(not has_function_privilege('authenticated', 'private.idem_finish(uuid, uuid, jsonb)', 'execute'), 'authenticated may not execute private.idem_finish(uuid, uuid, jsonb)');
 select ok(not has_function_privilege('service_role', 'private.idem_finish(uuid, uuid, jsonb)', 'execute'), 'service_role may not execute private.idem_finish(uuid, uuid, jsonb)');
-select ok(not has_function_privilege('anon', 'private.emit(text, uuid, jsonb, text, timestamp with time zone)', 'execute'), 'anon may not execute private.emit(text, uuid, jsonb, text, timestamp with time zone)');
-select ok(not has_function_privilege('authenticated', 'private.emit(text, uuid, jsonb, text, timestamp with time zone)', 'execute'), 'authenticated may not execute private.emit(text, uuid, jsonb, text, timestamp with time zone)');
-select ok(not has_function_privilege('service_role', 'private.emit(text, uuid, jsonb, text, timestamp with time zone)', 'execute'), 'service_role may not execute private.emit(text, uuid, jsonb, text, timestamp with time zone)');
+select ok(not has_function_privilege('anon', 'private.emit(text, uuid, jsonb, text, timestamp with time zone, text)', 'execute'), 'anon may not execute private.emit(text, uuid, jsonb, text, timestamp with time zone, text)');
+select ok(not has_function_privilege('authenticated', 'private.emit(text, uuid, jsonb, text, timestamp with time zone, text)', 'execute'), 'authenticated may not execute private.emit(text, uuid, jsonb, text, timestamp with time zone, text)');
+select ok(not has_function_privilege('service_role', 'private.emit(text, uuid, jsonb, text, timestamp with time zone, text)', 'execute'), 'service_role may not execute private.emit(text, uuid, jsonb, text, timestamp with time zone, text)');
 select ok(not has_function_privilege('anon', 'private.setting(text)', 'execute'), 'anon may not execute private.setting(text)');
 select ok(not has_function_privilege('authenticated', 'private.setting(text)', 'execute'), 'authenticated may not execute private.setting(text)');
 select ok(not has_function_privilege('service_role', 'private.setting(text)', 'execute'), 'service_role may not execute private.setting(text)');
