@@ -2033,6 +2033,7 @@ export type Database = {
         Args: { p_after?: number; p_before?: number; p_conversation_id: string; p_limit?: number };
         Returns: Json;
       };
+      list_my_consents: { Args: Record<PropertyKey, never>; Returns: Json };
       list_my_passenger_requests: { Args: Record<PropertyKey, never>; Returns: Json };
       list_my_reports: { Args: Record<PropertyKey, never>; Returns: Json };
       list_my_trips: { Args: { p_from: string; p_role?: string; p_to: string }; Returns: Json };

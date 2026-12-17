@@ -1,6 +1,6 @@
 // list_my_consents()'s answer (B43 part a; 05 M59; 08 §20.8): the caller's consents, one entry per purpose in
 // the order the page shows them, each with the latest row's state, version and time and the purpose's current
-// version (null while no text of it is published). Built by 20261217040000_b43_list_my_consents.sql. A
+// version (null while no text of it is published). Built by 20261217060000_b43_list_my_consents.sql. A
 // malformed answer, a repeated purpose or an entry whose state, version and up_to_date disagree is null.
 import { z } from 'zod';
 
