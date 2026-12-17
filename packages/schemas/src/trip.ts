@@ -67,6 +67,35 @@ export interface TripStop {
   status: 'pending' | 'done';
 }
 
+/** The booking statuses get_trip lists on the trip day: every one but a cancelled seat (02 §5.3's list). */
+export const SEAT_STATUSES = [
+  'confirmed',
+  'boarded',
+  'completed',
+  'no_show',
+  'driver_no_show',
+  'disputed',
+] as const;
+export type SeatStatus = (typeof SEAT_STATUSES)[number];
+
+/**
+ * One seat on the driver's trip day (get_trip's `seats`, 03 §4.7, 05 M36): its taps and the instants the driver's two
+ * buttons open. The server computes the instants from the pickup and the settings; the screen never does.
+ */
+export interface DriverTripSeat {
+  bookingId: string;
+  status: SeatStatus;
+  /** The pickup stop's `seq`, null once the stop went back (an absent or driver-no-show seat). */
+  pickupSeq: number | null;
+  /** « I'm here » was signalled, ISO 8601. */
+  atPickupAt: string | null;
+  boardedAt: string | null;
+  /** « I'm here » opens: the pickup − 15 min. */
+  hereOpensAt: string;
+  /** « Absent » opens: the pickup + `noshow.absent_after_pickup` (DL-1). */
+  absentOpensAt: string;
+}
+
 /** get_trip's answer for the trip's driver (05 M26, driver view). */
 export interface DriverTrip {
   relation: 'driver';
@@ -91,6 +120,12 @@ export interface DriverTrip {
   driver: { id: string; firstName: string; lastName: string; verified: boolean };
   stops: TripStop[];
   pendingRequestsCount: number;
+  /** The trip day's clock marks (TR-2, TR-3, TR-8); null until each happens, and while an older server omits them. */
+  boardingAt: string | null;
+  startedAt: string | null;
+  arrivedAt: string | null;
+  /** Every seat that is not cancelled, in pickup order; empty while an older server omits it. */
+  seats: DriverTripSeat[];
 }
 
 const instant = z.iso.datetime({ offset: true });
@@ -120,6 +155,16 @@ const stop = z.object({
   status: z.enum(['pending', 'done']),
 });
 
+const seat = z.object({
+  booking_id: z.uuid(),
+  status: z.enum(SEAT_STATUSES),
+  pickup_seq: count.nullable(),
+  at_pickup_at: instant.nullable(),
+  boarded_at: instant.nullable(),
+  here_opens_at: instant,
+  absent_opens_at: instant,
+});
+
 const driverTrip = z
   .object({
     relation: z.literal('driver'),
@@ -146,6 +191,11 @@ const driverTrip = z
     }),
     stops: z.array(stop),
     pending_requests_count: count,
+    // B38: the trip day's state; optional so a server that has not got it yet still reads.
+    boarding_at: instant.nullable().optional(),
+    started_at: instant.nullable().optional(),
+    arrived_at: instant.nullable().optional(),
+    seats: z.array(seat).optional(),
   })
   // trips_seats_booked_chk and trips_promise_chk: what the table holds, so an answer that breaks it is a fault.
   .refine((t) => t.seats_left <= t.seats_total)
@@ -208,5 +258,17 @@ export function parseDriverTrip(answer: unknown): DriverTrip | null {
       status: s.status,
     })),
     pendingRequestsCount: d.pending_requests_count,
+    boardingAt: d.boarding_at ?? null,
+    startedAt: d.started_at ?? null,
+    arrivedAt: d.arrived_at ?? null,
+    seats: (d.seats ?? []).map((x) => ({
+      bookingId: x.booking_id,
+      status: x.status,
+      pickupSeq: x.pickup_seq,
+      atPickupAt: x.at_pickup_at,
+      boardedAt: x.boarded_at,
+      hereOpensAt: x.here_opens_at,
+      absentOpensAt: x.absent_opens_at,
+    })),
   };
 }
