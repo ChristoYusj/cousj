@@ -21,3 +21,4 @@ export * from './src/my-trips.ts';
 export * from './src/ride-request.ts';
 export * from './src/chat.ts';
 export * from './src/home.ts';
+export * from './src/staff-whoami.ts';

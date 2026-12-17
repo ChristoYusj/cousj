@@ -8,7 +8,7 @@
 // getMyRecentCampuses); B25 adds the push token writes (registerPushToken, unregisterPushToken); B28 the active
 // campuses, the publish write, the driver's trip page and the live-location grant (listCampuses, publishTrip,
 // getTrip, recordConsent); B31 the requester's trip page and the request writes (createRideRequest,
-// withdrawRideRequest).
+// withdrawRideRequest); B19 the console's staff calls (adminWhoami, adminSessionStart).
 import { createClient as createSupabaseClient } from '@supabase/supabase-js';
 
 export type {
@@ -95,6 +95,14 @@ export {
   type SendMessageClient,
 } from './src/chat.ts';
 export { getPublicConfig, type PublicConfigClient } from './src/public-config.ts';
+// B19: the console's staff calls.
+export type { SessionStart, StaffAccountStatus, StaffRole, StaffWhoami } from '@cousj/schemas';
+export {
+  adminSessionStart,
+  adminWhoami,
+  type SessionStartClient,
+  type WhoamiClient,
+} from './src/console-staff.ts';
 export type { PushRegistration, PushUnregistration } from '@cousj/schemas';
 export {
   registerPushToken,
