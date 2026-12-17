@@ -4,8 +4,6 @@
 // `now`. The instants a button opens at are the server's (`driverReportOpensAt`) or the trip's own (the departure),
 // never a rule re-computed here, so the server stays the one to refuse a tap that is too early (`too_early`).
 const MINUTE = 60_000;
-/** The pickup range is the centre ± 2 minutes (05 §4.3 Pickup range, S0-58). */
-const RANGE_HALF_MIN = 2;
 /** Trip day opens at T−60: the ride status line and the quick replies start there (05 M36 Opens). */
 const OPENS_BEFORE_MIN = 60;
 
@@ -38,8 +36,14 @@ export interface PassengerDayTrip {
 /** A button's state: `waiting` (not open yet), `ready`, `done` (it was tapped or its work is over) or `none`. */
 export type PassengerButton = 'waiting' | 'ready' | 'done' | 'none';
 
-/** The pickup as a whole-minute range around the centre. */
-export type PickupWindow = { from: Date; to: Date };
+/**
+ * The instants the pickup range is made from (`pickupRange` in lib/time: the later of the two, ± 2 min, 05 §4.3
+ * Pickup range). The card draws the range; planned from the route until the live car replaces it.
+ */
+export interface PickupTimes {
+  etaAt: Date;
+  promisedAt?: Date;
+}
 
 /**
  * The status line (05 §4.3 Ride status): none before trip day, `pending` from T−60 until Start trip, `live` once the
@@ -51,8 +55,8 @@ export type PassengerStatus = 'none' | 'pending' | 'live' | 'over';
 export type PassengerBar = 'arrived' | 'message' | 'over';
 
 export interface PassengerDay {
-  /** Before my pickup on a trip to the campus: the range the card shows under "Pickup". */
-  pickup: PickupWindow | null;
+  /** Before my pickup on a trip to the campus: what the card's "Pickup" range is made from. */
+  pickup: PickupTimes | null;
   /** The driver's fixed promise ("Arrives by" / "by 07:55"): to a campus only. */
   arrivesBy: Date | null;
   /** From a campus: "Leaves CST 17:30". */
@@ -74,11 +78,6 @@ const RUNNING = new Set<PassengerDayTrip['status']>(['boarding', 'in_progress'])
 
 const at = (iso: string | null): Date | null => (iso === null ? null : new Date(iso));
 
-/** The whole minute nearest an instant, as a Date. */
-function toMinute(ms: number): Date {
-  return new Date(Math.round(ms / MINUTE) * MINUTE);
-}
-
 export function passengerDay(trip: PassengerDayTrip, now: Date): PassengerDay {
   const seat = trip.myBooking;
   const departure = new Date(trip.departureAt);
@@ -90,16 +89,10 @@ export function passengerDay(trip: PassengerDayTrip, now: Date): PassengerDay {
 
   const planned = at(seat.plannedEtaAt);
   const promised = at(seat.promisedAt);
-  const centre =
-    planned === null && promised === null
-      ? null
-      : Math.max(planned?.getTime() ?? 0, promised?.getTime() ?? 0);
-  const pickup: PickupWindow | null =
-    toCampus && waiting && !ended && centre !== null
-      ? {
-          from: toMinute(centre - RANGE_HALF_MIN * MINUTE),
-          to: toMinute(centre + RANGE_HALF_MIN * MINUTE),
-        }
+  const etaAt = planned ?? promised;
+  const pickup: PickupTimes | null =
+    toCampus && waiting && !ended && etaAt !== null
+      ? { etaAt, ...(promised === null ? {} : { promisedAt: promised }) }
       : null;
 
   const opensAt = at(seat.driverReportOpensAt);

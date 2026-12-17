@@ -1,5 +1,5 @@
 // The booked passenger's trip day (05 M36 "Passenger actions", §4.3 Pickup range and Ride status; 03 §4.7): the
-// pickup range is the centre ± 2 min in whole minutes, « Driver didn't come » opens at the server's instant,
+// pickup comes from the estimate and the promise (the card draws its range), « Driver didn't come » opens at the server's instant,
 // « I've arrived » from the departure while the trip runs, the status line from T−60 until the trip ends.
 import { passengerDay, type PassengerDayTrip } from '../trip-day-passenger';
 
@@ -30,40 +30,33 @@ function trip(
   };
 }
 
-describe('the pickup range and the promise (05 §4.3, S0-58)', () => {
-  it('is the centre ± 2 minutes, whole minutes, before my pickup on a trip to the campus', () => {
-    const day = passengerDay(trip(), at('07:00'));
-    expect(day.pickup).toEqual({ from: at('07:39'), to: at('07:43') });
-    expect(day.arrivesBy).toEqual(at('08:30'));
-    expect(day.leaves).toBeNull();
-  });
-
-  it('takes the later of the estimate and the promised pickup as its centre', () => {
+describe('the pickup and the promise (05 §4.3, S0-58)', () => {
+  it('gives the estimate and the promised pickup, before my pickup on a trip to the campus', () => {
     const day = passengerDay(
       trip({}, { plannedEtaAt: T('07:41'), promisedAt: T('07:47') }),
       at('07:00'),
     );
-    expect(day.pickup).toEqual({ from: at('07:45'), to: at('07:49') });
+    expect(day.pickup).toEqual({ etaAt: at('07:41'), promisedAt: at('07:47') });
+    expect(day.arrivesBy).toEqual(at('08:30'));
+    expect(day.leaves).toBeNull();
+  });
+
+  it('falls back to the promised pickup when there is no estimate, and has none when no time is known', () => {
+    expect(passengerDay(trip({}, { plannedEtaAt: null }), at('07:00')).pickup).toEqual({
+      etaAt: at('07:41'),
+      promisedAt: at('07:41'),
+    });
     expect(
       passengerDay(trip({}, { plannedEtaAt: T('07:50'), promisedAt: null }), at('07:00')).pickup,
     ).toEqual({
-      from: at('07:48'),
-      to: at('07:52'),
+      etaAt: at('07:50'),
     });
-  });
-
-  it('rounds each end to the nearest whole minute', () => {
-    const day = passengerDay(
-      trip({}, { plannedEtaAt: '2026-12-18T07:41:40+02:00', promisedAt: null }),
-      at('07:00'),
-    );
-    expect(day.pickup).toEqual({ from: at('07:40'), to: at('07:44') });
-  });
-
-  it('has no range when no time is known, after my pickup, or from a campus', () => {
     expect(
       passengerDay(trip({}, { plannedEtaAt: null, promisedAt: null }), at('07:00')).pickup,
     ).toBeNull();
+  });
+
+  it('has no pickup after my pickup or from a campus; the promise stays only to a campus', () => {
     const boarded = passengerDay(
       trip({}, { status: 'boarded', boardedAt: T('07:42') }),
       at('07:45'),
