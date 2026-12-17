@@ -8,7 +8,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(85);
+select plan(86);
 set local search_path = "$user", public, extensions;
 
 create function pg_temp.uid(p_code text) returns uuid
@@ -201,6 +201,13 @@ select ok((select exists (select 1 from public.reports as x where x.id = (rep.v 
     and x.evidence ? 'request_note') from rep), 'the driver''s report about the invited member is filed with a request_note key');
 select is((select x.evidence -> 'request_note' from rep join public.reports as x on x.id = (rep.v ->> 'report_id')::uuid),
   'null'::jsonb, 'and the key is null: the driver''s invite note is not the member''s request note');
+-- Round 1 (Opus): an invite the passenger received is not one of its own pending requests, so it never counts toward
+-- request.max_pending_per_passenger (05 §4.4 "Withdraw one first": an invite cannot be withdrawn by its passenger).
+update public.app_settings set value = '1' where key = 'request.max_pending_per_passenger';
+select is(pg_temp.call('U-INV', format($q$select public.create_ride_request(%L, 33.9708, 35.6176, 'Jounieh highway exit',
+  null)$q$, pg_temp.k('t2'))) #>> '{detail,limit}', null,
+  'U-INV holding IV1 (a received invite) and no request of its own: not refused by the pending-request cap');
+update public.app_settings set value = '5' where key = 'request.max_pending_per_passenger';
 -- The search now lists R2 as invited (M28's "Invited" row).
 select is((select jsonb_object_agg(e ->> 'passenger_request_id', e -> 'invited')
            from jsonb_array_elements(pg_temp.call('U-DRV', format('select public.search_passenger_requests(%L)',
