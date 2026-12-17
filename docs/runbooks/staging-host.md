@@ -46,6 +46,20 @@ fail2ban chrony unattended-upgrades`, then Docker Engine and the Compose plugin 
 9. **Later changes to `deploy.sh` or `lib/`** are not picked up by themselves: after one lands, repeat step 5
    (the release notes of that change say so).
 
+## Test push (B13c)
+
+Sends one push to the phone from the staging host, with no login to the server. The host's `deploy.sh` (the copy
+from step 5, from a commit that has `push-test`) takes the request `push-test <persona> <run>` over the same
+forced-command key, and queues one `request.created` event for that persona. The persona is one of a fixed list in
+the script (fictitious students of `packages/test-fixtures/personas.json`); the request holds no SQL.
+
+1. On the phone, sign in as that persona (username in `infra/keycloak/personas.example.md`) in the staging build, and
+   allow notifications. The host refuses with a clear message until the persona has signed in and has a push token.
+2. GitHub, Actions, **push-test**, **Run workflow** on `main`, pick the same persona. It runs only on `main`, in the
+   `staging` environment, and only once the repository variable `STAGING_DEPLOY` is `on`.
+3. The lock screen shows the generic text "You have a new ride request" (no name, place or time). One run sends one
+   push (its run number is the dedupe key); to send another, run it again.
+
 ## Verification
 
 - `sudo infra/scripts/preflight.sh` (from a checkout of the commit) prints `preflight: OK`, or the names of
