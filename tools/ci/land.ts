@@ -162,9 +162,16 @@ export function parseCarryOvers(lines: string[]): { since: string; kinds: CarryK
   return [...seen.values()];
 }
 
-/** Every 40-hex SHA a text names, in order (a longer or upper-case id is no SHA). */
+/**
+ * Every commit id a text names, in order: a full SHA (40 to 64 hex characters, either case) or a short one (7 to 39 hex
+ * characters holding a digit, so a word such as "defaced" is none). The first is the head a Critique line reviewed, and
+ * only a full lower-case one equal to the landed head counts as that: a short or upper-case id before it is the head
+ * the critic really looked at (#367).
+ */
 const shasOf = (text: string): string[] =>
-  text.match(/(?<![0-9a-f])[0-9a-f]{40}(?![0-9a-f])/g) ?? [];
+  text.match(
+    /(?<![0-9A-Za-z_])(?:[0-9a-f]{40,64}|(?=[0-9a-f]*\d)[0-9a-f]{7,39})(?![0-9A-Za-z_])/gi,
+  ) ?? [];
 
 /** A Critique line that tells of a carry-over: that is a line of its own, never part of a Critique line. */
 const CARRY_WORDS = /carry[\s-]*over|carried[\s-]+over/i;
@@ -230,7 +237,8 @@ function critiqueReasons(sha: string, facts: Facts): string[] {
   const clean = (rest: string): boolean =>
     fields(rest).some((field) => /^clean\b/i.test(field)) &&
     !fields(rest).some((field) => negated.test(field) || hedged.test(field));
-  if (onHead.some((line) => !clean(line.rest))) {
+  // Any line that names the landed head, first or later (a targeted check written as a range), must say clean.
+  if (critiques.some((line) => line.shas.includes(sha) && !clean(line.rest))) {
     reasons.push(
       `an owner Critique line on ${sha} does not say clean: land only a head with no open high or medium finding`,
     );

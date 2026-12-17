@@ -61,6 +61,36 @@ describe('a Critique line is about the first SHA it names', () => {
     ]);
   });
 
+  it('refuses a line whose reviewed head is a short or upper-case id before the landed one', () => {
+    for (const line of [
+      `Critique: Opus, clean, on head f5d7daa; ${SHA} only adds type annotations`,
+      `Critique: Opus, clean, reviewed ${OLD.toUpperCase()}, fine for ${SHA}`,
+      `Critique: Opus, clean, on head ${OLD.slice(0, 12)}1 then ${SHA}`,
+    ]) {
+      expect(decide(SHA, facts([line]))).toEqual([missing, notReviewedHead]);
+    }
+  });
+
+  it('does not take a word made of hex letters for a commit id', () => {
+    expect(decide(SHA, facts([`Critique: Opus, clean, defaced nothing, on head ${SHA}`]))).toEqual(
+      [],
+    );
+  });
+
+  it('refuses a head when a targeted check that names it later, as a range, is not clean', () => {
+    expect(
+      decide(
+        SHA,
+        facts([
+          `Critique: Opus, clean, on head ${SHA}`,
+          `Critique: Opus, targeted check of ${OLD}..${SHA}, not clean: medium finding open`,
+        ]),
+      ),
+    ).toEqual([
+      `an owner Critique line on ${SHA} does not say clean: land only a head with no open high or medium finding`,
+    ]);
+  });
+
   it('still lands the plain line, and a line whose first SHA is the landed head with other SHAs after it', () => {
     expect(decide(SHA, facts([`Critique: Opus, clean, on head ${SHA}`]))).toEqual([]);
     // #363's form: a full review on an older head, then a delta check of this one, first SHA the landed head.
