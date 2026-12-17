@@ -186,7 +186,7 @@ steps:
     pr: 97
     notes: 'notify-dispatch and push-receipts with the signed internal header, packages/push (ExpoPushProvider, https only outside local hosts; FakePushProvider; the fake Expo Push server), svc exposed to PostgREST, pnpm functions:test (Deno 2.1.4 pinned by SHA-256) in the db job and verify, lint rule (4); Done-when (1) 38 Deno tests, (2) 50 retried sends with 0 duplicates end to end, (4) p95 about 1 s against the fake server; two review rounds, /security-review and a cross-check of the round 2 fixes, 16 findings fixed; pnpm verify green after the rebase on B13a; B13c (the credentials and the phone) remains (issue #95)'
   B13c:
-    notes: "needs the student's Firebase project cousj-nonprod and the EAS push credentials: the real provider wiring, Done-when (3) the clip and the lock-screen screenshot, and (4) p95 on the phone"
+    notes: "app.config.ts takes the Firebase file from GOOGLE_SERVICES_JSON (development and staging only); left: the student's EAS push credentials and the file variable, Done-when (3) the clip and the lock-screen screenshot, and (4) p95 on the phone"
   B14:
     status: in-progress
   B14a:
@@ -197,7 +197,7 @@ steps:
     notes: 'part 1, the map controls and the attribution plate; part 2, the stop list (src/ui, plain React Native); part 3, MapLibre 11.4.0 (ADR 0015), CousjMap and location asked when the pin picker first opens, after an explainer (Q8b); part 4, the map settings; part 5, RouteMap with the route, campus and marker layers; open: the marker images, the chip images, S-UI-2 in a development build, and the reference screenshots'
   B15:
     status: in-progress
-    notes: "part merged: the database slice publish_trip needs (private.route_quotes, svc.store_route_quote for publish quotes, private.check_publish_quote); part 4a: private.route_cache, svc.store_route and svc.read_route; part 3b: @cousj/net (safeFetch) and the traffic adapter (none); part 3a: the ETA model (private.plan_stop_times and its helpers, the eta.* settings, _shared/eta-model.ts, the golden ETA-1 to ETA-8 in pgTAP and Deno); part 3c: trip-quote's database side (public.begin_trip_quote, svc.quote_context and five settings); OSRM, the trip-quote Edge Function and route-retry to come"
+    notes: "part merged: the database slice publish_trip needs (private.route_quotes, svc.store_route_quote for publish quotes, private.check_publish_quote); part 4a: private.route_cache, svc.store_route and svc.read_route; part 3b: @cousj/net (safeFetch) and the traffic adapter (none); part 3a: the ETA model (private.plan_stop_times and its helpers, the eta.* settings, _shared/eta-model.ts, the golden ETA-1 to ETA-8 in pgTAP and Deno); part 3c: trip-quote's database side (public.begin_trip_quote, svc.quote_context and five settings); part 3d: the trip-quote Edge Function, mode publish, and quotePublish in @cousj/api-client; part 5a: insert mode's database side (public.begin_insert_quote, svc.insert_quote_context); the function's insert mode, the other modes, the OSRM service and route-retry to come"
   B16a:
     status: in-progress
     notes: 'part 1: the production compose (upstream self-host compose vendored at d65dacdb, our override with every image pinned), the Caddy edge with rate limits, the host scripts (deploy with rollback, preflight, smoke, host-audit, dns-update, gen-secrets), compose-guard and ADR 0017; the stack first boots on the real host at B16c; ops-health and the config check staging rules to come'
@@ -209,7 +209,7 @@ steps:
     notes: 'merged as "B18 part 1"; started out of order in its own lane (S0-166, Wed 11 Nov 2026); its record stays evidence/steps/b18/scaffold.md'
   B18b:
     status: in-progress
-    notes: 'part 1: the shared StatusBadge, UserChip and DateTime; part 2: shadcn/ui, ReasonDialog, DetailSheet, Toaster, MoneyText and get_public_config() at start-up; open, local only: Playwright, axe, the Caddy CSP, DataTable and CampusFilter, and the amber --warning tokens (Q44); needs nothing from B16 or B17'
+    notes: 'part 1: the shared StatusBadge, UserChip and DateTime; part 2: shadcn/ui, ReasonDialog, DetailSheet, Toaster, MoneyText and get_public_config() at start-up; part 4: DataTable, CampusFilter and the --success and --warning tokens (Q44); open, local only: Playwright, axe, the Caddy CSP (part 3); needs nothing from B16 or B17'
   B18c:
     notes: 'hosting; waits for B16c'
   B23:
@@ -238,13 +238,13 @@ steps:
     notes: 'part merged: the trip sheet and the request sheet (#145); the request database and screens to come'
   B34:
     status: in-progress
-    notes: 'part merged: each push names its Android channel (notify-dispatch sends channelId); the reminder and trip jobs wait for B33'
+    notes: 'parts merged: each push names its Android channel (notify-dispatch sends channelId); the T-60 and T-15 reminders in the minute tick; the notification catalogue screens next'
   B35:
     status: in-progress
     notes: 'parts merged: the chat bubble, composer and quick replies (#142), the quick-reply sets and the message thread (#143), part 1a (the chat tables, their access, the booking triggers; #261) and part 1b (the conversation: topic); built: the conversation screen M42 with typed props (the header, the read-only banner, the trip-day quick replies, the announcer); part 2 (send, read, list) and the wiring of M42 next'
   B36:
     status: in-progress
-    notes: 'part merged: the Trips list, its rows and the weekly line (#146); part 1 built: the cancel RPCs and get_cancel_terms; part 2 built: list_my_trips; part 3a built: update_trip for the seats and the note, trip_changes, get_last_trip_change, acknowledge_trip_change; part 3b built: the departure, latest arrival and pin edits with an edit quote; the screens follow'
+    notes: "part merged: the Trips list, its rows and the weekly line (#146); part 1 built: the cancel RPCs and get_cancel_terms; part 2 built: list_my_trips; part 3a built: update_trip for the seats and the note, trip_changes, get_last_trip_change, acknowledge_trip_change; part 3b built: the departure, latest arrival and pin edits with an edit quote; part 3c built: private.emit's push key (one push per recipient per operation, DL-17); the screens follow"
   B38:
     status: in-progress
     notes: "parts built: the Navigate URL builders (04 §4.4.2); the trip-day columns of trips and bookings and private.mark_verified (1a); reliability_events (1b), arrival_events (1c), disputes (1d); the trip clock, start trip, I'm here and boarding (2a); the no-shows, conflicting claims and contests (2b); the arrival taps, the auto-close, the completion with the Verified milestone and the interrupt (2c); the reads, the completed-trip fixtures and the screens follow"
@@ -266,4 +266,13 @@ steps:
     notes: "parts merged: the Requests cards M13 and screen, the ConfirmSheet and M29 answering a request or an invite (#213), the bookings database with accept and decline (#205), the To answer card's hint and spoken day (#237), own seats block publishing and requests (part 3a, #244); open: the route cut (part 2d), hardening (part 4) and the rest of issue #212"
   B39:
     status: in-progress
-    notes: 'part 2 merged: public.reports, create_report, list_my_reports; part 1 (block_user) and part 3 (screens) next'
+    notes: 'parts 1 (block_user) and 2 (reports) merged; part 3a merged: the report, My reports, block and Blocked members screens, props-fed; open: typed calls, routes and the sheet host, the `charter` category, the chat menu Report'
+  B32:
+    status: in-progress
+    notes: 'part 1a built: the passenger_requests table; the pin RPCs (1b), the expiry and recent campuses (1c), the area search (2), the invites (3) and the screens follow'
+  B19:
+    status: in-progress
+    notes: 'part 1, the database: private.require_staff (role in good standing and MFA, app.staff_mfa_required fails closed), admin_whoami, admin_session_start, the MFA check on the role RPCs; open: the sign-in, callback, MFA and no-access pages, the timeouts and consoleAuthStorage'
+  B43:
+    status: in-progress
+    notes: 'part 1 built: the Privacy centre page (M58); the list page, consents, export, deletion, retention and the notice follow'

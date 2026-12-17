@@ -904,6 +904,98 @@ signal)`, settled as the other writes: the parsed answer, the server's error (in
   cancel the late line and a required reason), and the trip shows Cancelled afterwards.
 - B39 (part 2, reports, 02 §6.7.2, 03 §4.9): `public.reports` with frozen server-built evidence (06 §9.3 v1),
   `create_report` and `list_my_reports`; a block, either way, never stops a report (the student, 15 Dec).
+- B26: every error state with nothing loaded has "Get help", which opens Help & contact (M67): the inbox, the
+  charter, the legal viewer, the Requests tab, the restricted page, search results and its Find page, the trip
+  page and Edit trip, My trips, the person card, Profile and Edit profile (and its faculty list), the chat list and
+  a conversation, the blocked members and My reports screens, and the sign-in page (the help page is public, so it
+  opens signed out too).
+- B39 (part 1, block, 03 §3.17, §4.9, DL-9): `block_user` makes the pair's threads read-only, cancels their
+  pending requests and ends their shared future bookings as system cancellations (no fee, no mark, a neutral
+  `booking.cancelled_by_system` notice, one `block.system_cancel` audit row each); `unblock_user`,
+  `list_blocked_users` and `get_block_effects`; the setting `limits.blocks_per_day`.
+- B13c (prep): the development and staging builds take the Firebase file for Android push from the EAS file variable `GOOGLE_SERVICES_JSON`; the file stays out of the repository.
+- B25 (M43's route, `(app)/notifications`): the inbox under its bar (Back and the title), read with `useInbox`;
+  opening it asks for the mark, sent once the page answers or when the inbox closes first; a tapped row opens
+  where `notificationRoute` leads, M68 under the bar for a row that leads nowhere valid (Back, Android's too,
+  returns to the rows); older pages load as the list nears its end, one at a time, never after a failure or past
+  the last page; a failed read shows Try again and Get help. No campus code on the second line until a campus
+  read exists, and a row's M32 or M40 sheet waits for B36 and B39 (its trip's page opens).
+- B15: `public.begin_insert_quote`, the trip-quote function's own-token check before an insert quote (the request
+  pending on a trip the caller drives, never across a block, a free seat, the shared 30-a-minute limit), and
+  `svc.insert_quote_context`, the function's read of the trip, its live stops and legs, the request's pin and label,
+  the campus end, the settings and the holidays.
+- B34 (part 1, reminders, 03 §3.20, §6): `private.job_enqueue_reminders`, the T-60 and T-15 reminders for each
+  confirmed passenger (at the pickup) and each driver with a confirmed seat (at the departure), sent only when due in
+  the last 10 minutes and keyed by the due instant; the minute tick runs it after the request expiry.
+- B36 (part 3c, one push per change): an operation that tells one member about several trips at once (a series edit,
+  a bulk cancel) can now send that member one push, while the inbox still lists each trip.
+- B15: `readInsertContext` in the trip-quote Edge Function, the checked read of `svc.insert_quote_context`'s answer
+  (the trip, its live stops in order, the request's pin and label, the campus end, the settings and the holidays)
+  that the insert computation will take.
+- B30: Home's typed read. `parseHome` (@cousj/schemas) parses get_home's answer: the caller's first name, the next
+  occurrence within 7 days (a trip driven or a seat held, as list_my_trips' row) and the counts of requests to
+  answer, invites and trip changes; an unknown key is dropped and a malformed answer is null. `getHome`
+  (@cousj/api-client) calls it. Home's screen uses it in a later part.
+- B15: `public.begin_trip_quote` now takes the mode `pin` (the same caller, campus, direction, pin and limit checks),
+  and `svc.pin_context` gives the trip-quote function the campus end, the label of the pin's area, `route.max_snap_m`
+  and up to three nearby curated places (new setting `pin.nearby_places_radius_m`, 1,500 m); nothing is stored.
+- B30: `Card` gains an outlined form (a 1 dp outlineVariant border, no shadow), `TripCard` a null seats count (no
+  seats chip, the driver row reads "name, Verified"), `WhereToCard` takes children drawn above the Where to? field,
+  and `useHome` reads `get_home` on each focus of Home (10 s limit, aborted when left). Home's screen uses them in
+  the next part.
+- B15: `insertQuote` in the trip-quote Edge Function, the driver's quote for accepting one pending request: the pin
+  tried at every position between the trip's ends, the ETA chain with the existing promises, the winner, the detour,
+  the promise check, the shifts and the straight-line fallback when OSRM is down.
+- B39 (part 3a, screens, 05 M62, M62b, M63, M63b): `features/safety` holds the report sheet (two steps: the seven
+  category rows, then an optional note and "Also block <name>"), My reports (status only: Received, Under review,
+  Closed), the block sheet (names the shared trips that will be cancelled, no penalty) and Blocked members (full
+  name, "Unblock <name>"). The screens take their data as props; typed calls, routes and the sheet host come next.
+- B19: the RPC matrix's pseudo persona `<code>_aal1`, a staff persona whose session has not passed MFA (06 §4.5),
+  and the error code `mfa_required` in design 03 §1.3.
+- B32 (part 1a, 02 §6.4.1): the `passenger_requests` table of a passenger's request pin (one campus, one direction,
+  one needed time), its enums `passenger_request_status` and `time_kind`, 02's keys, the owner-only read policy and
+  no client write; the RPCs that post, cancel and read a pin follow in part 1b.
+- B15: `POST {mode: "insert", request_id}` in the trip-quote Edge Function: the driver's quote for accepting one
+  pending request, checked by `begin_insert_quote` with the member's token, computed on `svc.insert_quote_context`
+  and stored through `svc.store_route_quote` with its detour, campus arrival, promise check and shifts.
+- B30: Home shows what get_home reads. On top of the Where to? field: the attention line when something waits
+  (requests to answer, invites, changed trips, joined by " · ", one 48 dp button to Requests, Trips or a list sheet)
+  and the next ride in an outlined box (a booked seat: the title line and its trip card, the driver row opening the
+  person card; a trip driven: one button with "Leaves" and the passengers line). Home's bell, a white round 48 dp
+  button at the top end, opens the inbox (M43) and shows its unread count in the red badge ("Notifications, 3
+  unread"); the count is read again each time Home regains focus.
+- B19 part 1: the console's staff gate in the database: `private.require_staff` (a staff role in good standing and
+  MFA), `admin_whoami`, `admin_session_start`, and the MFA check on the role RPCs.
+- B18b part 4: the console's `DataTable` (keyset pages of 25 or 50) and `CampusFilter`, and the `--success` and
+  `--warning` token variables.
+- B15: the trip-quote Edge Function's pin module (`parsePin`, `pinCheck`): the pin picker's body check, OSRM's snap
+  (`pin_off_road`), the drive between the pin and the campus in the trip's direction without geometry (or the
+  straight-line estimate), and up to three nearby curated places with their drive times inside 3 s; OSRM's client
+  gains `snap` and `drive`.
+- B43: the Privacy centre page (M58, `/privacy`), as plain rows: "What CoUSJ keeps about you", then under "Your
+  choices" Consents, Download my data, Privacy notice and the data-protection contact, then Delete my account in red,
+  apart. The contact row opens the mail app at the public support address and shows only once an address is known. A
+  suspended or banned member reaches the page too (05 §3.1). Consents, Download my data and Delete my account open
+  their M59 to M61 paths, which show the not-found page until those parts land.
+- B33 (part A, the insert quote in the app's client): `quoteInsert` in `@cousj/api-client` asks trip-quote's insert
+  mode for one pending request, and `parseInsertQuote` in `@cousj/schemas` reads the answer (the detour, the new
+  stop's and the campus times, the promise check, the route and the stops), refusing one that does not hold together.
+- B19 part 2: the console's typed staff calls in `@cousj/api-client` (`adminWhoami`, `adminSessionStart`), their
+  answers parsed by `@cousj/schemas` (`parseStaffWhoami`, `parseSessionStart`).
+- B32 (part 1b, 03 PR-1): a passenger posts a request pin for one campus, one direction and one time
+  (`create_passenger_request`), at most 5 open pins and 10 a day (the new staff setting `pin.max_created_per_day`).
+- B15: `POST {mode: "pin", campus_id, direction, purpose, point}` in the trip-quote Edge Function: the pin picker's
+  check of one point, through `begin_trip_quote` in mode `pin` with the member's token and `svc.pin_context` with the
+  server key; it answers the snapped point, the drive to or from the campus and up to three nearby places, and
+  stores nothing.
+- B43: "What CoUSJ keeps about you" (`/privacy/what-we-keep`): each kind of data with how long it is kept, as plain
+  text: the profile while the account exists, trips and bookings kept without the member's name after 12 months, chats
+  read-only 7 days after the trip and deleted after 30 days unless a report holds them, and live position never stored.
+- B32 (part 1b, 05 M13 and 03 PR-3): a passenger sees its open request pins (`list_my_passenger_requests`) or one
+  pin (`get_passenger_request`) and removes an open one (`cancel_passenger_request`); anyone else gets not_found.
+- B33 (part B1, the insert quote hook for M29): `useInsertQuote` asks trip-quote's insert mode once when M29 opens
+  (10 s limit, an answer of an old or gone screen dropped, `retry()` after an error, `requote()` for a changed
+  trip), and `quotedDetail` writes the quote's detour and arrival into the request M29 shows.
 
 ### Changed
 
@@ -1012,6 +1104,8 @@ signal)`, settled as the other writes: the parsed answer, the server's error (in
 - `/land` (B02a, process): the merge step uses a short-lived token of the student's GitHub App `cousj-lander`,
   minted only after every guard passes, so an enqueue starts the merge queue's checks; reads and refusal comments
   keep the job's token, now read-only on contents.
+- B18b part 3: the console site body moves to `infra/caddy/sites/console.caddy`, imported by staging's
+  `Caddyfile.tmpl` and by the local prod-like site `infra/caddy/console-local.Caddyfile` (:8088).
 
 ### Fixed
 
@@ -1095,6 +1189,20 @@ signal)`, settled as the other writes: the parsed answer, the server's error (in
   `tools/ci/semgrep.ts` pulls the pinned image itself, by its digest, through mirror.gcr.io first and Docker Hub
   after, retried 3 times (10, 30 and 60 s), and both docker runs then use `--pull=never`: auth.docker.io's 429s had
   failed every static job (Wed 16 Dec 2026).
+- B31 (issue #202): a pending request past its expiry that the minute tick has not closed yet is gone for the
+  writes too, as it already was for the reads. `create_ride_request` expires it inline instead of answering
+  `duplicate_request`, the pending cap no longer counts it, `search_trips` no longer hides its trip, and
+  `withdraw_ride_request` returns `status: 'expired'` instead of writing `withdrawn` and telling the driver.
+- B35: `37-chat-reads.test.sql` no longer ends with a `rollback to savepoint`, so pgTAP's `finish()` stops reporting
+  "planned 55 tests but ran 51" on a run that passes. The plan stays 55; no assertion changed.
+- B39 (tests): the "no coordinate in the evidence" check of the report test matched a timestamp whose second field
+  was 33 or 34 with a fraction (about 1 run in 10 to 20). Timestamps are now stripped before the unchanged coordinate
+  pattern runs, and two new assertions prove a timestamp passes and a coordinate beside one is still caught.
+- B25 (M43): a row that leads nowhere valid shows M68 over the rows instead of in their place, so Back returns to
+  the list where it was, with its scroll place.
+- B18b part 3: the console's `index.html` is never cached on `/` or a deep link (the header now matches the
+  `text/html` response, not the path); zod's JIT is off before any schema is built, so the console's CSP sees no
+  eval probe; the start-up gate names the page.
 
 ### Security
 
