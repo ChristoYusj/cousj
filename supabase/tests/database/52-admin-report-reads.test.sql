@@ -6,7 +6,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(56);
+select plan(60);
 set local search_path = "$user", public, extensions;
 
 create function pg_temp.uid(p_code text) returns uuid
@@ -228,6 +228,25 @@ select is(pg_temp.run_as('MOD', $$select public.admin_get_report('a3900000-0000-
   '2'::jsonb, 'the system cancellations the target caused by blocking are counted');
 select is(pg_temp.run_as('MOD', $$select public.admin_get_report('a3900000-0000-4000-8000-000000000003') -> 'target_history' -> 'blocking_cancellations'$$),
   '0'::jsonb, 'and a target who blocked nobody has none');
+
+-- 10. A party's own report is nowhere else either: not in `related`, not in the counts (round 2). e1 is U-REQ's report on
+-- MOD (MOD is its target); RP1's target U-DRV has e2, which MOD filed (MOD is its reporter). For MOD's view of R2 (U-REQ on
+-- U-DRV), e2 must not appear in `related` and must not be counted; for ADM, who is no party, it is and must be.
+select is(pg_temp.run_as('MOD', $$select public.admin_get_report('a3900000-0000-4000-8000-000000000002') -> 'related'$$)::text
+  like '%0000000000e2%', false, 'a report the moderator filed is not in related');
+select is(pg_temp.run_as('ADM', $$select public.admin_get_report('a3900000-0000-4000-8000-000000000002') -> 'related'$$)::text
+  like '%0000000000e2%', true, 'but an admin who is no party sees it there');
+select is(
+  (select r ->> 'open_on_target' from jsonb_array_elements(pg_temp.queue('{}', null, 100) -> 'rows') as t (r)
+   where r ->> 'id' = 'a3900000-0000-4000-8000-000000000002')::int + 1,
+  (select r ->> 'open_on_target' from jsonb_array_elements(pg_temp.queue('{}', null, 100, 'ADM') -> 'rows') as t (r)
+   where r ->> 'id' = 'a3900000-0000-4000-8000-000000000002')::int,
+  'open_on_target does not count the report the moderator filed (one fewer than the admin sees)');
+
+select is(
+  (pg_temp.run_as('MOD', $$select public.admin_get_report('a3900000-0000-4000-8000-000000000002') -> 'target_history' -> 'reports_received_12m'$$))::int + 1,
+  (pg_temp.run_as('ADM', $$select public.admin_get_report('a3900000-0000-4000-8000-000000000002') -> 'target_history' -> 'reports_received_12m'$$))::int,
+  'reports_received_12m does not count the report the moderator filed either');
 
 select * from finish();
 rollback;
