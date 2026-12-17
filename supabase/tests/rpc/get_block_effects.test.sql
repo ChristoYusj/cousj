@@ -10,7 +10,7 @@ select matches(tests.call_as('anon', $$select public.get_block_effects('5b000000
 select matches(tests.call_as('U-DRV', $$select public.get_block_effects('5b000000-0000-4000-8000-000000000001')$$), '^PT[0-9]{3}:invalid_input$', 'U-DRV is refused get_block_effects with invalid_input');
 select is(tests.call_as('U-ACC', $$select public.get_block_effects('5b000000-0000-4000-8000-000000000001')$$), 'ok', 'U-ACC may call get_block_effects');
 select is(tests.call_as('U-REQ', $$select public.get_block_effects('5b000000-0000-4000-8000-000000000001')$$), 'ok', 'U-REQ may call get_block_effects');
-select matches(tests.call_as('U-INV', $$select public.get_block_effects('5b000000-0000-4000-8000-000000000001')$$), '^PT[0-9]{3}:not_found$', 'U-INV is refused get_block_effects with not_found (others)');
+select is(tests.call_as('U-INV', $$select public.get_block_effects('5b000000-0000-4000-8000-000000000001')$$), 'ok', 'U-INV may call get_block_effects');
 select matches(tests.call_as('U-PIN', $$select public.get_block_effects('5b000000-0000-4000-8000-000000000001')$$), '^PT[0-9]{3}:not_found$', 'U-PIN is refused get_block_effects with not_found (others)');
 select matches(tests.call_as('U-UNR', $$select public.get_block_effects('5b000000-0000-4000-8000-000000000001')$$), '^PT[0-9]{3}:not_found$', 'U-UNR is refused get_block_effects with not_found (others)');
 select is(tests.call_as('U-BLK', $$select public.get_block_effects('5b000000-0000-4000-8000-000000000001')$$), 'ok', 'U-BLK may call get_block_effects');

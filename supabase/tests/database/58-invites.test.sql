@@ -80,7 +80,7 @@ create function pg_temp.k(p text) returns uuid language sql stable as $$ select 
 -- pin's new stop (no stop_id) before the campus, at p_point (the pin's own point by default). Written as the owner.
 create function pg_temp.quote(p_trip uuid, p_pin uuid, p_asker text, p_point text default null,
   p_breaks boolean default false, p_detour_s integer default 120, p_version integer default null,
-  p_valid interval default interval '10 minutes', p_mode text default 'invite') returns uuid
+  p_valid interval default interval '10 minutes', p_mode text default 'invite', p_drop_first boolean default false) returns uuid
 language plpgsql as $$
 declare
   v_id uuid := gen_random_uuid();
@@ -91,7 +91,7 @@ begin
   v_pt := coalesce(p_point::extensions.geography, (select p.pin from public.passenger_requests as p where p.id = p_pin));
   insert into private.route_quotes (id, trip_id, route_version, mode, subject_passenger_request_id, requested_by,
     inputs_hash, stops, route_line, distance_m, duration_s, detour_m, detour_s, campus_eta_at, breaks_promise, late_by_s,
-    provider, base_distance_m, base_duration_s, expires_at)
+    provider, base_distance_m, base_duration_s, expires_at, created_at)
   select v_id, p_trip, coalesce(p_version, v_trip.route_version), p_mode, p_pin, pg_temp.uid(p_asker), repeat('2', 64),
     (select jsonb_agg(x.s order by x.o) from (
        select (row_number() over (order by s.seq))::int * 2 as o,
@@ -99,6 +99,7 @@ begin
            'point', jsonb_build_array(st_x(s.point::geometry), st_y(s.point::geometry)), 'label', s.label,
            'eta_at', s.planned_eta_at) as s
        from public.trip_stops as s where s.trip_id = p_trip and s.status <> 'removed'
+         and not (p_drop_first and s.seq = (select min(m.seq) from public.trip_stops as m where m.trip_id = p_trip and m.status <> 'removed'))
        union all
        select (select count(*) from public.trip_stops as s where s.trip_id = p_trip and s.status <> 'removed')::int * 2 - 1,
          jsonb_build_object('kind', case when v_trip.direction = 'to_campus' then 'pickup' else 'dropoff' end,
@@ -106,7 +107,7 @@ begin
            'eta_at', v_trip.departure_at + interval '9 minutes')) as x),
     v_trip.route_line, 20900, 1320 + p_detour_s, 600, p_detour_s,
     v_trip.latest_arrival_at + case when p_breaks then interval '4 minutes' else interval '-3 minutes' end,
-    p_breaks, case when p_breaks then 240 end, 'osrm', 20300, 1320, now() + p_valid;
+    p_breaks, case when p_breaks then 240 end, 'osrm', 20300, 1320, now() + p_valid, now() - interval '1 hour';
   return v_id;
 end;
 $$;
@@ -218,7 +219,8 @@ update public.ride_requests set decided_at = now() - interval '7 days 1 minute' 
 select ok(pg_temp.invite('U-DRV', pg_temp.k('t1'), pg_temp.k('r2'),
     pg_temp.quote(pg_temp.k('t1'), pg_temp.k('r2'), 'U-DRV')) ? 'ok', 'and allowed once the 7 days are over');
 -- Either member's decline counts, whichever kind: the driver declining the passenger's request on T2.
-update public.ride_requests set status = 'withdrawn' where id = pg_temp.k('ia');
+-- The invite just sent is withdrawn, and the old decline is out of reach (a closed row cannot reopen: 02 §9).
+update public.ride_requests set status = 'withdrawn' where kind = 'invite' and status = 'pending' and passenger_id = pg_temp.uid('U-PIN');
 insert into public.ride_requests (kind, trip_id, passenger_id, driver_id, scope, pickup_point, pickup_label, status,
   expires_at, decided_at)
 select 'request', t.id, pg_temp.uid('U-PIN'), t.driver_id, 'occurrence', 'SRID=4326;POINT(35.5951 33.9235)',
@@ -227,9 +229,9 @@ from public.trips as t where t.id = pg_temp.k('t2');
 select is(pg_temp.invite('U-DRV', pg_temp.k('t1'), pg_temp.k('r2'),
     pg_temp.quote(pg_temp.k('t1'), pg_temp.k('r2'), 'U-DRV')) #>> '{detail,limit}', 'request.decline_cooldown_days',
   'the driver''s decline of the passenger''s request on another trip counts too');
-update public.ride_requests set status = 'withdrawn' where passenger_id = pg_temp.uid('U-PIN') and trip_id = pg_temp.k('t2');
+update public.ride_requests set decided_at = now() - interval '30 days' where passenger_id = pg_temp.uid('U-PIN') and trip_id = pg_temp.k('t2');
 select ok(pg_temp.invite('U-DRV', pg_temp.k('t1'), pg_temp.k('r2'),
-    pg_temp.quote(pg_temp.k('t1'), pg_temp.k('r2'), 'U-DRV')) ? 'ok', 'a withdrawn request does not');
+    pg_temp.quote(pg_temp.k('t1'), pg_temp.k('r2'), 'U-DRV')) ? 'ok', 'a decline older than 7 days does not');
 -- create_ride_request keeps the same cool-down (part 3b re-creates it): not tested here.
 
 -- ---------------------------------------------------------------------------------------------------------------
@@ -356,6 +358,7 @@ update public.app_settings set value = '1' where key = 'invite.max_pending_per_t
 select is(pg_temp.invite('U-DRV', pg_temp.k('t1'), pg_temp.k('r2'), pg_temp.k('qb')) -> 'detail',
   '{"limit": "invite.max_pending_per_trip", "max": 1}', 'the trip''s pending invites at the cap: rate_limited');
 update public.app_settings set value = '8' where key = 'invite.max_pending_per_trip';
+delete from private.rate_limit_counters where subject = pg_temp.uid('U-DRV')::text; -- the earlier calls of this file counted
 update public.app_settings set value = '1' where key = 'invite.max_created_per_day';
 select ok(pg_temp.invite('U-DRV', pg_temp.k('t1'), pg_temp.k('r2'), pg_temp.k('qb'), p_keep => true) ? 'request_id',
   'the day''s first invite goes');
@@ -394,9 +397,7 @@ select is(pg_temp.invite('U-DRV', pg_temp.k('t1'), pg_temp.k('r2'),
     pg_temp.quote(pg_temp.k('t1'), pg_temp.k('r2'), 'U-DRV', p_valid => interval '-1 second')) ->> 'message',
   'quote_expired', 'an expired quote: quote_expired');
 -- A stop list that misses a live stop.
-insert into k select 'qc', pg_temp.quote(pg_temp.k('t1'), pg_temp.k('r2'), 'U-DRV');
-update private.route_quotes set stops = (select jsonb_agg(s) from jsonb_array_elements(stops) as s
-  where s ->> 'kind' <> 'origin') where id = pg_temp.k('qc');
+insert into k select 'qc', pg_temp.quote(pg_temp.k('t1'), pg_temp.k('r2'), 'U-DRV', p_drop_first => true);
 select is(pg_temp.invite('U-DRV', pg_temp.k('t1'), pg_temp.k('r2'), pg_temp.k('qc')) #>> '{detail,rule}',
   'quote_mismatch', 'a quote that drops a live stop: quote_mismatch');
 -- A to-campus stop that breaks the promise needs the driver's acknowledgement (S0-104's "Invite anyway?").

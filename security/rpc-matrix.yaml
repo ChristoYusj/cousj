@@ -486,7 +486,7 @@ rpcs:
       locale_not_en_fr_or_ar: invalid_input
   get_person_card: # 05 M35; 02 §7.1, DM-5; 08 §6.3, §6.4: another member's card, inside a ride context only
     call: 'public.get_person_card(:U-DRV)'
-    allow: [U-DRV, U-REQ, U-ACC, U-CXL] # self; U-REQ through RQ1, branch (1) (B31); U-ACC (C1) and U-CXL (Ccx) through branch (2), a conversation not purged (B35; 08 :605); B33 adds more
+    allow: [U-DRV, U-REQ, U-INV, U-ACC, U-CXL] # self; U-REQ through RQ1 and U-INV through IV1 (B32 part 3a), branch (1) (B31); U-ACC (C1) and U-CXL (Ccx) through branch (2), a conversation not purged (B35; 08 :605); B33 adds more
     deny:
       anon: '42501'
       U-NEW: account_inactive # 03 §1.2: a social read needs an active member
@@ -543,7 +543,7 @@ rpcs:
     call: "public.get_trip('a2800000-0000-4000-8000-000000000001')"
     # U-REQ through RQ1, the requester's view (B31 part 1c); U-ACC through B1, the passenger's view (02 §7.1, 08 V-4);
     # B32 adds the invitee. U-CXL, whose seat on T1 was cancelled 1 h ago, gets no page (no relation in 02 §7.1).
-    allow: [U-DRV, U-ACC, U-REQ]
+    allow: [U-DRV, U-ACC, U-REQ, U-INV] # U-INV through IV1, the invitee's view (B32 part 3a)
     deny:
       anon: '42501'
       U-NEW: account_inactive # 03 §1.2: get_trip is not in §1.2's list of reads open while suspended or banned
@@ -787,7 +787,7 @@ rpcs:
       a_trip_not_scheduled: invalid_state
       past_the_invite_cut_off: an empty list
       the_limits_of_08_14_2: rate_limited
-  create_invite: # B32 part 3a, 03 §4.5, 08 §9.2: the driver of a scheduled trip invites a matching pin's owner; proven by 42-invites
+  create_invite: # B32 part 3a, 03 §4.5, 08 §9.2: the driver of a scheduled trip invites a matching pin's owner; proven by 58-invites
     call: "public.create_invite('a2800000-0000-4000-8000-000000000001', 'a3200000-0000-4000-8000-000000000002', null, 'a1500000-0000-4000-8000-000000000003', false)"
     allow: [U-DRV] # T1's driver invites U-PIN from R2 on QI2 (02 §12.1)
     deny:
@@ -1339,7 +1339,7 @@ rpcs:
   # reports U-DRV as a member, so the members in a ride context with U-DRV may (02 §5.3: RQ1, C1, Ccx).
   create_report: # 03 §4.9: not deleted; a ride context with the target (or a trip the caller could see in search)
     call: "public.create_report('member', '5b000000-0000-4000-8000-000000000001', 'other', 'profile', null, false, null)"
-    allow: [U-ACC, U-REQ, U-CXL, U-BLK] # in U-DRV's ride context: C1, RQ1, Ccx, Cblk; U-BLK too, a block never stops a report (the student, 15 Dec)
+    allow: [U-ACC, U-REQ, U-INV, U-CXL, U-BLK] # in U-DRV's ride context: C1, RQ1, IV1 (B32 part 3a), Ccx, Cblk; U-BLK too, a block never stops a report (the student, 15 Dec)
     deny:
       anon: '42501'
       svc: '42501'
@@ -1373,7 +1373,7 @@ rpcs:
   # blocked, may block back). The rules rows are proven by supabase/tests/database/40-block.test.sql.
   block_user: # 03 §4.9: an active member, with a shared history with the target
     call: "public.block_user('5b000000-0000-4000-8000-000000000001', null)"
-    allow: [U-ACC, U-REQ, U-CXL, U-BLK] # C1, RQ1, Ccx, Cblk
+    allow: [U-ACC, U-REQ, U-INV, U-CXL, U-BLK] # C1, RQ1, IV1 (B32 part 3a), Ccx, Cblk
     deny:
       anon: '42501'
       U-DRV: invalid_input # not oneself
@@ -1408,7 +1408,7 @@ rpcs:
     others: not_found
   get_block_effects: # 05 M63: the shared future active bookings block_user would cancel; read only
     call: "public.get_block_effects('5b000000-0000-4000-8000-000000000001')"
-    allow: [U-ACC, U-REQ, U-CXL, U-BLK] # as block_user
+    allow: [U-ACC, U-REQ, U-INV, U-CXL, U-BLK] # as block_user
     deny:
       anon: '42501'
       U-DRV: invalid_input

@@ -246,8 +246,8 @@ select is(pg_temp.store(pg_temp.quote('{"route_line": {"type": "LineString", "bb
   'PT400 invalid_input route_line/linestring', 'a member other than type and coordinates is refused');
 select is(pg_temp.store(pg_temp.quote('{"breaks_promise": "yes"}')), 'PT400 invalid_input breaks_promise/boolean',
   'breaks_promise is a JSON boolean');
-select is((select count(*)::int from private.route_quotes), 6,
-  'a refused quote stores nothing (the fixtures'' Q0 and Q1, since B33, and four)');
+select is((select count(*)::int from private.route_quotes), 7,
+  'a refused quote stores nothing (the fixtures'' Q0, Q1 and QI2 and four)');
 
 -- 4. private.check_publish_quote (03 §4.2 step 3): the caller's own publish quote, the same pin (≤ 1 m), campus
 -- and direction, not expired.

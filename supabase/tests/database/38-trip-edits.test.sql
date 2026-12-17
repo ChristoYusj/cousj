@@ -158,7 +158,7 @@ select pg_temp.call('U-DRV', $s$select public.update_trip('a2800000-0000-4000-80
     'audit', (select jsonb_build_object('entity_id', a.entity_id, 'diff', a.diff) from private.audit_log as a
       where a.action = 'trip.edit'))$p$) as r;
 select is((select r -> 'ok' from edit1),
-  '{"trip_ids": ["a2800000-0000-4000-8000-000000000001"], "edit_seq": 2, "notified": 2}'::jsonb,
+  '{"trip_ids": ["a2800000-0000-4000-8000-000000000001"], "edit_seq": 2, "notified": 3}'::jsonb,
   'the edit returns the trip, its new edit_seq and how many members were told');
 select is((select r -> 'probe' -> 'trip' from edit1),
   '{"seats_total": 4, "notes": "Leaving from the Kaslik corner", "edit_seq": 2}'::jsonb, 'the trip takes the patch');
@@ -169,8 +169,8 @@ select is((select r -> 'probe' -> 'change' from edit1),
 select is((select r -> 'probe' -> 'free' from edit1), 'true'::jsonb,
   'the live seat cancels free until the departure (DL-3) and has not seen the edit');
 select is((select r -> 'probe' -> 'cancelled_seat' from edit1), 'null'::jsonb, 'a cancelled seat is left alone');
-select is((select r -> 'probe' -> 'told' from edit1), '["U-ACC", "U-REQ"]'::jsonb,
-  'trip.edited to the live passenger and the pending requester, not the driver nor a cancelled seat');
+select is((select r -> 'probe' -> 'told' from edit1), '["U-ACC", "U-INV", "U-REQ"]'::jsonb,
+  'trip.edited to the live passenger, the pending requester and the invitee (IV1), not the driver nor a cancelled seat');
 select is((select r -> 'probe' -> 'ctx' from edit1),
   (select jsonb_build_object('edit_seq', 2, 'changed', 'notes,seats_total', 'campus_id', t.campus_id,
     'direction', t.direction) from public.trips as t where t.id = 'a2800000-0000-4000-8000-000000000001'),
