@@ -20,9 +20,8 @@ jest.mock('../lib/build-env', () => {
   return { readBuildEnv: () => good };
 });
 
-// MapLibre's package ships untranspiled ES modules, so a test that only imports a feature's index (TripsList reads
-// the trip feature's, which holds M36's map screen) must not load it: every such test gets these stubs. A test of
-// a map screen mocks the library itself, with the part it needs, which replaces this (PinPickerScreen.test.tsx).
+// MapLibre ships untranspiled ES modules: a test that only imports the trip feature's index (which holds M36's
+// map screen) gets these stubs; a map screen's own test mocks the library itself (PinPickerScreen.test.tsx).
 jest.mock('@maplibre/maplibre-react-native', () => {
   const { createElement } = jest.requireActual<typeof import('react')>('react');
   const { View } = jest.requireActual<typeof import('react-native')>('react-native');

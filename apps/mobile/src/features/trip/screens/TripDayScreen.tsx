@@ -63,8 +63,9 @@ export function TripDayScreen({ trip, now, actions, onBack, onNavigate }: TripDa
   const origin = trip.stops.find((s) => s.kind === 'origin');
   const departure =
     origin !== undefined && trip.direction === 'to_campus' ? pointOf(trip, origin.seq) : undefined;
+  // The passengers' stops are numbered on the map: pickups to a campus, drop-offs from it (04 §4.9).
   const stops = trip.stops
-    .filter((s) => s.kind === 'pickup')
+    .filter((s) => s.kind === 'pickup' || s.kind === 'dropoff')
     .flatMap((s, index) => {
       const at = pointOf(trip, s.seq);
       return at === undefined ? [] : [{ at, n: index + 1 }];

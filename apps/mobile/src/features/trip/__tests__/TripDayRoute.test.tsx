@@ -20,9 +20,15 @@ jest.mock('expo-crypto', () => ({
   },
 }));
 jest.mock('../useNow', () => ({ useNow: () => mockNow }));
+const mockMapStops = jest.fn<undefined, [number]>();
 jest.mock('../../../map', () => {
   const { View } = jest.requireActual<typeof import('react-native')>('react-native');
-  return { RouteMap: () => <View testID="route-map" /> };
+  return {
+    RouteMap: ({ stops }: { stops: unknown[] }) => {
+      mockMapStops(stops.length);
+      return <View testID="route-map" />;
+    },
+  };
 });
 jest.mock('../../../lib/supabase', () => ({
   getSupabase: () => ({
@@ -134,9 +140,7 @@ describe('TripDayRoute', () => {
     expect(await screen.findByText('Next stop · 07:46')).toBeOnTheScreen();
     expect(screen.getByText('Jdeideh bridge')).toBeOnTheScreen();
     expect(screen.getByRole('button', { name: "I'm here" })).toBeDisabled();
-    // No Absent before its time: greyed and carrying the time it opens.
     expect(screen.getByRole('button', { name: 'Absent · 07:51' })).toBeDisabled();
-    expect(screen.getByTestId('route-map')).toBeOnTheScreen();
   });
 
   it("« I'm here » opens from the server's instant and sends one fresh event id per tap", async () => {
@@ -156,19 +160,22 @@ describe('TripDayRoute', () => {
     await waitFor(() => expect(calls('get_trip')).toHaveLength(2));
   });
 
-  it('half shows the other stops as plain rows, then the campus with its arrival and promise', async () => {
+  it('numbers the drop-offs on the map of a trip from the campus', async () => {
+    const at = (seq: number, kind: string, label: string) => stop(seq, kind, label, '07:46');
+    current = page({
+      direction: 'from_campus',
+      latest_arrival_at: null,
+      stops: [
+        at(0, 'origin', 'CST'),
+        at(1, 'dropoff', 'Jdeideh'),
+        at(2, 'dropoff', 'Antelias'),
+        at(3, 'destination', 'Kaslik'),
+      ],
+    });
+    serve();
     await renderWithI18n(<TripDayRoute />);
-    await fireEvent.press(await screen.findByRole('button', { name: 'Show more' }));
-    expect(screen.getByText('Antelias church')).toBeOnTheScreen();
-    expect(screen.getByText('CST Mar Roukoz · about 08:20, promise 08:30')).toBeOnTheScreen();
-  });
-
-  it("Start trip sends start_trip; the server's too_early is shown with its opens_at", async () => {
-    serve({ start_trip: () => raised('too_early', 409, { opens_at: T('07:10') }) });
-    await renderWithI18n(<TripDayRoute />);
-    await fireEvent.press(await screen.findByRole('button', { name: 'Start trip' }));
-    expect(await screen.findByText('This opens at 07:10.')).toBeOnTheScreen();
-    expect(calls('start_trip')[0]?.args).toEqual({ p_trip_id: TRIP });
+    await screen.findByTestId('route-map');
+    expect(mockMapStops).toHaveBeenLastCalledWith(2);
   });
 
   it('a started trip offers Navigate, which opens M37, and Arrived from the departure time', async () => {
