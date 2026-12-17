@@ -59,7 +59,8 @@ the script (fictitious students of `packages/test-fixtures/personas.json`); the 
    `staging` environment, and only once the repository variable `STAGING_DEPLOY` is `on`.
 3. The lock screen shows the generic text "You have a new ride request" (no name, place or time). One run sends one
    push (its run number is the dedupe key), and leaves one `request.created` row in that persona's inbox; to send
-   another, run it again. During a deploy the host refuses with "another deploy is running": wait, then run it again.
+   another, run it again. During a deploy the host refuses with "another deploy is running": wait, then run it again. The lock works both ways: a deploy that arrives in the few seconds a test push
+   holds it is refused the same way, so re-run `deploy-staging` if one goes red with that message right after a test push.
 
 ## Verification
 

@@ -2,7 +2,7 @@
 // stub commands, so no Docker, network or real host is touched. What they guard: preflight refuses an unsafe
 // environment file and never prints a value; deploy.sh deploys only a commit of main; dns-update.sh keeps the
 // DuckDNS token off the command line; smoke.sh fails on any broken check; gen-secrets.sh writes no file.
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import {
   chmodSync,
   existsSync,
@@ -771,6 +771,28 @@ describe('deploy.sh push-test (B13c): one fixed test push, no free SQL', () => {
     const run = noUser.run('deploy.sh', ['push-test karim.haddad 1-1']);
     expect(run.status).toBe(1);
     expect(run.out).toContain('has not signed in on staging yet');
+  });
+
+  it('is refused while a deploy holds the lock, before any psql', () => {
+    const h = pushHost();
+    const held = join(h.root, 'lock-held');
+    const lock = join(h.root, 'deploy.lock');
+    const holder = spawn(bash(), ['-c', `exec 8>"${lock}"; flock 8; touch "${held}"; sleep 10`], {
+      stdio: 'ignore',
+    });
+    try {
+      const until = Date.now() + 5000;
+      while (!existsSync(held) && Date.now() < until) {
+        // wait for the holder to take the lock
+      }
+      expect(existsSync(held)).toBe(true);
+      const { status, out } = h.run('deploy.sh', ['push-test karim.haddad 9-1']);
+      expect(status).toBe(1);
+      expect(out).toContain('another deploy is running');
+      expect(existsSync(h.log)).toBe(false);
+    } finally {
+      holder.kill();
+    }
   });
 
   it('keeps the list to fictitious students of packages/test-fixtures/personas.json, with their Keycloak ids', () => {
