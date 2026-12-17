@@ -3,7 +3,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(413);
+select plan(416);
 
 select ok(not has_function_privilege('anon', 'private.is_active_member(uuid)', 'execute'), 'anon may not execute private.is_active_member(uuid)');
 select ok(not has_function_privilege('authenticated', 'private.is_active_member(uuid)', 'execute'), 'authenticated may not execute private.is_active_member(uuid)');
@@ -371,6 +371,9 @@ select ok(not has_function_privilege('service_role', 'private.report_context(uui
 select ok(not has_function_privilege('anon', 'private.report_conversation_member(uuid, uuid)', 'execute'), 'anon may not execute private.report_conversation_member(uuid, uuid)');
 select ok(not has_function_privilege('authenticated', 'private.report_conversation_member(uuid, uuid)', 'execute'), 'authenticated may not execute private.report_conversation_member(uuid, uuid)');
 select ok(not has_function_privilege('service_role', 'private.report_conversation_member(uuid, uuid)', 'execute'), 'service_role may not execute private.report_conversation_member(uuid, uuid)');
+select ok(not has_function_privilege('anon', 'private.can_report(uuid)', 'execute'), 'anon may not execute private.can_report(uuid)');
+select ok(not has_function_privilege('authenticated', 'private.can_report(uuid)', 'execute'), 'authenticated may not execute private.can_report(uuid)');
+select ok(not has_function_privilege('service_role', 'private.can_report(uuid)', 'execute'), 'service_role may not execute private.can_report(uuid)');
 select ok(not has_function_privilege('anon', 'private.reports_evidence_frozen()', 'execute'), 'anon may not execute private.reports_evidence_frozen()');
 select ok(not has_function_privilege('authenticated', 'private.reports_evidence_frozen()', 'execute'), 'authenticated may not execute private.reports_evidence_frozen()');
 select ok(not has_function_privilege('service_role', 'private.reports_evidence_frozen()', 'execute'), 'service_role may not execute private.reports_evidence_frozen()');
