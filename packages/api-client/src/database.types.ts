@@ -2017,6 +2017,7 @@ export type Database = {
         };
         Returns: Json;
       };
+      admin_list_staff: { Args: Record<PropertyKey, never>; Returns: Json };
       admin_revoke_role: {
         Args: {
           p_reason: string;
