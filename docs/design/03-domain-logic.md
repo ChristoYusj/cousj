@@ -896,6 +896,8 @@ Switching it back on affects new acceptances only.
 
 *Amended Sat 28 Nov 2026 (B25): the staff list above lacks `staff.fuel_price_failed`, which 06 §9.12 (S0-139) sends to every admin when a fetched fuel price fails the hard checks; it is an X3 staff event like `staff.fuel_price_pending`, with the same recipient rule, push digest and key. 06 §12's own table does not list it yet either. Like every `staff.*` type, the app opens the inbox for it (05 §11).*
 
+*Amended Thu 17 Dec 2026 (B47): the staff list above also lacks `staff.core_invariants_red`, which the nightly `core-invariants` job (§6, RC-23) sends to every active admin, once per kind of drift per Beirut day, with the same push digest and generic text as `staff.wallet_invariants_red`. Its `ctx` is `{check, rows}` and nothing else.*
+
 Quiet hours (22:00–07:00 Beirut) delay only `low` events. Trip events are time-critical and always go out.
 
 ---

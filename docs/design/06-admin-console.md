@@ -1008,6 +1008,7 @@ Delivered through `private.emit` (03 §1.7) to the staff member's in-app inbox a
 | `staff.fuel_price_pending` | admins | a feed row enters `pending` | X3 |
 | `staff.release_blocked` | admins | a hold enters `release_blocked` | X6 |
 | `staff.wallet_invariants_red` | admins | the daily invariants job fails | X6 |
+| `staff.core_invariants_red` | admins | the nightly `core-invariants` job finds drift (one alert per kind: `seat_counter`, `booking_without_stop`, `booking_on_ended_trip`; `ctx` holds the check and the row count only) *(added Thu 17 Dec 2026, B47; decisions log)* | Core |
 
 - Deduplication key per item (for example `staff.report_new:<report_id>`); at most one push per staff member per 10 minutes per event type (digest text "3 items need review") [I].
 - A staff member cannot mute these in v1 (per-type notification settings are X7 and cover them then).
@@ -1226,7 +1227,7 @@ Only items we cannot decide ourselves; each has the default we build on.
 | `private.require_staff(min_role)`, `private.require_reason(text)`, `private.assert_not_involved(actor, entity, id)`, `private.validate_setting(key, value)`, `private.report_dto(id, actor)` | functions | §5.2, §11 |
 | Every `admin_*` RPC in §10 (including `admin_whoami`, `admin_update_settings`, `admin_upsert_holiday`, `admin_remove_message`, `admin_resolve_dispute`, `admin_set_fx_rate`, `admin_set_withdrawals_paused`, `admin_wallet_adjustment`) | functions | §10 |
 | `app.staff_mfa_required` (default on when unset) | database setting (GUC) | §4.5, RQ-7 |
-| Staff notification types `staff.report_new`, `staff.report_escalated`, `staff.contest_new`, `staff.admin_granted`, `staff.fuel_price_pending`, `staff.release_blocked`, `staff.wallet_invariants_red`; member types (section 03 §3.20 catalogue names) `report.closed`, `moderation.warned`, `moderation.suspended`, `moderation.banned`, `moderation.lifted`, `content.removed` (also for a removed message), `contest.resolved`, `trip.security_cancelled`, `vehicle.review_decided` | notification types | §9.3, §9.4, §12 |
+| Staff notification types `staff.report_new`, `staff.report_escalated`, `staff.contest_new`, `staff.admin_granted`, `staff.fuel_price_pending`, `staff.release_blocked`, `staff.wallet_invariants_red`, `staff.core_invariants_red`; member types (section 03 §3.20 catalogue names) `report.closed`, `moderation.warned`, `moderation.suspended`, `moderation.banned`, `moderation.lifted`, `content.removed` (also for a removed message), `contest.resolved`, `trip.security_cancelled`, `vehicle.review_decided` | notification types | §9.3, §9.4, §12 |
 | Audit action codes (§17) and the console error codes (§10) | codes | §5.6, §10 |
 | `apps/console`, `packages/design-tokens`, `consoleAuthStorage`, `apps/console/scripts/inject-nonce.mjs`, `infra/scripts/bootstrap-admin.sh`, Caddy snippet `pii_free_log`, runbook `RB-MFA-RESET`, spike `S-CON-1` | code and ops artefacts | §3, §4, §5.7, §6.2 |
 | `admin_list_campuses()`; the parameter `p_campus_id uuid null` on `admin_overview` and `admin_stats` (campus update, 2 Oct 2026) | function, parameters | §9.2, §9.7, §9.14 |
