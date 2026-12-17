@@ -320,18 +320,17 @@ describe('probe', () => {
   });
 
   it('fails on ops-health ok:false, on a non-JSON body and on a wrong status', async () => {
-    const cases: [Response, string][] = [
+    const cases: [() => Response, string][] = [
       [
-        new Response(JSON.stringify({ ok: false, checks: { db: { ok: false } } })),
+        () => new Response(JSON.stringify({ ok: false, checks: { db: { ok: false } } })),
         'ops-health ok is false (db)',
       ],
-      [new Response('<html>'), 'not JSON'],
-      [new Response('', { status: 401 }), 'status 401'],
+      [() => new Response('<html>'), 'not JSON'],
+      [() => new Response('', { status: 401 }), 'status 401'],
     ];
-    for (const [response, text] of cases) {
+    for (const [make, text] of cases) {
       const d = deps({
-        fetch: (url) =>
-          Promise.resolve(url.includes('ops-health') ? response.clone() : new Response('{}')),
+        fetch: (url) => Promise.resolve(url.includes('ops-health') ? make() : new Response('{}')),
       });
       const result = await probe(parseConfig(everything), d.deps);
       expect(result.failed, text).toBe(true);
