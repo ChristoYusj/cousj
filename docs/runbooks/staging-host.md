@@ -54,7 +54,7 @@ fail2ban chrony unattended-upgrades`, then Docker Engine and the Compose plugin 
    reloads systemd and enables the timers; a unit is installed only once its script exists in the release. A
    file outside those lists, a link, a script with a syntax error or a service without its timer refuses the
    deploy before anything changes; a failure after the swap puts the previous scripts and units back, with the
-   release. A new copy runs from the _next_ deploy. If a bad `deploy.sh` ever blocks every
+   release. A new copy runs from the _next_ deploy, and the installed copy decides what a release may carry: a new script, lib file or unit name goes into the lists of `lib/host-install.sh` in one commit, and the file itself in a later one. A commit from before this change (no `lib/host-install.sh`) can no longer be deployed. If a bad `deploy.sh` ever blocks every
    deploy, run `sudo rm /opt/cousj/bin` (it is only a link) and repeat step 5 from a good commit.
 
 ## Verification
