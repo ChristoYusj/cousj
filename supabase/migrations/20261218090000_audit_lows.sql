@@ -112,7 +112,7 @@ grant execute on function public.admin_list_disputes(jsonb, jsonb, integer) to a
 comment on function public.admin_list_disputes(jsonb, jsonb, integer) is
   'The contests queue (06 §9.4): moderator or admin with MFA; filters subject, status (default open), decision; keyset pages of 1 to 50 oldest first; leaves out a contest the caller is a party to (06 R-11); no e-mail, no role, no coordinate; not audited.';
 
--- 06 §9.4 Detail: as before; a party gets not_found and no audit row.
+-- 06 §9.4 Detail: B42's body with the pending marks (20261218020000), and a party gets not_found and no audit row.
 create or replace function public.admin_get_dispute(p_dispute_id uuid) returns jsonb
 language plpgsql security definer set search_path = ''
 as $$
@@ -199,6 +199,11 @@ begin
     'reliability_event', (select jsonb_build_object('kind', r.kind, 'role', r.role, 'status', r.status,
         'created_at', r.created_at, 'contest_until', r.contest_until)
       from public.reliability_events as r where r.id = d.reliability_event_id),
+    -- 06 §9.4 Decision: p_marks of admin_resolve_dispute must list exactly these (the booking's disputed no-show marks,
+    -- the same set and order that function locks), each answered with {event_id, decision}. The trip role only.
+    'pending_marks', coalesce((select jsonb_agg(jsonb_build_object('event_id', r.id, 'role', r.role) order by r.id)
+      from public.reliability_events as r
+      where r.booking_id = d.booking_id and r.kind = 'no_show' and r.status = 'disputed'), '[]'::jsonb),
     'at_pickup_before_absent', case when v_absent is null then null else coalesce(v_here < v_absent, false) end,
     'timeline', v_timeline,
     'related', coalesce((
@@ -211,7 +216,7 @@ $$;
 revoke all on function public.admin_get_dispute(uuid) from public, anon, service_role;
 grant execute on function public.admin_get_dispute(uuid) to authenticated;
 comment on function public.admin_get_dispute(uuid) is
-  'One contest with its timeline (06 §9.4): moderator or admin with MFA; audited as dispute.view; not_found, and no audit row, for a party to the contest (06 R-11); no e-mail, no role, no coordinate (evidence buckets only).';
+  'One contest with its timeline and its pending marks (06 §9.4): moderator or admin with MFA; audited as dispute.view; not_found, and no audit row, for a party to the contest (06 R-11); no e-mail, no member role, no coordinate (evidence buckets only).';
 
 -- 03 §4.9, 06 §5.3: B41's body, with the revoke's lock.
 create or replace function public.admin_grant_role(p_user_id uuid, p_role public.staff_role, p_reason text) returns jsonb
