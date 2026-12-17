@@ -1,4 +1,4 @@
-// B23 parts a1 and a2 against the running local stack (pnpm dev:up; pnpm int:test): the generated demo seed loads
+// B23 parts a1, a2 and IE1 against the running local stack (pnpm dev:up; pnpm int:test): the generated demo seed loads
 // through the database's own constraints, triggers and grants, gives the rows and states of 02 §14.3–§14.4
 // that exist on main, and refuses a database that already holds an account. Everything runs in a
 // transaction that is rolled back, so the local database keeps what it had.
@@ -9,21 +9,30 @@ import { demoSql } from './seed.ts';
 // The seed is dated from the moment it runs, as `pnpm demo:reset` dates it, since the helpers read its rows
 // against the database's own clock (`now()`): a fixed date here ran out when the 7-day suspension it gives
 // Tarek ended (Wed 9 Dec 2026, 08:00 UTC), and Tarek read as active.
-const NOW = new Date();
 const KARIM = '5b000000-0000-4000-8000-000000000001';
 const JAD = '5b000000-0000-4000-8000-000000000003';
 const YARA = '5b000000-0000-4000-8000-000000000011';
 const TAREK = '5b000000-0000-4000-8000-000000000008';
+const MAYA = '5b000000-0000-4000-8000-000000000002';
+const LEA = '5b000000-0000-4000-8000-000000000009';
+const RAMI = '5b000000-0000-4000-8000-000000000018';
+const FIND01_DRIVER = '5b000000-0000-4000-8000-000000000016';
+const TODAY = 'd2300000-0000-4000-8000-000000000003';
+const T1 = 'a2800000-0000-4000-8000-000000000001';
+const MAYA_RIDE = 'd2300000-0000-4000-8000-000000000016';
+const CSH_TRIP = 'd2300000-0000-4000-8000-000000000006';
 
 /**
  * Runs the seed on an emptied database inside a rolled-back transaction, then `query` (one JSON value). The
  * trips go first: a database that already holds a demo seed (`pnpm demo:reset`) cannot lose a driver.
  */
 function seeded(query: string): unknown {
+  // Dated per call: today's trip departs 220 s after the reset, so a reset instant fixed at load would be stale.
+  const now = new Date();
   const out = psql(`begin;
 delete from public.trips;
 delete from auth.users;
-${demoSql(NOW)}
+${demoSql(now)}
 ${query};
 rollback;
 `);
@@ -49,7 +58,7 @@ describe('the demo seed on the local database', () => {
       links: 40,
       roles: 2,
       trips: 22,
-      stops: 44,
+      stops: 58,
       blocks: 2,
     });
   });
@@ -106,6 +115,113 @@ select json_build_object('n', (select count(*) from public.trips))`,
   });
 
   it('refuses a second load on a database that already holds accounts', () => {
-    expect(() => seeded(`${demoSql(NOW)}\nselect 'null'::json`)).toThrow(/demo seed refused/);
+    expect(() => seeded(`${demoSql(new Date())}\nselect 'null'::json`)).toThrow(
+      /demo seed refused/,
+    );
+  });
+
+  it('seeds the rides: 14 seats (8 upcoming, 6 completed), 6 pending requests, one chat per seat', () => {
+    expect(
+      seeded(`select json_build_object(
+        'confirmed', (select count(*) from public.bookings where status = 'confirmed'),
+        'completed', (select count(*) from public.bookings where status = 'completed'),
+        'pending', (select count(*) from public.ride_requests where status = 'pending'),
+        'accepted', (select count(*) from public.ride_requests where status = 'accepted' and booking_id is not null),
+        'chats', (select count(*) from public.conversations),
+        'quiet', (select count(*) from public.conversations as c
+                  where (select count(*) from public.messages where conversation_id = c.id) < 3),
+        'future', (select count(*) from public.messages where created_at > now()),
+        'seats_ok', (select bool_and(t.seats_booked = (select count(*) from public.bookings as b where b.trip_id = t.id))
+                     from public.trips as t where t.status in ('scheduled', 'completed')))`),
+    ).toEqual({
+      confirmed: 8,
+      completed: 6,
+      pending: 6,
+      accepted: 14,
+      chats: 14,
+      quiet: 0,
+      future: 0,
+      seats_ok: true,
+    });
+  });
+
+  it('DS-02: runs the demo profile, and Karim has no trip on a Monday', () => {
+    expect(
+      seeded(`select json_build_object(
+        'profile', (select value #>> '{}' from public.app_settings where key = 'profile'),
+        'lead', (select value #>> '{}' from public.app_settings where key = 'trip.publish_min_lead'),
+        'expiry', (select value #>> '{}' from public.app_settings where key = 'request.expiry_before_departure'),
+        'mondays', (select count(*) from public.trips
+                    where driver_id = '${KARIM}' and extract(isodow from departure_at at time zone 'Asia/Beirut') = 1))`),
+    ).toEqual({ profile: 'demo', lead: '2', expiry: '1', mondays: 0 });
+  });
+
+  it('DS-03: the driver of find-01 has no completed drive', () => {
+    expect(
+      seeded(`select json_build_object('n', (select count(*) from public.trips
+        where driver_id = '${FIND01_DRIVER}' and status = 'completed'))`),
+    ).toEqual({ n: 0 });
+  });
+
+  it('DS-04: Karim has two pending requests, Léa’s and Jad’s, both on T1', () => {
+    expect(
+      seeded(`select json_build_object(
+        'who', (select json_agg(r.passenger_id::text order by r.passenger_id) from public.ride_requests as r
+                where r.driver_id = '${KARIM}' and r.status = 'pending'),
+        'trips', (select json_agg(distinct r.trip_id::text) from public.ride_requests as r
+                  where r.driver_id = '${KARIM}' and r.status = 'pending'))`),
+    ).toEqual({ who: [JAD, LEA], trips: [T1] });
+  });
+
+  it('DS-05: Maya and Karim have a chat on T1 and on today’s trip', () => {
+    expect(
+      seeded(`select json_build_object('trips', (select json_agg(c.trip_id::text order by c.trip_id)
+        from public.conversations as c where c.driver_id = '${KARIM}' and c.passenger_id = '${MAYA}'
+          and c.trip_id in ('${T1}', '${TODAY}')))`),
+    ).toEqual({ trips: [T1, TODAY] });
+  });
+
+  it('DS-06: a Wednesday trip to CSH passes within 3 km of Kaslik exit and arrives by its promise', () => {
+    expect(
+      seeded(`select json_build_object(
+        'wednesday', extract(isodow from t.departure_at at time zone 'Asia/Beirut') = 3,
+        'campus', c.code,
+        'near', extensions.st_dwithin(t.route_line, h.home_pin, 3000),
+        'in_time', t.planned_arrival_at <= t.latest_arrival_at)
+        from public.trips as t
+        join public.campuses as c on c.id = t.campus_id
+        join public.trips as h on h.id = '${T1}'
+        where t.id = '${CSH_TRIP}'`),
+    ).toEqual({ wednesday: true, campus: 'CSH', near: true, in_time: true });
+  });
+
+  it('DS-07: Maya holds one seat on today’s trip, picked up at Kaslik exit, and the trip is arriving in time', () => {
+    expect(
+      seeded(`select json_build_object(
+        'status', b.status, 'pickup', b.pickup_label, 'seats', t.seats_booked, 'stop', s.label, 'seq', s.seq,
+        'in_time', t.planned_arrival_at <= t.latest_arrival_at, 'departs_soon', t.departure_at > now())
+        from public.bookings as b join public.trips as t on t.id = b.trip_id
+        join public.trip_stops as s on s.id = b.pickup_stop_id
+        where b.trip_id = '${TODAY}' and b.passenger_id = '${MAYA}'`),
+    ).toEqual({
+      status: 'confirmed',
+      pickup: 'Kaslik exit',
+      seats: 1,
+      stop: 'Kaslik exit',
+      seq: 1,
+      in_time: true,
+      departs_soon: true,
+    });
+  });
+
+  it('DS-08: Maya’s completed ride with a generated driver has a driver message that asks for cash', () => {
+    expect(
+      seeded(`select json_build_object(
+        'driver', t.driver_id::text, 'status', b.status,
+        'cash', (select count(*) from public.messages as m join public.conversations as c on c.id = m.conversation_id
+                 where c.booking_id = b.id and m.sender_id = b.driver_id and m.body ilike '%cash%'))
+        from public.bookings as b join public.trips as t on t.id = b.trip_id
+        where b.trip_id = '${MAYA_RIDE}' and b.passenger_id = '${MAYA}'`),
+    ).toEqual({ driver: RAMI, status: 'completed', cash: 1 });
   });
 });
