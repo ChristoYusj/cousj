@@ -19,20 +19,22 @@ describe('useNow', () => {
 
   it('reads the clock again every 30 seconds, and not before', async () => {
     const { result } = await renderHook(() => useNow());
-    act(() => {
+    await act(() => {
       jest.advanceTimersByTime(NOW_TICK_MS - 1);
     });
     expect(result.current.toISOString()).toBe('2026-12-17T07:00:00.000Z');
-    act(() => {
+    await act(() => {
       jest.advanceTimersByTime(1);
     });
     expect(result.current.toISOString()).toBe('2026-12-17T07:00:30.000Z');
   });
 
   it('stops its timer when the screen goes away', async () => {
+    const stop = jest.spyOn(globalThis, 'clearInterval');
     const { unmount } = await renderHook(() => useNow());
-    expect(jest.getTimerCount()).toBe(1);
-    unmount();
-    expect(jest.getTimerCount()).toBe(0);
+    expect(stop).not.toHaveBeenCalled();
+    await unmount();
+    expect(stop).toHaveBeenCalledTimes(1);
+    stop.mockRestore();
   });
 });
