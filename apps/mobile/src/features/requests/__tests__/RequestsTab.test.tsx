@@ -129,7 +129,7 @@ describe('RequestsTab (M13) wired to list_ride_requests', () => {
     );
   });
 
-  it('shows each box under its section; a To answer card opens nothing until M29 has its route (Z3)', async () => {
+  it('shows each box under its section; a To answer card opens its request (M29)', async () => {
     mockRespond = boxes({ to_answer: [toAnswer], sent: [sent], history: [accepted] });
     const rendered = renderRequests();
     await Promise.resolve(rendered);
@@ -137,8 +137,8 @@ describe('RequestsTab (M13) wired to list_ride_requests', () => {
     expect(screen.getByRole('button', { name: 'Withdraw' })).toBeOnTheScreen();
     expect(screen.getByTestId(`history-${accepted.id}`)).toBeOnTheScreen();
     await fireEvent.press(card);
-    expect(rendered.getPathname()).toBe('/requests');
-    expect(screen.queryByTestId('request-stub')).toBeNull();
+    expect(rendered.getPathname()).toBe(`/request/${REQUEST_ID}`);
+    expect(await screen.findByTestId('request-stub')).toBeOnTheScreen();
   });
 
   it('shows a failed read with Try again, then the rows', async () => {
