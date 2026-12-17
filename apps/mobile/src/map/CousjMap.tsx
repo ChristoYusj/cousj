@@ -9,7 +9,8 @@
 // our own tiles, or OpenFreeMap when an admin chose that fallback; while they are read, and with no usable
 // config, it shows no map, only the credit, and asks nothing.
 // The pin picker (M17, B27) moves the camera through the map's handle (`ref`: centre on a point, step the zoom)
-// and learns where the map came to rest (`onMoveEnd`): that is the point under its fixed centre pin.
+// and learns where the map came to rest (`onMoveEnd`): that is the point under its fixed centre pin. Its
+// `locate` is "Use my location" (05 §10.1): one foreground read, then the camera moves there; nothing keeps it.
 import {
   Camera,
   Map,
@@ -35,7 +36,13 @@ import { useTranslation } from 'react-i18next';
 import { AppButton } from '../ui/AppButton';
 import { AppText } from '../ui/AppText';
 import { AttributionControl } from '../ui/AttributionControl';
-import { locationOnMapOpen, type MapLocationAccess, type MapLocationPorts } from './map-location';
+import {
+  locateMe,
+  locationOnMapOpen,
+  type LocateOutcome,
+  type MapLocationAccess,
+  type MapLocationPorts,
+} from './map-location';
 import { platformLocationPorts } from './map-location-ports';
 import { useMapUrls } from './map-config';
 import { type MapUrls, resolveMapStyle } from './map-style';
@@ -49,6 +56,11 @@ export interface CousjMapHandle {
   easeTo: (center: LatLng) => void;
   /** Steps the zoom from where the map rests (+1 in, -1 out), inside 5 to 20. */
   zoomBy: (delta: number) => void;
+  /**
+   * "Use my location" (05 §10.1): reads one position in the foreground, with our explainer first when the
+   * permission is not there yet, and centres the camera on it. The position is handed back and forgotten.
+   */
+  locate: () => Promise<LocateOutcome>;
 }
 
 const MIN_ZOOM = 5;
@@ -71,6 +83,8 @@ export interface CousjMapProps {
   ref?: Ref<CousjMapHandle>;
   /** Asks for the member's position on the first open (the pin picker only, 05 §10.1); off by default. */
   askLocation?: boolean;
+  /** Called once when the OS location grant was just given (the pin picker records its consent then). */
+  onLocationGranted?: () => void;
   /** The credit's distance from the bottom, so a screen keeps it 8 dp above its sheet (07 §5.3). */
   attributionBottom?: number;
   children?: ReactNode;
@@ -98,6 +112,7 @@ export function CousjMap({
   onMoveEnd,
   ref,
   askLocation = false,
+  onLocationGranted,
   attributionBottom,
   children,
   locationPorts = platformLocationPorts,
@@ -114,6 +129,14 @@ export function CousjMap({
   const camera = useRef<CameraRef>(null);
   // The zoom the map rests at, for the zoom buttons
   const restingZoom = useRef(zoom);
+  const [access, setAccess] = useState<MapLocationAccess | null>(null);
+  // The explainer's answer, while it is on screen
+  const [explainer, setExplainer] = useState<((go: boolean) => void) | null>(null);
+  const grantedRef = useRef(onLocationGranted);
+  useEffect(() => {
+    grantedRef.current = onLocationGranted;
+  });
+
   useImperativeHandle(
     ref,
     () => ({
@@ -123,12 +146,30 @@ export function CousjMap({
         restingZoom.current = next;
         camera.current?.zoomTo(next, { duration: CAMERA_MS });
       },
+      locate: async () => {
+        const outcome = await locateMe(
+          locationPorts,
+          () =>
+            new Promise<boolean>((resolve) =>
+              setExplainer(() => (go: boolean) => {
+                setExplainer(null);
+                resolve(go);
+              }),
+            ),
+        );
+        if (outcome.kind === 'found') {
+          setAccess('granted');
+          camera.current?.easeTo({
+            center: [outcome.point.lng, outcome.point.lat],
+            duration: CAMERA_MS,
+          });
+          if (outcome.fresh) grantedRef.current?.();
+        }
+        return outcome;
+      },
     }),
-    [],
+    [locationPorts],
   );
-  const [access, setAccess] = useState<MapLocationAccess | null>(null);
-  // The explainer's answer, while it is on screen
-  const [explainer, setExplainer] = useState<((go: boolean) => void) | null>(null);
 
   useEffect(() => {
     if (mapStyle === null || !askLocation) return;
@@ -145,7 +186,7 @@ export function CousjMap({
           resolve(go);
         });
       });
-    void locationOnMapOpen(locationPorts, explain).then((answer) => {
+    void locationOnMapOpen(locationPorts, explain, () => grantedRef.current?.()).then((answer) => {
       if (live) setAccess(answer);
     });
     return () => {

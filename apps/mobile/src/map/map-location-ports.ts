@@ -7,9 +7,19 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { LocationManager } from '@maplibre/maplibre-react-native';
 import { PermissionsAndroid, Platform } from 'react-native';
-import type { MapLocationPorts } from './map-location';
+import type { MapLocationPorts, PositionFix } from './map-location';
 
 export const MAP_LOCATION_ASKED_KEY = 'map_location_asked';
+/** 05 §10.1: one fix, given up after 10 s. */
+export const POSITION_TIMEOUT_MS = 10_000;
+
+/** One foreground fix through MapLibre; nothing here keeps it. */
+async function readPosition(): Promise<PositionFix | null> {
+  const fix = await LocationManager.getCurrentPosition();
+  if (fix === undefined) return null;
+  const { latitude, longitude, accuracy } = fix.coords;
+  return { lat: latitude, lng: longitude, accuracyM: Number.isFinite(accuracy) ? accuracy : null };
+}
 
 const { ACCESS_FINE_LOCATION: FINE, ACCESS_COARSE_LOCATION: COARSE } =
   PermissionsAndroid.PERMISSIONS;
@@ -31,4 +41,9 @@ export const platformLocationPorts: MapLocationPorts = {
     }
     return false;
   },
+  position: () =>
+    Promise.race([
+      readPosition(),
+      new Promise<null>((resolve) => setTimeout(() => resolve(null), POSITION_TIMEOUT_MS)),
+    ]),
 };
