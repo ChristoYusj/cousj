@@ -478,6 +478,13 @@ async function compare(api: Api, repo: string, base: string, head: string): Prom
     )) as { status: string; total_commits: number } & Partial<
       Pick<Comparison, 'commits' | 'files'>
     >;
+    // An answer without the file list or the commit count is not a diff we can read: it must not pass as an empty one.
+    if (
+      typeof got.total_commits !== 'number' ||
+      (got.status !== 'identical' && !Array.isArray(got.files))
+    ) {
+      throw new Error('GitHub answered a comparison without its files or its commit count');
+    }
     status = got.status;
     total = got.total_commits;
     const before = commits.size + files.size;
@@ -501,9 +508,13 @@ const plainName = (name: string): string => `\`${name.replace(/[^\w./-]/g, '?').
 const RULE_PATHS = [
   /^CLAUDE\.md$/,
   /^CONTRIBUTING\.md$/,
-  /^docs\/(?:design|concept)\//,
-  /^\.(?:github|claude|husky)\//,
+  /^docs\/(?:design|concept|presentation|runbooks)\//,
+  /^\.(?:github|claude|githooks|husky)\//,
 ];
+// The Markdown of design 09's "small" review tier: the root README and CHANGELOG, `evidence/` and `docs/`. A README in
+// a security-critical folder, SECURITY.md, the demo script (the student's acceptance spec) and the runbooks (commands
+// run on the staging host) are not in it.
+const SMALL_DOCS = /^(?:README\.md|CHANGELOG\.md|evidence\/.+\.md|docs\/.+\.md)$/;
 
 /**
  * Whether a changed file is a Markdown file that is not a rule file: its text changes nothing a check or the app reads
@@ -515,10 +526,23 @@ const RULE_PATHS = [
 function commentOnly(file: ApiFile): boolean {
   if (file.status !== 'modified') return false;
   if (RULE_PATHS.some((rule) => rule.test(file.filename))) return false;
-  return file.filename.endsWith('.md');
+  return SMALL_DOCS.test(file.filename);
 }
 
 const MIGRATION = /^supabase\/migrations\/\d{14}_([\w.-]+\.sql)$/;
+
+/** The migrations of a commit in the order `supabase` runs them, by name without the version. */
+async function migrationOrder(api: Api, repo: string, ref: string): Promise<string[] | undefined> {
+  const listed = (await api('GET', `/repos/${repo}/contents/supabase/migrations?ref=${ref}`)) as {
+    name: string;
+  }[];
+  if (!Array.isArray(listed) || listed.length >= 1000) return undefined;
+  return listed
+    .map((entry) => entry.name)
+    .filter((name) => /^\d{14}_.+\.sql$/.test(name))
+    .sort()
+    .map((name) => name.slice(15));
+}
 
 /** A migration renamed to another version with the file unchanged (git's 100% similarity). */
 function migrationRename(file: ApiFile): boolean {
@@ -532,7 +556,7 @@ function migrationRename(file: ApiFile): boolean {
  * Whether the diff from the head a critique reviewed (`since`) to the landed head is only what a carry-over line says
  * (`CARRY_KINDS`), by GitHub's compare API. Every changed file must be one of the listed kinds:
  * - comment-only: a Markdown file that is not a rule file (`commentOnly`);
- * - rename: a migration renamed to another version, file unchanged;
+ * - rename: a migration renamed to another version, file unchanged, the order the migrations run in unchanged;
  * - merge of main: not checked yet (part 2b): refused.
  * A range with a merge commit is refused.
  * A range it cannot read in full (over 300 files) or a reviewed head that is no ancestor is refused.
@@ -560,11 +584,26 @@ export async function verifyCarryOver(
     return { ok: false, why: 'the range holds a merge commit: only a merge of main may carry one' };
   }
 
+  let renamed = false;
   for (const file of range.files) {
     if (kinds.includes('comment-only') && commentOnly(file)) continue;
-    if (kinds.includes('rename') && migrationRename(file)) continue;
+    if (kinds.includes('rename') && migrationRename(file)) {
+      renamed = true;
+      continue;
+    }
     const what = kinds.length === 1 && kinds[0] === 'comment-only' ? 'comments' : 'what it says';
     return { ok: false, why: `${plainName(file.filename)} changes more than ${what}` };
+  }
+  if (renamed) {
+    // `supabase` runs migrations in version order: a rename that moves one past another changes what the database ends
+    // up as, with every file unchanged. The order of the names must be the same before and after.
+    const [before, after] = [
+      await migrationOrder(api, repo, since),
+      await migrationOrder(api, repo, head),
+    ];
+    if (before === undefined || after === undefined || before.join('\n') !== after.join('\n')) {
+      return { ok: false, why: 'a migration rename changes the order the migrations run in' };
+    }
   }
   return { ok: true };
 }

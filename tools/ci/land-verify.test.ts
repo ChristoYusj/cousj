@@ -96,6 +96,12 @@ describe('verifyCarryOver: comment-only (Markdown that is not a rule file)', () 
     ['a design doc', { filename: 'docs/design/08-security.md' }],
     ['a concept doc', { filename: 'docs/concept/APP-CONCEPT.md' }],
     ['CONTRIBUTING.md', { filename: 'CONTRIBUTING.md' }],
+    ['a nested CLAUDE.md', { filename: 'apps/CLAUDE.md' }],
+    ['SECURITY.md', { filename: 'SECURITY.md' }],
+    ['a README of a critical folder', { filename: 'supabase/migrations/README.md' }],
+    ['the demo script', { filename: 'docs/presentation/demo-script.md' }],
+    ['a runbook', { filename: 'docs/runbooks/staging-host.md' }],
+    ['a hook folder file', { filename: '.githooks/README.md' }],
     ['a workflow', { filename: '.github/workflows/x.md' }],
     ['a Claude setting', { filename: '.claude/skills/x/SKILL.md' }],
     ['a YAML file', { filename: 'security/rls-matrix.yaml', patch: patchOf('+# note') }],
@@ -131,8 +137,39 @@ describe('verifyCarryOver: rename', () => {
     [cmpPath(OLD, SHA)]: cmp([f]),
   });
 
+  // The migrations at both heads: `supabase` runs them in version order, so a rename must keep the order.
+  const listing = (ref: string, names: string[]): Record<string, unknown> => ({
+    [`GET /repos/o/r/contents/supabase/migrations?ref=${ref}`]: names.map((name) => ({ name })),
+  });
+  const migrations = (other: string, version: string): Record<string, unknown> => ({
+    ...listing(OLD, ['20261217018000_b29_x.sql', '20261217019000_b29_y.sql', 'README.md']),
+    ...listing(SHA, [other, `${version}_b29_x.sql`, 'README.md']),
+  });
+
   it('accepts a 100%-similar migration rename that changes the version only', async () => {
-    expect(await verify(one(renamed()), kinds)).toEqual({ ok: true });
+    const answers = {
+      ...one(renamed()),
+      ...migrations('20261217019000_b29_y.sql', '20261217018500'),
+    };
+    expect(await verify(answers, kinds)).toEqual({ ok: true });
+  });
+
+  it('refuses a rename that moves a migration past another: the files are the same, the database is not', async () => {
+    const answers = {
+      ...one(renamed()),
+      ...migrations('20261217019000_b29_y.sql', '20261217020000'),
+    };
+    expect(await verify(answers, kinds)).toEqual({
+      ok: false,
+      why: 'a migration rename changes the order the migrations run in',
+    });
+  });
+
+  it('refuses an answer without its file list or commit count instead of reading it as empty', async () => {
+    const bare = { status: 'ahead', total_commits: 1, commits: [{ sha: SHA, parents: [] }] };
+    await expect(verify({ [cmpPath(OLD, SHA)]: bare }, ['comment-only'])).rejects.toThrow();
+    const files = { ...bare, files: [], total_commits: undefined };
+    await expect(verify({ [cmpPath(OLD, SHA)]: files }, ['comment-only'])).rejects.toThrow();
   });
 
   it.each([
