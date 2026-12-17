@@ -73,7 +73,7 @@ fail2ban chrony unattended-upgrades`, then Docker Engine and the Compose plugin 
 12. **The name.** From a checkout of the commit, `sudo infra/scripts/dns-update.sh` once the token is in the file,
     and again whenever the VM's address changes.
 13. **GitHub (B16b, ADR 0020).** In the repository's `staging` environment, three secrets: `STAGING_SSH_KEY`
-    (the private key of step 6), `STAGING_HOST` (the host's bare name) and `STAGING_KNOWN_HOSTS` (the line
+    (the private key of step 4), `STAGING_HOST` (the host's bare name) and `STAGING_KNOWN_HOSTS` (the line
     `ssh-keyscan -t ed25519 <host>` prints, checked against the VM's console). Under the environment's
     deployment branches, choose selected branches and allow `main` only: a workflow edited on another branch
     then never receives these secrets. That rule stays when the required reviewer is removed after B16c.
