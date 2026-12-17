@@ -6,7 +6,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(76);
+select plan(80);
 set local search_path = "$user", public, extensions;
 
 
@@ -155,6 +155,17 @@ select pg_temp.rep(24, 'dismissed');
 select is(pg_temp.escalate('MOD', 'a3900000-0000-4000-8000-000000000224') ->> 'message', 'invalid_state', 'nor a closed one');
 select is(pg_temp.escalate('MOD', 'a3900000-0000-4000-8000-0000000002ff') ->> 'message', 'not_found', 'an unknown report is not_found');
 select is(pg_temp.escalate('U-REQ', 'a3900000-0000-4000-8000-000000000223') ->> 'message', 'forbidden', 'a non-staff member is forbidden');
+-- Only admins in good standing are told, and never one who drives or rides the report's trip.
+select is(pg_temp.notes('U-BAN', 'staff.report_escalated'), 0::bigint, 'a banned admin is not told');
+insert into public.user_roles (user_id, role, granted_by, reason) values
+  (pg_temp.uid('U-DRV'), 'admin', pg_temp.uid('ADM'), 'an admin who drives, for the escalation party test'),
+  (pg_temp.uid('U-ACC'), 'admin', pg_temp.uid('ADM'), 'an admin who rides, for the escalation party test');
+select pg_temp.rep(25, 'in_review', 'MOD', 'U-REQ', 'U-UNR', 'a2800000-0000-4000-8000-000000000001');
+select is(pg_temp.escalate('MOD', 'a3900000-0000-4000-8000-000000000225') ->> 'status', 'escalated', 'a report on a trip is escalated');
+select is(pg_temp.notes('U-PIN', 'staff.report_escalated'), 3::bigint, 'an admin with no part in it is told');
+select is(pg_temp.notes('U-DRV', 'staff.report_escalated') + pg_temp.notes('U-ACC', 'staff.report_escalated'), 0::bigint,
+  'an admin who drives the trip or rides it is not told');
+delete from public.user_roles where user_id in (pg_temp.uid('U-DRV'), pg_temp.uid('U-ACC')) and role = 'admin';
 
 -- ================================================================================================================
 -- 4. admin_reopen_report: admin only; actioned or dismissed back to in_review
