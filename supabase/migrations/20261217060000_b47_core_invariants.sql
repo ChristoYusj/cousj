@@ -92,7 +92,7 @@ begin
           select count(*)::integer from public.trips as t
           where t.seats_booked is distinct from (
             select count(*) from public.bookings as b where b.trip_id = t.id and b.status in ('confirmed', 'boarded')))
-        -- A live seat always keeps a pending stop (its pickup until boarded, then its drop-off).
+        -- A live seat keeps its one pending stop (02 §6.3.4) until it completes (done) or is released (removed).
         when 'booking_without_stop' then (
           select count(*)::integer from public.bookings as b
           where b.status in ('confirmed', 'boarded')
