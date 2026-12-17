@@ -114,6 +114,24 @@ describe('the task', () => {
     expect(loc.startLocationUpdatesAsync).not.toHaveBeenCalled();
   });
 
+  it('refuses a session id that is not a uuid, even with a matching topic', async () => {
+    await expect(startLiveSharing({ sessionId: 'x', topic: 'live:x' }, ports())).rejects.toThrow(
+      'live_topic_invalid',
+    );
+  });
+
+  it('keeps the topic it checked, whatever the caller does to its object later', async () => {
+    const p = ports();
+    const mine = session();
+    await startLiveSharing(mine, p);
+    nth(0).channel.failing = true;
+    await deliver(fixAt(33.9)); // the send fails: the next fix rejoins
+    mine.topic = `live:${SESSION_2}`;
+    now = 31_000;
+    await deliver(fixAt(33.91, 10, now));
+    expect(nth(1).topic).toBe(`live:${SESSION}`);
+  });
+
   it('never registers the task twice with partial options', async () => {
     loc.hasStartedLocationUpdatesAsync.mockResolvedValue(true);
     await startLiveSharing(session(), ports());
@@ -172,6 +190,12 @@ describe('the task', () => {
     await executor[1]({ data: {}, error: { code: 1, message: 'x' } });
     await executor[1]({ data: { locations: [] }, error: null });
     expect(sent).toEqual([]);
+  });
+
+  it('stops the updates when an error delivery arrives with no active session', async () => {
+    loc.hasStartedLocationUpdatesAsync.mockResolvedValue(true);
+    await executor[1]({ data: undefined, error: { code: 1, message: 'x' } });
+    expect(loc.stopLocationUpdatesAsync).toHaveBeenCalledWith(LIVE_TASK);
   });
 
   it('stops the updates when a delivery arrives with no active session (a task outliving the app)', async () => {

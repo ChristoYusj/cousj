@@ -146,13 +146,14 @@ async function stopUpdates(): Promise<void> {
 
 // Defined while the module loads, as expo-task-manager needs (04 §5.3).
 TaskManager.defineTask<{ locations?: unknown[] }>(LIVE_TASK, async ({ data, error }) => {
-  if (error !== null || !Array.isArray(data?.locations)) return;
   const current = active;
   if (current === undefined) {
-    // The task outlived the app's state (a restart): nobody to share with, so stop rather than collect
+    // The task outlived the app's state (a restart): nobody to share with, so stop rather than collect,
+    // whatever this delivery holds
     await stopUpdates().catch(() => undefined);
     return;
   }
+  if (error !== null || !Array.isArray(data?.locations)) return;
   await enqueue(current, data.locations);
 });
 
@@ -176,7 +177,7 @@ export async function startLiveSharing(
     return;
   }
   const current: Active = {
-    session,
+    session: { ...session }, // a copy: the topic checked above is the topic used
     ports,
     throttle: createThrottle({ startMaskM: session.startMaskM }),
     channel,
