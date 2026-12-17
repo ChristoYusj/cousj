@@ -1,0 +1,426 @@
+// `deploy.sh mapdata tiles <yyyymmdd> <sha256>` (B15; design 01 §9.3; RD): the monthly map files reach the host as one
+// tar on standard input over the deploy key, so no registry, token or login lives on the host. These tests run the
+// real script with bash against a scratch host folder, with a hand-made tar writer so a hostile entry (a link, a
+// device, `../`) can be built without root. What they guard: only the exact set of names a tiles build writes is
+// ever installed; a wrong digest, a size over the cap, a link, a device, an absolute or `..` name, a missing,
+// extra or duplicate member and a bad archive header each refuse before anything is touched; a good set is
+// swapped in without a gap for the archive; no value of the environment file is ever printed.
+import { spawn, spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { read, repoRoot } from './lib/repo.ts';
+
+const DEPLOY = join(repoRoot, 'infra/scripts/deploy.sh');
+const DATE = '20261217';
+const SECRET = 'fictitious-test-value-0123456789abcdef';
+const FONTS = ['Noto Sans Regular', 'Noto Sans Italic', 'Noto Sans Bold'];
+const SPRITES = ['ofm.json', 'ofm.png', 'ofm@2x.json', 'ofm@2x.png'];
+const RANGES = Array.from({ length: 256 }, (_, i) => `${String(i * 256)}-${String(i * 256 + 255)}`);
+
+interface Entry {
+  name: string;
+  /** '0' file, '5' directory, '2' symlink, '1' hard link, '3' character device, '6' fifo. */
+  type?: string;
+  body?: Buffer | string;
+  link?: string;
+}
+
+/** One 512-byte ustar header and the padded body of an entry (enough of the format for the script's reader). */
+function tarEntry({ name, type = '0', body = '', link = '' }: Entry): Buffer {
+  const data = Buffer.from(body);
+  const header = Buffer.alloc(512);
+  header.write(name, 0, 100, 'utf8');
+  header.write('0000644\0', 100);
+  header.write('0000000\0', 108);
+  header.write('0000000\0', 116);
+  header.write(`${data.length.toString(8).padStart(11, '0')}\0`, 124);
+  header.write('00000000000\0', 136);
+  header.write('        ', 148);
+  header.write(type, 156);
+  header.write(link, 157, 100, 'utf8');
+  header.write('ustar\0', 257);
+  header.write('00', 263);
+  const sum = [...header].reduce((a, b) => a + b, 0);
+  header.write(`${sum.toString(8).padStart(6, '0')}\0 `, 148);
+  const pad = Buffer.alloc((512 - (data.length % 512)) % 512);
+  return Buffer.concat([header, data, pad]);
+}
+
+const tar = (entries: Entry[]): Buffer =>
+  Buffer.concat([...entries.map(tarEntry), Buffer.alloc(1024)]);
+
+const pmtiles = (extra = ''): Buffer =>
+  Buffer.concat([Buffer.from('PMTiles\x03'), Buffer.from(extra)]);
+
+/** The members a tiles build writes (tools/tiles/build.ts), without its `sources/` cache. */
+function goodEntries(date = DATE, tag = 'new'): Entry[] {
+  return [
+    { name: `lebanon-${date}.pmtiles`, body: pmtiles(tag) },
+    { name: 'fonts/', type: '5' },
+    ...FONTS.flatMap((font) => [
+      { name: `fonts/${font}/`, type: '5' },
+      ...RANGES.map((range) => ({
+        name: `fonts/${font}/${range}.pbf`,
+        body: `${tag}:${font}:${range}`,
+      })),
+    ]),
+    { name: 'sprites/', type: '5' },
+    { name: 'sprites/ofm_f384/', type: '5' },
+    ...SPRITES.map((file) => ({ name: `sprites/ofm_f384/${file}`, body: `${tag}:${file}` })),
+  ];
+}
+
+const sha256 = (data: Buffer): string => createHash('sha256').update(data).digest('hex');
+
+interface Host {
+  root: string;
+  data: string;
+  tiles: string;
+  run: (
+    request: string,
+    input?: Buffer,
+    env?: Record<string, string>,
+  ) => { status: number | null; out: string };
+}
+
+/** A scratch host: COUSJ_ROOT with an environment file (fictitious values), and a stub docker that records calls. */
+function host(): Host {
+  const root = mkdtempSync(join(tmpdir(), 'cousj-mapdata-'));
+  const data = join(root, 'data');
+  const stubs = join(root, 'stubs');
+  mkdirSync(stubs);
+  writeFileSync(
+    join(stubs, 'docker'),
+    `#!/usr/bin/env bash\necho "docker $*" >> "${root}/docker.log"\nexit 1\n`,
+    {
+      mode: 0o755,
+    },
+  );
+  writeFileSync(
+    join(root, '.env'),
+    [
+      'APP_ENV=staging',
+      'PUBLIC_HOST_MODE=subdomains',
+      'PUBLIC_BASE_DOMAIN=cousj-staging.duckdns.org',
+      `COUSJ_DATA_DIR=${data}`,
+      `JWT_SECRET=${SECRET}`,
+      '',
+    ].join('\n'),
+  );
+  return {
+    root,
+    data,
+    tiles: join(data, 'tiles'),
+    run: (request, input, env = {}) => {
+      const result = spawnSync('bash', [DEPLOY], {
+        input,
+        env: {
+          ...process.env,
+          PATH: `${stubs}:${process.env['PATH'] ?? ''}`,
+          COUSJ_ROOT: root,
+          SSH_ORIGINAL_COMMAND: request,
+          ...env,
+        },
+        maxBuffer: 64 * 1024 * 1024,
+      });
+      return {
+        status: result.status,
+        out: `${result.stdout.toString()}${result.stderr.toString()}`,
+      };
+    },
+  };
+}
+
+const ask = (date = DATE, digest = ''): string => `mapdata tiles ${date} ${digest}`;
+
+function tree(dir: string, base = dir): string[] {
+  if (!existsSync(dir)) return [];
+  return readdirSync(dir, { withFileTypes: true }).flatMap((entry) =>
+    entry.isDirectory()
+      ? [`${join(dir, entry.name).slice(base.length)}/`, ...tree(join(dir, entry.name), base)]
+      : [join(dir, entry.name).slice(base.length)],
+  );
+}
+
+describe('deploy.sh mapdata: a good tiles set', () => {
+  it('installs the archive, fonts and sprites, and prints the setting to change, never a value', () => {
+    const h = host();
+    const archive = tar(goodEntries());
+    const { status, out } = h.run(ask(DATE, sha256(archive)), archive);
+    expect(out).toContain(`lebanon-${DATE}.pmtiles`);
+    expect(status).toBe(0);
+    expect(
+      readFileSync(join(h.tiles, `lebanon-${DATE}.pmtiles`))
+        .subarray(0, 8)
+        .toString('latin1'),
+    ).toBe('PMTiles\x03');
+    expect(readFileSync(join(h.tiles, 'fonts/Noto Sans Bold/65280-65535.pbf'), 'utf8')).toBe(
+      'new:Noto Sans Bold:65280-65535',
+    );
+    expect(readdirSync(join(h.tiles, 'fonts')).sort()).toEqual([...FONTS].sort());
+    expect(readdirSync(join(h.tiles, 'sprites/ofm_f384')).sort()).toEqual([...SPRITES].sort());
+    // Caddy runs as another user: files are world-readable, folders world-traversable, nothing is writable by others.
+    expect(statSync(join(h.tiles, `lebanon-${DATE}.pmtiles`)).mode & 0o777).toBe(0o644);
+    expect(statSync(join(h.tiles, 'fonts')).mode & 0o777).toBe(0o755);
+    // The app reads the new file only once map.tiles_url names it (the settings are the console's to change).
+    expect(out).toContain(
+      `pmtiles://https://tiles.cousj-staging.duckdns.org/lebanon-${DATE}.pmtiles`,
+    );
+    expect(out).not.toContain(SECRET);
+    expect(readFileSync(join(h.root, 'mapdata.log'), 'utf8')).toMatch(
+      new RegExp(`^\\S+ tiles ${DATE} ${sha256(archive)} ${String(archive.length)}\\n$`),
+    );
+    // Nothing is left in the staging folder, and the stack was never touched.
+    expect(readdirSync(h.data).filter((name) => name.startsWith('.mapdata'))).toEqual([]);
+    expect(existsSync(join(h.root, 'docker.log'))).toBe(false);
+  });
+
+  it('keeps the two newest archives, replaces fonts and sprites, and can run again for the same date', () => {
+    const h = host();
+    for (const date of ['20261117', '20261217', '20270117']) {
+      const archive = tar(goodEntries(date, date));
+      expect(h.run(ask(date, sha256(archive)), archive).status).toBe(0);
+    }
+    expect(
+      readdirSync(h.tiles)
+        .filter((name) => name.endsWith('.pmtiles'))
+        .sort(),
+    ).toEqual(['lebanon-20261217.pmtiles', 'lebanon-20270117.pmtiles']);
+    expect(readFileSync(join(h.tiles, 'sprites/ofm_f384/ofm.json'), 'utf8')).toBe(
+      '20270117:ofm.json',
+    );
+    // no .old or .new leftovers beside the served folders
+    expect(readdirSync(h.tiles).sort()).toEqual([
+      'fonts',
+      'lebanon-20261217.pmtiles',
+      'lebanon-20270117.pmtiles',
+      'sprites',
+    ]);
+    const again = tar(goodEntries('20270117', 'again'));
+    expect(h.run(ask('20270117', sha256(again)), again).status).toBe(0);
+    expect(readFileSync(join(h.tiles, 'fonts/Noto Sans Regular/0-255.pbf'), 'utf8')).toBe(
+      'again:Noto Sans Regular:0-255',
+    );
+  });
+});
+
+describe('deploy.sh mapdata: every refusal happens before the served folder changes', () => {
+  /** A host that already serves an older set, to prove a refusal leaves it exactly as it was. */
+  function served(): { h: Host; before: string[] } {
+    const h = host();
+    const first = tar(goodEntries('20261117', 'old'));
+    expect(h.run(ask('20261117', sha256(first)), first).status).toBe(0);
+    return { h, before: tree(h.tiles) };
+  }
+  const refused = (name: string, archive: Buffer, message: RegExp, date = DATE): void => {
+    it(name, () => {
+      const { h, before } = served();
+      const { status, out } = h.run(ask(date, sha256(archive)), archive);
+      expect(status).toBe(1);
+      expect(out).toMatch(message);
+      expect(tree(h.tiles)).toEqual(before);
+      expect(readFileSync(join(h.tiles, 'fonts/Noto Sans Bold/0-255.pbf'), 'utf8')).toBe(
+        'old:Noto Sans Bold:0-255',
+      );
+      expect(readdirSync(h.data).filter((entry) => entry.startsWith('.mapdata'))).toEqual([]);
+      expect(out).not.toContain(SECRET);
+    });
+  };
+  const without = (name: string): Entry[] => goodEntries().filter((entry) => entry.name !== name);
+  const instead = (name: string, entry: Entry): Entry[] =>
+    goodEntries().map((e) => (e.name === name ? entry : e));
+
+  it('refuses an archive whose digest is not the one asked for', () => {
+    const { h, before } = served();
+    const archive = tar(goodEntries());
+    const { status, out } = h.run(ask(DATE, sha256(Buffer.from('other'))), archive);
+    expect(status).toBe(1);
+    expect(out).toContain('digest');
+    expect(tree(h.tiles)).toEqual(before);
+  });
+
+  it('refuses more bytes than the cap, whatever the digest says', () => {
+    const { h, before } = served();
+    const archive = tar(goodEntries());
+    const { status, out } = h.run(ask(DATE, sha256(archive)), archive, {
+      COUSJ_MAPDATA_MAX_BYTES: String(archive.length - 1),
+    });
+    expect(status).toBe(1);
+    expect(out).toContain('larger than');
+    expect(tree(h.tiles)).toEqual(before);
+  });
+
+  refused(
+    'refuses a symbolic link',
+    tar(
+      instead('sprites/ofm_f384/ofm.png', {
+        name: 'sprites/ofm_f384/ofm.png',
+        type: '2',
+        link: '/etc/shadow',
+      }),
+    ),
+    /not a plain file or folder/,
+  );
+  refused(
+    'refuses a hard link',
+    tar(
+      instead('sprites/ofm_f384/ofm.png', {
+        name: 'sprites/ofm_f384/ofm.png',
+        type: '1',
+        link: 'fonts/x',
+      }),
+    ),
+    /not a plain file or folder/,
+  );
+  refused(
+    'refuses a device and a fifo',
+    tar(instead('sprites/ofm_f384/ofm.png', { name: 'sprites/ofm_f384/ofm.png', type: '3' })),
+    /not a plain file or folder/,
+  );
+  refused(
+    'refuses a fifo entry',
+    tar(instead('sprites/ofm_f384/ofm.png', { name: 'sprites/ofm_f384/ofm.png', type: '6' })),
+    /not a plain file or folder/,
+  );
+  refused(
+    'refuses a name that climbs out with ..',
+    tar([...goodEntries(), { name: 'fonts/../../../etc/cron.d/x', body: 'x' }]),
+    /not a name of a tiles build/,
+  );
+  refused(
+    'refuses an absolute name',
+    tar([...goodEntries(), { name: '/etc/cron.d/x', body: 'x' }]),
+    /not a name of a tiles build/,
+  );
+  refused(
+    'refuses a name a tiles build never writes (the sources cache, a stray file)',
+    tar([...goodEntries(), { name: 'sources/lebanon.osm.pbf', body: 'x' }]),
+    /not a name of a tiles build/,
+  );
+  refused(
+    'refuses a member twice',
+    tar([...goodEntries(), { name: 'sprites/ofm_f384/ofm.json', body: 'again' }]),
+    /twice/,
+  );
+  refused(
+    'refuses a set with a glyph missing',
+    tar(without('fonts/Noto Sans Italic/256-511.pbf')),
+    /incomplete/,
+  );
+  refused('refuses a set with no archive', tar(without(`lebanon-${DATE}.pmtiles`)), /incomplete/);
+  refused(
+    'refuses an archive named for another date',
+    tar(goodEntries('20261216')),
+    /not a name of a tiles build/,
+  );
+  refused(
+    'refuses an archive that is not PMTiles version 3',
+    tar(instead(`lebanon-${DATE}.pmtiles`, { name: `lebanon-${DATE}.pmtiles`, body: 'not a map' })),
+    /PMTiles/,
+  );
+  refused(
+    'refuses a compressed tar (a bomb needs no compression to be read)',
+    Buffer.from(spawnSync('gzip', ['-c'], { input: tar(goodEntries()) }).stdout),
+    /not a tar archive/,
+  );
+  refused(
+    'refuses a tar cut off inside a member',
+    tar(goodEntries()).subarray(0, 700),
+    /not a tar archive|incomplete/,
+  );
+  refused('refuses garbage', Buffer.from('this is not a tar archive\n'), /not a tar archive/);
+  refused('refuses an empty input', Buffer.alloc(0), /not a tar archive/);
+
+  it('refuses a request that is not "mapdata tiles <yyyymmdd> <sha256>", before reading anything', () => {
+    for (const request of [
+      'mapdata',
+      'mapdata tiles',
+      `mapdata tiles ${DATE}`,
+      `mapdata osrm ${DATE} ${'a'.repeat(64)}`,
+      `mapdata tiles 2026121 ${'a'.repeat(64)}`,
+      `mapdata tiles 20261340 ${'a'.repeat(64)}`,
+      `mapdata tiles ${DATE} ${'A'.repeat(64)}`,
+      `mapdata tiles ${DATE} ${'a'.repeat(63)}`,
+      `mapdata tiles ${DATE} ${'a'.repeat(64)} extra`,
+      `mapdata tiles ${DATE} ${'a'.repeat(64)}; rm -rf /`,
+      `mapdata  tiles ${DATE} ${'a'.repeat(64)}`,
+    ]) {
+      const h = host();
+      const { status, out } = h.run(request, tar(goodEntries()));
+      expect(status, request).toBe(1);
+      expect(out, request).toContain('usage: deploy.sh');
+      expect(existsSync(h.data), request).toBe(false);
+    }
+  });
+
+  it('refuses to run while a deploy holds the lock', async () => {
+    const h = host();
+    mkdirSync(h.root, { recursive: true });
+    const holder = spawn(
+      'bash',
+      ['-c', `exec 9>"${join(h.root, 'deploy.lock')}"; flock 9; echo held; sleep 20`],
+      {
+        stdio: ['ignore', 'pipe', 'ignore'],
+      },
+    );
+    try {
+      await new Promise<void>((resolve) => {
+        holder.stdout.once('data', () => {
+          resolve();
+        });
+      });
+      const archive = tar(goodEntries());
+      const { status, out } = h.run(ask(DATE, sha256(archive)), archive);
+      expect(status).toBe(1);
+      expect(out).toContain('another deploy is running');
+      expect(existsSync(h.tiles)).toBe(false);
+    } finally {
+      holder.kill();
+    }
+  });
+});
+
+describe('deploy.sh mapdata: the lists match the tiles build, and the script stays small and plain', () => {
+  const script = read('infra/scripts/deploy.sh');
+  // Only the mapdata function: another change converts the older python3 call of the Realtime limits (RK).
+  const start = script.indexOf('mapdata_main() {');
+  const body = start < 0 ? '' : script.slice(start, script.indexOf('\n}\n', start) + 3);
+
+  it('names exactly the font stacks and sprite files that tools/tiles/sources.json pins', () => {
+    const sources = JSON.parse(read('tools/tiles/sources.json')) as {
+      glyphs: { fontstacks: string[] };
+      sprite: { files: Record<string, string>; folder: string };
+    };
+    expect([...sources.glyphs.fontstacks].sort()).toEqual([...FONTS].sort());
+    expect(Object.keys(sources.sprite.files).sort()).toEqual([...SPRITES].sort());
+    for (const font of sources.glyphs.fontstacks) expect(body).toContain(font);
+    for (const file of Object.keys(sources.sprite.files)) expect(body).toContain(file);
+    expect(body).toContain(sources.sprite.folder);
+  });
+
+  it('runs every python3 in isolated mode, and never extracts with tar', () => {
+    const calls = body
+      .split('\n')
+      .filter((line) => /\bpython3\b/.test(line) && !line.trim().startsWith('#'));
+    expect(calls.length).toBeGreaterThan(0);
+    for (const line of calls) expect(line).toMatch(/python3 -I\b/);
+    expect(body).not.toMatch(/\btar\s+-?x/);
+  });
+
+  it('takes no credential and opens no connection: no curl, wget, docker login or token name', () => {
+    expect(body.length).toBeGreaterThan(500);
+    expect(body).not.toMatch(/\b(curl|wget|ssh|scp|docker|oras|crane)\b/);
+    expect(body).not.toMatch(/TOKEN|PASSWORD|SECRET/);
+  });
+});
