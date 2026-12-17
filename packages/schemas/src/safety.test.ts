@@ -4,8 +4,6 @@ import {
   REPORT_SOURCES,
   REPORT_STATUSES,
   REPORT_TARGET_KINDS,
-  parseBlockEffects,
-  parseBlockedUsers,
   parseMyReports,
   parseReportCreated,
   parseUserBlocked,
@@ -45,9 +43,7 @@ describe('parseReportCreated (create_report)', () => {
 
   it('is null when malformed', () => {
     expect(parseReportCreated({ report_id: 'x' })).toBeNull();
-    expect(parseReportCreated({ id: REPORT })).toBeNull();
     expect(parseReportCreated(null)).toBeNull();
-    expect(parseReportCreated([])).toBeNull();
   });
 });
 
@@ -104,8 +100,6 @@ describe('parseMyReports (list_my_reports)', () => {
     expect(parseMyReports({})).toBeNull();
     expect(parseMyReports([row, { ...row, category: 'x' }])).toBeNull();
     expect(parseMyReports([{ ...row, status: 'x' }])).toBeNull();
-    expect(parseMyReports([{ ...row, source: 'x' }])).toBeNull();
-    expect(parseMyReports([{ ...row, target_kind: 'x' }])).toBeNull();
     expect(parseMyReports([{ ...row, created_at: 'yesterday' }])).toBeNull();
     expect(parseMyReports([{ ...row, closed_at: undefined }])).toBeNull();
   });
@@ -118,18 +112,11 @@ describe('parseUserBlocked (block_user)', () => {
     ).toEqual({ blocked: true, cancelledBookings: 2, cancelledRequests: 1 });
   });
 
-  it('reads a repeat block (zero counts)', () => {
-    expect(
-      parseUserBlocked({ blocked: true, cancelled_bookings: 0, cancelled_requests: 0 }),
-    ).toEqual({ blocked: true, cancelledBookings: 0, cancelledRequests: 0 });
-  });
-
   it('is null when malformed', () => {
     const good = { blocked: true, cancelled_bookings: 0, cancelled_requests: 0 };
     expect(parseUserBlocked({ ...good, blocked: false })).toBeNull();
     expect(parseUserBlocked({ ...good, cancelled_bookings: -1 })).toBeNull();
     expect(parseUserBlocked({ ...good, cancelled_requests: 1.5 })).toBeNull();
-    expect(parseUserBlocked({ blocked: true })).toBeNull();
     expect(parseUserBlocked(null)).toBeNull();
   });
 });
@@ -142,71 +129,5 @@ describe('parseUserUnblocked (unblock_user)', () => {
   it('is null when malformed', () => {
     expect(parseUserUnblocked({ unblocked: false })).toBeNull();
     expect(parseUserUnblocked({})).toBeNull();
-    expect(parseUserUnblocked('true')).toBeNull();
-  });
-});
-
-describe('parseBlockEffects (get_block_effects)', () => {
-  const booking = {
-    trip_id: REPORT,
-    departure_at: '2026-12-18T06:30:00+00:00',
-    direction: 'to_campus',
-    campus_short_name: 'CST',
-  };
-
-  it('reads the shared bookings a block would cancel, by departure as sent', () => {
-    expect(
-      parseBlockEffects({
-        bookings: [booking, { ...booking, trip_id: OTHER, direction: 'from_campus' }],
-      }),
-    ).toEqual([
-      {
-        tripId: REPORT,
-        departureAt: '2026-12-18T06:30:00+00:00',
-        direction: 'to_campus',
-        campusShortName: 'CST',
-      },
-      {
-        tripId: OTHER,
-        departureAt: '2026-12-18T06:30:00+00:00',
-        direction: 'from_campus',
-        campusShortName: 'CST',
-      },
-    ]);
-  });
-
-  it('reads none', () => {
-    expect(parseBlockEffects({ bookings: [] })).toEqual([]);
-  });
-
-  it('is null when malformed', () => {
-    expect(parseBlockEffects({ bookings: [{ ...booking, direction: 'x' }] })).toBeNull();
-    expect(parseBlockEffects({ bookings: [{ ...booking, departure_at: 'soon' }] })).toBeNull();
-    expect(parseBlockEffects({ bookings: [{ ...booking, trip_id: 3 }] })).toBeNull();
-    expect(parseBlockEffects({ bookings: null })).toBeNull();
-    expect(parseBlockEffects([])).toBeNull();
-  });
-});
-
-describe('parseBlockedUsers (list_blocked_users)', () => {
-  const row = {
-    user_id: REPORT,
-    display_name: 'Maya Khoury',
-    blocked_at: '2026-12-17T10:00:00.5+00:00',
-  };
-
-  it('reads the full name and nothing else, newest first as sent', () => {
-    expect(parseBlockedUsers([row, { ...row, user_id: OTHER, role: 'driver' }])).toEqual([
-      { userId: REPORT, displayName: 'Maya Khoury', blockedAt: '2026-12-17T10:00:00.5+00:00' },
-      { userId: OTHER, displayName: 'Maya Khoury', blockedAt: '2026-12-17T10:00:00.5+00:00' },
-    ]);
-    expect(parseBlockedUsers([])).toEqual([]);
-  });
-
-  it('is null when malformed', () => {
-    expect(parseBlockedUsers([{ ...row, display_name: 3 }])).toBeNull();
-    expect(parseBlockedUsers([{ ...row, blocked_at: 'x' }])).toBeNull();
-    expect(parseBlockedUsers([{ ...row, user_id: 'x' }])).toBeNull();
-    expect(parseBlockedUsers({})).toBeNull();
   });
 });

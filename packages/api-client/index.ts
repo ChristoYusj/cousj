@@ -347,11 +347,8 @@ export {
   type OpenContestInput,
   type TripIncidentClient,
 } from './src/trip-incident.ts';
-// B39: the report and block calls (file a report, the caller's reports, block and unblock a member, what a block
-// would end, the blocked list).
+// B39: the report and block calls (file a report, the caller's reports, block and unblock a member).
 export type {
-  BlockEffect,
-  BlockedUser,
   MyReport,
   ReportCategory,
   ReportCreated,
@@ -370,8 +367,6 @@ export {
 export {
   blockUser,
   createReport,
-  getBlockEffects,
-  listBlockedUsers,
   listMyReports,
   unblockUser,
   type BlockUserInput,
