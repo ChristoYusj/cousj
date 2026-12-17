@@ -316,6 +316,24 @@ describe('validateRls and validateRpc', () => {
     expect(validateRpc(badRpc, CODES)).toContain('rpc-matrix.yaml admin_grant_role: no call');
   });
 
+  it('accept a staff persona before MFA and refuse _aal1 on any other persona (B19, 06 §4.5)', () => {
+    const ok = structuredClone(rpc);
+    const grant = ok.rpcs['admin_grant_role'];
+    if (grant === undefined) throw new Error('fixture');
+    grant.deny = { ...grant.deny, MOD_aal1: 'mfa_required' };
+    expect(validateRpc(ok, CODES)).toEqual([]);
+    grant.deny = {
+      'U-DRV_aal1': 'mfa_required',
+      anon_aal1: 'mfa_required',
+      'U-FOO_aal1': 'mfa_required',
+    };
+    expect(validateRpc(ok, CODES)).toEqual([
+      'rpc-matrix.yaml admin_grant_role deny: unknown persona U-DRV_aal1',
+      'rpc-matrix.yaml admin_grant_role deny: unknown persona anon_aal1',
+      'rpc-matrix.yaml admin_grant_role deny: unknown persona U-FOO_aal1',
+    ]);
+  });
+
   it('refuse an RPC row that names no others code, or an empty one (decision 5)', () => {
     const badRpc = structuredClone(rpc);
     const grant = badRpc.rpcs['admin_grant_role'];
