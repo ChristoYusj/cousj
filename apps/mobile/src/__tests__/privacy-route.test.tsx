@@ -1,8 +1,9 @@
 // The privacy routes (05 §3.2 `(account)/privacy/…`; B43, the small privacy page): the real route files resolve
-// `/privacy` to M58 (its list page, `/privacy/what-we-keep`, comes with its own part). An active member reaches them, and so does a
+// `/privacy` to M58 and `/privacy/what-we-keep` to its list. An active member reaches them, and so does a
 // suspended one, whom the gate keeps on M09 and the privacy pages (05 §3.1). lib/supabase is a fake.
 import { renderRouter, screen } from 'expo-router/testing-library';
 import PrivacyCentre from '../app/(account)/privacy/index';
+import WhatWeKeep from '../app/(account)/privacy/what-we-keep';
 import NotFound from '../app/+not-found';
 import RootLayout from '../app/_layout';
 import {
@@ -60,6 +61,7 @@ const ROUTES = {
   index: Home,
   restricted: Restricted,
   '(account)/privacy/index': PrivacyCentre,
+  '(account)/privacy/what-we-keep': WhatWeKeep,
   '+not-found': NotFound,
 };
 
@@ -76,6 +78,15 @@ describe('the privacy routes (05 §3.2, M58)', () => {
       await screen.findByRole('button', { name: 'Contact the data-protection contact' }),
     ).toBeOnTheScreen();
     expect(rendered.getPathname()).toBe('/privacy');
+  });
+
+  it('/privacy/what-we-keep is its list', async () => {
+    const rendered = renderRouter(ROUTES, { initialUrl: '/privacy/what-we-keep' });
+    await Promise.resolve(rendered);
+    expect(
+      await screen.findByRole('header', { name: 'What CoUSJ keeps about you' }),
+    ).toBeOnTheScreen();
+    expect(rendered.getPathname()).toBe('/privacy/what-we-keep');
   });
 
   it('a suspended member may stay on the privacy pages', async () => {
