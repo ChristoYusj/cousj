@@ -44,6 +44,7 @@ const NEVER_ASKED: MapLocationPorts = {
   markAsked: () => Promise.resolve(),
   request: () => Promise.resolve(false),
   check: () => Promise.resolve(false),
+  position: () => Promise.resolve(null),
 };
 const KASLIK = { lat: 33.9822, lng: 35.6178 };
 const ZOUK = { lat: 33.9722, lng: 35.6104 };
@@ -204,6 +205,7 @@ describe('RouteMap', () => {
       markAsked: () => (calls.push('markAsked'), Promise.resolve()),
       request: () => (calls.push('request'), Promise.resolve(true)),
       check: () => (calls.push('check'), Promise.resolve(true)),
+      position: () => Promise.resolve(null),
     };
     await renderWithI18n(
       <RouteMap

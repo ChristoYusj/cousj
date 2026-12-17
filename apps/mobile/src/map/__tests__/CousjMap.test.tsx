@@ -43,6 +43,7 @@ function fakePorts(granted: boolean, asked = false) {
     markAsked: () => (calls.push('markAsked'), Promise.resolve()),
     request: () => (calls.push('request'), Promise.resolve(granted)),
     check: () => (calls.push('check'), Promise.resolve(granted)),
+    position: () => Promise.resolve(null),
   };
   return { ports, calls };
 }
@@ -119,6 +120,7 @@ describe('CousjMap', () => {
       markAsked: () => ((asked = true), calls.push('markAsked'), Promise.resolve()),
       request: () => (calls.push('request'), Promise.resolve(true)),
       check: () => (calls.push('check'), Promise.resolve(true)),
+      position: () => Promise.resolve(null),
     };
     const first = await renderWithI18n(
       <CousjMap center={CENTER} urls={URLS} locationPorts={ports} askLocation />,
