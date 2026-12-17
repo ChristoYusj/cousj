@@ -7,7 +7,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(16);
+select plan(17);
 set local search_path = "$user", public, extensions;
 
 -- Runs one statement as a persona and keeps its effects. Returns the text it gives, or '<SQLSTATE>:<message>' with
@@ -102,6 +102,11 @@ select is((select s.end_reason::text from public.live_sessions as s
     where s.trip_id = 'a2800000-0000-4000-8000-000000000001' and s.ended_at is not null), 'switched_off',
   'the switch-off that follows the start ends the session it can now see');
 select pg_temp.reset($$ update public.app_settings set value = 'true'::jsonb where key = 'features.live_location' $$);
+-- The order is the whole fix: a lock taken after the flag read (or after the insert) leaves the race open, and the
+-- one-session test above cannot see where in the body the lock sits, so the source order is pinned too.
+select ok((select strpos(p.prosrc, 'for share;') between 1 and strpos(p.prosrc, 'private.feature(''live_location'')') - 1
+    from pg_catalog.pg_proc as p where p.oid = 'public.start_live_session(uuid)'::regprocedure),
+  'L3: the FOR SHARE lock comes before the flag is read');
 
 -- 2. The expiry boundary (mutation 15): at exactly expires_at a session is no longer watched or sent on; a second
 -- before, it is. now() is fixed inside the transaction, so the comparison is exact.
