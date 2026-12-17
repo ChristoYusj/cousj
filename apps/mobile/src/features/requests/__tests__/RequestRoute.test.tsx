@@ -3,7 +3,14 @@
 // route leaves (an accept to the trip page, a decline to the Requests tab) and Accept can never be sent a second
 // time from the same screen. A request no longer open shows the closed state. The Supabase client is a fake that
 // answers as postgrest-js and the Edge Function client do; queried by role and name. Fictitious personas only.
-import { cleanup, fireEvent, renderRouter, screen, waitFor } from 'expo-router/testing-library';
+import {
+  act,
+  cleanup,
+  fireEvent,
+  renderRouter,
+  screen,
+  waitFor,
+} from 'expo-router/testing-library';
 import { View } from 'react-native';
 import { TestRootLayout } from '../../../test/TestRootLayout';
 import { RequestRoute } from '../screens/RequestRoute';
@@ -246,8 +253,12 @@ describe('RequestRoute (M29)', () => {
     mockRespond = reads(DETAIL, () => new Promise<Answer>(() => undefined));
     await Promise.resolve(renderRequest());
     const accept = await readyAccept();
-    await fireEvent.press(screen.getByRole('button', { name: 'Decline' }));
-    await fireEvent.press(accept);
+    // Both presses before React renders the first one's busy state.
+    const decline = screen.getByRole('button', { name: 'Decline' });
+    await act(async () => {
+      void fireEvent.press(decline);
+      void fireEvent.press(accept);
+    });
     expect(answered('decline_ride_request')).toHaveLength(1);
     expect(answered('accept_ride_request')).toHaveLength(0);
   });
