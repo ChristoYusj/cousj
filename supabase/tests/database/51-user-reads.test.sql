@@ -6,7 +6,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(82);
+select plan(84);
 set local search_path = "$user", public, extensions;
 
 create function pg_temp.uid(p_code text) returns uuid
@@ -108,6 +108,10 @@ select is(pg_temp.search('MOD', 'name', 'ka') ->> 'detail', '{"field" : "query",
   'the rule is min_length');
 select is(pg_temp.search('MOD', 'name', '  ka  ') ->> 'detail', '{"field" : "query", "rule" : "min_length"}',
   'the length is counted after the trim');
+select is(pg_temp.search('MOD', 'name', 'a' || chr(769) || chr(769)) ->> 'detail', '{"field" : "query", "rule" : "min_length"}',
+  'the minimum counts the searched characters: a letter and two combining accents is one (review round 1)');
+select is(pg_temp.search('MOD', 'name', chr(769) || chr(769) || chr(769)) ->> 'detail', '{"field" : "query", "rule" : "min_length"}',
+  'three combining marks alone are refused too');
 select is(pg_temp.search('MOD', 'name', '') ->> 'message', 'invalid_input', 'no empty query lists everyone');
 select is(pg_temp.search('MOD', 'name', null) ->> 'message', 'invalid_input', 'no null query lists everyone');
 select is(pg_temp.search('MOD', 'name', repeat('a', 101)) ->> 'detail', '{"field" : "query", "rule" : "max_length"}',

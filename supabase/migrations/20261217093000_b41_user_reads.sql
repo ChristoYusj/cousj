@@ -51,7 +51,10 @@ begin
       errcode = 'PT400', message = 'invalid_input',
       detail = json_build_object('field', 'mode', 'rule', 'enum')::text, hint = 'errors.invalid_input';
   end if;
-  if p_mode = 'name' and char_length(v_query) < 3 then
+  -- The minimum counts the characters that are searched: unaccent drops a combining mark, so 'a' plus two
+  -- accents is 3 characters typed and 1 searched (review round 1).
+  v_key := lower(extensions.unaccent('extensions.unaccent'::regdictionary, v_query));
+  if p_mode = 'name' and char_length(btrim(v_key)) < 3 then
     raise exception using
       errcode = 'PT400', message = 'invalid_input',
       detail = json_build_object('field', 'query', 'rule', 'min_length')::text, hint = 'errors.invalid_input';
@@ -77,7 +80,6 @@ begin
       order by l.user_id limit 20
     ) as x;
   else
-    v_key := lower(extensions.unaccent('extensions.unaccent'::regdictionary, v_query));
     -- AC-16: a substring, never a pattern: the LIKE metacharacters of the fragment are escaped.
     select coalesce(array_agg(x.id order by x.sim desc, x.id), '{}') into v_ids
     from (
