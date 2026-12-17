@@ -1,7 +1,7 @@
 // B31's request reads (03 §4.5; 02 §7.1; 05 M13, M29): list_ride_requests(box) and get_ride_request(id), as
 // 20261128220000_b31_request_reads.sql builds them. The parsed values keep only the keys the screens use (no role,
-// faculty, e-mail, passenger or driver id, price). Another member is the full name and `verified`, or null when
-// the server hides them. A malformed answer, or one that breaks the table's own checks, is null.
+// faculty, e-mail or price). Another member is their id, full name and `verified`, or null when the server hides
+// them. A malformed answer, or one that breaks the table's own checks, is null.
 import { z } from 'zod';
 import { TRIP_DIRECTIONS, type LatLng, type TripDirection } from './search.ts';
 import { TRIP_STATUSES, type TripStatus } from './trip.ts';

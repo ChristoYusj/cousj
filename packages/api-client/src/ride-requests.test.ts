@@ -276,6 +276,7 @@ describe('listRideRequests', () => {
     ['to_answer', [{ ...listRow, kind: 'invite' }]],
     ['sent', [listRow]],
     ['sent', [{ ...SENT, kind: 'invite' }]],
+    ['sent', [{ ...HISTORY, role: 'passenger' }]],
     ['history', [SENT]],
   ] as const)('refuses a row that is not of the %s box', async (box, rows) => {
     const { client } = rpcClient(ok(rows));
