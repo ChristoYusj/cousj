@@ -455,6 +455,19 @@ describe('decide: every guard on the commented head commit', () => {
           withCritique(`Critique: Haiku (Sonnet checked), clean, on head ${SHA}`, 'Author: Opus'),
         ),
       ).toEqual([critiqueMissing('opus')]);
+      // One Author line naming Haiku with another model is two writers: no critique by the rebuilder.
+      expect(
+        decide(
+          SHA,
+          withCritique(
+            `Critique: Opus, clean, on head ${SHA}`,
+            'Author: Haiku draft, rebuilt by Opus',
+          ),
+        ),
+      ).toEqual([
+        'the Author lines name more than one writer (haiku, opus): name the one model that wrote the change',
+        critiqueMissing(undefined),
+      ]);
       // A Haiku author line next to another writer's is two writers.
       expect(
         decide(

@@ -127,6 +127,17 @@ const labelled = (line: string, label: string): string | undefined =>
 const modelOf = (text: string): string | undefined =>
   /\b(opus|sonnet|haiku)\b/i.exec(text)?.[1]?.toLowerCase();
 
+/**
+ * The writers an Author line names: its first model, as before, but an Author line that names Haiku together with
+ * another model counts both (two writers, refused): "Author: Haiku draft, rebuilt by Opus" must not pass an Opus
+ * critique of Opus's own commits.
+ */
+const writersOf = (text: string): string[] => {
+  const named = [...text.toLowerCase().matchAll(/\b(opus|sonnet|haiku)\b/g)].map((m) => m[1]);
+  const first = modelOf(text);
+  return first === undefined ? [] : named.includes('haiku') ? [...new Set(named)] : [first];
+};
+
 /** The models whose critique counts: Haiku writes mechanical work but never critiques anything. */
 const CRITICS: readonly string[] = ['opus', 'sonnet'];
 
@@ -136,8 +147,7 @@ function critiqueReasons(sha: string, facts: Facts): string[] {
   const authors = new Set(
     ownerLines(facts)
       .map((line) => labelled(line, 'Author'))
-      .map((rest) => (rest === undefined ? undefined : modelOf(rest)))
-      .filter((model): model is string => model !== undefined),
+      .flatMap((rest) => (rest === undefined ? [] : writersOf(rest))),
   );
   const author = authors.size === 1 ? [...authors][0] : undefined;
   if (authors.size === 0) {
