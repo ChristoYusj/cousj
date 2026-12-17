@@ -84,6 +84,8 @@ export interface CousjMapProps {
   ref?: Ref<CousjMapHandle>;
   /** Asks for the member's position on the first open (the pin picker only, 05 §10.1); off by default. */
   askLocation?: boolean;
+  /** Called once when the OS location grant was just given (the pin picker records its consent then). */
+  onLocationGranted?: () => void;
   /** The credit's distance from the bottom, so a screen keeps it 8 dp above its sheet (07 §5.3). */
   attributionBottom?: number;
   children?: ReactNode;
@@ -111,6 +113,7 @@ export function CousjMap({
   onMoveEnd,
   ref,
   askLocation = false,
+  onLocationGranted,
   attributionBottom,
   children,
   locationPorts = platformLocationPorts,
@@ -130,6 +133,10 @@ export function CousjMap({
   const [access, setAccess] = useState<MapLocationAccess | null>(null);
   // The explainer's answer, while it is on screen
   const [explainer, setExplainer] = useState<((go: boolean) => void) | null>(null);
+  const grantedRef = useRef(onLocationGranted);
+  useEffect(() => {
+    grantedRef.current = onLocationGranted;
+  });
 
   // The one explainer card: every ask that needs it waits on the same answer (a second card would orphan the
   // first ask), and leaving the map answers it "Not now" so no ask waits for ever.
@@ -167,6 +174,7 @@ export function CousjMap({
             center: [outcome.point.lng, outcome.point.lat],
             duration: CAMERA_MS,
           });
+          if (outcome.fresh) grantedRef.current?.();
         }
         return outcome;
       },
@@ -178,7 +186,7 @@ export function CousjMap({
     if (mapStyle === null || !askLocation) return;
     let live = true;
     const explain = () => (live ? showExplainer() : Promise.resolve(false));
-    void locationOnMapOpen(locationPorts, explain).then((answer) => {
+    void locationOnMapOpen(locationPorts, explain, () => grantedRef.current?.()).then((answer) => {
       if (live) setAccess(answer);
     });
     return () => {
