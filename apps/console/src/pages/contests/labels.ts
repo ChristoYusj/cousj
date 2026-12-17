@@ -3,7 +3,7 @@
 // group's generic label and never as the raw value.
 import type { TFunction } from 'i18next';
 
-export type ContestGroup = 'subject' | 'status' | 'decision';
+export type ContestGroup = 'subject' | 'status' | 'decision' | 'event' | 'source' | 'reason';
 
 export function contestLabel(t: TFunction, group: ContestGroup, value: string): string {
   return t(`console.contests.${group}.${value}`, {

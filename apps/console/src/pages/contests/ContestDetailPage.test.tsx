@@ -3,7 +3,7 @@
 // related contests and, once decided, the decision. Read only here; the Decide panel is the next part. The evidence
 // shows its three buckets and never a coordinate (02 DM-10, 06 §2). Queried by role and name (09 §4.10).
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { I18nextProvider } from 'react-i18next';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -88,13 +88,16 @@ function detail(extra: Record<string, unknown> = {}) {
 
 type Answer = { data: unknown; error: unknown; status: number };
 
-function setup(answer: Answer, path = `/contests/${ID}`) {
+function setup(
+  answer: Answer | ((args: Record<string, unknown>) => Answer),
+  path = `/contests/${ID}`,
+) {
   const calls: Record<string, unknown>[] = [];
   const client = {
     rpc: (name: string, args: Record<string, unknown>) => ({
       abortSignal: () => {
         calls.push({ name, ...args });
-        return Promise.resolve(answer);
+        return Promise.resolve(typeof answer === 'function' ? answer(args) : answer);
       },
     }),
   } as unknown as ConsoleClient;
@@ -190,7 +193,13 @@ describe('ContestDetailPage', () => {
     expect(related.getAttribute('href')).toBe('/contests/00000000-0000-4000-8000-0000000000d2');
     expect(
       screen.getByText(
-        t('console.contests.history', { opened: 2, received: 1, decidedFor: 1, decidedAgainst: 0 }),
+        t('console.contests.history', {
+          who: t('console.contests.column.contester'),
+          opened: 2,
+          received: 1,
+          decidedFor: 1,
+          decidedAgainst: 0,
+        }),
       ),
     ).toBeTruthy();
   });
@@ -227,5 +236,53 @@ describe('ContestDetailPage', () => {
     const { calls } = setup(ok(detail()), '/contests/not-an-id');
     expect((await screen.findByRole('alert')).textContent).toBe(t('errors.not_found'));
     expect(calls).toEqual([]);
+  });
+
+  it('writes a dash for an evidence bucket that was not measured, and hides the related list when empty', async () => {
+    setup(
+      ok(
+        detail({
+          related: [],
+          timeline: [
+            { kind: 'at_pickup', source: 'driver', at: AT, evidence: { dist_bucket: '<=150m' } },
+            {
+              kind: 'arrived',
+              source: 'driver',
+              at: AT,
+              evidence: { acc_bucket: 'low', dwell_s: 9 },
+            },
+          ],
+        }),
+      ),
+    );
+    expect(
+      await screen.findByText(
+        t('console.contests.evidence', { distance: '<=150m', accuracy: '-', dwell: '-' }),
+      ),
+    ).toBeTruthy();
+    expect(
+      screen.getByText(
+        t('console.contests.evidence', { distance: '-', accuracy: 'low', dwell: 9 }),
+      ),
+    ).toBeTruthy();
+    expect(screen.queryByText(t('console.contests.related'))).toBeNull();
+  });
+
+  it('reads the other contest when a related link is followed, never the cached first one', async () => {
+    const other = '00000000-0000-4000-8000-0000000000d2';
+    setup((args) =>
+      args['p_dispute_id'] === other
+        ? ok(detail({ id: other, subject: 'conflicting_no_show', related: [] }))
+        : ok(detail()),
+    );
+    fireEvent.click(
+      await screen.findByRole('link', { name: t('console.contests.subject.conflicting_no_show') }),
+    );
+    expect(
+      await screen.findByRole('heading', {
+        level: 1,
+        name: t('console.contests.subject.conflicting_no_show'),
+      }),
+    ).toBeTruthy();
   });
 });
