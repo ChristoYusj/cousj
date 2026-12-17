@@ -142,13 +142,14 @@ const CRITICS: readonly string[] = ['opus', 'sonnet'];
 /** The record guards of every pull request: the Author line, and the other model's clean critique of the head. */
 function critiqueReasons(sha: string, facts: Facts): string[] {
   const reasons: string[] = [];
-  const authors = new Set(
-    ownerLines(facts)
-      .map((line) => labelled(line, 'Author'))
-      .flatMap((rest) => (rest === undefined ? [] : writersOf(rest))),
-  );
-  // A Haiku author line next to another writer stays refused: the student's call to loosen it (17 Dec 2026).
-  const haikuMixed = authors.has('haiku') && authors.size > 1;
+  const authorLines = ownerLines(facts)
+    .map((line) => labelled(line, 'Author'))
+    .map((rest) => (rest === undefined ? [] : writersOf(rest)))
+    .filter((writers) => writers.length > 0);
+  const authors = new Set(authorLines.flat());
+  // Refused as before (only the student may loosen it): a Haiku author with another model, and separate Author lines
+  // that name different models. Several models count as a rebuild only inside ONE Author line, never Haiku with another.
+  const haikuMixed = authors.size > 1 && (authors.has('haiku') || authorLines.length > 1);
   if (authors.size === 0) {
     reasons.push(
       'no Author line names the model that wrote the change: add an owner comment line "Author: Opus", "Author: Sonnet" or "Author: Haiku"',

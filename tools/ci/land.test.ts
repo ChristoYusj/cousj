@@ -412,20 +412,30 @@ describe('decide: every guard on the commented head commit', () => {
         ).toEqual([]);
       });
 
-      it('reads every owner Author line: two lines naming two writers are two writers', () => {
-        const base = {
-          ...facts(),
-          pr: { ...facts().pr, body: 'Author: Opus' },
-        };
-        expect(
-          decide(SHA, { ...base, comments: [owner('Author: Sonnet'), owner(SONNET_CLEAN)] }),
-        ).toEqual([writerUncovered('Sonnet')]);
-        expect(
-          decide(SHA, {
-            ...base,
-            comments: [owner('Author: Sonnet'), owner(SONNET_CLEAN), owner(OPUS_CLEAN)],
-          }),
-        ).toEqual([]);
+      it('keeps refusing separate Author lines that name different models', () => {
+        const base = { ...facts(), pr: { ...facts().pr, body: 'Author: Opus' } };
+        const sep = (...lines: string[]): ReturnType<typeof decide> =>
+          decide(SHA, { ...base, comments: lines.map(owner) });
+        const refused = [
+          'the Author lines name more than one writer (opus, sonnet): name the one model that wrote the change',
+          critiqueMissing(undefined),
+        ];
+        expect(sep('Author: Sonnet', SONNET_CLEAN)).toEqual(refused);
+        // Both critiques clean changes nothing: the old refusal holds (loosening it is the student's call).
+        expect(sep('Author: Sonnet', SONNET_CLEAN, OPUS_CLEAN)).toEqual(refused);
+        // A one-model line repeated is still one writer.
+        expect(sep('Author: Opus', SONNET_CLEAN)).toEqual([]);
+      });
+
+      it('counts every model of the line the PRs wrote before, as writers', () => {
+        // These forms used to land on one critique; they now name two writers.
+        for (const body of [
+          'Author: Opus 5.5. Reviewers and critic: Sonnet.',
+          '**Author:** opus (code, lane L3); landed by a Sonnet landing thread',
+        ]) {
+          expect(decide(SHA, two(body, SONNET_CLEAN))).toEqual([writerUncovered('Sonnet')]);
+          expect(decide(SHA, two(body, SONNET_CLEAN, OPUS_CLEAN))).toEqual([]);
+        }
       });
 
       it('refuses a critique on an older head', () => {
