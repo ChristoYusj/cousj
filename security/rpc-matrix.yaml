@@ -58,6 +58,20 @@ rpcs:
       reason_outside_10_to_500: reason_required
       role_not_held: invalid_state
     audit: role.revoke
+  # B41 part 2 (06 §9.6, §10): the Staff page's list, drafted by Claude from 06 §10's row (admin, no parameters, no
+  # audit). A read: no step-up. The behaviour: supabase/tests/database/51-console-staff-list.test.sql.
+  admin_list_staff: # 06 §9.6: every member who holds a staff role, with who granted it and when
+    call: 'public.admin_list_staff()'
+    allow: [ADM]
+    deny:
+      anon: '42501'
+      U-UNR: forbidden
+      U-NEW: forbidden
+      U-SUS: forbidden
+      MOD: forbidden # staff.list is for admins only (06 §10)
+      ADM_aal1: mfa_required # private.require_staff checks MFA (06 §4.5, §5.2)
+      svc: '42501' # 03 §1.1: service_role calls svc.* only
+    others: forbidden
   # B19 (06 §4.2, §4.5, §5.2, §10; 08 §23 P1.3): the console's sign-in pair, drafted by Claude from 06 §10's
   # rows (cells that follow the design are Claude's, the hand-over of Tue 15 Dec 2026).
   admin_whoami: # 06 §4.2 step 4: who the caller is, so the console can route; before MFA, about no one else
