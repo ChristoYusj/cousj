@@ -10,7 +10,7 @@ select matches(tests.call_as('anon', $$select public.get_person_card('5b000000-0
 select is(tests.call_as('U-DRV', $$select public.get_person_card('5b000000-0000-4000-8000-000000000001'::uuid)$$), 'ok', 'U-DRV may call get_person_card');
 select is(tests.call_as('U-ACC', $$select public.get_person_card('5b000000-0000-4000-8000-000000000001'::uuid)$$), 'ok', 'U-ACC may call get_person_card');
 select is(tests.call_as('U-REQ', $$select public.get_person_card('5b000000-0000-4000-8000-000000000001'::uuid)$$), 'ok', 'U-REQ may call get_person_card');
-select is(tests.call_as('U-INV', $$select public.get_person_card('5b000000-0000-4000-8000-000000000001'::uuid)$$), 'ok', 'U-INV may call get_person_card');
+select matches(tests.call_as('U-INV', $$select public.get_person_card('5b000000-0000-4000-8000-000000000001'::uuid)$$), '^PT[0-9]{3}:not_found$', 'U-INV is refused get_person_card with not_found (others)');
 select matches(tests.call_as('U-PIN', $$select public.get_person_card('5b000000-0000-4000-8000-000000000001'::uuid)$$), '^PT[0-9]{3}:not_found$', 'U-PIN is refused get_person_card with not_found (others)');
 select matches(tests.call_as('U-UNR', $$select public.get_person_card('5b000000-0000-4000-8000-000000000001'::uuid)$$), '^PT[0-9]{3}:not_found$', 'U-UNR is refused get_person_card with not_found (others)');
 select matches(tests.call_as('U-BLK', $$select public.get_person_card('5b000000-0000-4000-8000-000000000001'::uuid)$$), '^PT[0-9]{3}:not_found$', 'U-BLK is refused get_person_card with not_found (others)');

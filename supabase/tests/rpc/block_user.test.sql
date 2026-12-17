@@ -10,7 +10,7 @@ select matches(tests.call_as('anon', $$select public.block_user('5b000000-0000-4
 select matches(tests.call_as('U-DRV', $$select public.block_user('5b000000-0000-4000-8000-000000000001', null)$$), '^PT[0-9]{3}:invalid_input$', 'U-DRV is refused block_user with invalid_input');
 select is(tests.call_as('U-ACC', $$select public.block_user('5b000000-0000-4000-8000-000000000001', null)$$), 'ok', 'U-ACC may call block_user');
 select is(tests.call_as('U-REQ', $$select public.block_user('5b000000-0000-4000-8000-000000000001', null)$$), 'ok', 'U-REQ may call block_user');
-select is(tests.call_as('U-INV', $$select public.block_user('5b000000-0000-4000-8000-000000000001', null)$$), 'ok', 'U-INV may call block_user');
+select matches(tests.call_as('U-INV', $$select public.block_user('5b000000-0000-4000-8000-000000000001', null)$$), '^PT[0-9]{3}:not_found$', 'U-INV is refused block_user with not_found (others)');
 select matches(tests.call_as('U-PIN', $$select public.block_user('5b000000-0000-4000-8000-000000000001', null)$$), '^PT[0-9]{3}:not_found$', 'U-PIN is refused block_user with not_found (others)');
 select matches(tests.call_as('U-UNR', $$select public.block_user('5b000000-0000-4000-8000-000000000001', null)$$), '^PT[0-9]{3}:not_found$', 'U-UNR is refused block_user with not_found (others)');
 select is(tests.call_as('U-BLK', $$select public.block_user('5b000000-0000-4000-8000-000000000001', null)$$), 'ok', 'U-BLK may call block_user');

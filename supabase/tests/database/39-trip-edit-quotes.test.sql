@@ -202,7 +202,7 @@ select is((select r -> 'probe' -> 'change' -> 'keys' from moved), '["departure_a
   'and nothing else');
 select is((select r -> 'probe' -> 'free' from moved), 'true'::jsonb, 'the live seat cancels free until the new departure');
 select is((select r -> 'probe' -> 'expiry' from moved), 'true'::jsonb, 'the pending request''s expiry follows (DL-11)');
-select is((select r -> 'probe' -> 'told' from moved), '3'::jsonb, 'the passenger, the requester and the invitee (IV1) are told');
+select is((select r -> 'probe' -> 'told' from moved), '2'::jsonb, 'the passenger and the requester are told');
 
 -- 5. The pin, 300 m away with a new label; the latest arrival 10 minutes later.
 create temp table pinned as
