@@ -1,0 +1,184 @@
+// The driver's trip day, as the screen reads it (05 M36, S0-113: the peek is the next stop only; « I'm here » from
+// pickup − 15 min, « Absent » from the pickup + 5 min; Start trip with a live seat; Arrived from the departure).
+// Pure: the clock is the caller's `now`; the instants come from the server's seats, never computed here.
+import type { DriverTrip, TripStop } from '@cousj/api-client';
+
+type DriverTripSeat = DriverTrip['seats'][number];
+import { driverDay } from '../trip-day-driver';
+
+const T = (hhmm: string) => `2026-12-18T${hhmm}:00+02:00`;
+const at = (hhmm: string) => new Date(T(hhmm));
+
+function stop(
+  seq: number,
+  kind: TripStop['kind'],
+  label: string,
+  eta: string,
+  over = {},
+): TripStop {
+  return {
+    seq,
+    kind,
+    label,
+    point: { lat: 33.9 + seq / 100, lng: 35.5 },
+    etaAt: T(eta),
+    promisedAt: null,
+    status: 'pending',
+    ...over,
+  };
+}
+
+function seat(pickupSeq: number, over: Partial<DriverTripSeat> = {}): DriverTripSeat {
+  return {
+    bookingId: `00000000-0000-4000-8000-00000000000${String(pickupSeq)}`,
+    status: 'confirmed',
+    pickupSeq,
+    atPickupAt: null,
+    boardedAt: null,
+    hereOpensAt: T('07:30'),
+    absentOpensAt: T('07:50'),
+    ...over,
+  };
+}
+
+function trip(over: Partial<DriverTrip> = {}): DriverTrip {
+  return {
+    relation: 'driver',
+    id: '6f1c2d3e-4b5a-4c6d-8e7f-9a0b1c2d3e4f',
+    status: 'boarding',
+    isFull: false,
+    direction: 'to_campus',
+    campus: { id: '0b5a3c1e-7d2f-4e8a-9c6b-1f2e3d4c5b6a', code: 'CST', shortName: 'CST' },
+    departureAt: T('07:25'),
+    latestArrivalAt: T('08:30'),
+    plannedArrivalAt: T('08:20'),
+    seatsTotal: 3,
+    seatsLeft: 1,
+    editSeq: 1,
+    routeVersion: 1,
+    routeStatus: 'ready',
+    notes: null,
+    route: null,
+    driver: { id: 'd', firstName: 'Rami', lastName: 'K', verified: true },
+    stops: [
+      stop(0, 'origin', 'Home', '07:25'),
+      stop(1, 'pickup', 'Jdeideh bridge', '07:40'),
+      stop(2, 'pickup', 'Antelias church', '07:55'),
+      stop(3, 'destination', 'CST', '08:20'),
+    ],
+    pendingRequestsCount: 0,
+    boardingAt: null,
+    startedAt: null,
+    arrivedAt: null,
+    seats: [seat(1), seat(2, { hereOpensAt: T('07:40'), absentOpensAt: T('08:00') })],
+    ...over,
+  };
+}
+
+describe('driverDay: the stops', () => {
+  it('the next stop is the first pickup still pending, numbered among the pickups', () => {
+    const day = driverDay(trip({ status: 'in_progress' }), at('07:35'));
+    expect(day.next?.stop).toMatchObject({
+      seq: 1,
+      n: 1,
+      label: 'Jdeideh bridge',
+      at: at('07:40'),
+    });
+    expect(day.later.map((s) => [s.n, s.label])).toEqual([[2, 'Antelias church']]);
+    expect(day.campus).toMatchObject({ label: 'CST', at: at('08:20') });
+  });
+
+  it('a stop already done is passed over', () => {
+    const stops = trip().stops.map((s) => (s.seq === 1 ? { ...s, status: 'done' as const } : s));
+    const day = driverDay(trip({ stops, status: 'in_progress' }), at('07:35'));
+    expect(day.next?.stop.n).toBe(2);
+    expect(day.later).toEqual([]);
+  });
+
+  it('no pending stop leaves no next stop', () => {
+    const stops = trip().stops.map((s) => ({ ...s, status: 'done' as const }));
+    expect(driverDay(trip({ stops }), at('07:35')).next).toBeNull();
+  });
+
+  it('a trip from the campus has the campus first, never among the stops', () => {
+    const from = trip({
+      direction: 'from_campus',
+      latestArrivalAt: null,
+      stops: [
+        stop(0, 'origin', 'CST', '17:30'),
+        stop(1, 'dropoff', 'Dbayeh', '17:50'),
+        stop(2, 'destination', 'Home', '18:10'),
+      ],
+      seats: [],
+    });
+    const day = driverDay(from, at('17:00'));
+    expect(day.next?.stop.label).toBe('Dbayeh');
+    expect(day.later).toEqual([]);
+    expect(day.campus).toMatchObject({ label: 'CST' });
+  });
+});
+
+describe('driverDay: the two buttons of the next stop', () => {
+  it("« I'm here » opens at the server's instant, « Absent » at its own", () => {
+    const early = driverDay(trip(), at('07:29')).next;
+    expect(early?.here).toBe('waiting');
+    expect(early?.absent).toBe('waiting');
+    expect(early?.absentOpensAt).toEqual(at('07:50'));
+    const open = driverDay(trip(), at('07:30')).next;
+    expect(open?.here).toBe('ready');
+    expect(open?.absent).toBe('waiting');
+    expect(driverDay(trip(), at('07:50')).next?.absent).toBe('ready');
+  });
+
+  it("« I'm here » done once signalled; both off for a seat that is no longer waiting", () => {
+    const signalled = trip({ seats: [seat(1, { atPickupAt: T('07:31') }), seat(2)] });
+    expect(driverDay(signalled, at('07:35')).next?.here).toBe('done');
+    const gone = trip({ seats: [seat(1, { status: 'no_show' }), seat(2)] });
+    const next = driverDay(gone, at('07:55')).next;
+    expect(next?.here).toBe('none');
+    expect(next?.absent).toBe('none');
+    expect(next?.bookingId).toBeNull();
+  });
+
+  it('neither opens before the trip is boarding or running', () => {
+    const next = driverDay(trip({ status: 'scheduled' }), at('08:00')).next;
+    expect(next?.here).toBe('waiting');
+    expect(next?.absent).toBe('waiting');
+  });
+
+  it('a stop to drop off has no button', () => {
+    const from = trip({
+      direction: 'from_campus',
+      latestArrivalAt: null,
+      stops: [stop(0, 'origin', 'CST', '17:30'), stop(1, 'dropoff', 'Dbayeh', '17:50')],
+      seats: [seat(1)],
+    });
+    const next = driverDay(from, at('17:40')).next;
+    expect(next?.here).toBe('none');
+    expect(next?.absent).toBe('none');
+  });
+});
+
+describe('driverDay: the bar', () => {
+  it('Start trip while the trip has not started and a seat is live', () => {
+    expect(driverDay(trip(), at('07:00')).bar).toBe('start');
+    expect(driverDay(trip({ status: 'scheduled' }), at('07:00')).bar).toBe('start');
+  });
+
+  it('no live seat: Start trip cannot be tapped yet', () => {
+    expect(driverDay(trip({ seats: [] }), at('07:00')).bar).toBe('start_blocked');
+  });
+
+  it('Navigate once started, with Arrived from the departure time', () => {
+    const running = trip({ status: 'in_progress', startedAt: T('07:25') });
+    expect(driverDay(running, at('07:20')).bar).toBe('navigate');
+    expect(driverDay(running, at('07:20')).arrived).toBe(false);
+    expect(driverDay(running, at('07:25')).arrived).toBe(true);
+  });
+
+  it('nothing to do on a trip that is over', () => {
+    for (const status of ['arrived', 'completed', 'cancelled'] as const) {
+      expect(driverDay(trip({ status }), at('09:00')).bar).toBe('over');
+    }
+  });
+});
