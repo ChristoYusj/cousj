@@ -3,7 +3,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(497);
+select plan(503);
 
 select ok(not has_function_privilege('anon', 'private.is_active_member(uuid)', 'execute'), 'anon may not execute private.is_active_member(uuid)');
 select ok(not has_function_privilege('authenticated', 'private.is_active_member(uuid)', 'execute'), 'authenticated may not execute private.is_active_member(uuid)');
@@ -266,6 +266,12 @@ select ok(not has_function_privilege('service_role', 'private.materialise_series
 select ok(not has_function_privilege('anon', 'private.job_materialise_series(timestamp with time zone)', 'execute'), 'anon may not execute private.job_materialise_series(timestamp with time zone)');
 select ok(not has_function_privilege('authenticated', 'private.job_materialise_series(timestamp with time zone)', 'execute'), 'authenticated may not execute private.job_materialise_series(timestamp with time zone)');
 select ok(not has_function_privilege('service_role', 'private.job_materialise_series(timestamp with time zone)', 'execute'), 'service_role may not execute private.job_materialise_series(timestamp with time zone)');
+select ok(not has_function_privilege('anon', 'private.repeat_date(jsonb, text)', 'execute'), 'anon may not execute private.repeat_date(jsonb, text)');
+select ok(not has_function_privilege('authenticated', 'private.repeat_date(jsonb, text)', 'execute'), 'authenticated may not execute private.repeat_date(jsonb, text)');
+select ok(not has_function_privilege('service_role', 'private.repeat_date(jsonb, text)', 'execute'), 'service_role may not execute private.repeat_date(jsonb, text)');
+select ok(not has_function_privilege('anon', 'private.check_repeat(jsonb, boolean, integer, timestamp with time zone)', 'execute'), 'anon may not execute private.check_repeat(jsonb, boolean, integer, timestamp with time zone)');
+select ok(not has_function_privilege('authenticated', 'private.check_repeat(jsonb, boolean, integer, timestamp with time zone)', 'execute'), 'authenticated may not execute private.check_repeat(jsonb, boolean, integer, timestamp with time zone)');
+select ok(not has_function_privilege('service_role', 'private.check_repeat(jsonb, boolean, integer, timestamp with time zone)', 'execute'), 'service_role may not execute private.check_repeat(jsonb, boolean, integer, timestamp with time zone)');
 select ok(not has_function_privilege('anon', 'private.job_core_invariants(timestamp with time zone)', 'execute'), 'anon may not execute private.job_core_invariants(timestamp with time zone)');
 select ok(not has_function_privilege('authenticated', 'private.job_core_invariants(timestamp with time zone)', 'execute'), 'authenticated may not execute private.job_core_invariants(timestamp with time zone)');
 select ok(not has_function_privilege('service_role', 'private.job_core_invariants(timestamp with time zone)', 'execute'), 'service_role may not execute private.job_core_invariants(timestamp with time zone)');
