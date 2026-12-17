@@ -3,7 +3,7 @@
 -- is the drift test); its account id is its Keycloak `sub`. A generated test file (security/rls-gen.ts) sets
 -- cousj_fixtures and includes this file inside its own transaction, so everything here rolls back with it.
 -- The rows exist for the tables of B03, B09, B11a, B11b, B13a, B28, B31, B33, B35 and B39; each later step adds its fixture rows of 02 §12.1
--- (V1, C1 …) with its tables. U-BAN's banned_subjects row arrives with that table (B40).
+-- (V1, C1 …) with its tables. MA1, MA2 and U-BAN's banned_subjects row came with those tables (B40 part 1a).
 --
 -- pg_prove runs every .sql file under supabase/tests, this one too: run on its own, it loads nothing and
 -- checks that no fixture persists.
@@ -306,6 +306,22 @@ select 'a3900000-0000-4000-8000-000000000001', a.user_id, 'member', d.user_id, '
 from tests.personas as a, tests.personas as d, tests.personas as m
 where a.code = 'U-ACC' and d.code = 'U-DRV' and m.code = 'MOD';
 
+-- B40 part 1a (02 §12.1, §6.7.3, §6.1.11): MA1, MOD's 7-day suspension of U-SUS (the persona is suspended for 7 days
+-- above; the action starts now and ends 7 days later, as suspended_until says), and MA2, ADM's ban of U-BAN with its banned_subjects row
+-- (a keyed hash in production; here the sha256 of a fictitious label). Written as the owner; fictitious text only.
+insert into public.moderation_actions (id, target_user_id, moderator_id, action, suspend_days, starts_at, ends_at, reason,
+  user_message)
+select 'a4000000-0000-4000-8000-000000000001', t.user_id, m.user_id, 'suspend', 7, now(),
+  now() + interval '7 days', 'Repeated rude messages to a co-passenger.',
+  'Your account is paused for 7 days after rude messages.'
+from tests.personas as t, tests.personas as m where t.code = 'U-SUS' and m.code = 'MOD';
+insert into public.moderation_actions (id, target_user_id, moderator_id, action, starts_at, reason, user_message)
+select 'a4000000-0000-4000-8000-000000000002', t.user_id, m.user_id, 'ban', now() - interval '30 days',
+  'Fictitious persona banned after a confirmed safety report.', 'Your account was closed after a safety report.'
+from tests.personas as t, tests.personas as m where t.code = 'U-BAN' and m.code = 'ADM';
+insert into private.banned_subjects (subject_hash, action_id)
+values (pg_catalog.sha256('fixture:omar.zein'::bytea), 'a4000000-0000-4000-8000-000000000002');
+
 -- B29 part 1a (02 §12.1): U-DRV's series S1, to CST every weekday at 07:30, at CST by 07:55, 3 seats, from the
 -- Kaslik corner with Q0's base route (20.3 km, 22 min), started on Mon 30 Nov 2026 (a fixed date, so the job's
 -- tests at 2027 instants never expire). U-ACC's standing booking SB1 comes with series_bookings (B37).
@@ -384,6 +400,12 @@ select repeat('e', 64),
   extensions.st_makeline(extensions.st_geomfromtext('POINT(35.6267 33.9817)', 4326), c.location::extensions.geometry)::extensions.geography,
   20300, 1320, '[{"distance_m": 20300, "duration_s": 1320}]', 'osrm'
 from public.campuses as c where c.code = 'CST';
+
+-- B38a part 1 (02 §6.10.1): LS1, T1's live session, active for two hours, as start_live_session would write it
+-- (metadata only; no position exists anywhere). The tests that start a session end this one first.
+insert into public.live_sessions (id, trip_id, driver_id, consent_version, started_at, expires_at)
+select 'a3a00000-0000-4000-8000-000000000001', t.id, t.driver_id, 'live_location@v2', now(), now() + interval '2 hours'
+from public.trips as t where t.id = 'a2800000-0000-4000-8000-000000000001';
 
 -- The canary (08 §7.5): the harness's own table, with RLS on and no policy and no grant, as the matrix
 -- says. In the canary run the test-only supabase/canary/canary-wrong-policy.sql has created it first, with

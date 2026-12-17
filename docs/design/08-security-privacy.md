@@ -586,7 +586,7 @@ Where provisioning should live (C3 in the hook, or a trigger on `auth.identities
 | `push_tokens` | public | none (write-only via `register_push_token` / `unregister_push_token`) | the dispatcher | tokens are credentials: never readable by clients |
 | `blocks` | public | the blocker only | — | the blocked member never sees it |
 | `reports` | public | reporter (own reports, status only) | moderators via console RPCs | the reported member never sees the reporter |
-| `moderation_actions` | public | the subject (actions against them, reason, end date) | moderators/admins | the ban hash lives in `private.banned_subjects.subject_hash` (02), never exposed; no action touches the subject's Verified mark (S0-38), so other members never learn of an action from it |
+| `moderation_actions` | public | the subject (actions against them and the end date, never the internal reason or the moderator: 02 §6.7.3, 06 R-3) | moderators/admins | the ban hash lives in `private.banned_subjects.subject_hash` (02), never exposed; no action touches the subject's Verified mark (S0-38), so other members never learn of an action from it |
 | `consents` | public | self | admins (proof, audited) | append-only |
 | `ratings` | public | the rater (what they gave); the ratee only **revealed** ratings | `get_rating_summary(user_id)` = average after ≥ 3 revealed ratings, tag counts | double-blind (§13.5) |
 | `reliability_events` | public | the subject | `get_reliability_counts(user_id)` = counts only, shown on ride cards | raw events never shown to others; no mark, not even a `confirmed` no-show, removes the subject's Verified mark (S0-38) |

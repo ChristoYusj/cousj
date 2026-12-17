@@ -226,7 +226,7 @@ steps:
     notes: "the own profile, faculties and the person card database merged (#128); the legal texts' Markdown reader (lib/markdown-lite.ts) built ahead of M66 (#161); the own profile's typed calls (getMyProfile, updateMyProfile) (#169) and data hooks (#175); the person card and faculty list typed reads (getPersonCard, listFaculties) (#177) and hooks (#178); open: the screens M15, M35, M44, M64, M66, M66b, M67, their RPC calls and routes"
   B27:
     status: in-progress
-    notes: 'part built: the location guard, a lint rule that refuses requestBackgroundPermissionsAsync, useBackgroundPermissions and startGeofencingAsync in every app TypeScript file (08 L-2); the database reads list_places and get_my_recent_pins; the map sheet AppBottomSheet and the CousjMap camera handle; the pin picker M17 to come'
+    notes: "part built: the location guard, a lint rule that refuses requestBackgroundPermissionsAsync, useBackgroundPermissions and startGeofencingAsync in every app TypeScript file (08 L-2); the database reads list_places and get_my_recent_pins; the map sheet AppBottomSheet and the CousjMap camera handle; the pin picker screen M17 (#311); trip-quote's pin mode (#329, #343, #351); the pin route (app/(app)/pin.tsx) and the point check to come"
   B28:
     status: in-progress
     notes: 'part merged: the trips and trip_stops tables (#129); publish_trip (one-off), get_trip, svc.get_trip_for_quote and the trip: topic (batch 1 of the merge train); the screens to come'
@@ -263,7 +263,7 @@ steps:
     notes: 'fired Sat 17 Oct 2026 (S0-147): no charte or logo package; the swap is from our SVG redraw: the app half is done (B04c, #47), the console half comes with B18'
   B33:
     status: in-progress
-    notes: "parts merged: the Requests cards M13 and screen, the ConfirmSheet and M29 answering a request or an invite (#213), the bookings database with accept and decline (#205), the To answer card's hint and spoken day (#237), own seats block publishing and requests (part 3a, #244); open: the route cut (part 2d), hardening (part 4) and the rest of issue #212"
+    notes: 'parts merged: the Requests cards M13 and screen, the ConfirmSheet and M29 answering a request or an invite (#213), the bookings database with accept and decline (#205), the To answer card hint and spoken day (#237), own seats block publishing and requests (part 3a, #244), quoteInsert and the insert quote hook (#341, #350), M29 for the driver wired to the insert quote (RequestAnswer); open: the M29 route, get_ride_request and the accept client, hardening (part 4) and the rest of issue #212'
   B39:
     status: in-progress
     notes: 'parts 1 (block_user) and 2 (reports) merged; part 3a merged: the report, My reports, block and Blocked members screens, props-fed; open: typed calls, routes and the sheet host, the `charter` category, the chat menu Report'
@@ -276,3 +276,6 @@ steps:
   B43:
     status: in-progress
     notes: 'part 1 built: the Privacy centre page (M58); the list page, consents, export, deletion, retention and the notice follow'
+  B29:
+    status: in-progress
+    notes: 'part 1a: the trip_series table; part 1b (exceptions and the trips link), materialisation and the repeat next'

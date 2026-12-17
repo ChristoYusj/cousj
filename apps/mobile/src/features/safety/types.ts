@@ -13,6 +13,7 @@ export type ReportCategory =
   | 'spam'
   | 'low_rating_followup'
   | 'payment'
+  | 'charter'
   | 'other';
 
 /** What the Report sheet hands to the caller on Send report (03 `create_report`'s category, note, also block). */

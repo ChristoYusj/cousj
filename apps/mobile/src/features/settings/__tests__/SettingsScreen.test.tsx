@@ -1,0 +1,117 @@
+// M64 Settings (05 M64 as amended by S0-125; B26): two groups, "On this phone" (Notifications and Location with
+// the phone's state, Navigation app, Language) and "About CoUSJ" (Privacy notice, About). Emergency numbers is
+// X5's and stays out while its flag is off. Queried by role and name.
+import { fireEvent, screen, within } from '@testing-library/react-native';
+import { renderWithI18n } from '../../../test/render';
+import { SettingsScreen, type SettingsScreenProps } from '../screens/SettingsScreen';
+
+function props(over: Partial<SettingsScreenProps> = {}): SettingsScreenProps {
+  return {
+    notifications: 'on',
+    location: 'on',
+    navApp: null,
+    android: true,
+    onOpenPhoneSettings: jest.fn(),
+    onChooseNavApp: jest.fn(),
+    onOpen: jest.fn(),
+    onBack: jest.fn(),
+    ...over,
+  };
+}
+
+describe('SettingsScreen (M64)', () => {
+  it('has the title, a Back button and the two groups as headers', async () => {
+    const p = props();
+    await renderWithI18n(<SettingsScreen {...p} />);
+    expect(screen.getByRole('header', { name: 'Settings' })).toBeOnTheScreen();
+    expect(screen.getByRole('header', { name: 'On this phone' })).toBeOnTheScreen();
+    expect(screen.getByRole('header', { name: 'About CoUSJ' })).toBeOnTheScreen();
+    await fireEvent.press(screen.getByRole('button', { name: 'Back' }));
+    expect(p.onBack).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows the phone state of Notifications and Location, and opens the phone settings', async () => {
+    const p = props({ notifications: 'off', location: 'on' });
+    await renderWithI18n(<SettingsScreen {...p} />);
+    const notifications = screen.getByRole('button', {
+      name: 'Notifications, Off. Open settings to change it',
+    });
+    expect(screen.getByRole('button', { name: 'Location, On' })).toBeOnTheScreen();
+    await fireEvent.press(notifications);
+    expect(p.onOpenPhoneSettings).toHaveBeenCalledTimes(1);
+    await fireEvent.press(screen.getByRole('button', { name: 'Location, On' }));
+    expect(p.onOpenPhoneSettings).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([
+    ['undetermined', 'Notifications, Not asked yet. Open settings to change it'],
+    ['unknown', 'Notifications, See your phone settings'],
+    [null, 'Notifications, Checking'],
+  ] as const)('reads the notifications state %s as "%s"', async (state, name) => {
+    await renderWithI18n(<SettingsScreen {...props({ notifications: state })} />);
+    expect(screen.getByRole('button', { name })).toBeOnTheScreen();
+  });
+
+  it('shows Navigation app as "Ask each time" until one is chosen, then the chosen app', async () => {
+    await renderWithI18n(<SettingsScreen {...props()} />);
+    expect(screen.getByRole('button', { name: 'Navigation app, Ask each time' })).toBeOnTheScreen();
+    await screen.unmount();
+    await renderWithI18n(<SettingsScreen {...props({ navApp: 'waze' })} />);
+    expect(screen.getByRole('button', { name: 'Navigation app, Waze' })).toBeOnTheScreen();
+  });
+
+  it('opens the app choice: four radios on Android, the chosen one checked; choosing saves and closes', async () => {
+    const p = props({ navApp: 'waze' });
+    await renderWithI18n(<SettingsScreen {...p} />);
+    await fireEvent.press(screen.getByRole('button', { name: 'Navigation app, Waze' }));
+    expect(screen.getByRole('header', { name: 'Navigation app' })).toBeOnTheScreen();
+    const names = screen
+      .getAllByRole('radio')
+      .map((radio) => String(radio.props.accessibilityLabel));
+    expect(names).toEqual(['Google Maps', 'Waze', 'Other app', 'Ask each time']);
+    expect(screen.getByRole('radio', { name: 'Waze', checked: true })).toBeOnTheScreen();
+    expect(screen.getByRole('radio', { name: 'Google Maps', checked: false })).toBeOnTheScreen();
+    await fireEvent.press(screen.getByRole('radio', { name: 'Google Maps' }));
+    expect(p.onChooseNavApp).toHaveBeenCalledWith('google_maps');
+    expect(screen.queryByRole('radio', { name: 'Waze' })).toBeNull();
+  });
+
+  it('"Ask each time" clears the choice; without Android there is no "Other app"', async () => {
+    const p = props({ navApp: 'google_maps', android: false });
+    await renderWithI18n(<SettingsScreen {...p} />);
+    await fireEvent.press(screen.getByRole('button', { name: 'Navigation app, Google Maps' }));
+    expect(screen.queryByRole('radio', { name: 'Other app' })).toBeNull();
+    await fireEvent.press(screen.getByRole('radio', { name: 'Ask each time' }));
+    expect(p.onChooseNavApp).toHaveBeenCalledWith(null);
+  });
+
+  it('says the stop locations go to the chosen app, in the choice', async () => {
+    await renderWithI18n(<SettingsScreen {...props()} />);
+    await fireEvent.press(screen.getByRole('button', { name: 'Navigation app, Ask each time' }));
+    expect(screen.getByText('The stop locations go to the app you choose.')).toBeOnTheScreen();
+  });
+
+  it('shows Language as a read-only line, not a button', async () => {
+    await renderWithI18n(<SettingsScreen {...props()} />);
+    expect(screen.getByLabelText('Language, English, More languages later')).toBeOnTheScreen();
+    expect(screen.queryByRole('button', { name: /Language/u })).toBeNull();
+  });
+
+  it('opens the Privacy notice and About from the second group', async () => {
+    const p = props();
+    await renderWithI18n(<SettingsScreen {...p} />);
+    await fireEvent.press(screen.getByRole('button', { name: 'Privacy notice' }));
+    expect(p.onOpen).toHaveBeenLastCalledWith('privacyNotice');
+    await fireEvent.press(screen.getByRole('button', { name: 'About' }));
+    expect(p.onOpen).toHaveBeenLastCalledWith('about');
+  });
+
+  it('has no Emergency numbers row (X5, flag off), no Help, no Sign out, no role', async () => {
+    await renderWithI18n(<SettingsScreen {...props()} />);
+    for (const name of [/Emergency/u, /Help/u, /Sign out/u, /Charter/u]) {
+      expect(screen.queryByRole('button', { name })).toBeNull();
+    }
+    const about = within(screen.getByTestId('settings-about-group'));
+    expect(about.getAllByRole('button')).toHaveLength(2);
+  });
+});

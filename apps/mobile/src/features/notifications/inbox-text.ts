@@ -203,6 +203,10 @@ const SENTENCES: Readonly<Record<string, Sentence>> = {
     'status.error',
     tk('notifications.staff.wallet_invariants_red.title'),
   ),
+  'staff.core_invariants_red': account(
+    'status.error',
+    tk('notifications.staff.core_invariants_red.title'),
+  ),
 };
 
 /** The row's icon and words; never throws. */

@@ -35,6 +35,7 @@ const facts = (over: Partial<Facts> = {}): Facts => ({
     { id: 2, status: 'completed', conclusion: 'success', createdAt: '2026-12-15T10:00:00Z' },
   ],
   e2e: [],
+  carryOvers: [],
   comments: [{ ...OWNER, body: `Critique: Sonnet, clean, on head ${SHA}` }],
   ...over,
 });

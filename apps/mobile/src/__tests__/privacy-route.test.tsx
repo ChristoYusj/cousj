@@ -1,8 +1,9 @@
 // The privacy routes (05 §3.2 `(account)/privacy/…`; B43, the small privacy page): the real route files resolve
-// `/privacy` to M58 and `/privacy/what-we-keep` to its list. An active member reaches them, and so does a
+// `/privacy` to M58, `/privacy/what-we-keep` to its list and `/privacy/consents` to M59. An active member reaches them, and so does a
 // suspended one, whom the gate keeps on M09 and the privacy pages (05 §3.1). lib/supabase is a fake.
 import { renderRouter, screen } from 'expo-router/testing-library';
 import PrivacyCentre from '../app/(account)/privacy/index';
+import Consents from '../app/(account)/privacy/consents';
 import WhatWeKeep from '../app/(account)/privacy/what-we-keep';
 import NotFound from '../app/+not-found';
 import RootLayout from '../app/_layout';
@@ -36,6 +37,8 @@ function mockAnswer(name: string): Answer {
             : { status: mockStatus, suspended_until: '2099-01-01T00:00:00+02:00' },
         ),
       );
+    case 'list_my_consents':
+      return ok([]);
     default:
       throw new Error(`unexpected ${name}`);
   }
@@ -62,6 +65,7 @@ const ROUTES = {
   restricted: Restricted,
   '(account)/privacy/index': PrivacyCentre,
   '(account)/privacy/what-we-keep': WhatWeKeep,
+  '(account)/privacy/consents': Consents,
   '+not-found': NotFound,
 };
 
@@ -89,11 +93,26 @@ describe('the privacy routes (05 §3.2, M58)', () => {
     expect(rendered.getPathname()).toBe('/privacy/what-we-keep');
   });
 
+  it('/privacy/consents is M59', async () => {
+    const rendered = renderRouter(ROUTES, { initialUrl: '/privacy/consents' });
+    await Promise.resolve(rendered);
+    expect(await screen.findByRole('header', { name: 'Consents' })).toBeOnTheScreen();
+    expect(rendered.getPathname()).toBe('/privacy/consents');
+  });
+
   it('a suspended member may stay on the privacy pages', async () => {
     mockStatus = 'suspended';
     const rendered = renderRouter(ROUTES, { initialUrl: '/privacy' });
     await Promise.resolve(rendered);
     expect(await screen.findByRole('header', { name: 'Privacy centre' })).toBeOnTheScreen();
     expect(rendered.getPathname()).toBe('/privacy');
+  });
+
+  it('a suspended member may open the Consents page', async () => {
+    mockStatus = 'suspended';
+    const rendered = renderRouter(ROUTES, { initialUrl: '/privacy/consents' });
+    await Promise.resolve(rendered);
+    expect(await screen.findByRole('header', { name: 'Consents' })).toBeOnTheScreen();
+    expect(rendered.getPathname()).toBe('/privacy/consents');
   });
 });

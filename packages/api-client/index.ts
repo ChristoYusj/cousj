@@ -297,6 +297,29 @@ export {
 // B30: Home's read.
 export type { DrivingOccurrence, Home, HomeOccurrence, RidingOccurrence } from '@cousj/schemas';
 export { getHome, type HomeClient } from './src/home.ts';
+// B38: the day actions.
+export type {
+  AtPickup,
+  Boarded,
+  NoShowOutcome,
+  PickupCode,
+  PickupCodeAnswer,
+  PickupCodeState,
+  TripStarted,
+} from '@cousj/schemas';
+export {
+  getPickupCode,
+  markAbsent,
+  markBoarded,
+  reportDriverNoShow,
+  signalAtPickup,
+  startTrip,
+  submitPickupCode,
+  type BookingEventInput,
+  type SubmitPickupCodeInput,
+  type TripDayClient,
+} from './src/trip-day.ts';
+
 // B38: the arrival calls.
 export type { ArrivalConfirmed, ArrivalReport, LateStatus } from '@cousj/schemas';
 export {
@@ -324,3 +347,17 @@ export {
   type OpenContestInput,
   type TripIncidentClient,
 } from './src/trip-incident.ts';
+// B38: the trip day's two reads (the driver's stops left, M40's wrap-up).
+export type {
+  NavigationStop,
+  NavigationStopKind,
+  NavigationStops,
+  TripWrapUp,
+  WrapUpBooking,
+  WrapUpRider,
+} from '@cousj/schemas';
+export {
+  getNavigationStops,
+  getTripWrapUp,
+  type TripDayReadsClient,
+} from './src/trip-day-reads.ts';
