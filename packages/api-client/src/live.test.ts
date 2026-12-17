@@ -37,7 +37,14 @@ describe('openLiveChannel', () => {
 
   it('joins nothing for a topic that is not live:<uuid>', async () => {
     const { client } = fake();
-    for (const topic of ['live:nope', `conversation:${SESSION}`, `live:${SESSION}x`, '']) {
+    for (const topic of [
+      'live:nope',
+      `conversation:${SESSION}`,
+      `live:${SESSION}x`,
+      `xlive:${SESSION}`,
+      `realtime:live:${SESSION}`,
+      '',
+    ]) {
       await expect(openLiveChannel(client, topic)).rejects.toThrow('live_topic_invalid');
     }
     expect(client.channel).not.toHaveBeenCalled();

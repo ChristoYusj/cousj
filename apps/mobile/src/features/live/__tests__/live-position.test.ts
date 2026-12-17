@@ -74,6 +74,55 @@ describe('the payload (v 2)', () => {
   });
 });
 
+describe('the start zone and a noisy fix (review round 1)', () => {
+  it('does not lift the mask for a fix whose own uncertainty still reaches into the zone', () => {
+    const throttle = createThrottle({});
+    throttle.consider(fix(HOME), 0);
+    // 260 m away but "accurate to 100 m": the car may be at home
+    expect(throttle.consider(fix(north(260), { accuracy: 100 }), 31_000)).toEqual({
+      status: 'starting',
+    });
+    // the next, good fix is at home: still masked
+    expect(throttle.consider(fix(HOME), 62_000)).toEqual({ status: 'starting' });
+  });
+
+  it('takes the start from a fix accurate to 50 m or better, and stays masked until one comes', () => {
+    const throttle = createThrottle({});
+    expect(throttle.consider(fix(north(500), { accuracy: 80 }), 0)).toEqual({ status: 'starting' });
+    // the coarse fix was not the start: a good fix 1 km away starts the zone there
+    expect(throttle.consider(fix(HOME), 31_000)).toEqual({ status: 'starting' });
+    expect(throttle.consider(fix(north(100)), 62_000)).toEqual({ status: 'starting' });
+    expect(throttle.consider(fix(north(500)), 93_000)).toMatchObject({ status: 'moving' });
+  });
+
+  it('accepts a fix at exactly 100 m of accuracy and drops one over', () => {
+    const throttle = createThrottle({});
+    throttle.consider(fix(HOME), 0);
+    expect(throttle.consider(fix(north(500), { accuracy: 100 }), 6000)).toMatchObject({
+      status: 'moving',
+      acc: 100,
+    });
+    expect(throttle.consider(fix(north(900), { accuracy: 100.01 }), 40_000)).toBeNull();
+  });
+
+  it.each([Number.NaN, -5, Infinity])('drops a fix with the accuracy %s', (accuracy) => {
+    expect(createThrottle({}).consider(fix(HOME, { accuracy }), 0)).toBeNull();
+  });
+
+  it('drops a fix with a coordinate or a time that is not a finite number', () => {
+    const throttle = createThrottle({});
+    expect(throttle.consider(fix({ latitude: Number.NaN, longitude: 35.5 }), 0)).toBeNull();
+    expect(throttle.consider(fix(HOME), Number.NaN)).toBeNull();
+    expect(throttle.consider(fix(HOME), 0)).toEqual({ status: 'starting' });
+  });
+
+  it('does not go dark after a fix stamped in the future: a clock that went back is due again', () => {
+    const throttle = createThrottle({});
+    throttle.consider(fix(HOME), 86_400_000); // a stamp a day ahead
+    expect(throttle.consider(fix(HOME), 20_000)).toEqual({ status: 'starting' });
+  });
+});
+
 describe('the throttle (04 §5.4)', () => {
   const settled = () => {
     // a throttle whose car has already left the start zone: first fix 400 m north of nothing is not needed,
@@ -106,7 +155,7 @@ describe('the throttle (04 §5.4)', () => {
   it('lifts the mask once the car leaves the zone, and does not bring it back', () => {
     const throttle = createThrottle({});
     throttle.consider(fix(HOME), 0);
-    expect(throttle.consider(fix(north(260)), 6000)).toMatchObject({
+    expect(throttle.consider(fix(north(275)), 6000)).toMatchObject({
       status: 'moving',
       lat: expect.any(Number) as number,
     });
@@ -117,7 +166,7 @@ describe('the throttle (04 §5.4)', () => {
   it('honours a different mask radius from the session settings', () => {
     const throttle = createThrottle({ startMaskM: 50 });
     throttle.consider(fix(HOME), 0);
-    expect(throttle.consider(fix(north(60)), 6000)).toMatchObject({ status: 'moving' });
+    expect(throttle.consider(fix(north(70)), 6000)).toMatchObject({ status: 'moving' });
   });
 
   it('sends nothing less than 5 s after the last send, however far the car moved', () => {
