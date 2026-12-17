@@ -24,9 +24,11 @@ on:
 
 permissions: {}
 
-# Shares deploy-staging's group: a test push never runs while a deploy changes the host, and is never cancelled halfway.
+# Its own group, not deploy-staging's: GitHub lets a newly queued run cancel the one pending in the same group, so a test
+# push must never sit there beside a queued deploy. The host's flock refuses a test push while a deploy runs
+# ("another deploy is running"), and it can be run again.
 concurrency:
-  group: deploy-staging
+  group: push-test
   cancel-in-progress: false
 
 jobs:

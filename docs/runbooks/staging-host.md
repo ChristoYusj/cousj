@@ -58,7 +58,8 @@ the script (fictitious students of `packages/test-fixtures/personas.json`); the 
 2. GitHub, Actions, **push-test**, **Run workflow** on `main`, pick the same persona. It runs only on `main`, in the
    `staging` environment, and only once the repository variable `STAGING_DEPLOY` is `on`.
 3. The lock screen shows the generic text "You have a new ride request" (no name, place or time). One run sends one
-   push (its run number is the dedupe key); to send another, run it again.
+   push (its run number is the dedupe key), and leaves one `request.created` row in that persona's inbox; to send
+   another, run it again. During a deploy the host refuses with "another deploy is running": wait, then run it again.
 
 ## Verification
 

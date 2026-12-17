@@ -76,11 +76,9 @@ describe('when it runs', () => {
     expect(flat(job().if)).toMatch(/^vars\.STAGING_DEPLOY == 'on' && /);
   });
 
-  it('never runs at the same time as a deploy, and never cancels one halfway', () => {
-    expect(workflow().concurrency).toEqual({
-      group: 'deploy-staging',
-      'cancel-in-progress': false,
-    });
+  it("has its own concurrency group: a queued test push must never cancel deploy-staging's pending run", () => {
+    expect(workflow().concurrency).toEqual({ group: 'push-test', 'cancel-in-progress': false });
+    expect(text()).not.toContain('group: deploy-staging');
   });
 
   it('needs no zizmor suppression: no workflow_run or pull_request_target trigger', () => {
