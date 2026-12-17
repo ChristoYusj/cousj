@@ -17,7 +17,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { parseEnvNames } from './env-check.ts';
 import { read, repoRoot } from './lib/repo.ts';
@@ -465,12 +465,14 @@ describe('preflight.sh (01 §5.4.4)', () => {
     const { status, out } = host(
       stagingEnv({
         BAN_HASH_KEY: '',
+        OPS_HEALTH_TOKEN: '', // B16a part 4, round 1: smoke.sh needs it, and ops-health answers nothing without it
         KEYCLOAK_SECRET: 'cousj-local-dev',
         POSTGRES_PASSWORD: 'your-super-secret-and-long-postgres-password',
       }),
     ).run('preflight.sh');
     expect(status).toBe(1);
     expect(out).toContain('BAN_HASH_KEY is empty');
+    expect(out).toContain('OPS_HEALTH_TOKEN is empty');
     expect(out).toContain('KEYCLOAK_SECRET still holds a default value');
     expect(out).toContain('POSTGRES_PASSWORD still holds a default value');
     expect(out).not.toContain('cousj-local-dev');
@@ -1020,6 +1022,29 @@ describe(
       expect(readFileSync(join(h.root, 'bin-releases', a, 'marker.txt'), 'utf8')).toBe('kept');
     });
 
+    it("installs this repository's own host scripts and units: they pass their own allowlist", () => {
+      // Every real file, copied into a release: the allowlist, bash -n and the unit pairs hold for what main ships.
+      const real: Record<string, string> = {};
+      for (const file of ['deploy.sh', 'dns-update.sh', 'lib/common.sh', 'lib/host-install.sh']) {
+        real[`infra/scripts/${file}`] = readFileSync(join(SCRIPTS, file), 'utf8');
+      }
+      for (const unit of readdirSync(join(repoRoot, 'infra/systemd'))) {
+        real[`infra/systemd/${unit}`] = readFileSync(join(repoRoot, 'infra/systemd', unit), 'utf8');
+      }
+      const repo = origin();
+      const a = repo.commit('A', real);
+      const { h, units } = setup();
+      const run = runDeploy(h, repo, a, units);
+      expect(run.status, run.out).toBe(0);
+      // backup.sh and restore-drill.sh do not exist yet: their units wait, the DNS timer runs.
+      expect(readdirSync(units).sort()).toEqual([
+        'cousj-dns-update.service',
+        'cousj-dns-update.timer',
+      ]);
+      expect(run.out).toContain('cousj-backup: backup.sh is not in this release, unit skipped');
+      expect(statSync(join(h.root, 'bin/deploy.sh')).mode & 0o111).not.toBe(0);
+    });
+
     // A link that points outside the release folder never reaches the check: tar saves it as a plain file. One that
     // points inside survives the unpacking, and the check refuses it.
     it.each([
@@ -1075,6 +1100,77 @@ describe(
     );
   },
 );
+
+describe('infra/systemd: the timers and services (01 §6.3; B16b)', () => {
+  const dir = join(repoRoot, 'infra/systemd');
+  const unit = (name: string): string => readFileSync(join(dir, name), 'utf8');
+
+  it('holds exactly the six allowlisted units', () => {
+    expect(readdirSync(dir).sort()).toEqual([
+      'cousj-backup.service',
+      'cousj-backup.timer',
+      'cousj-dns-update.service',
+      'cousj-dns-update.timer',
+      'cousj-restore-drill.service',
+      'cousj-restore-drill.timer',
+    ]);
+  });
+
+  it('runs DNS every 5 minutes, the backup at 00:30 UTC (02:30 Beirut) and the drill monthly', () => {
+    expect(unit('cousj-dns-update.timer')).toMatch(/^OnUnitActiveSec=5min$/m);
+    expect(unit('cousj-backup.timer')).toMatch(/^OnCalendar=\*-\*-\* 00:30:00 UTC$/m);
+    expect(unit('cousj-backup.timer')).toMatch(/^Persistent=true$/m);
+    expect(unit('cousj-backup.service')).toMatch(/^TimeoutStartSec=3h$/m);
+    expect(unit('cousj-restore-drill.timer')).toMatch(/^OnCalendar=\*-\*-01 05:00:00 UTC$/m);
+    expect(unit('cousj-restore-drill.timer')).toMatch(/^Persistent=true$/m);
+    expect(unit('cousj-dns-update.timer')).toMatch(/^OnBootSec=2min$/m);
+    // After a long downtime both persistent timers fire at boot: the drill must wait for the backup.
+    expect(unit('cousj-restore-drill.service')).toMatch(/^After=.*\bcousj-backup\.service\b/m);
+  });
+
+  it('runs each script from /opt/cousj/bin as a root one-shot with no token on a command line', () => {
+    for (const name of ['dns-update', 'backup', 'restore-drill']) {
+      const text = unit(`cousj-${name}.service`);
+      expect(text).toMatch(/^Type=oneshot$/m);
+      expect(text).toMatch(new RegExp(`^ExecStart=/opt/cousj/bin/${name}\\.sh$`, 'm'));
+      expect(text).toMatch(/^NoNewPrivileges=true$/m);
+      expect(text).toMatch(/^PrivateTmp=true$/m);
+      expect(text).toMatch(/^ProtectHome=true$/m);
+      expect(text).not.toMatch(/TOKEN|PASSWORD|KEY/);
+      expect(unit(`cousj-${name}.timer`)).toMatch(/^WantedBy=timers\.target$/m);
+    }
+  });
+
+  it('passes systemd-analyze verify and parses its calendars', () => {
+    // verify wants the ExecStart files to exist: copy the units beside stub scripts and point them there.
+    const scratch = mkdtempSync(join(tmpdir(), 'cousj-units-'));
+    const stubs = join(scratch, 'bin');
+    mkdirSync(stubs);
+    const files: string[] = [];
+    for (const name of readdirSync(dir)) {
+      const text = unit(name).replaceAll('/opt/cousj/bin', stubs);
+      const target = join(scratch, name);
+      writeFileSync(target, text);
+      files.push(target);
+      for (const m of text.matchAll(/^ExecStart=(\S+)$/gm)) {
+        writeFileSync(m[1] as string, '#!/bin/sh\nexit 0\n');
+        chmodSync(m[1] as string, 0o755);
+      }
+    }
+    const verify = spawnSync('systemd-analyze', ['verify', '--man=no', ...files], {
+      encoding: 'utf8',
+    });
+    // The runner's own system units may warn too (CPUAccounting= on a CI image): only lines about our files count.
+    const ours = `${verify.stdout}${verify.stderr}`
+      .split('\n')
+      .filter((line) => line.includes(scratch));
+    expect(ours).toEqual([]);
+    expect(verify.status).toBe(0);
+    for (const when of ['*-*-* 00:30:00 UTC', '*-*-01 05:00:00 UTC']) {
+      expect(spawnSync('systemd-analyze', ['calendar', when], { encoding: 'utf8' }).status).toBe(0);
+    }
+  });
+});
 
 describe('host-audit.sh: published ports (01 §5.4.3)', () => {
   const audit = (ports: string): string => {
@@ -1167,6 +1263,8 @@ describe('dns-update.sh (01 §5.6.3)', () => {
 });
 
 describe('smoke.sh (01 §5.4.5)', () => {
+  // smoke.sh's release is the folder it runs from: here the repository itself.
+  const releaseName = basename(repoRoot);
   // A stub curl that answers like the healthy stack; `broken` names the paths that answer wrongly.
   const healthyCurl = (broken: string[] = []): string => `
 url="\${@: -1}"
@@ -1177,6 +1275,10 @@ case "$path" in
   /rest/v1/) printf 'HTTP/2 401\\r\\n\\r\\n' ;;
   /rest/v1/rpc/get_public_config) [[ "$*" == *"apikey: "* && "$*" == *"-X POST"* ]] && printf 'HTTP/2 200\\r\\n\\r\\n{}' || printf 'HTTP/2 401\\r\\n\\r\\n' ;;
   /functions/v1/push-receipts) printf 'HTTP/2 405\\r\\n\\r\\n{"code":"invalid_input"}' ;;
+  /functions/v1/ops-health)
+    if [[ "$*" == *"-H @-"* ]] && grep -q '^x-ops-token: .' ; then
+      printf 'HTTP/2 503\\r\\n\\r\\n{"ok":false,"env":"staging","version":"%s","checks":{"db":true}}' "\${OPS_VERSION:-${releaseName}}"
+    else printf 'HTTP/2 401\\r\\n\\r\\n{"error":"forbidden"}'; fi ;;
   /auth/v1/settings) printf 'HTTP/2 200\\r\\n\\r\\n{"external":{"email":false,"phone":false,"anonymous_users":false,"keycloak":true,"azure":false}}' ;;
   /realms/usj-dev/.well-known/openid-configuration) printf 'HTTP/2 200\\r\\n\\r\\n{"issuer":"https://idp.${DOMAIN}/realms/usj-dev"}' ;;
   *) printf 'HTTP/2 404\\r\\n\\r\\n' ;;
@@ -1226,6 +1328,41 @@ esac`;
     );
     expect(out).toContain('FAIL the functions runtime does not serve our functions');
     expect(out).toContain('smoke: 2 check(s) failed');
+  });
+
+  // B16a part 4: ops-health refuses a caller without the token, and with it reports this release and a
+  // database that answers. Its overall ok is not asked: a job that has not run yet on a new database is stale.
+  it('fails when ops-health answers without the token, or reports another release or no database', () => {
+    for (const [curl, line] of [
+      [
+        healthyCurl().replace(
+          /if \[\[ "\$\*" == \*"-H @-"\* \]\] && grep -q '\^x-ops-token: \.' ; then/,
+          'if true; then',
+        ),
+        'FAIL ops-health answers without its token',
+      ],
+      [
+        healthyCurl().replace('${OPS_VERSION:-', '${OPS_VERSION_UNSET:-old'),
+        'FAIL ops-health does not report this release with a database that answers',
+      ],
+      [
+        healthyCurl().replace('"checks":{"db":true}', '"checks":{"db":false}'),
+        'FAIL ops-health does not report this release with a database that answers',
+      ],
+    ] as const) {
+      const { status, out } = host(stagingEnv(), { curl, docker: healthyDocker }).run('smoke.sh');
+      expect(status).toBe(1);
+      expect(out).toContain(line);
+    }
+  });
+
+  it('sends the ops token on stdin, never on the command line, and prints no value', () => {
+    const h = host(stagingEnv(), { curl: healthyCurl(), docker: healthyDocker });
+    const { out } = h.run('smoke.sh');
+    expect(out).toContain('PASS ops-health refuses a call without its token');
+    expect(out).toContain('PASS ops-health reports this release and a database that answers');
+    expect(out).not.toContain(SECRET);
+    expect(read('infra/scripts/smoke.sh')).not.toMatch(/-H "x-ops-token/i);
   });
 });
 
