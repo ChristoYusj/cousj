@@ -1,0 +1,278 @@
+// M36 Trip day, the booked passenger's view (05 M36 "Shows" and "Passenger actions", §4.3 Ride status, §4.9; B38): a
+// full-screen RouteMap under the three-height sheet and the ActionBar below it at every height (S0-66). The peek is
+// the trip card's first line (Pickup and Arrives by over the range and the promise; "Leaves CST 17:30" from a
+// campus), the driver row and the ride status line; after my pickup only "by 07:55" stays. Half holds my pickup,
+// the buttons (I'm on board; Driver didn't come, greyed with its time until it opens) and the quick replies. The
+// bar is I've arrived once it opens, else Message the driver. The instants are the server's (trip-day-passenger.ts);
+// a refusal shows in the peek. Fed by props; calls no server. The live car and the live range are JB2's.
+import type { PassengerTrip } from '@cousj/api-client';
+import { tokens } from '@cousj/design-tokens';
+import { tk } from '@cousj/i18n';
+import { useMemo, useState } from 'react';
+import { View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useTranslation } from 'react-i18next';
+import { decodePolyline } from '../../../lib/polyline';
+import { formatTime } from '../../../lib/time';
+import { RouteMap, type LatLng } from '../../../map';
+import { useAppTheme } from '../../../theme/theme';
+import {
+  ActionBar,
+  AppButton,
+  AppIconButton,
+  AppText,
+  PersonRow,
+  QuickReplies,
+  SectionHeader,
+  StatusStrip,
+  TripCard,
+} from '../../../ui';
+import { AppBottomSheet } from '../../../ui/AppBottomSheet';
+import { quickReplyKey, quickReplySet } from '../../chat';
+import { passengerDay } from '../trip-day-passenger';
+import type { PassengerDayActions } from '../usePassengerDayActions';
+
+/** What the screen reads: get_trip's passenger page (parsePassengerTrip), whole. */
+export type PassengerDayPage = PassengerTrip;
+
+export interface PassengerDayScreenProps {
+  trip: PassengerDayPage;
+  now: Date;
+  actions: PassengerDayActions;
+  onBack: () => void;
+  /** Opens the driver's person card (M35). */
+  onDriver: (driverId: string) => void;
+  /** Opens the trip's conversation (M42). */
+  onMessage: (conversationId: string) => void;
+}
+
+const TRIP_OVER: Record<string, string> = {
+  arrived: tk('tripday.state.arrived'),
+  completed: tk('trip.state.completed'),
+  cancelled: tk('trip.state.cancelled'),
+  lapsed: tk('trip.state.cancelled'),
+};
+
+const DOT = 8;
+
+const latLng = (point: { lat: number; lng: number } | null | undefined): LatLng | undefined =>
+  point === null || point === undefined ? undefined : { lat: point.lat, lng: point.lng };
+
+export function PassengerDayScreen({
+  trip,
+  now,
+  actions,
+  onBack,
+  onDriver,
+  onMessage,
+}: PassengerDayScreenProps) {
+  const theme = useAppTheme();
+  const insets = useSafeAreaInsets();
+  const { t } = useTranslation();
+  const [sheetHeight, setSheetHeight] = useState(0);
+  const day = passengerDay(trip, now);
+  const edge = tokens.layout.gutter;
+  const route = useMemo(
+    () => (trip.route === null || trip.route === undefined ? null : decodePolyline(trip.route)),
+    [trip.route],
+  );
+  const toCampus = trip.direction === 'to_campus';
+  const campusAt = latLng(
+    trip.stops.find((s) => s.kind === (toCampus ? 'destination' : 'origin'))?.point,
+  );
+  const mine = trip.stops.find(
+    (s) => (s.kind === 'pickup' || s.kind === 'dropoff') && s.label === trip.myBooking.pickupLabel,
+  );
+  const myStop = latLng(mine?.point);
+  const departure = toCampus
+    ? latLng(trip.stops.find((s) => s.kind === 'origin')?.point)
+    : undefined;
+  const driver = trip.driver;
+  const name = driver === null ? '' : `${driver.firstName} ${driver.lastName}`;
+  const over = TRIP_OVER[trip.status];
+  const notice = actions.notice;
+  const by = day.arrivesBy === null ? null : formatTime(day.arrivesBy);
+  const card = {
+    campus: trip.campus,
+    driver: { name, verified: driver?.verified ?? false },
+    seatsLeft: null,
+    onDriverPress: () => driver !== null && onDriver(driver.id),
+    testID: 'tripday.card',
+  };
+
+  const bar =
+    day.bar === 'over' ? (
+      <ActionBar testID="tripday.action" primary={{ label: t('common.close'), onPress: onBack }} />
+    ) : day.bar === 'arrived' ? (
+      <ActionBar
+        testID="tripday.action"
+        primary={{ label: t('tripday.iArrived'), onPress: actions.arrived, loading: actions.busy }}
+      />
+    ) : (
+      <ActionBar
+        testID="tripday.action"
+        primary={{
+          label: t('tripday.message', { name }),
+          onPress: () => actions.conversationId !== null && onMessage(actions.conversationId),
+          disabled: actions.conversationId === null,
+        }}
+      />
+    );
+
+  return (
+    <View style={{ flex: 1, backgroundColor: theme.colors.surface }}>
+      {campusAt === undefined ? null : (
+        <RouteMap
+          route={route}
+          {...(departure === undefined ? {} : { departure })}
+          {...(myStop === undefined ? {} : { myStop })}
+          campus={{ at: campusAt, code: trip.campus.code }}
+          attributionBottom={sheetHeight}
+          testID="tripday.map"
+        />
+      )}
+      <View
+        style={{
+          position: 'absolute',
+          top: insets.top + theme.space['2'],
+          start: edge,
+          borderRadius: theme.radius.full,
+          backgroundColor: theme.colors.surface,
+        }}
+      >
+        <AppIconButton
+          icon="back"
+          accessibilityLabel={t('common.back.a11y')}
+          onPress={onBack}
+          color="onSurface"
+          outlined
+        />
+      </View>
+      <AppBottomSheet
+        testID="tripday.sheet"
+        onIndexChange={(_index, height) => setSheetHeight(height)}
+        peek={
+          <View style={{ paddingBottom: theme.space['3'], gap: theme.space['2'] }}>
+            <View style={{ paddingHorizontal: edge, gap: theme.space['2'] }}>
+              {over === undefined ? null : (
+                <StatusStrip kind="neutral" icon="time" text={t(over)} />
+              )}
+              {notice === null ? null : (
+                <StatusStrip
+                  kind="error"
+                  text={
+                    notice.kind === 'error'
+                      ? t(notice.key, notice.params)
+                      : t('errors.confirm_early_required')
+                  }
+                />
+              )}
+            </View>
+            {day.pickup !== null && day.arrivesBy !== null ? (
+              <TripCard
+                {...card}
+                direction="to_campus"
+                pickupEtaAt={day.pickup.etaAt}
+                {...(day.pickup.promisedAt === undefined
+                  ? {}
+                  : { promisedPickupAt: day.pickup.promisedAt })}
+                latestArrivalAt={day.arrivesBy}
+              />
+            ) : day.leaves !== null ? (
+              <TripCard {...card} direction="from_campus" departsAt={day.leaves} />
+            ) : (
+              <>
+                {by === null ? null : (
+                  <View style={{ paddingHorizontal: edge }}>
+                    <AppText role="cardTitle">{t('tripday.by', { time: by })}</AppText>
+                  </View>
+                )}
+                {driver === null ? null : (
+                  <PersonRow
+                    name={name}
+                    verified={driver.verified}
+                    onPress={() => onDriver(driver.id)}
+                    testID="tripday.driver"
+                  />
+                )}
+              </>
+            )}
+            <View style={{ paddingHorizontal: edge }}>
+              {day.status === 'pending' ? (
+                <StatusStrip kind="neutral" icon="time" text={t('tripday.pending')} />
+              ) : day.status === 'live' ? (
+                <View
+                  accessible
+                  style={{
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    gap: theme.space['2'],
+                    minHeight: theme.size.touchMin,
+                  }}
+                >
+                  <View
+                    style={{
+                      width: DOT,
+                      height: DOT,
+                      borderRadius: theme.radius.full,
+                      backgroundColor: theme.colors.error,
+                    }}
+                  />
+                  <AppText role="body">{t('tripday.live')}</AppText>
+                </View>
+              ) : null}
+            </View>
+          </View>
+        }
+        bar={bar}
+      >
+        <View style={{ gap: theme.space['2'] }}>
+          <View style={{ paddingHorizontal: edge, gap: theme.space['2'] }}>
+            <SectionHeader title={t('tripday.pickupAt')} />
+            <View accessible style={{ minHeight: theme.size.touchMin }}>
+              <AppText role="body">{trip.myBooking.pickupLabel}</AppText>
+            </View>
+            {day.boarded === 'none' ? null : (
+              <AppButton
+                label={day.boarded === 'done' ? t('tripday.boarded.done') : t('tripday.boarded')}
+                variant="secondary"
+                disabled={day.boarded !== 'ready' || actions.busy}
+                onPress={actions.boarded}
+                testID="tripday.boarded"
+              />
+            )}
+            {day.driverNoShow === 'none' ? null : (
+              <AppButton
+                label={
+                  day.driverNoShow === 'done'
+                    ? t('tripday.driverNoShow.done')
+                    : day.driverNoShow === 'waiting' && day.driverNoShowOpensAt !== null
+                      ? t('tripday.driverNoShow.at', { time: formatTime(day.driverNoShowOpensAt) })
+                      : t('tripday.driverNoShow')
+                }
+                variant="tertiary"
+                disabled={day.driverNoShow !== 'ready' || actions.busy}
+                onPress={actions.driverNoShow}
+                testID="tripday.driverNoShow"
+              />
+            )}
+          </View>
+          {day.quickReplies && actions.conversationId !== null ? (
+            <QuickReplies
+              testID="tripday.quick"
+              replies={quickReplySet('passenger').map((code) => ({
+                code,
+                label: t(quickReplyKey(code, 'passenger')),
+              }))}
+              onSend={(code) => {
+                const reply = quickReplySet('passenger').find((c) => c === code);
+                if (reply !== undefined) actions.quickReply(reply);
+              }}
+              disabled={actions.busy}
+            />
+          ) : null}
+        </View>
+      </AppBottomSheet>
+    </View>
+  );
+}
