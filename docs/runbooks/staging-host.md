@@ -47,7 +47,7 @@ fail2ban chrony unattended-upgrades`, then Docker Engine and the Compose plugin 
 10. **The DuckDNS name.** The student makes a new DuckDNS token (the old one was shown once) and points
     `cousj-staging` at the VM's external IP on duckdns.org.
 11. **The values.** Create `/opt/cousj/.env` with `sudo`, then `sudo chown root:root /opt/cousj/.env && sudo chmod 600 /opt/cousj/.env`.
-    Every name is listed in `infra/compose/.env.example` (names only). Fill it in as follows:
+    Every name is listed in `infra/compose/.env.example` (names only). Fill it in as follows. One value per line; quote with single quotes if it has spaces; no comments after a value; no backslash in a value. `preflight.sh` (and `deploy.sh`) refuses any other line and names its number and variable, never the value.
     - **Plain settings, no secret:** `APP_ENV=staging`, `PUBLIC_BASE_DOMAIN=cousj-staging.duckdns.org`,
       `PUBLIC_HOST_MODE=subdomains`, `COMPOSE_PROFILES=core,pooler,studio,edge,idp-dev`, `CADDY_IDP_SITE=on`,
       `COUSJ_DATA_DIR=/opt/cousj/data`, `AUTH_PROVIDER=keycloak`, `KEYCLOAK_ENABLED=true`, `AZURE_ENABLED=false`,
@@ -62,6 +62,7 @@ fail2ban chrony unattended-upgrades`, then Docker Engine and the Compose plugin 
       upstream's `utils/generate-keys.sh`, then `utils/add-new-auth-keys.sh`, in a scratch copy of
       `infra/supabase-docker` on the host (`/root/keys-scratch`; they need node 16 or later, or Docker), copy the
       values over, then delete the copy.
+      `JWT_KEYS` and `JWT_JWKS` are JSON: write each as `JWT_KEYS='[...]'` and `JWT_JWKS='{...}'`, in single quotes.
     - **Typed by the student:** `DUCKDNS_TOKEN`, `EXPO_ACCESS_TOKEN` (the push-send token from Expo) and
       `ACME_EMAIL`. Every value goes into the password manager too.
     - **Backups:** the backup names (the restic repository and password, and the Azure storage account name with a
