@@ -857,6 +857,36 @@ rpcs:
     rules:
       no_client_event_id_a_reason_outside_the_four_or_a_note_over_500: invalid_input
       replay_of_the_same_client_event_id: ok
+  # B38 trip-day reads (03 §4.7, 05 M37, M40; drafted by Claude from 03 §1.2: a read is not on the list of calls a
+  # suspended or banned member may still make, so both check assert_active_member, as get_trip does). The rules rows
+  # are proven by supabase/tests/database/48-trip-day-reads.test.sql.
+  get_navigation_stops: # 03 §4.7: the trip's driver only, for a scheduled, boarding or running trip
+    call: "public.get_navigation_stops('a2800000-0000-4000-8000-000000000001')"
+    allow: [U-DRV] # T1 is scheduled
+    deny:
+      anon: '42501'
+      svc: '42501'
+      U-NEW: account_inactive
+      U-SUS: account_inactive
+      U-BAN: account_inactive
+    others: not_found # B1's passenger included: a passenger never reads the route's stops
+    rules:
+      a_trip_that_has_arrived_completed_or_was_cancelled: invalid_state
+      a_stop_of_a_seat_that_boarded_cancelled_or_was_absent_or_a_stop_with_no_point: ok # not listed
+  get_trip_wrap_up: # 05 M40: the driver (every live seat) or a booked passenger (their own seat), once the trip runs
+    call: "public.get_trip_wrap_up('a2800000-0000-4000-8000-000000000001')"
+    allow: []
+    deny:
+      anon: '42501'
+      svc: '42501'
+      U-NEW: account_inactive
+      U-SUS: account_inactive
+      U-BAN: account_inactive
+      U-DRV: invalid_state # T1 is scheduled: nothing to wrap up yet
+      U-ACC: invalid_state # B1's passenger
+    others: not_found # a requester, a cancelled seat, a blocked or an unrelated member alike
+    rules:
+      a_block_between_the_passenger_and_the_driver: not_found # and the driver's list leaves the rider out (DM-7)
   # B38 pickup code (03 DL-19, §3.5 BK-5, §4.7; the student's decision of Wed 16 Dec 2026; drafted by Claude from
   # 03 §4.7's callers): the passenger reads the code, the driver types it. PC1 is B1's planted code. The rules rows
   # are proven by supabase/tests/database/41-pickup-code.test.sql.
@@ -1386,6 +1416,12 @@ private:
     # B23 part b1, 03 §3.2 (drafted by Claude from 02 §5.1's internal-helper family): whether a date is a
     # holiday or a closure of the campus, read by the series job and cancel_trip's late rule.
     - private.is_holiday(date, uuid)
+    # B29 part 2 (P2), 03 §3.2, §6 (drafted by Claude from 03 §1.1 "Internal: other functions and pg_cron
+    # (owner)"): the occurrence's stops and route, one series' materialisation (the job's, and publish_trip's
+    # once the repeat lands) and the hourly job; the overlap is B33's private.user_has_overlap.
+    - private.copy_series_route(uuid, uuid)
+    - private.materialise_series(uuid, timestamp with time zone)
+    - private.job_materialise_series(timestamp with time zone)
     # B15 part 3a, 04 §3.4 (drafted by Claude from 02 §5.1's internal-helper family): the ETA model in SQL, read
     # by trip-quote's stored rows, publish_trip, the series job and the tests; no client calls it.
     - private.tod_factor(timestamp with time zone)

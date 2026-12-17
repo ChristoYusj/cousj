@@ -2067,12 +2067,14 @@ export type Database = {
       get_my_profile: { Args: Record<PropertyKey, never>; Returns: Json };
       get_my_recent_campuses: { Args: Record<PropertyKey, never>; Returns: Json };
       get_my_recent_pins: { Args: Record<PropertyKey, never>; Returns: Json };
+      get_navigation_stops: { Args: { p_trip_id: string }; Returns: Json };
       get_passenger_request: { Args: { p_passenger_request_id: string }; Returns: Json };
       get_person_card: { Args: { p_user_id: string }; Returns: Json };
       get_pickup_code: { Args: { p_booking_id: string }; Returns: Json };
       get_public_config: { Args: Record<PropertyKey, never>; Returns: Json };
       get_ride_request: { Args: { p_request_id: string }; Returns: Json };
       get_trip: { Args: { p_trip_id: string }; Returns: Json };
+      get_trip_wrap_up: { Args: { p_trip_id: string }; Returns: Json };
       get_unread_counts: { Args: Record<PropertyKey, never>; Returns: Json };
       interrupt_trip: {
         Args: { p_client_event_id: string; p_note: string; p_reason: string; p_trip_id: string };

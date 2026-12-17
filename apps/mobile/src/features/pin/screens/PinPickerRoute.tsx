@@ -8,9 +8,9 @@
 // then confirms is checked, as for any tap.
 // Part 2b-2: the tip opens in full the first 3 times (pin-tip.ts); a failed check (network, limit) offers Try again;
 // `returnTo`, when it is one of the app's own paths, is where Confirm goes (return-to.ts). The map opens on the
-// confirmed point a caller held (pin-start.ts), else on Beirut: the campuses read keeps no location, and the newest
-// recent pin comes with M17's lists (W2c-2).
-import { quotePin, recordConsent } from '@cousj/api-client';
+// confirmed point a caller held (pin-start.ts), else goes to the member's newest recent pin (recent-start.ts) unless
+// they moved it first, else stays on Beirut: the campuses read keeps no location. Never the device position unasked.
+import { getMyRecentPins, quotePin, recordConsent } from '@cousj/api-client';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -22,6 +22,7 @@ import type { LatLng, LocateOutcome } from '../../../map';
 import { useActiveCampuses } from '../../campuses';
 import { isRetryable, usePinCheck, type PinCheckRequest, type PinQuoter } from '../pin-check';
 import { takePinStart } from '../pin-start';
+import { useNewestRecentPin, type RecentReader } from '../recent-start';
 import { usePinTip } from '../pin-tip';
 import { safeReturnTo } from '../return-to';
 import { PinPickerScreen, type PinCheck } from './PinPickerScreen';
@@ -36,6 +37,9 @@ const START: LatLng = { lat: 33.8938, lng: 35.5018 };
 const LOCATION_PIN_TEXT = 'location_pin@v1';
 
 const quoter: PinQuoter = (request, signal) => quotePin(getSupabase(), request, signal);
+const recentReader: RecentReader = (signal) => getMyRecentPins(getSupabase(), signal);
+/** About 10 m: a move of the map smaller than this is the map settling, not the member. */
+const MOVED_DEG = 1e-4;
 
 function one(value: string | string[] | undefined): string | undefined {
   return typeof value === 'string' ? value : undefined;
@@ -53,10 +57,15 @@ export function PinPickerRoute() {
   const { query: campuses, retry: retryCampuses } = useActiveCampuses();
   const purpose = PURPOSES.find((p) => p === one(params.purpose));
   // The held point is taken once, when the picker first draws.
-  const [start] = useState<LatLng>(
-    () => (purpose === undefined ? null : takePinStart(purpose)) ?? START,
+  const [held] = useState<LatLng | null>(() =>
+    purpose === undefined ? null : takePinStart(purpose),
   );
+  const start = held ?? START;
   const [pin, setPin] = useState<LatLng>(start);
+  // With no held point, the newest recent pin is the start: the map goes there unless the member moved it first.
+  const [moved, setMoved] = useState(false);
+  const recent = useNewestRecentPin(recentReader, held === null && purpose !== undefined);
+  const focus = recent !== null && !moved ? { ...recent, seq: 1 } : undefined;
   const { tip, dismiss, reopen } = usePinTip(purpose ?? 'departure');
   const [attempt, setAttempt] = useState(0);
   const [locating, setLocating] = useState(false);
@@ -160,7 +169,16 @@ export function PinPickerRoute() {
       onRetry={campuses.status === 'error' ? retryCampuses : () => setAttempt((n) => n + 1)}
       onOpenSettings={() => void Linking.openSettings()}
       onCloseNotice={() => setNotice(null)}
-      onCenterChange={setPin}
+      focus={focus}
+      onCenterChange={(next) => {
+        if (
+          Math.abs(next.lat - start.lat) > MOVED_DEG ||
+          Math.abs(next.lng - start.lng) > MOVED_DEG
+        ) {
+          setMoved(true);
+        }
+        setPin(next);
+      }}
       onConfirm={onConfirm}
       onBack={() => router.back()}
     />
