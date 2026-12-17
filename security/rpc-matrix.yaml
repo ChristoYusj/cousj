@@ -1404,6 +1404,9 @@ private:
     # the weekly repeat's input checks, which publish_trip's repeat path calls (P3b).
     - private.repeat_date(jsonb, text)
     - private.check_repeat(jsonb, boolean, integer, timestamp with time zone)
+    # B47 core-invariants, 03 §6, RC-23 (drafted by Claude from 03 §1.1 "Internal: other functions and pg_cron
+    # (owner)"): the nightly report-only job; its only effects are its job_runs row and the staff alerts.
+    - private.job_core_invariants(timestamp with time zone)
     # B15 part 3a, 04 §3.4 (drafted by Claude from 02 §5.1's internal-helper family): the ETA model in SQL, read
     # by trip-quote's stored rows, publish_trip, the series job and the tests; no client calls it.
     - private.tod_factor(timestamp with time zone)

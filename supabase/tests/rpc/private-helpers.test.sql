@@ -3,7 +3,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(440);
+select plan(443);
 
 select ok(not has_function_privilege('anon', 'private.is_active_member(uuid)', 'execute'), 'anon may not execute private.is_active_member(uuid)');
 select ok(not has_function_privilege('authenticated', 'private.is_active_member(uuid)', 'execute'), 'authenticated may not execute private.is_active_member(uuid)');
@@ -263,6 +263,9 @@ select ok(not has_function_privilege('service_role', 'private.repeat_date(jsonb,
 select ok(not has_function_privilege('anon', 'private.check_repeat(jsonb, boolean, integer, timestamp with time zone)', 'execute'), 'anon may not execute private.check_repeat(jsonb, boolean, integer, timestamp with time zone)');
 select ok(not has_function_privilege('authenticated', 'private.check_repeat(jsonb, boolean, integer, timestamp with time zone)', 'execute'), 'authenticated may not execute private.check_repeat(jsonb, boolean, integer, timestamp with time zone)');
 select ok(not has_function_privilege('service_role', 'private.check_repeat(jsonb, boolean, integer, timestamp with time zone)', 'execute'), 'service_role may not execute private.check_repeat(jsonb, boolean, integer, timestamp with time zone)');
+select ok(not has_function_privilege('anon', 'private.job_core_invariants(timestamp with time zone)', 'execute'), 'anon may not execute private.job_core_invariants(timestamp with time zone)');
+select ok(not has_function_privilege('authenticated', 'private.job_core_invariants(timestamp with time zone)', 'execute'), 'authenticated may not execute private.job_core_invariants(timestamp with time zone)');
+select ok(not has_function_privilege('service_role', 'private.job_core_invariants(timestamp with time zone)', 'execute'), 'service_role may not execute private.job_core_invariants(timestamp with time zone)');
 select ok(not has_function_privilege('anon', 'private.tod_factor(timestamp with time zone)', 'execute'), 'anon may not execute private.tod_factor(timestamp with time zone)');
 select ok(not has_function_privilege('authenticated', 'private.tod_factor(timestamp with time zone)', 'execute'), 'authenticated may not execute private.tod_factor(timestamp with time zone)');
 select ok(not has_function_privilege('service_role', 'private.tod_factor(timestamp with time zone)', 'execute'), 'service_role may not execute private.tod_factor(timestamp with time zone)');

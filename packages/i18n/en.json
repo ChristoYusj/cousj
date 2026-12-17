@@ -287,6 +287,7 @@
   "notifications.staff.fuel_price_failed.title": "Fuel price check failed",
   "notifications.staff.release_blocked.title": "Release blocked",
   "notifications.staff.wallet_invariants_red.title": "Wallet check failed",
+  "notifications.staff.core_invariants_red.title": "Data check failed",
   "onboarding.age_18": "I'm 18 or older",
   "onboarding.charter.acceptTerms": "I accept the terms and conditions",
   "onboarding.charter.intro": "Please review the terms and conditions below before you continue.",
