@@ -13,7 +13,11 @@
 // says `ios-lane: green` with the SHA. On every pull request (CLAUDE.md, Landing a pull request): an `Author:` line, in
 // the owner's description or an owner comment, names the one model that wrote it (Opus, Sonnet or Haiku: its first model
 // name), and an owner comment line `Critique: <the other model>, clean, on head <the exact 40-character SHA>` records
-// the clean critique of that head; an owner Critique line on that head that does not say clean refuses it. With
+// the clean critique of that head (the FIRST SHA of the line is the head it reviewed; a line that tells of a carry-over
+// does not count). A critique of an older head counts only through its own owner comment line `carry-over: <merge of
+// main | rename | comment-only> diff since <the reviewed SHA>` (kinds joinable with " + "), and only when this script
+// has checked that diff with GitHub's compare API (`verifyCarryOver`, part 2: until it is built nothing is checked and no
+// carry-over counts); any other change since the reviewed head needs a new critique. An owner Critique line on that head that does not say clean refuses it. With
 // `security-critical`, the description or an owner comment also has a `Round 2` line and a `/security-review` line
 // (the review record). Text inside <!-- --> (the template's guidance) is never a record. Otherwise it comments the
 // reasons and nothing is merged. The ruleset on main still
@@ -80,6 +84,8 @@ export interface Facts {
   ciOk: { status: string; conclusion: string | null } | undefined;
   /** The e2e-smoke check runs of GitHub Actions on the commented SHA (`e2e-smoke / <job>` when it calls a workflow). */
   e2e: { id: number; name: string; status: string; conclusion: string | null }[];
+  /** What the lander found when it checked each carry-over line of its comments against the landed head. */
+  carryOvers: CarryCheck[];
   /** The comments, with their author: only the lander's count as records. */
   comments: { association: string; login: string; userId: number; body: string }[];
 }
@@ -119,6 +125,49 @@ const labelled = (line: string, label: string): string | undefined =>
     `^\\s*(?:[-*+]\\s+)?(?:\\*\\*|__)?${label}(?:\\s*\\([^)]*\\))?(?:\\*\\*|__)?\\s*:(?:\\*\\*|__)?\\s*(.*)$`,
     'i',
   ).exec(line)?.[1];
+
+/** What a carry-over line may say changed between the reviewed head and the landed one. */
+export const CARRY_KINDS = ['comment-only', 'merge of main', 'rename'] as const;
+export type CarryKind = (typeof CARRY_KINDS)[number];
+
+/** A carry-over line and what the lander found when it checked its diff (`verifyCarryOver`). */
+export interface CarryCheck {
+  since: string;
+  kinds: string[];
+  ok: boolean;
+  why?: string;
+}
+
+const KIND = 'comment-only|merge of main|rename';
+// The whole line, exactly: `carry-over: <kind>[ + <kind>] diff since <40-hex SHA>`, an optional bullet or bold label
+// and an optional full stop. Nothing else on the line: the landed head is the one the lander is asked to land.
+const CARRY_LINE = new RegExp(
+  `^\\s*(?:[-*+]\\s+)?(?:\\*\\*|__)?[Cc]arry-over(?:\\*\\*|__)?\\s*:(?:\\*\\*|__)?\\s+((?:${KIND})(?: \\+ (?:${KIND}))*) diff since ([0-9a-f]{40})\\s*\\.?\\s*$`,
+);
+
+/** The kinds, sorted, as one key. */
+export const carryKey = (since: string, kinds: readonly string[]): string =>
+  `${since}|${[...kinds].sort().join('+')}`;
+
+/** The carry-over lines of a record, once each. */
+export function parseCarryOvers(lines: string[]): { since: string; kinds: CarryKind[] }[] {
+  const seen = new Map<string, { since: string; kinds: CarryKind[] }>();
+  for (const line of lines) {
+    const match = CARRY_LINE.exec(line);
+    if (match === null) continue;
+    const kinds = [...new Set((match[1] ?? '').split(' + '))].sort() as CarryKind[];
+    const since = match[2] ?? '';
+    seen.set(carryKey(since, kinds), { since, kinds });
+  }
+  return [...seen.values()];
+}
+
+/** Every 40-hex SHA a text names, in order (a longer or upper-case id is no SHA). */
+const shasOf = (text: string): string[] =>
+  text.match(/(?<![0-9a-f])[0-9a-f]{40}(?![0-9a-f])/g) ?? [];
+
+/** A Critique line that tells of a carry-over: that is a line of its own, never part of a Critique line. */
+const CARRY_WORDS = /carry[\s-]*over|carried[\s-]+over/i;
 
 /**
  * The first model a text names, lower case, or nothing. Opus, Sonnet and Haiku may write (the student allowed Haiku
@@ -160,10 +209,16 @@ function critiqueReasons(sha: string, facts: Facts): string[] {
     );
   }
 
-  const onHead = new RegExp(`(?<![0-9a-f])${sha}(?![0-9a-f])`);
+  // A Critique line is about the FIRST SHA it names: the head it reviewed (#367 landed on a critique of an older head
+  // because the landed head's SHA stood later in the same line). It counts for the landed head when that SHA is the
+  // landed head, with no carry-over told in it; or through its own verified `carry-over:` line (see `verifyCarryOver`).
   const critiques = ownerLines(facts, true)
     .map((line) => labelled(line, 'Critique'))
-    .filter((rest): rest is string => rest !== undefined && onHead.test(rest));
+    .filter((rest): rest is string => rest !== undefined)
+    .map((rest) => ({ rest, shas: shasOf(rest) }))
+    .filter((line) => line.shas.length > 0);
+  const onHead = critiques.filter((line) => line.shas[0] === sha);
+  const misplaced = critiques.filter((line) => line.shas[0] !== sha && line.shas.includes(sha));
   // The verdict is a comma- or semicolon-separated field that starts with "clean"; a field that negates "clean" (not,
   // no longer, never, n't, "clean: no") or hedges it (clean but, except, unless, however, not) makes the line not
   // clean (rounds 1 and 2). Fields are read up to 500 characters, so a long owner line stays linear.
@@ -175,19 +230,39 @@ function critiqueReasons(sha: string, facts: Facts): string[] {
   const clean = (rest: string): boolean =>
     fields(rest).some((field) => /^clean\b/i.test(field)) &&
     !fields(rest).some((field) => negated.test(field) || hedged.test(field));
-  if (critiques.some((rest) => !clean(rest))) {
+  if (onHead.some((line) => !clean(line.rest))) {
     reasons.push(
       `an owner Critique line on ${sha} does not say clean: land only a head with no open high or medium finding`,
     );
   }
+  const plain = onHead.filter((line) => !CARRY_WORDS.test(line.rest));
+  // A carry-over line the lander verified: the critiques of its reviewed head count for this one.
+  const carries = parseCarryOvers(ownerLines(facts, true)).map((carry) => ({
+    ...carry,
+    check: facts.carryOvers.find(
+      (found) => carryKey(found.since, found.kinds) === carryKey(carry.since, carry.kinds),
+    ),
+  }));
+  const carried = critiques.filter((line) =>
+    carries.some((carry) => carry.check?.ok === true && carry.since === line.shas[0]),
+  );
+  // The carried head's own critique lines are held to the same verdict: one that is not clean refuses the carry-over.
+  for (const since of new Set(carried.map((line) => line.shas[0]))) {
+    if (carried.some((line) => line.shas[0] === since && !clean(line.rest))) {
+      reasons.push(
+        `an owner Critique line on ${since ?? ''} (carried over) does not say clean: land only a head with no open high or medium finding`,
+      );
+    }
+  }
   // The critics that say clean on this head; a writer is covered by any of them but itself.
   const critics = new Set(
-    critiques
-      .filter(clean)
-      .map(modelOf)
+    [...plain, ...carried]
+      .filter((line) => clean(line.rest))
+      .map((line) => modelOf(line.rest))
       .filter((critic): critic is string => critic !== undefined && CRITICS.includes(critic)),
   );
   const covered = (writer: string): boolean => [...critics].some((critic) => critic !== writer);
+  const coverageStart = reasons.length;
   const writers = [...authors].sort();
   const [only] = writers;
   if (only !== undefined && writers.length === 1) {
@@ -204,6 +279,27 @@ function critiqueReasons(sha: string, facts: Facts): string[] {
     for (const writer of writers.filter((w) => !covered(w))) {
       const name = `${writer.charAt(0).toUpperCase()}${writer.slice(1)}`;
       reasons.push(`no clean critique of ${name}'s commits by another model on ${sha}`);
+    }
+  }
+  if (reasons.length > coverageStart) {
+    // Why a line that looked like a record did not count (said only when the head is not covered without it).
+    const form = '"carry-over: <merge of main | rename | comment-only> diff since <reviewed SHA>"';
+    if (misplaced.length > 0) {
+      reasons.push(
+        `an owner Critique line names ${sha} but not as the head it reviewed (the first SHA in the line): record a carry-over as its own line, ${form}`,
+      );
+    }
+    if (onHead.some((line) => CARRY_WORDS.test(line.rest))) {
+      reasons.push(
+        `an owner Critique line on ${sha} also describes a carry-over: a Critique line names the head it reviewed, and a carry-over is its own line, ${form}`,
+      );
+    }
+    for (const carry of carries) {
+      if (carry.check?.ok === true) continue;
+      if (!critiques.some((line) => clean(line.rest) && line.shas[0] === carry.since)) continue;
+      reasons.push(
+        `the carry-over since ${carry.since} does not hold: ${carry.check?.why ?? 'it was not checked'}`,
+      );
     }
   }
   return reasons;
@@ -404,6 +500,9 @@ async function gather(api: Api, repo: string, number: number, sha: string): Prom
     if (batch.length < 100) break;
   }
 
+  // Part 2 (the compare API check, `verifyCarryOver`) is not built yet: no carry-over line is verified, so none counts.
+  const carryOvers: CarryCheck[] = [];
+
   return {
     number,
     pr: {
@@ -424,6 +523,7 @@ async function gather(api: Api, repo: string, number: number, sha: string): Prom
     labeler,
     ciOk,
     e2e,
+    carryOvers,
     comments,
   };
 }
