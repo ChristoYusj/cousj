@@ -3,7 +3,7 @@
 // locally (sign-out, verifiers, query cache). The client is a fake with the parts the provider uses; the real
 // supabase-js is covered with the callback page (the next part). Queried by role and name (09 §4.10).
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import { useEffect } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AuthProvider, useAuth, type AuthClient, type AuthContextValue } from './AuthProvider';
@@ -46,7 +46,7 @@ const FAIL = (message: string, status = 400): Answer => ({
 
 type AuthListener = (event: string, session: unknown) => void;
 
-function fakeClient(answers: Record<string, Answer | Error | 'hang'>) {
+function fakeClient(answers: Record<string, Answer | Error | 'hang' | (() => Promise<Answer>)>) {
   const calls: string[] = [];
   const listeners: AuthListener[] = [];
   const unsubscribe = vi.fn();
@@ -77,6 +77,7 @@ function fakeClient(answers: Record<string, Answer | Error | 'hang'>) {
             });
           });
         }
+        if (typeof answer === 'function') return answer();
         if (answer instanceof Error) return Promise.reject(answer);
         return Promise.resolve(answer ?? FAIL('unknown'));
       },
@@ -94,7 +95,10 @@ function Probe() {
   return <p>{auth.staff === null ? 'no staff' : `staff ${auth.staff.userId}`}</p>;
 }
 
-function setup(answers: Record<string, Answer | Error | 'hang'>, queryClient = new QueryClient()) {
+function setup(
+  answers: Record<string, Answer | Error | 'hang' | (() => Promise<Answer>)>,
+  queryClient = new QueryClient(),
+) {
   const fake = fakeClient(answers);
   const storage = createConsoleAuthStorage();
   const clearVerifiers = vi.spyOn(storage, 'clearVerifiers');
@@ -133,8 +137,8 @@ describe('AuthProvider.signIn', () => {
     });
   });
 
-  it('says it failed when GoTrue refuses, and when the call rejects', async () => {
-    const { auth } = setup({});
+  it('says it failed when GoTrue refuses, and when the call rejects, and leaves no verifier', async () => {
+    const { auth, clearVerifiers } = setup({});
     auth.signInWithOAuth.mockResolvedValueOnce({
       data: { url: '' },
       error: { name: 'x' },
@@ -146,6 +150,7 @@ describe('AuthProvider.signIn', () => {
     await act(async () => {
       expect(await latest.signIn('azure')).toBe(false);
     });
+    expect(clearVerifiers).toHaveBeenCalledTimes(2);
   });
 });
 
@@ -290,18 +295,76 @@ describe('AuthProvider.startStaffSession (06 §4.2 steps 4 and 5)', () => {
     expect(latest.startedAt).toBeNull();
   });
 
-  it('gives up on a call that never answers after ten seconds', async () => {
+  it('gives up on a call that never answers after exactly ten seconds', async () => {
     vi.useFakeTimers();
     setup({ admin_whoami: 'hang' });
     let outcome = '';
-    const pending = act(async () => {
-      outcome = await start();
+    act(() => {
+      void start().then((value) => {
+        outcome = value;
+      });
     });
     await act(async () => {
-      await vi.advanceTimersByTimeAsync(10_000);
+      await vi.advanceTimersByTimeAsync(9_999);
     });
-    await pending;
+    expect(outcome).toBe('');
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1);
+    });
     expect(outcome).toBe('failed');
+  });
+
+  it('checks the account status before MFA: a suspended account at aal1 is restricted', async () => {
+    setup({
+      admin_whoami: OK(
+        whoamiAnswer({
+          account_status: 'suspended',
+          aal: 'aal1',
+          mfa: { required: true, enrolled: true },
+        }),
+      ),
+    });
+    await act(async () => {
+      expect(await start()).toBe('restricted');
+    });
+  });
+
+  it('keeps nothing from a staff call that a sign-out overtook', async () => {
+    let finish: (answer: Answer) => void = () => undefined;
+    const { client, listeners } = fakeClient({
+      admin_whoami: OK(whoamiAnswer()),
+      admin_session_start: () =>
+        new Promise<Answer>((resolve) => {
+          finish = resolve;
+        }),
+    });
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <AuthProvider client={client} storage={createConsoleAuthStorage()}>
+          <Probe />
+        </AuthProvider>
+      </QueryClientProvider>,
+    );
+    let outcome = '';
+    await act(async () => {
+      void start().then((value) => {
+        outcome = value;
+      });
+      await Promise.resolve();
+    });
+    act(() => {
+      listeners[0]?.('SIGNED_OUT', null);
+    });
+    // The server's answer arrives after the sign-out.
+    await act(async () => {
+      finish(OK({ started_at: '2026-12-17T08:00:00Z' }));
+      await Promise.resolve();
+    });
+    await waitFor(() => {
+      expect(outcome).toBe('failed');
+    });
+    expect(screen.getByText('no staff')).toBeTruthy();
+    expect(latest.startedAt).toBeNull();
   });
 });
 

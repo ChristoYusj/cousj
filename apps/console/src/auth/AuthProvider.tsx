@@ -19,6 +19,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from 'react';
@@ -48,7 +49,10 @@ export interface AuthContextValue {
   signIn: (provider: SignInProvider) => Promise<boolean>;
   /** Finishes the callback: no code means the IdP sent an error. The PKCE verifiers are cleared whatever happens. */
   completeSignIn: (code: string | null) => Promise<ExchangeOutcome>;
-  /** whoami, then (when the member is active staff who passed MFA) the audited session start. */
+  /**
+   * whoami, then (when the member is active staff who passed MFA) the audited session start. For `not_staff` and
+   * `restricted` the caller signs this tab out (06 §4.2 step 5); a call that a sign-out overtook returns `failed`.
+   */
   startStaffSession: () => Promise<StaffOutcome>;
   /** This tab's sign-out: the session, the verifiers, the query cache and who they were. */
   endLocal: () => Promise<void>;
@@ -90,11 +94,15 @@ export function AuthProvider({
   const queryClient = useQueryClient();
   const [staff, setStaff] = useState<StaffWhoami | null>(null);
   const [startedAt, setStartedAt] = useState<string | null>(null);
+  // Bumped by every sign-out and every new staff call: a staff call that finishes after that is stale and
+  // keeps nothing, so a late answer never brings back a member who has signed out.
+  const generation = useRef(0);
 
   useEffect(() => {
     // Only the event's name is read: its session carries the provider's tokens too (06 §4.3).
     const { data } = client.auth.onAuthStateChange((event) => {
       if (event === 'SIGNED_OUT') {
+        generation.current += 1;
         setStaff(null);
         setStartedAt(null);
       }
@@ -111,12 +119,15 @@ export function AuthProvider({
           provider,
           options: { redirectTo: `${window.location.origin}/auth/callback`, scopes: SCOPES },
         });
-        return error === null;
+        if (error === null) return true;
       } catch {
-        return false;
+        // Treated as a refusal below.
       }
+      // supabase-js may have written a verifier before it failed: nothing waits for a callback here.
+      storage.clearVerifiers();
+      return false;
     },
-    [client],
+    [client, storage],
   );
 
   const completeSignIn = useCallback(
@@ -137,11 +148,13 @@ export function AuthProvider({
   );
 
   const startStaffSession = useCallback(async (): Promise<StaffOutcome> => {
+    const mine = ++generation.current;
+    const stale = () => mine !== generation.current;
     setStaff(null);
     setStartedAt(null);
     try {
       const who = await within((signal) => adminWhoami(client, signal));
-      if (who.error !== null) return 'failed';
+      if (stale() || who.error !== null) return 'failed';
       const me = who.data;
       if (me.roles.length === 0) return 'not_staff';
       if (me.accountStatus !== 'active') return 'restricted';
@@ -150,6 +163,7 @@ export function AuthProvider({
         return 'mfa_required';
       }
       const started = await within((signal) => adminSessionStart(client, signal));
+      if (stale()) return 'failed';
       if (started.error !== null) {
         // The server decides: a factor removed since whoami, or a role lost.
         if (started.error.code === 'mfa_required') {
@@ -167,6 +181,7 @@ export function AuthProvider({
   }, [client]);
 
   const endLocal = useCallback(async () => {
+    generation.current += 1;
     try {
       await client.auth.signOut({ scope: 'local' });
     } catch {
