@@ -1,10 +1,19 @@
-// B02a: pnpm db:ready (design 09 §6.2), the "ready to land" helper of a database pull request (part 1 of 3). It
-// renames the branch's added migrations above main's newest version and prints the commands that regenerate the
-// generated files. It is advisory: it never commits, pushes, merges or posts, and never edits a migration's content.
-// The checks stay as they are. Later parts add the open PRs' versions, the run of the commands and a summary.
+// B02a: pnpm db:ready (design 09 §6.2), the "ready to land" helper of a database pull request. It renames the
+// branch's added migrations above main's newest and every open pull request's version, regenerates the generated
+// files when the local stack is up (or prints the commands), and prints what is left to commit (part 1 of 2: the
+// renames, the open PR list and the printed commands; part 2 runs the commands and prints the summary). It is advisory:
+// it never commits, pushes, merges or posts, and never edits a migration's content. The checks stay as they are.
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { type Deps, GENERATED_STEPS, nextVersion, planRenames, run } from './ready-to-land.ts';
+import {
+  type Deps,
+  GENERATED_STEPS,
+  fetchOpenPrVersions,
+  nextVersion,
+  planRenames,
+  repoFromRemote,
+  run,
+} from './ready-to-land.ts';
 
 const DIR = 'supabase/migrations';
 const mig = (version: string, rest = 'b40_reports'): string => `${DIR}/${version}_${rest}.sql`;
@@ -25,20 +34,32 @@ describe('nextVersion', () => {
 });
 
 describe('planRenames', () => {
-  it('keeps a file already above main', () => {
-    expect(planRenames([mig('20261218000000')], ['20261217100000'])).toEqual([]);
+  it('keeps a file already above main and every open PR', () => {
+    expect(planRenames([mig('20261218000000')], ['20261217100000'], ['20261217120000'])).toEqual(
+      [],
+    );
   });
 
   it('renames a file at or below main, to the next free version above main', () => {
-    expect(planRenames([mig('20261217090000')], ['20261217100000'])).toEqual([
+    expect(planRenames([mig('20261217090000')], ['20261217100000'], [])).toEqual([
       { from: mig('20261217090000'), to: mig('20261217100001') },
     ]);
+  });
+
+  it('goes above every open PR, with two open PRs and a gap between them', () => {
+    const plan = planRenames(
+      [mig('20261217100005')],
+      ['20261217100000'],
+      ['20261217100005', '20261217233000'],
+    );
+    expect(plan).toEqual([{ from: mig('20261217100005'), to: mig('20261217233001') }]);
   });
 
   it('gives two files of one second two different versions, in the order they had', () => {
     const plan = planRenames(
       [mig('20261218000000', 'b40_b'), mig('20261218000000', 'b40_a')],
       ['20261217100000'],
+      [],
     );
     expect(plan).toEqual([
       { from: mig('20261218000000', 'b40_b'), to: mig('20261218000001', 'b40_b') },
@@ -53,6 +74,7 @@ describe('planRenames', () => {
         mig('20261219000000', 'b40_c'),
       ],
       ['20261217100000'],
+      [],
     );
     expect(plan).toEqual([
       { from: mig('20261217090000', 'b40_a'), to: mig('20261217100001', 'b40_a') },
@@ -64,6 +86,7 @@ describe('planRenames', () => {
     const plan = planRenames(
       [mig('20261217090000', 'b40_a'), mig('20261217100001', 'b40_b')],
       ['20261217100000'],
+      [],
     );
     const targets = plan.map((rename) => rename.to);
     expect(new Set(targets).size).toBe(targets.length);
@@ -75,19 +98,167 @@ describe('planRenames', () => {
   });
 
   it('keeps nothing named in a way the check would refuse out of the plan', () => {
-    expect(planRenames([`${DIR}/README.md`, `${DIR}/oops.sql`], ['20261217100000'])).toEqual([]);
+    expect(planRenames([`${DIR}/README.md`, `${DIR}/oops.sql`], ['20261217100000'], [])).toEqual(
+      [],
+    );
   });
 
   it('keeps the file when the base holds no migration at all', () => {
-    expect(planRenames([mig('20261217090000')], [])).toEqual([]);
+    expect(planRenames([mig('20261217090000')], [], [])).toEqual([]);
   });
 });
 
-/** A fake of everything the helper touches. `calls` records each git call. */
+describe('fetchOpenPrVersions', () => {
+  const pull = (number: number, ref: string, repo = 'o/r'): object => ({
+    number,
+    head: { ref, repo: { full_name: repo } },
+  });
+  const files = (names: string[]): string =>
+    JSON.stringify(names.map((filename) => ({ filename, status: 'added' })));
+  const answer =
+    (pulls: object[], byPull: Record<string, string>) =>
+    (args: string[]): string => {
+      const url = args.find((arg) => arg.startsWith('repos/')) ?? '';
+      if (url.includes('/pulls?')) {
+        return url.endsWith('&page=1') ? JSON.stringify(pulls) : '[]';
+      }
+      const found = Object.entries(byPull).find(([number]) =>
+        url.includes(`/pulls/${number}/files`),
+      );
+      return found?.[1] ?? '[]';
+    };
+
+  it('reads the versions of the other open PRs, never its own, through read-only gh api calls', () => {
+    const calls: string[][] = [];
+    const inner = answer([pull(1, 'step/mine'), pull(2, 'step/other'), pull(3, 'step/docs')], {
+      '1': files([mig('20261230000000')]),
+      '2': files([mig('20261218000000'), 'README.md']),
+      '3': files(['docs/notes/a.md']),
+    });
+    const gh = (args: string[]): string => {
+      calls.push(args);
+      return inner(args);
+    };
+    const result = fetchOpenPrVersions(gh, 'o/r', 'step/mine');
+    expect(result).toEqual({ versions: ['20261218000000'], prs: 2, notes: [] });
+    for (const args of calls) {
+      expect(args[0]).toBe('api');
+      expect(args).not.toContain('-X');
+      expect(args).not.toContain('--method');
+    }
+  });
+
+  it('ignores a fork pull request, whose files are untrusted, and says so', () => {
+    const gh = answer([pull(2, 'x', 'someone/cousj'), pull(3, 'y')], {
+      '2': files([mig('20991231000000')]),
+      '3': files([mig('20261219000000')]),
+    });
+    const result = fetchOpenPrVersions(gh, 'o/r', 'mine');
+    expect(result.versions).toEqual(['20261219000000']);
+    expect(result.notes.join(' ')).toContain('1 pull request(s) from a fork were ignored');
+  });
+
+  it('ignores a pull request that names no head repository', () => {
+    const gh = answer([{ number: 2, head: { ref: 'x' } }], { '2': files([mig('20991231000000')]) });
+    expect(fetchOpenPrVersions(gh, 'o/r', 'mine').versions).toEqual([]);
+  });
+
+  it('drops a version that is not a real timestamp, and says so', () => {
+    const gh = answer([pull(2, 'x')], {
+      '2': files([mig('20271200000000'), mig('20261318000000'), mig('20261219000000')]),
+    });
+    const result = fetchOpenPrVersions(gh, 'o/r', 'mine');
+    expect(result.versions).toEqual(['20261219000000']);
+    expect(result.notes.join(' ')).toContain('2 migration version(s) that are not real timestamps');
+  });
+
+  it('pages the open pull requests past the first 100', () => {
+    const many = Array.from({ length: 100 }, (_, index) => pull(100 + index, `b${String(index)}`));
+    const gh = (args: string[]): string => {
+      const url = args.find((arg) => arg.startsWith('repos/')) ?? '';
+      if (url.includes('/pulls?')) {
+        if (url.endsWith('&page=1')) return JSON.stringify(many);
+        return url.endsWith('&page=2') ? JSON.stringify([pull(7, 'late')]) : '[]';
+      }
+      return url.includes('/pulls/7/files') ? files([mig('20261219000000')]) : '[]';
+    };
+    const result = fetchOpenPrVersions(gh, 'o/r', 'mine');
+    expect(result.prs).toBe(101);
+    expect(result.versions).toEqual(['20261219000000']);
+  });
+
+  it('pages the files of a pull request that holds 100 or more of them', () => {
+    const page1 = JSON.stringify(
+      Array.from({ length: 100 }, (_, index) => ({
+        filename: `a/${String(index)}.md`,
+        status: 'added',
+      })),
+    );
+    const gh = (args: string[]): string => {
+      const url = args.find((arg) => arg.startsWith('repos/')) ?? '';
+      if (url.includes('/pulls?'))
+        return url.endsWith('&page=1') ? JSON.stringify([pull(2, 'x')]) : '[]';
+      if (url.endsWith('&page=1')) return page1;
+      return files([mig('20261219000000')]);
+    };
+    expect(fetchOpenPrVersions(gh, 'o/r', 'mine').versions).toEqual(['20261219000000']);
+  });
+
+  it('warns when a pull request has more files than it reads', () => {
+    const full = JSON.stringify(
+      Array.from({ length: 100 }, (_, index) => ({
+        filename: `a/${String(index)}.md`,
+        status: 'added',
+      })),
+    );
+    const gh = (args: string[]): string => {
+      const url = args.find((arg) => arg.startsWith('repos/')) ?? '';
+      if (url.includes('/pulls?'))
+        return url.endsWith('&page=1') ? JSON.stringify([pull(2, 'x')]) : '[]';
+      return full;
+    };
+    expect(fetchOpenPrVersions(gh, 'o/r', 'mine').notes.join(' ')).toContain(
+      'pull request 2 has more than 500 files',
+    );
+  });
+
+  it('ignores a removed migration and a name outside the migrations folder', () => {
+    const gh = answer([pull(2, 'x')], {
+      '2': JSON.stringify([
+        { filename: mig('20261220000000'), status: 'removed' },
+        { filename: `other/20261221000000_b40_x.sql`, status: 'added' },
+        { filename: mig('20261222000000'), status: 'modified' },
+      ]),
+    });
+    expect(fetchOpenPrVersions(gh, 'o/r', 'mine').versions).toEqual(['20261222000000']);
+  });
+
+  it('refuses an answer that is not the list it expects', () => {
+    expect(() => fetchOpenPrVersions(() => '{"message":"nope"}', 'o/r', 'mine')).toThrow(
+      'unexpected answer',
+    );
+  });
+});
+
+describe('repoFromRemote', () => {
+  it('reads owner/name from the usual remote forms', () => {
+    expect(repoFromRemote('https://github.com/christoyaz/cousj')).toBe('christoyaz/cousj');
+    expect(repoFromRemote('https://github.com/christoyaz/cousj.git\n')).toBe('christoyaz/cousj');
+    expect(repoFromRemote('git@github.com:christoyaz/cousj.git')).toBe('christoyaz/cousj');
+  });
+  it('returns null for anything else', () => {
+    expect(repoFromRemote('https://example.com/a/b')).toBeNull();
+    expect(repoFromRemote('')).toBeNull();
+  });
+});
+
+/** A fake of everything the helper touches. `calls` records each git, gh and shell call. */
 function fake(options: {
   base?: string[];
   disk?: string[];
+  ghFails?: boolean;
   failMvAt?: number;
+  openFile?: string;
   tracked?: boolean;
 }): {
   deps: Deps;
@@ -108,6 +279,8 @@ function fake(options: {
       if (args[0] === 'ls-tree') {
         return base.map((name) => `${name}\0`).join('');
       }
+      if (args[0] === 'rev-parse') return 'step/mine\n';
+      if (args[0] === 'remote') return 'https://github.com/christoyaz/cousj\n';
       if (args[0] === 'ls-files') {
         if (options.tracked === false) throw new Error('untracked');
         return '';
@@ -118,6 +291,18 @@ function fake(options: {
         return '';
       }
       throw new Error(`unexpected git ${args.join(' ')}`);
+    },
+    gh: (args) => {
+      calls.push(`gh ${args.join(' ')}`);
+      if (options.ghFails === true) throw new Error('gh: not found');
+      const url = args.find((arg) => arg.startsWith('repos/')) ?? '';
+      if (url.includes('/pulls?'))
+        return JSON.stringify([
+          { number: 7, head: { ref: 'step/other', repo: { full_name: 'christoyaz/cousj' } } },
+        ]);
+      return JSON.stringify([
+        { filename: options.openFile ?? mig('20261218000000', 'b41_x'), status: 'added' },
+      ]);
     },
     listDir: () => options.disk ?? ['20261217090000_b40_reports.sql'],
     rename: (from, to) => {
@@ -131,16 +316,29 @@ const baseName = (path: string): string => path.slice(path.lastIndexOf('/') + 1)
 const diskNames = (paths: string[]): string[] => paths.map(baseName);
 
 describe('run', () => {
-  it('renames above main, git mv first, and prints the regeneration commands', () => {
+  it('renames above main and the open PR, git mv first, and prints the regeneration commands', () => {
     const f = fake({ disk: diskNames([mig('20261217090000'), mig('20261217100000', 'b39_old')]) });
     const status = run([], f.deps);
     expect(status).toBe(0);
-    expect(f.moved).toEqual([['mv', '--', mig('20261217090000'), mig('20261217100001')]]);
+    expect(f.moved).toEqual([['mv', '--', mig('20261217090000'), mig('20261218000001')]]);
     const text = f.out.join('\n');
-    expect(text).toContain(`${mig('20261217090000')} -> ${mig('20261217100001')}`);
+    expect(text).toContain(`${mig('20261217090000')} -> ${mig('20261218000001')}`);
     expect(text).toContain('local stack up');
     expect(text).toContain('CI will refuse');
     for (const step of GENERATED_STEPS) expect(text).toContain(step.command);
+  });
+
+  it('goes on without the open PR list when gh is missing, and says that it did', () => {
+    const f = fake({ ghFails: true, disk: diskNames([mig('20261217090000')]) });
+    expect(run([], f.deps)).toBe(0);
+    expect(f.moved).toEqual([['mv', '--', mig('20261217090000'), mig('20261217100001')]]);
+    expect(f.out.join('\n')).toContain('open pull requests were not checked');
+  });
+
+  it('skips gh with --no-gh', () => {
+    const f = fake({ disk: diskNames([mig('20261218000005')]) });
+    run(['--no-gh'], f.deps);
+    expect(f.calls.some((call) => call.startsWith('gh '))).toBe(false);
   });
 
   it('only prints the plan with --dry-run', () => {
@@ -155,7 +353,7 @@ describe('run', () => {
     const f = fake({ tracked: false, disk: diskNames([mig('20261217090000')]) });
     run([], f.deps);
     expect(f.moved).toEqual([]);
-    expect(f.calls).toContain(`fs-rename ${mig('20261217090000')} ${mig('20261217100001')}`);
+    expect(f.calls).toContain(`fs-rename ${mig('20261217090000')} ${mig('20261218000001')}`);
   });
 
   it('reports a file the check would refuse by name, without renaming it', () => {
@@ -182,9 +380,22 @@ describe('run', () => {
     expect(f.calls.findIndex((call) => call.startsWith('git ls-tree'))).toBeGreaterThan(fetchAt);
   });
 
+  it('ignores an open PR version more than a year past main, and says so', () => {
+    const f = fake({
+      openFile: mig('20991231000000', 'b41_x'),
+      disk: diskNames([mig('20261217090000')]),
+    });
+    expect(run([], f.deps)).toBe(0);
+    expect(f.moved).toEqual([['mv', '--', mig('20261217090000'), mig('20261217100001')]]);
+    expect(f.out.join('\n')).toContain(
+      '1 open PR version(s) more than a year past main were ignored',
+    );
+  });
+
   it('logs a rename only once it happened, and stops at the first failure', () => {
     const f = fake({
       failMvAt: 1,
+      ghFails: true,
       disk: diskNames([mig('20261217090000', 'b40_a'), mig('20261217090500', 'b40_b')]),
     });
     expect(run([], f.deps)).toBe(1);
@@ -194,19 +405,10 @@ describe('run', () => {
     expect(text).toContain(`could not rename ${mig('20261217090000', 'b40_a')}`);
   });
 
-  it('never commits, pushes, merges or posts', () => {
-    const f = fake({ disk: diskNames([mig('20261217090000')]) });
-    run([], f.deps);
-    for (const call of f.calls) {
-      expect(call).not.toMatch(/^git (commit|push|merge|add|tag|reset|checkout|rebase)( |$)/);
-    }
-    const source = readFileSync(new URL('./ready-to-land.ts', import.meta.url), 'utf8');
-    expect(source).not.toMatch(/['"](commit|push|merge)['"]/);
-  });
-
   it('renames the last file first, so a rename that fails partway keeps the files in order', () => {
     const f = fake({
       failMvAt: 1,
+      ghFails: true,
       disk: diskNames([mig('20261217090000', 'b40_a'), mig('20261217090500', 'b40_b')]),
     });
     expect(run([], f.deps)).toBe(1);
@@ -225,12 +427,24 @@ describe('run', () => {
 
   it('never takes a version a file with an upper-case extension already holds', () => {
     const f = fake({
+      ghFails: true,
       disk: [baseName(mig('20261217090000', 'b40_a')), '20261217100001_b40_other.SQL'],
     });
     run([], f.deps);
     expect(f.moved).toEqual([
       ['mv', '--', mig('20261217090000', 'b40_a'), mig('20261217100002', 'b40_a')],
     ]);
+  });
+
+  it('never commits, pushes, merges or posts, and makes no write call to gh', () => {
+    const f = fake({ disk: diskNames([mig('20261217090000')]) });
+    run([], f.deps);
+    for (const call of f.calls) {
+      expect(call).not.toMatch(/^git (commit|push|merge|add|tag|reset|checkout|rebase)( |$)/);
+      if (call.startsWith('gh ')) expect(call).not.toMatch(/-X|--method|-f |-F |--field|--input/);
+    }
+    const source = readFileSync(new URL('./ready-to-land.ts', import.meta.url), 'utf8');
+    expect(source).not.toMatch(/['"](commit|push|merge)['"]/);
   });
 
   it('refuses an unknown flag', () => {
