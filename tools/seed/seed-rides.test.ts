@@ -136,12 +136,12 @@ describe('the chats', () => {
     }
   });
 
-  it('uses a quick reply’s code as its body, and clean one-line English text otherwise', () => {
+  it('uses a quick reply’s code as its body, and clean one-line text otherwise', () => {
     for (const m of rides.bookings.flatMap((b) => b.messages)) {
       if (m.kind === 'quick_reply') expect(m.body).toBe(m.code);
       else {
         expect(m.code).toBeNull();
-        expect(m.body).toMatch(/^[\x20-\x7E]{1,300}$/);
+        expect(m.body).toMatch(/^[^\p{Cc}]{1,300}$/u);
       }
     }
   });

@@ -1,9 +1,10 @@
 // The demo seed (design 02 §14.2–§14.4, demo script §8; B23 parts a1 and a2): the 40 fictitious members of
 // packages/test-fixtures/personas.json and the trips of supabase/seed/demo.json, as SQL for the local
 // database. Every date is relative to the reset instant, in Beirut time, so the same instant always gives the
-// same bytes. It writes only the tables already on main: the requests, bookings, series, chats, reports and
-// the rest of 02 §14.4 arrive with their steps. Prints the script with `node tools/seed/seed.ts --now <iso>`.
+// same bytes. It writes only the tables already on main: the rides (requests, bookings, chats) are tools/seed/seed-rides.ts,
+// and the series, reports and the rest of 02 §14.4 arrive with their steps. Prints the script with `node tools/seed/seed.ts --now <iso>`.
 import { read } from '../checks/lib/repo.ts';
+import { ridesSql } from './seed-rides.ts';
 
 type Group = 'student' | 'teacher' | 'psg';
 type State = 'active' | 'suspended' | 'banned' | 'not_onboarded';
@@ -28,7 +29,7 @@ interface TripSpec {
   driver: string;
   campus: string;
   direction: 'to_campus' | 'from_campus';
-  day: 't1' | 't2' | 'today' | 'monday' | number;
+  day: 't1' | 't2' | 'today' | 'monday' | 'wednesday' | number;
   time?: string;
   offsetS?: number;
   promiseMin?: number;
@@ -177,7 +178,7 @@ function beirutInstant(date: string, time: string): Date {
   return new Date(guess - (asUtc - guess));
 }
 
-function haversineM([lon1, lat1]: Point, [lon2, lat2]: Point): number {
+export function haversineM([lon1, lat1]: Point, [lon2, lat2]: Point): number {
   const rad = Math.PI / 180;
   const dLat = (lat2 - lat1) * rad;
   const dLon = (lon2 - lon1) * rad;
@@ -189,6 +190,11 @@ function haversineM([lon1, lat1]: Point, [lon2, lat2]: Point): number {
 /** The distance in km from a point to the nearest vertex of a line (the seeded lines are dense enough). */
 export function nearestKm(line: readonly Point[], point: Point): number {
   return Math.min(...line.map((vertex) => haversineM(vertex, point))) / 1000;
+}
+
+/** A demo point by name (a public spot or road waypoint, never a home). */
+export function pointNamed(name: string): Point {
+  return pointOf(name, data.points);
 }
 
 function pointOf(name: string, table: Record<string, Point>): Point {
@@ -205,19 +211,24 @@ function planTrip(spec: TripSpec, now: Date, today: string): PlanTrip {
     date = beirutDate(departure);
   } else {
     const t1 = notMondayAfter(today);
-    // "Next Monday" (02 §14.2) is the first Monday within the 7-day horizon (03 §4.2, trip.publish_horizon in
-    // Beirut days): on a Monday before the trip's time, that same morning, since next week's would be past it.
-    const sameDay =
-      isoWeekday(today) === 1 && beirutClock(now.toISOString()).time < (spec.time ?? '');
-    const monday = sameDay ? today : addDays(today, 8 - isoWeekday(today));
+    // "Next Monday" (02 §14.2), and likewise the CSH series' Wednesday (§14.4), is the first such weekday within
+    // the 7-day horizon (03 §4.2, trip.publish_horizon in Beirut days): on that weekday before the trip's time,
+    // that same morning, since next week's would be past it.
+    const weekdayDate = (weekday: number): string => {
+      const ahead = (weekday - isoWeekday(today) + 7) % 7;
+      const sameDay = ahead === 0 && beirutClock(now.toISOString()).time < (spec.time ?? '');
+      return addDays(today, ahead === 0 && !sameDay ? 7 : ahead);
+    };
     date =
       spec.day === 't1'
         ? t1
         : spec.day === 't2'
           ? notMondayAfter(t1)
           : spec.day === 'monday'
-            ? monday
-            : addDays(today, spec.day);
+            ? weekdayDate(1)
+            : spec.day === 'wednesday'
+              ? weekdayDate(3)
+              : addDays(today, spec.day);
     departure = beirutInstant(date, spec.time ?? '');
   }
   const campus = pointOf(spec.campus, data.campuses);
@@ -490,6 +501,7 @@ cross join lateral (values
 ) as s (seq, kind, driver_end)
 where t.id = any (array[${plan.trips.map((t) => lit(t.id)).join(', ')}]::uuid[]);
 `);
+  out.push(ridesSql(plan, now));
   return out.join('\n');
 }
 

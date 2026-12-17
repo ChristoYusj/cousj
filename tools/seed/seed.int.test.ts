@@ -24,12 +24,14 @@ const CSH_TRIP = 'd2300000-0000-4000-8000-000000000006';
 
 /**
  * Runs the seed on an emptied database inside a rolled-back transaction, then `query` (one JSON value). The
- * trips go first: a database that already holds a demo seed (`pnpm demo:reset`) cannot lose a driver.
+ * requests, seats and trips go first: a database that already holds a demo seed (`pnpm demo:reset`) cannot lose a driver.
  */
 function seeded(query: string): unknown {
   // Dated per call: today's trip departs 220 s after the reset, so a reset instant fixed at load would be stale.
   const now = new Date();
   const out = psql(`begin;
+delete from public.ride_requests;
+delete from public.bookings;
 delete from public.trips;
 delete from auth.users;
 ${demoSql(now)}
@@ -58,7 +60,7 @@ describe('the demo seed on the local database', () => {
       links: 40,
       roles: 2,
       trips: 22,
-      stops: 58,
+      stops: 57,
       blocks: 2,
     });
   });
@@ -99,7 +101,7 @@ describe('the demo seed on the local database', () => {
     });
   });
 
-  it('shows Karim his own six trips through RLS, and Jad none of them (no link before B31)', () => {
+  it('shows Karim his own six trips through RLS, and Jad only T1, the trip he has asked a seat on', () => {
     const karim = seeded(
       `set local role authenticated;
 select set_config('request.jwt.claims', '{"sub": "${KARIM}", "role": "authenticated"}', true);
@@ -109,9 +111,9 @@ select json_build_object('n', (select count(*) from public.trips))`,
     const jad = seeded(
       `set local role authenticated;
 select set_config('request.jwt.claims', '{"sub": "${JAD}", "role": "authenticated"}', true);
-select json_build_object('n', (select count(*) from public.trips))`,
+select json_build_object('n', (select count(*) from public.trips), 'only', (select min(id::text) from public.trips))`,
     );
-    expect(jad).toEqual({ n: 0 });
+    expect(jad).toEqual({ n: 1, only: T1 });
   });
 
   it('refuses a second load on a database that already holds accounts', () => {
@@ -120,7 +122,7 @@ select json_build_object('n', (select count(*) from public.trips))`,
     );
   });
 
-  it('seeds the rides: 14 seats (8 upcoming, 6 completed), 6 pending requests, one chat per seat', () => {
+  it('seeds the rides: 13 seats (7 upcoming, 6 completed), 6 pending requests, one chat per seat', () => {
     expect(
       seeded(`select json_build_object(
         'confirmed', (select count(*) from public.bookings where status = 'confirmed'),
@@ -134,25 +136,25 @@ select json_build_object('n', (select count(*) from public.trips))`,
         'seats_ok', (select bool_and(t.seats_booked = (select count(*) from public.bookings as b where b.trip_id = t.id))
                      from public.trips as t where t.status in ('scheduled', 'completed')))`),
     ).toEqual({
-      confirmed: 8,
+      confirmed: 7,
       completed: 6,
       pending: 6,
-      accepted: 14,
-      chats: 14,
+      accepted: 13,
+      chats: 13,
       quiet: 0,
       future: 0,
       seats_ok: true,
     });
   });
 
-  it('DS-02: runs the demo profile, and Karim has no trip on a Monday', () => {
+  it('DS-02: runs the demo profile, and Karim has no upcoming trip on a Monday', () => {
     expect(
       seeded(`select json_build_object(
         'profile', (select value #>> '{}' from public.app_settings where key = 'profile'),
         'lead', (select value #>> '{}' from public.app_settings where key = 'trip.publish_min_lead'),
         'expiry', (select value #>> '{}' from public.app_settings where key = 'request.expiry_before_departure'),
         'mondays', (select count(*) from public.trips
-                    where driver_id = '${KARIM}' and extract(isodow from departure_at at time zone 'Asia/Beirut') = 1))`),
+                    where driver_id = '${KARIM}' and status = 'scheduled' and extract(isodow from departure_at at time zone 'Asia/Beirut') = 1))`),
     ).toEqual({ profile: 'demo', lead: '2', expiry: '1', mondays: 0 });
   });
 
