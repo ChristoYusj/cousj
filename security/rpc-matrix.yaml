@@ -93,6 +93,35 @@ rpcs:
       svc: '42501'
     others: forbidden
     audit: console.session_start
+  # B40 part 1b (03 §3.17; 06 §9.3, §10; 08 §6.7, §13.3): the two report reads, drafted by Claude from 06 §10's rows.
+  # The rules rows are proven by supabase/tests/database/52-admin-report-reads.test.sql.
+  admin_list_reports: # 06 §9.3: the queue, filtered and paged; moderator or admin, MFA
+    call: "public.admin_list_reports('{}'::jsonb, null, 25)"
+    allow: [MOD, ADM]
+    deny:
+      anon: '42501'
+      U-SUS: forbidden # a suspended member holds no staff power (02 §5.2)
+      MOD_aal1: mfa_required
+      ADM_aal1: mfa_required
+      svc: '42501'
+    others: forbidden
+    rules:
+      unknown_filter_key: invalid_input
+      limit_below_one: invalid_input
+      bad_cursor: invalid_input
+  admin_get_report: # 06 §9.3: one report with its evidence snapshot; every call is audited report.view
+    call: "public.admin_get_report('a3900000-0000-4000-8000-000000000001')"
+    allow: [MOD, ADM]
+    deny:
+      anon: '42501'
+      U-SUS: forbidden
+      MOD_aal1: mfa_required
+      ADM_aal1: mfa_required
+      svc: '42501'
+    others: forbidden
+    rules:
+      unknown_report: not_found
+    audit: report.view
   # B13a (03 §1.1, §3.20, §4.1, §4.13; 08 §6.3, §14): drafted by Claude from those rows (the student delegated
   # these technical cells, Fri 13 Nov 2026). The rules rows are proven by the hand-written
   # supabase/tests/database/13-push-outbox.test.sql.
