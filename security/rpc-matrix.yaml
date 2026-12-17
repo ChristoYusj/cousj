@@ -710,6 +710,43 @@ rpcs:
       trip_not_boarding_or_in_progress_after_advance: invalid_state
       before_pickup_minus_15_min: too_early
       already_boarded: ok # natural: no second event
+  # B38a part 1 (03 §3.16, §4.7; 02 §6.10.1): the driver's live session, metadata only. features.live_location is off
+  # in the fixtures (part 2 turns it on), so the driver is refused on the flag and a passenger never learns the trip
+  # exists. The rules rows are proven by supabase/tests/database/48-live-sessions.test.sql.
+  start_live_session: # 03 §3.16: the trip's driver, trip in_progress with driver_started_at, a current live_location consent
+    call: "public.start_live_session('a2800000-0000-4000-8000-000000000001')"
+    allow: []
+    deny:
+      anon: '42501'
+      svc: '42501'
+      U-DRV: invalid_input # features.live_location is off in the fixtures (not_available)
+      U-NEW: account_inactive
+      U-SUS: account_inactive
+      U-BAN: account_inactive
+    others: not_found # a passenger included: the trip is never revealed to a non-driver
+    rules:
+      not_the_trips_driver: not_found
+      feature_off: invalid_input # not_available
+      no_current_live_location_consent: live_consent_required # on a published trip not yet started too (T-START-2)
+      trip_not_in_progress_or_driver_not_started: invalid_state
+      sharing_window_over: invalid_state # planned arrival + 30 min has passed
+      session_already_active: ok # natural: the active session is returned, none is added
+  stop_live_session: # 03 §3.16: the session's driver, with last_dropoff only
+    call: "public.stop_live_session('a3a00000-0000-4000-8000-000000000001', 'last_dropoff')"
+    allow: []
+    deny:
+      anon: '42501'
+      svc: '42501'
+      U-DRV: invalid_state # B1 is still a live seat on T1: the last drop-off has not happened
+      U-NEW: account_inactive
+      U-SUS: account_inactive
+      U-BAN: account_inactive
+    others: not_found # a passenger included
+    rules:
+      reason_other_than_last_dropoff: invalid_input # driver_stop and app_closed are not written in v1 (S0-58)
+      not_the_sessions_driver: not_found
+      a_live_seat_remains: invalid_state
+      already_ended: ok # natural: nothing changes
   # B38 part 2b (03 §1.3, §1.8, §3.5 BK-7, BK-8, BK-12, BK-13, §3.11, §3.12, §4.7): the no-shows and the contests.
   # In the fixtures B1 is confirmed and its pickup is tomorrow, so the claim's side gets the time guard's code, and
   # B1 is no no-show yet, so a contest on it is refused on the booking's state. DP1 is U-ACC's planted open contest
@@ -1447,6 +1484,10 @@ private:
     # B38 part 1c, 02 §5.3: a live seat of the caller on the trip (no awaiting_funds before X6); arrival_events_select
     # only until B33 part 1b wires it into rls_trip_participant.
     - private.rls_trip_passenger(uuid)
+    # B38a part 1, 02 §5.3 (drafted by Claude from 02 §5.1's RLS-helper family): an active session the caller may
+    # watch (a confirmed or boarded seat on its trip); live_sessions_select. rls_can_send_live and the live: topic
+    # branch are part 2's.
+    - private.rls_can_watch_live(uuid)
     # B35 part 1b, 02 §5.1, §7.2 (the trip: branch's form, B28 part 2b): the conversation: branch of realtime_select,
     # which runs as the joining member (topic_uuid itself is the owner's).
     - private.rls_conversation_topic(text)

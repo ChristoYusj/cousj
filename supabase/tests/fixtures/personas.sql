@@ -385,6 +385,12 @@ select repeat('e', 64),
   20300, 1320, '[{"distance_m": 20300, "duration_s": 1320}]', 'osrm'
 from public.campuses as c where c.code = 'CST';
 
+-- B38a part 1 (02 §6.10.1): LS1, T1's live session, active for two hours, as start_live_session would write it
+-- (metadata only; no position exists anywhere). The tests that start a session end this one first.
+insert into public.live_sessions (id, trip_id, driver_id, consent_version, started_at, expires_at)
+select 'a3a00000-0000-4000-8000-000000000001', t.id, t.driver_id, 'live_location@v2', now(), now() + interval '2 hours'
+from public.trips as t where t.id = 'a2800000-0000-4000-8000-000000000001';
+
 -- The canary (08 §7.5): the harness's own table, with RLS on and no policy and no grant, as the matrix
 -- says. In the canary run the test-only supabase/canary/canary-wrong-policy.sql has created it first, with
 -- a wrong policy, and this keeps that one.
