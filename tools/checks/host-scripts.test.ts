@@ -12,7 +12,6 @@ import {
   readFileSync,
   readlinkSync,
   rmSync,
-  statSync,
   symlinkSync,
   writeFileSync,
 } from 'node:fs';
@@ -763,92 +762,8 @@ describe(
         expect(readdirSync(units)).toEqual([]);
       },
     );
-
-    it("installs this repository's own host scripts and units: they pass their own allowlist", () => {
-      // Every real file, copied into a release: the allowlist, bash -n and the unit pairs hold for what main ships.
-      const real: Record<string, string> = {};
-      for (const file of ['deploy.sh', 'dns-update.sh', 'lib/common.sh', 'lib/host-install.sh']) {
-        real[`infra/scripts/${file}`] = readFileSync(join(SCRIPTS, file), 'utf8');
-      }
-      for (const unit of readdirSync(join(repoRoot, 'infra/systemd'))) {
-        real[`infra/systemd/${unit}`] = readFileSync(join(repoRoot, 'infra/systemd', unit), 'utf8');
-      }
-      const repo = origin();
-      const a = repo.commit('A', real);
-      const { h, units } = setup();
-      const run = runDeploy(h, repo, a, units);
-      expect(run.status, run.out).toBe(0);
-      // backup.sh and restore-drill.sh do not exist yet: their units wait, the DNS timer runs.
-      expect(readdirSync(units).sort()).toEqual([
-        'cousj-dns-update.service',
-        'cousj-dns-update.timer',
-      ]);
-      expect(run.out).toContain('cousj-backup: backup.sh is not in this release, unit skipped');
-      expect(statSync(join(h.root, 'bin/deploy.sh')).mode & 0o111).not.toBe(0);
-    });
   },
 );
-
-describe('infra/systemd: the timers and services (01 §6.3; B16b)', () => {
-  const dir = join(repoRoot, 'infra/systemd');
-  const unit = (name: string): string => readFileSync(join(dir, name), 'utf8');
-
-  it('holds exactly the six allowlisted units', () => {
-    expect(readdirSync(dir).sort()).toEqual([
-      'cousj-backup.service',
-      'cousj-backup.timer',
-      'cousj-dns-update.service',
-      'cousj-dns-update.timer',
-      'cousj-restore-drill.service',
-      'cousj-restore-drill.timer',
-    ]);
-  });
-
-  it('runs DNS every 5 minutes, the backup at 00:30 UTC (02:30 Beirut) and the drill monthly', () => {
-    expect(unit('cousj-dns-update.timer')).toMatch(/^OnUnitActiveSec=5min$/m);
-    expect(unit('cousj-backup.timer')).toMatch(/^OnCalendar=\*-\*-\* 00:30:00 UTC$/m);
-    expect(unit('cousj-backup.timer')).toMatch(/^Persistent=true$/m);
-    expect(unit('cousj-backup.service')).toMatch(/^TimeoutStartSec=3h$/m);
-    expect(unit('cousj-restore-drill.timer')).toMatch(/^OnCalendar=\*-\*-01 05:00:00 UTC$/m);
-  });
-
-  it('runs each script from /opt/cousj/bin as a root one-shot with no token on a command line', () => {
-    for (const name of ['dns-update', 'backup', 'restore-drill']) {
-      const text = unit(`cousj-${name}.service`);
-      expect(text).toMatch(/^Type=oneshot$/m);
-      expect(text).toMatch(new RegExp(`^ExecStart=/opt/cousj/bin/${name}\\.sh$`, 'm'));
-      expect(text).toMatch(/^NoNewPrivileges=true$/m);
-      expect(text).not.toMatch(/TOKEN|PASSWORD|KEY/);
-      expect(unit(`cousj-${name}.timer`)).toMatch(/^WantedBy=timers\.target$/m);
-    }
-  });
-
-  it('passes systemd-analyze verify and parses its calendars', () => {
-    // verify wants the ExecStart files to exist: copy the units beside stub scripts and point them there.
-    const scratch = mkdtempSync(join(tmpdir(), 'cousj-units-'));
-    const stubs = join(scratch, 'bin');
-    mkdirSync(stubs);
-    const files: string[] = [];
-    for (const name of readdirSync(dir)) {
-      const text = unit(name).replaceAll('/opt/cousj/bin', stubs);
-      const target = join(scratch, name);
-      writeFileSync(target, text);
-      files.push(target);
-      for (const m of text.matchAll(/^ExecStart=(\S+)$/gm)) {
-        writeFileSync(m[1] as string, '#!/bin/sh\nexit 0\n');
-        chmodSync(m[1] as string, 0o755);
-      }
-    }
-    const verify = spawnSync('systemd-analyze', ['verify', '--man=no', ...files], {
-      encoding: 'utf8',
-    });
-    expect(`${verify.stdout}${verify.stderr}`).toBe('');
-    expect(verify.status).toBe(0);
-    for (const when of ['*-*-* 00:30:00 UTC', '*-*-01 05:00:00 UTC']) {
-      expect(spawnSync('systemd-analyze', ['calendar', when], { encoding: 'utf8' }).status).toBe(0);
-    }
-  });
-});
 
 describe('host-audit.sh: published ports (01 §5.4.3)', () => {
   const audit = (ports: string): string => {

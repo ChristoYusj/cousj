@@ -49,12 +49,12 @@ fail2ban chrony unattended-upgrades`, then Docker Engine and the Compose plugin 
    host scripts (`deploy.sh`, `lib/`, `dns-update.sh`, `backup.sh`, `restore.sh`, `restore-drill.sh`,
    `demo-reset.sh`, and nothing else) into a new folder `/opt/cousj/bin-releases/<sha>` and makes `/opt/cousj/bin` a
    link to it with one rename; the folder you copied in step 5 is kept as `bin-releases/initial`, and the five
-   newest folders stay for a rollback. It also installs the systemd units of `infra/systemd` (`cousj-dns-update`
-   every 5 minutes, `cousj-backup` at 00:30 UTC = 02:30 in Beirut, `cousj-restore-drill` monthly) into
-   `/etc/systemd/system`, reloads systemd and enables the timers. A unit is installed only once its script
-   exists in the release. A file outside those lists, a link, a script with a syntax error or a service without
-   its timer refuses the deploy before anything changes; a failure after the swap puts the previous scripts and
-   units back, with the release. A new copy runs from the _next_ deploy. If a bad `deploy.sh` ever blocks every
+   newest folders stay for a rollback. It also installs the systemd units of `infra/systemd` (a `.service` and
+   its `.timer`, for `cousj-dns-update`, `cousj-backup` and `cousj-restore-drill`) into `/etc/systemd/system`,
+   reloads systemd and enables the timers; a unit is installed only once its script exists in the release. A
+   file outside those lists, a link, a script with a syntax error or a service without its timer refuses the
+   deploy before anything changes; a failure after the swap puts the previous scripts and units back, with the
+   release. A new copy runs from the _next_ deploy. If a bad `deploy.sh` ever blocks every
    deploy, run `sudo rm /opt/cousj/bin` (it is only a link) and repeat step 5 from a good commit.
 
 ## Verification
@@ -63,9 +63,7 @@ fail2ban chrony unattended-upgrades`, then Docker Engine and the Compose plugin 
   the variables to fix, never a value.
 - After the first deploy (B16c): `sudo infra/scripts/host-audit.sh` prints `host-audit: OK`, and the deploy
   run's `smoke.sh` lines all read PASS.
-- After the first deploy of a commit with `infra/systemd`: `ls -l /opt/cousj/bin` shows a link into
-  `bin-releases/`, and `systemctl list-timers 'cousj-*'` lists the DNS timer (and the backup and drill timers once
-  their scripts exist).
+- After the first deploy of a commit with this change: `ls -l /opt/cousj/bin` shows a link into `bin-releases/`.
 
 ## Rollback
 

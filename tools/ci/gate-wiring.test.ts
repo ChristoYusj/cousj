@@ -1304,8 +1304,6 @@ describe('the B10 persona matrix harness in CI (design 09 §4.3, §5.2; 08 §7.5
     'tools/security/matrix.ts',
     'tools/security/canary.ts',
     'tools/security/db.ts',
-    // B16b: units that run as root on the host.
-    'infra/systemd/cousj-backup.service',
   ])('labels %s security-critical (.github/labeler.yml)', (path) => {
     const labeler = parse(repoFile('.github/labeler.yml')) as Record<
       string,

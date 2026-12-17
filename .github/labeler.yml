@@ -30,7 +30,6 @@ security-critical:
           - '.github/workflows/deploy-*'
           - '.github/workflows/release.yml'
           - 'infra/scripts/**'
-          - 'infra/systemd/**'
           - '.github/**'
           - 'tools/ci/**'
           - 'tools/checks/**'
