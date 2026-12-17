@@ -1,17 +1,25 @@
 // The rides layer of the demo seed (design 02 §14.4, demo script §8; B23 IE1): who sits on which trip, who has asked
 // for a seat, and one chat per seat, from supabase/seed/demo-rides.json. Seats are written the way the accept path
-// leaves them (request, booking, pickup stop, trip counters; the booking's trigger opens its chat); a pending request
-// goes through create_ride_request as the passenger, so the database's own checks apply to it. The demo profile
-// comes first, since the request's expiry reads it. Fictitious people only; no coordinate of a home.
+// leaves them (the booking's trigger opens its chat); a pending request goes through create_ride_request as the
+// passenger, so the database's own checks apply. The demo profile comes first. Fictitious people only.
 import { read } from '../checks/lib/repo.ts';
-import { beirutClock, haversineM, pointNamed, type DemoPlan, type PlanTrip } from './seed.ts';
+import {
+  beirutClock,
+  haversineM,
+  lit,
+  pointNamed,
+  rows,
+  type DemoPlan,
+  type PlanTrip,
+} from './seed.ts';
 
 type Point = [number, number];
 type Quick =
   'at_pickup' | 'boarded' | 'running_5_late' | 'running_10_late' | 'cant_find_you' | 'on_my_way';
-type Line = { from: 'driver' | 'passenger'; text?: string; quick?: Quick; at?: string };
+type Line = { from: 'driver' | 'passenger'; text?: string; quick?: Quick; at: string };
 
 interface RidesData {
+  settings: Record<string, string | number>;
   bookings: { trip: string; passenger: string; pickup: string; chat?: Line[] }[];
   requests: { trip: string; passenger: string; pickup: string; note?: string }[];
   chat: Record<'confirmed' | 'completed', Line[]>;
@@ -26,12 +34,10 @@ export interface PlanMessage {
 }
 
 export interface PlanBooking {
-  key: string;
   id: string;
   requestId: string;
   trip: string;
   passenger: string;
-  driver: string;
   status: 'confirmed' | 'completed';
   pickup: { label: string; lon: number; lat: number; seq: number; offsetS: number; etaAt: string };
   confirmedAt: string;
@@ -55,7 +61,6 @@ const rides = JSON.parse(read('supabase/seed/demo-rides.json')) as RidesData;
 const MIN_MS = 60_000;
 const HOUR_MS = 3_600_000;
 
-/** The distance along a trip's line, in metres, up to each of its vertices. */
 function alongLine(line: readonly Point[]): number[] {
   let sum = 0;
   return line.map((p, i) => (sum += i === 0 ? 0 : haversineM(line[i - 1] ?? p, p)));
@@ -68,47 +73,30 @@ function vertexOf(t: PlanTrip, label: string): number {
   return found;
 }
 
+/** A message's time: c (the seat's confirmation), e (its pickup time) or a (the trip's arrival), plus or minus minutes. */
 function messagesOf(
   lines: readonly Line[],
-  b: {
-    first: string;
-    label: string;
-    time: string;
-    confirmedAt: number;
-    etaAt: number;
-    arrivalAt: number;
-  },
+  base: Record<string, number>,
+  text: Record<string, string>,
 ): PlanMessage[] {
-  let n = 0;
-  const timed = lines.map((line) => {
-    const at =
-      line.at === 'pickup-2'
-        ? b.etaAt - 2 * MIN_MS
-        : line.at === 'pickup+1'
-          ? b.etaAt + MIN_MS
-          : line.at === 'arrival'
-            ? b.arrivalAt
-            : b.confirmedAt + (10 + 7 * n++) * MIN_MS;
-    return { line, at };
-  });
-  return timed
-    .sort((x, y) => x.at - y.at)
-    .map(({ line, at }): PlanMessage => {
-      const body = (line.text ?? line.quick ?? '')
-        .replaceAll('{first}', b.first)
-        .replaceAll('{pickup}', b.label)
-        .replaceAll('{time}', b.time);
-      return {
-        from: line.from,
-        at: new Date(at).toISOString(),
-        kind: line.quick === undefined ? 'text' : 'quick_reply',
-        body,
-        code: line.quick ?? null,
-      };
-    });
+  const at = (line: Line): number => {
+    const [, from, sign, minutes] = /^([cea])([+-])(\d+)$/.exec(line.at) ?? [];
+    return (base[from ?? ''] ?? Number.NaN) + (sign === '-' ? -1 : 1) * Number(minutes) * MIN_MS;
+  };
+  return [...lines]
+    .sort((x, y) => at(x) - at(y))
+    .map((line): PlanMessage => ({
+      from: line.from,
+      at: new Date(at(line)).toISOString(), // an unknown base is NaN, and throws here
+      kind: line.quick === undefined ? 'text' : 'quick_reply',
+      body: Object.entries(text).reduce(
+        (out, [key, value]) => out.replaceAll(`{${key}}`, value),
+        line.text ?? line.quick ?? '',
+      ),
+      code: line.quick ?? null,
+    }));
 }
 
-/** The rides layer for a reset at `now`, on the trips of `plan`. */
 export function ridesPlan(plan: DemoPlan, now: Date): RidesPlan {
   const tripOf = (key: string): PlanTrip => {
     const found = plan.trips.find((t) => t.key === key);
@@ -142,12 +130,10 @@ export function ridesPlan(plan: DemoPlan, now: Date): RidesPlan {
     const etaAt = departure + b.p.offsetS * 1000;
     const status = b.t.status === 'completed' ? 'completed' : 'confirmed';
     return {
-      key: `${b.trip}/${b.passenger}`,
       id: `d3300000-0000-4000-8000-${String(i + 1).padStart(12, '0')}`,
       requestId: `d3100000-0000-4000-8000-${String(i + 1).padStart(12, '0')}`,
       trip: b.trip,
       passenger: b.passenger,
-      driver: b.t.driver,
       status,
       pickup: {
         label: b.pickup,
@@ -158,14 +144,15 @@ export function ridesPlan(plan: DemoPlan, now: Date): RidesPlan {
         etaAt: new Date(etaAt).toISOString(),
       },
       confirmedAt: new Date(confirmedAt).toISOString(),
-      messages: messagesOf(b.chat ?? rides.chat[status], {
-        first: firstName(b.passenger),
-        label: b.pickup,
-        time: beirutClock(new Date(etaAt).toISOString()).time,
-        confirmedAt,
-        etaAt,
-        arrivalAt: Date.parse(b.t.plannedArrivalAt),
-      }),
+      messages: messagesOf(
+        b.chat ?? rides.chat[status],
+        { c: confirmedAt, e: etaAt, a: Date.parse(b.t.plannedArrivalAt) },
+        {
+          first: firstName(b.passenger),
+          pickup: b.pickup,
+          time: beirutClock(new Date(etaAt).toISOString()).time,
+        },
+      ),
     };
   });
   const requests = rides.requests.map((r): PlanRequest => {
@@ -181,14 +168,6 @@ export function ridesPlan(plan: DemoPlan, now: Date): RidesPlan {
   });
   return { bookings, requests };
 }
-
-const lit = (value: string | number | null): string =>
-  value === null
-    ? 'null'
-    : typeof value === 'string'
-      ? `'${value.replaceAll("'", "''")}'`
-      : String(value);
-const rows = (list: string[][]): string => list.map((r) => `  (${r.join(', ')})`).join(',\n');
 
 /**
  * The rides layer as SQL. The demo profile and its windows first (03 §1.6's "demo" column: a trip two minutes
@@ -208,60 +187,37 @@ export function ridesSql(plan: DemoPlan, now: Date): string {
   out.push(`-- The rides layer (B23 IE1): the demo profile, the seats, the chats, then the pending requests.
 update public.app_settings as s set value = v.value::jsonb
 from (values
-${rows(
-  [
-    ['profile', '"demo"'],
-    ['trip.publish_min_lead', '2'],
-    ['trip.min_lead', '2'],
-    ['request.expiry_before_departure', '1'],
-    ['trip.auto_close_after', '5'],
-    ['trip.arrival_reminder_after', '1'],
-    ['noshow.absent_after_pickup', '1'],
-    ['noshow.driver_report_after_pickup', '1'],
-    ['contest.window', '3'],
-    ['release.t1_window', '1'],
-    ['release.t2_window', '3'],
-  ].map(([key, value]) => [lit(key ?? ''), lit(value ?? '')]),
-)}
+${rows(Object.entries(rides.settings).map(([key, value]) => [lit(key), lit(JSON.stringify(value))]))}
 ) as v (key, value)
 where s.key = v.key;
 `);
-  out.push(`insert into public.ride_requests (id, kind, trip_id, passenger_id, driver_id, pickup_point, pickup_label, status,
-  expires_at, created_at)
-select v.id::uuid, 'request', t.id, v.passenger::uuid, t.driver_id, v.pin::extensions.geography, v.label, 'pending',
-  t.departure_at - interval '1 minute', v.created::timestamptz
-from (values
-${rows(
-  bookings.map((b) => [
-    lit(b.requestId),
-    tripId(b.trip),
-    sub(b.passenger),
-    lit(`SRID=4326;POINT(${String(b.pickup.lon)} ${String(b.pickup.lat)})`),
-    lit(b.pickup.label),
-    lit(new Date(Date.parse(b.confirmedAt) - 8 * MIN_MS).toISOString()),
-  ]),
-)}
-) as v (id, trip, passenger, pin, label, created)
-join public.trips as t on t.id = v.trip::uuid;
-`);
-  out.push(`insert into public.bookings (id, trip_id, passenger_id, driver_id, ride_request_id, status, pickup_label, pickup_offset_s,
-  window_start_at, window_end_at, confirmed_at, edit_seq_seen, leg_duration_s, rules_snapshot)
-select v.id::uuid, t.id, v.passenger::uuid, t.driver_id, v.req::uuid, 'confirmed', v.label, v.off::integer, t.departure_at,
-  t.window_end_at, v.confirmed::timestamptz, t.edit_seq, t.route_duration_s - v.off::integer, private.rules_snapshot()
-from (values
+  out.push(`create temp table demo_seats (id uuid, req uuid, trip uuid, passenger uuid, label text, pin text, off integer,
+  seq smallint, confirmed timestamptz, eta timestamptz) on commit drop;
+insert into demo_seats values
 ${rows(
   bookings.map((b) => [
     lit(b.id),
+    lit(b.requestId),
     tripId(b.trip),
     sub(b.passenger),
-    lit(b.requestId),
     lit(b.pickup.label),
+    lit(`SRID=4326;POINT(${String(b.pickup.lon)} ${String(b.pickup.lat)})`),
     String(b.pickup.offsetS),
+    String(b.pickup.seq),
     lit(b.confirmedAt),
+    lit(b.pickup.etaAt),
   ]),
-)}
-) as v (id, trip, passenger, req, label, off, confirmed)
-join public.trips as t on t.id = v.trip::uuid;
+)};
+insert into public.ride_requests (id, kind, trip_id, passenger_id, driver_id, pickup_point, pickup_label, status, expires_at,
+  created_at)
+select v.req, 'request', t.id, v.passenger, t.driver_id, v.pin::extensions.geography, v.label, 'pending',
+  t.departure_at - interval '1 minute', v.confirmed - interval '8 minutes'
+from demo_seats as v join public.trips as t on t.id = v.trip;
+insert into public.bookings (id, trip_id, passenger_id, driver_id, ride_request_id, status, pickup_label, pickup_offset_s,
+  window_start_at, window_end_at, confirmed_at, edit_seq_seen, leg_duration_s, rules_snapshot)
+select v.id, t.id, v.passenger, t.driver_id, v.req, 'confirmed', v.label, v.off, t.departure_at, t.window_end_at,
+  v.confirmed, t.edit_seq, t.route_duration_s - v.off, private.rules_snapshot()
+from demo_seats as v join public.trips as t on t.id = v.trip;
 update public.ride_requests as r set status = 'accepted', booking_id = b.id, decided_at = b.confirmed_at + interval '2 minutes'
 from public.bookings as b where b.ride_request_id = r.id;
 `);
@@ -276,19 +232,9 @@ from public.bookings as b where b.ride_request_id = r.id;
   );
   out.push(`insert into public.trip_stops (trip_id, seq, kind, owner_id, booking_id, point, label, planned_eta_at, promised_at,
   status)
-select b.trip_id, v.seq::smallint, 'pickup', b.passenger_id, b.id, v.pin::extensions.geography, b.pickup_label,
-  v.eta::timestamptz, v.eta::timestamptz, case when b.status = 'completed' then 'done' else 'pending' end::public.stop_status
-from (values
-${rows(
-  bookings.map((b) => [
-    lit(b.id),
-    String(b.pickup.seq),
-    lit(`SRID=4326;POINT(${String(b.pickup.lon)} ${String(b.pickup.lat)})`),
-    lit(b.pickup.etaAt),
-  ]),
-)}
-) as v (id, seq, pin, eta)
-join public.bookings as b on b.id = v.id::uuid;
+select b.trip_id, v.seq, 'pickup', b.passenger_id, b.id, v.pin::extensions.geography, v.label, v.eta, v.eta,
+  case when b.status = 'completed' then 'done' else 'pending' end::public.stop_status
+from demo_seats as v join public.bookings as b on b.id = v.id;
 update public.bookings as b set pickup_stop_id = s.id from public.trip_stops as s where s.booking_id = b.id;
 update public.trips as t set seats_booked = v.n, route_version = t.route_version + v.n
 from (values

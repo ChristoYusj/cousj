@@ -303,7 +303,7 @@ export function demoPlan(now: Date): DemoPlan {
   return { tenant: personaFile.tenant, issuer: ISSUER, members, trips, blocks: data.blocks };
 }
 
-const lit = (value: string | number | boolean | null): string =>
+export const lit = (value: string | number | boolean | null): string =>
   value === null
     ? 'null'
     : typeof value === 'string'
@@ -312,7 +312,8 @@ const lit = (value: string | number | boolean | null): string =>
 const ts = (iso: string | null): string => (iso === null ? 'null' : `${lit(iso)}::timestamptz`);
 const pointSql = ([lon, lat]: Point): string =>
   lit(`SRID=4326;POINT(${String(lon)} ${String(lat)})`);
-const rows = (list: string[][]): string => list.map((r) => `  (${r.join(', ')})`).join(',\n');
+export const rows = (list: string[][]): string =>
+  list.map((r) => `  (${r.join(', ')})`).join(',\n');
 
 /** The demo layer as SQL, without its transaction (the integration test runs it inside its own). */
 export function demoSql(now: Date): string {

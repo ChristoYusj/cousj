@@ -147,22 +147,17 @@ select json_build_object('n', (select count(*) from public.trips), 'only', (sele
     });
   });
 
-  it('DS-02: runs the demo profile, and Karim has no upcoming trip on a Monday', () => {
+  it('DS-02 and DS-03: the demo profile, no upcoming Monday trip for Karim, no completed drive for the find-01 driver', () => {
     expect(
       seeded(`select json_build_object(
         'profile', (select value #>> '{}' from public.app_settings where key = 'profile'),
         'lead', (select value #>> '{}' from public.app_settings where key = 'trip.publish_min_lead'),
         'expiry', (select value #>> '{}' from public.app_settings where key = 'request.expiry_before_departure'),
+        'find01_done', (select count(*) from public.trips
+                        where driver_id = '${FIND01_DRIVER}' and status = 'completed'),
         'mondays', (select count(*) from public.trips
                     where driver_id = '${KARIM}' and status = 'scheduled' and extract(isodow from departure_at at time zone 'Asia/Beirut') = 1))`),
-    ).toEqual({ profile: 'demo', lead: '2', expiry: '1', mondays: 0 });
-  });
-
-  it('DS-03: the driver of find-01 has no completed drive', () => {
-    expect(
-      seeded(`select json_build_object('n', (select count(*) from public.trips
-        where driver_id = '${FIND01_DRIVER}' and status = 'completed'))`),
-    ).toEqual({ n: 0 });
+    ).toEqual({ profile: 'demo', lead: '2', expiry: '1', find01_done: 0, mondays: 0 });
   });
 
   it('DS-04: Karim has two pending requests, Léa’s and Jad’s, both on T1', () => {
@@ -197,23 +192,14 @@ select json_build_object('n', (select count(*) from public.trips), 'only', (sele
     ).toEqual({ wednesday: true, campus: 'CSH', near: true, in_time: true });
   });
 
-  it('DS-07: Maya holds one seat on today’s trip, picked up at Kaslik exit, and the trip is arriving in time', () => {
+  it('DS-07: Maya holds one seat on today’s trip, picked up first at Kaslik exit, and the trip arrives in time', () => {
     expect(
-      seeded(`select json_build_object(
-        'status', b.status, 'pickup', b.pickup_label, 'seats', t.seats_booked, 'stop', s.label, 'seq', s.seq,
-        'in_time', t.planned_arrival_at <= t.latest_arrival_at, 'departs_soon', t.departure_at > now())
+      seeded(`select json_build_array(b.status, b.pickup_label, t.seats_booked, s.label, s.seq,
+        t.planned_arrival_at <= t.latest_arrival_at, t.departure_at > now())
         from public.bookings as b join public.trips as t on t.id = b.trip_id
         join public.trip_stops as s on s.id = b.pickup_stop_id
         where b.trip_id = '${TODAY}' and b.passenger_id = '${MAYA}'`),
-    ).toEqual({
-      status: 'confirmed',
-      pickup: 'Kaslik exit',
-      seats: 1,
-      stop: 'Kaslik exit',
-      seq: 1,
-      in_time: true,
-      departs_soon: true,
-    });
+    ).toEqual(['confirmed', 'Kaslik exit', 1, 'Kaslik exit', 1, true, true]);
   });
 
   it('DS-08: Maya’s completed ride with a generated driver has a driver message that asks for cash', () => {

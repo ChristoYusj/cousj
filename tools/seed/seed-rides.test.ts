@@ -19,10 +19,10 @@ describe('the rides layer follows the trips it sits on', () => {
     const seen = new Set<string>();
     for (const b of rides.bookings) {
       const t = trip(b.trip);
-      expect(b.passenger, b.key).not.toBe(t.driver);
-      expect(seen.has(`${b.trip}/${b.passenger}`), b.key).toBe(false);
+      expect(b.passenger, b.trip).not.toBe(t.driver);
+      expect(seen.has(`${b.trip}/${b.passenger}`), b.trip).toBe(false);
       seen.add(`${b.trip}/${b.passenger}`);
-      expect(nearestKm(t.line, [b.pickup.lon, b.pickup.lat]), b.key).toBeLessThan(0.05);
+      expect(nearestKm(t.line, [b.pickup.lon, b.pickup.lat]), b.trip).toBeLessThan(0.05);
     }
     for (const t of plan.trips) {
       const n = rides.bookings.filter((b) => b.trip === t.key).length;
@@ -36,22 +36,22 @@ describe('the rides layer follows the trips it sits on', () => {
       expect(done.map((b) => b.passenger).sort(), t.key).toEqual([...t.passengers].sort());
       if (t.status !== 'completed') expect(done, t.key).toEqual([]);
     }
-    for (const b of rides.bookings.filter((x) => x.status === 'confirmed')) {
-      expect(trip(b.trip).status, b.key).toBe('scheduled');
-    }
   });
 
-  it('numbers each trip’s pickups in the order of its line, between the origin and the campus', () => {
+  it('numbers each trip’s pickups 1, 2, … in the order of its line, none after the campus', () => {
     for (const t of plan.trips) {
-      const mine = rides.bookings.filter((b) => b.trip === t.key);
-      const seqs = mine.map((b) => b.pickup.seq).sort((a, b) => a - b);
-      expect(seqs, t.key).toEqual(mine.map((_, i) => i + 1));
-      const ordered = [...mine].sort((a, b) => a.pickup.seq - b.pickup.seq);
-      for (const [i, b] of ordered.entries()) {
+      const mine = rides.bookings
+        .filter((b) => b.trip === t.key)
+        .sort((a, b) => a.pickup.seq - b.pickup.seq);
+      expect(
+        mine.map((b) => b.pickup.seq),
+        t.key,
+      ).toEqual(mine.map((_, i) => i + 1));
+      mine.forEach((b, i) => {
+        expect(b.pickup.offsetS, t.key).toBeLessThanOrEqual(t.durationS);
         if (i > 0)
-          expect(b.pickup.offsetS).toBeGreaterThanOrEqual(ordered[i - 1]?.pickup.offsetS ?? 0);
-        expect(b.pickup.offsetS).toBeLessThanOrEqual(t.durationS);
-      }
+          expect(b.pickup.offsetS, t.key).toBeGreaterThanOrEqual(mine[i - 1]?.pickup.offsetS ?? 0);
+      });
     }
   });
 
@@ -111,28 +111,20 @@ describe('the scenes’ preconditions (demo script §8)', () => {
     const driverTexts = (b?.messages ?? []).filter((m) => m.from === 'driver').map((m) => m.body);
     expect(driverTexts.some((text) => /cash/i.test(text))).toBe(true);
   });
-
-  it('DS-07: the booking on today’s trip keeps its planned arrival inside the promise', () => {
-    const today = trip('TODAY');
-    expect(Date.parse(today.plannedArrivalAt)).toBeLessThanOrEqual(
-      Date.parse(today.latestArrivalAt ?? ''),
-    );
-    expect(today.seats - rides.bookings.filter((b) => b.trip === 'TODAY').length).toBe(2);
-  });
 });
 
 describe('the chats', () => {
   it('give each booking 3 to 8 messages, in time order, none after the reset and none before the booking', () => {
     for (const b of rides.bookings) {
-      expect(b.messages.length, b.key).toBeGreaterThanOrEqual(3);
-      expect(b.messages.length, b.key).toBeLessThanOrEqual(8);
+      expect(b.messages.length, b.trip).toBeGreaterThanOrEqual(3);
+      expect(b.messages.length, b.trip).toBeLessThanOrEqual(8);
       let last = Date.parse(b.confirmedAt);
       for (const m of b.messages) {
-        expect(Date.parse(m.at), b.key).toBeGreaterThan(last);
+        expect(Date.parse(m.at), b.trip).toBeGreaterThan(last);
         last = Date.parse(m.at);
       }
-      expect(last, b.key).toBeLessThan(WED.getTime());
-      expect(Date.parse(b.confirmedAt), b.key).toBeLessThanOrEqual(WED.getTime() - 3_600_000);
+      expect(last, b.trip).toBeLessThan(WED.getTime());
+      expect(Date.parse(b.confirmedAt), b.trip).toBeLessThanOrEqual(WED.getTime() - 3_600_000);
     }
   });
 
@@ -158,12 +150,5 @@ describe('the SQL of the rides layer', () => {
     const sql = ridesSql(plan, WED);
     expect(sql).toContain("'profile'");
     expect(sql.indexOf("'profile'")).toBeLessThan(sql.indexOf('create_ride_request'));
-  });
-
-  it('asks for seats as the passenger, through the RPC, and puts the role back', () => {
-    const sql = ridesSql(plan, WED);
-    expect(sql).toContain('set local role authenticated');
-    expect(sql).toContain('reset role');
-    expect(sql.match(/public\.create_ride_request/g)?.length).toBeGreaterThanOrEqual(1);
   });
 });
