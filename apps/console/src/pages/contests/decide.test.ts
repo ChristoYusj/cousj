@@ -1,6 +1,7 @@
 // What a moderator may decide on a contest and what each decision fixes (design 06 §9.4 Decision; 03 §3.12,
 // BK-14; the rules of admin_resolve_dispute, migration 20261217230000). The page builds p_marks and the booking's
 // end state from these, so each case below is a case the server accepts or refuses.
+import type { DisputePendingMark } from '@cousj/api-client';
 import { describe, expect, it } from 'vitest';
 import { bookingEndsFor, decisionsFor, marksFor } from './decide';
 
@@ -43,7 +44,7 @@ describe('bookingEndsFor', () => {
 });
 
 describe('marksFor', () => {
-  const both = [
+  const both: DisputePendingMark[] = [
     { event_id: 41, role: 'passenger' },
     { event_id: 42, role: 'driver' },
   ];
