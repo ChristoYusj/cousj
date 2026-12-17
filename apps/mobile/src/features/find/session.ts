@@ -3,7 +3,8 @@
 // answers not_found to a prospect, and search_trips sends no driver id: 03 §4.4 as built, "M35 opens from the
 // cached row by the trip id"). It is personal data (the pin) and other members' names: kept in memory only, never
 // stored or logged, replaced by each new search, and dropped when the member signs out or another account signs in
-// (review, Tue 15 Dec 2026), so another member on the same phone never reads it.
+// (review, Tue 15 Dec 2026), so another member on the same phone never reads it. The direction M22 last chose is
+// kept the same way (05 M22: "remembered for the session"; 07.5: a session-scoped choice, memory only).
 import type { SearchTrip, SearchTripsQuery } from '@cousj/api-client';
 import { getSupabase } from '../../lib/supabase';
 import type { FindPlace } from './form';
@@ -25,6 +26,7 @@ export interface Prospect {
 }
 
 let current: FindSearch | null = null;
+let direction: SearchTripsQuery['direction'] | null = null;
 const shown = new Map<string, Prospect>();
 let listening = false;
 
@@ -62,8 +64,20 @@ export function prospectTrip(tripId: string): Prospect | null {
   return shown.get(tripId.toLowerCase()) ?? null;
 }
 
-/** Drops the search and its rows. */
+/** The direction the member chose on M22 (the swap button), for the next time M22 opens in this session. */
+export function rememberDirection(chosen: SearchTripsQuery['direction']): void {
+  forgetOnAccountChange();
+  direction = chosen;
+}
+
+/** The direction chosen earlier in this session, or null (M22 then uses the hour). */
+export function rememberedDirection(): SearchTripsQuery['direction'] | null {
+  return direction;
+}
+
+/** Drops the search, its rows and the remembered direction. */
 export function forgetFind(): void {
   current = null;
+  direction = null;
   shown.clear();
 }
