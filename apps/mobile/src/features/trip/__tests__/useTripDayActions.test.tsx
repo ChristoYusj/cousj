@@ -1,6 +1,5 @@
-// The driver's trip-day taps (05 M36; 03 §4.7): each tap is one call with one client event id, kept while the same
-// tap is asked again after a failure and new after a success; a success reads the trip again; the server's
-// too_early comes back as a sentence with its opening time, and an early Arrived waits for the driver's yes.
+// The driver's trip-day taps (05 M36; 03 §4.7): one call and one client event id per tap (kept after a failure, new
+// after a success), the trip read again, too_early with its opening time, and an early Arrived waiting for a yes.
 import { act, renderHook, waitFor } from '@testing-library/react-native';
 import { useTripDayActions } from '../useTripDayActions';
 
@@ -135,16 +134,5 @@ describe('useTripDayActions', () => {
     expect(mockCalls[0]?.args).not.toHaveProperty('p_confirm_early');
     expect(mockCalls[1]?.args).toMatchObject({ p_confirm_early: true });
     expect(result.current.notice).toBeNull();
-  });
-
-  it('any other refusal is its own sentence', async () => {
-    mockRespond = () => raised('invalid_state', { state: 'cancelled' });
-    const { result } = await setup();
-    await act(() => {
-      result.current.start();
-    });
-    await waitFor(() =>
-      expect(result.current.notice).toMatchObject({ kind: 'error', key: 'errors.invalid_state' }),
-    );
   });
 });

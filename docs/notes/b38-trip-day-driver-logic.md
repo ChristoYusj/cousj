@@ -6,13 +6,13 @@ B38, Trip day (M36), the driver's view, part 1a: the logic under the screen. The
 
 ### Added
 
-- B38: the driver's trip-day logic for M36, with no screen yet: which stop is next, when « I'm here » and « Absent » open (the server's instants), what the bar offers; the taps (Start trip, « I'm here », « Absent », Arrived) with one client event id each and the server's `too_early` shown with its opening time; a decoder for the route's encoded polyline.
+- B38: the driver's trip-day logic for M36, with no screen yet: which stop is next, when « I'm here » and « Absent » open (the server's instants), what the bar offers; the taps (Start trip, « I'm here », « Absent », Arrived) with one client event id each and the server's `too_early` shown with its opening time.
 
 ## AI-USAGE
 
-| Date            | Step | What was done                                                                                                                                   |
-| --------------- | ---- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| Thu 17 Dec 2026 | B38  | Cloud thread (Claude Sonnet): the driver's trip-day logic (view model, taps hook, polyline decoder), tests first; critique by an Opus subagent. |
+| Date            | Step | What was done                                                                                                                 |
+| --------------- | ---- | ----------------------------------------------------------------------------------------------------------------------------- |
+| Thu 17 Dec 2026 | B38  | Cloud thread (Claude Sonnet): the driver's trip-day logic (view model, taps hook), tests first; critique by an Opus subagent. |
 
 ## decisions-log
 

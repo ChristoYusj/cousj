@@ -2,9 +2,8 @@
 // trip, « I'm here », « Absent » and Arrived, each one write at a time under 05 §4.4's 10 s (request-mutations'
 // useWrite). Each tap sends a client event id made at the first send and kept while the same tap is asked again
 // after a failure, so a retry that did reach the server returns its first answer (03 §1.4); a success starts a
-// new id. A success reads the trip again. The server's `too_early` comes back with its `opens_at`, shown as a time;
-// an Arrived the server finds earlier than the trip could arrive (`confirm_early_required`) is kept as `early`
-// until the driver confirms it. Nothing here logs an id or a booking.
+// new id; a success reads the trip again. The server's `too_early` comes back as a time (`opens_at`); an Arrived it finds
+// early (`confirm_early_required`) is kept as `early` until the driver confirms. Nothing here logs an id or a booking.
 import {
   markAbsent,
   reportArrival,
