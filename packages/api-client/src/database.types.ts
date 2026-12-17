@@ -847,6 +847,64 @@ export type Database = {
           },
         ];
       };
+      moderation_actions: {
+        Row: {
+          action: Database['public']['Enums']['moderation_action_kind'];
+          client_request_id: string | null;
+          content_kind: string | null;
+          content_ref: string | null;
+          created_at: string;
+          ends_at: string | null;
+          id: string;
+          lifts_action_id: string | null;
+          moderator_id: string;
+          reason: string;
+          report_ids: string[];
+          starts_at: string;
+          suspend_days: number | null;
+          target_user_id: string | null;
+          trip_id: string | null;
+          user_message: string | null;
+        };
+        ComputedFields: never;
+        Insert: {
+          action: Database['public']['Enums']['moderation_action_kind'];
+          client_request_id?: string | null;
+          content_kind?: string | null;
+          content_ref?: string | null;
+          created_at?: string;
+          ends_at?: string | null;
+          id?: string;
+          lifts_action_id?: string | null;
+          moderator_id: string;
+          reason: string;
+          report_ids?: string[];
+          starts_at?: string;
+          suspend_days?: number | null;
+          target_user_id?: string | null;
+          trip_id?: string | null;
+          user_message?: string | null;
+        };
+        Update: {
+          action?: Database['public']['Enums']['moderation_action_kind'];
+          client_request_id?: string | null;
+          content_kind?: string | null;
+          content_ref?: string | null;
+          created_at?: string;
+          ends_at?: string | null;
+          id?: string;
+          lifts_action_id?: string | null;
+          moderator_id?: string;
+          reason?: string;
+          report_ids?: string[];
+          starts_at?: string;
+          suspend_days?: number | null;
+          target_user_id?: string | null;
+          trip_id?: string | null;
+          user_message?: string | null;
+        };
+        Relationships: [];
+      };
       notifications: {
         Row: {
           created_at: string;
@@ -1951,6 +2009,11 @@ export type Database = {
         Args: { p_booking_id: string; p_edit_seq: number };
         Returns: Json;
       };
+      admin_assign_report: { Args: { p_assignee?: string; p_report_id: string }; Returns: Json };
+      admin_dismiss_report: { Args: { p_reason: string; p_report_id: string }; Returns: Json };
+      admin_get_dispute: { Args: { p_dispute_id: string }; Returns: Json };
+      admin_get_report: { Args: { p_report_id: string }; Returns: Json };
+      admin_get_user: { Args: { p_user_id: string }; Returns: Json };
       admin_grant_role: {
         Args: {
           p_reason: string;
@@ -1959,7 +2022,28 @@ export type Database = {
         };
         Returns: Json;
       };
+      admin_list_disputes: {
+        Args: { p_cursor?: Json; p_filter?: Json; p_limit?: number };
+        Returns: Json;
+      };
+      admin_list_reports: {
+        Args: { p_cursor?: string; p_filter?: Json; p_limit?: number };
+        Returns: Json;
+      };
       admin_list_staff: { Args: Record<PropertyKey, never>; Returns: Json };
+      admin_resolve_dispute: {
+        Args: {
+          p_booking_status: Database['public']['Enums']['booking_status'];
+          p_client_request_id: string;
+          p_decision: Database['public']['Enums']['dispute_decision'];
+          p_dispute_id: string;
+          p_driver_amount_minor: number;
+          p_marks: Json;
+          p_reason: string;
+          p_user_message: string;
+        };
+        Returns: Json;
+      };
       admin_revoke_role: {
         Args: {
           p_reason: string;
@@ -1968,6 +2052,7 @@ export type Database = {
         };
         Returns: Json;
       };
+      admin_search_users: { Args: { p_mode: string; p_query: string }; Returns: Json };
       admin_session_start: { Args: Record<PropertyKey, never>; Returns: Json };
       admin_whoami: { Args: Record<PropertyKey, never>; Returns: Json };
       attest_driver: {
@@ -2300,6 +2385,8 @@ export type Database = {
         | 'switched_off';
       member_badge: 'student' | 'teacher' | 'psg';
       message_kind: 'text' | 'quick_reply' | 'system';
+      moderation_action_kind:
+        'warn' | 'suspend' | 'ban' | 'lift' | 'remove_content' | 'security_cancel';
       outbox_status: 'pending' | 'sending' | 'sent' | 'failed' | 'dead' | 'cancelled';
       passenger_request_status: 'open' | 'matched' | 'cancelled' | 'expired';
       payment_mode: 'none';
@@ -2525,6 +2612,14 @@ export const Constants = {
       ],
       member_badge: ['student', 'teacher', 'psg'],
       message_kind: ['text', 'quick_reply', 'system'],
+      moderation_action_kind: [
+        'warn',
+        'suspend',
+        'ban',
+        'lift',
+        'remove_content',
+        'security_cancel',
+      ],
       outbox_status: ['pending', 'sending', 'sent', 'failed', 'dead', 'cancelled'],
       passenger_request_status: ['open', 'matched', 'cancelled', 'expired'],
       payment_mode: ['none'],

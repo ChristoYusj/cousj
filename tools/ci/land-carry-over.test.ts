@@ -77,6 +77,34 @@ describe('a Critique line is about the first SHA it names', () => {
     );
   });
 
+  it('refuses a head when a not-clean line names it by a short or upper-case id', () => {
+    const head = '1a2b3c4d'.repeat(5);
+    const f = facts([`Critique: Opus, clean, on head ${head}`]);
+    for (const id of [head.slice(0, 7), head.slice(0, 20), head.toUpperCase()]) {
+      f.comments = [
+        owner(`Critique: Opus, clean, on head ${head}`),
+        owner(`Critique: Sonnet, not clean, medium open, on head ${id}`),
+      ];
+      expect(decide(head, { ...f, pr: { ...f.pr, head } })).toEqual([
+        `an owner Critique line on ${head} does not say clean: land only a head with no open high or medium finding`,
+      ]);
+    }
+  });
+
+  it('refuses a carry-over when a not-clean line names the carried head by a short, upper-case or later id', () => {
+    const old = '1b2c3d4e'.repeat(5);
+    const carry = `carry-over: comment-only diff since ${old}`;
+    for (const bad of [old.slice(0, 7), old.toUpperCase(), `${SHA}..${old}`]) {
+      const f = facts(
+        [`Critique: Opus, clean, on head ${old}`, carry, `Critique: Sonnet, not clean, on ${bad}`],
+        [ok(old, ['comment-only'])],
+      );
+      expect(decide(SHA, f)).toContain(
+        `an owner Critique line on ${old} (carried over) does not say clean: land only a head with no open high or medium finding`,
+      );
+    }
+  });
+
   it('refuses a head when a targeted check that names it later, as a range, is not clean', () => {
     expect(
       decide(

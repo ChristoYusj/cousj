@@ -12,6 +12,7 @@ import { createRoot } from 'react-dom/client';
 import { I18nextProvider } from 'react-i18next';
 import { createBrowserRouter, RouterProvider } from 'react-router';
 import { createConsoleClient } from './api/client';
+import { ConsoleClientProvider } from './api/client-context';
 import { createQueryClient } from './api/query-client';
 import { createConsoleAuthStorage } from './auth/consoleAuthStorage';
 import { PublicConfigGate } from './boot/PublicConfigGate';
@@ -32,9 +33,11 @@ createRoot(root).render(
     <QueryClientProvider client={queryClient}>
       <I18nextProvider i18n={consoleI18n}>
         <Toaster>
-          <PublicConfigGate load={(signal) => getPublicConfig(client, signal)}>
-            <RouterProvider router={createBrowserRouter(createRoutes(config.appEnv))} />
-          </PublicConfigGate>
+          <ConsoleClientProvider client={client}>
+            <PublicConfigGate load={(signal) => getPublicConfig(client, signal)}>
+              <RouterProvider router={createBrowserRouter(createRoutes(config.appEnv))} />
+            </PublicConfigGate>
+          </ConsoleClientProvider>
         </Toaster>
       </I18nextProvider>
     </QueryClientProvider>

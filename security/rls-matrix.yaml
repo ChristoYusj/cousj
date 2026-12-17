@@ -443,11 +443,35 @@ tables:
       resolution_reason: { select: [] }
       closed_by: { select: [] }
       updated_at: { select: [] }
+  # B40 part 1a (02 §6.7.3, §6.1.11, §12.1 MA1, §12.2 row "moderation_actions (MA1)"; 08 §6.7): drafted by Claude from those rows.
+  public.moderation_actions: # 02 §6.7.3: the target reads the actions against them, never the reason or the moderator; append-only
+    rls: required
+    rows:
+      ma1: "id = 'a4000000-0000-4000-8000-000000000001'" # MA1: MOD's 7-day suspension of U-SUS (planted)
+      ma2: "id = 'a4000000-0000-4000-8000-000000000002'" # MA2: ADM's ban of U-BAN (planted)
+    select:
+      ma1: [U-SUS] # 02 §12.2 ◐ SUS; MOD and ADM read nothing directly (DM-9: admin_* RPCs)
+      ma2: [U-BAN] # the same policy (target_user_id = the caller), applied to the banned persona's own row; 02 §12.2 lists MA1 only
+    columns: # 02 §6.7.3 Grants: (id, target_user_id, action, suspend_days, starts_at, ends_at, lifts_action_id, content_kind, user_message, created_at)
+      moderator_id: { select: [] } # the internal reason and the moderator are never shown to the member (06 R-3)
+      content_ref: { select: [] }
+      trip_id: { select: [] }
+      report_ids: { select: [] }
+      reason: { select: [] }
+      client_request_id: { select: [] }
+  private.banned_subjects: # B40 part 1a, 02 §6.1.11: system only (RLS enabled, no policy, no grants); the sign-in hook and admin_apply_sanction use it
+    rls: required
+    policies: none
+    grants: none
+    rows:
+      any_row: 'true'
+    select:
+      any_row: []
 # Realtime topics (B12; 02 §7.2, 08 §6.8): one SELECT branch per prefix in the policy realtime_select on
-# realtime.messages, and the INSERT branches of realtime_insert (live: only, B38a). `select` names who receives
+# realtime.messages, and the INSERT branches of realtime_insert (live: only, B38a part 2). `select` names who receives
 # and `insert` who may send from a client; security/matrix-coverage.ts fails when a prefix of the policies is
 # missing here, or the reverse. The cells are proven by supabase/tests/database/12-realtime.test.sql (user:),
-# 20-trip-read.test.sql (trip:, B28) and the integration suite (pnpm int:test, both prefixes; PT-RT-01).
+# 20-trip-read.test.sql (trip:, B28), 49-live-topic.test.sql (live:, B38a) and the integration suite (pnpm int:test, both prefixes; PT-RT-01).
 # Drafted by Claude from 02 §7.2 and 08 §6.8 (the student delegated; trip:'s receivers wait for doc item 15).
 topics:
   'user:': # B12: user:<uid>, notification.created and account.changed (02 §7.2)
@@ -456,6 +480,9 @@ topics:
   'conversation:': # B35 part 1b: conversation:<id>, message.created {message_id} (02 §7.2 :1931; 08 :650, :747)
     select: [members] # the thread's two members while it is not purged, unless a block separates them (rls_conversation_member); 35-conversation-topic
     insert: [] # nobody: the database sends through private.broadcast (08 §6.8)
+  'live:': # B38a part 2: live:<session id>, client Broadcast `pos` (04 §5.4), never stored (02 DM-10, 08 L-3); PT-LIVE-01..03
+    select: [driver, passengers] # the driver (to send) and the confirmed or boarded passengers while the session is active, unless a block separates them from the driver (rls_live_topic); 49-live-topic
+    insert: [driver] # the session's driver while it is active (rls_live_send_topic); a passenger, staff and anon send nothing (PT-LIVE-03)
   'trip:': # B28 part 2b: trip:<trip_id>, trip.updated {trip_id, edit_seq, route_version} (02 §7.2)
     select: [driver] # the trip's participants (rls_trip_participant), in any account state as user:; the driver alone until B33 adds the car. Suggested; waits for the student (doc item 15)
     insert: [] # nobody: the database sends through private.broadcast (08 §6.8)

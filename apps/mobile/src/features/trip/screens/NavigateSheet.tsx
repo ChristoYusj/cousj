@@ -1,0 +1,112 @@
+// M37's chooser (05 M37 as amended by S0-114; 04 §4.4): the sheet "Navigate with", shown only while no app is
+// saved. Google Maps takes every stop left ("All 3 stops"; "The next 4 stops" when the URL cannot hold them
+// all), Waze the next stop only, and on Android "Other app" the next stop (the `geo:` intent). Under the rows
+// the two short lines: "We'll remember it. You can change it in Settings." and "The stop locations go to the
+// app you choose." No "Remember my choice" checkbox, no longer notes. A failed hand-over shows its sentence
+// above the rows. A visible Close (no drag-only dismissal). Fed by props: the route reads the stops and opens
+// the app; a stop's label is never drawn here (a member's name stays out of this sheet).
+import { tokens } from '@cousj/design-tokens';
+import { View } from 'react-native';
+import { useTranslation } from 'react-i18next';
+import { useAppTheme } from '../../../theme/theme';
+import { AppButton, AppIcon, AppText, ListRow, StatusStrip } from '../../../ui';
+import type { NavApp } from '../nav-preference';
+
+export interface NavigateSheetProps {
+  /** The stops left, the trip's end included. */
+  stopsLeft: number;
+  /** How many of them Google Maps takes in one link (navigate.ts `covers`). */
+  googleCovers: number;
+  /** "Other app" is Android's alone. */
+  android: boolean;
+  onChoose: (app: NavApp) => void;
+  onClose: () => void;
+  /** Shown above the rows: the hand-over failed. */
+  failed?: boolean;
+  /** A hand-over is running: the rows take no second press. */
+  busy?: boolean;
+}
+
+export function NavigateSheet({
+  stopsLeft,
+  googleCovers,
+  android,
+  onChoose,
+  onClose,
+  failed = false,
+  busy = false,
+}: NavigateSheetProps) {
+  const theme = useAppTheme();
+  const { t } = useTranslation();
+  const grey = { color: theme.colors.onSurfaceVariant };
+  const googleDetail =
+    googleCovers < stopsLeft
+      ? t('tripday.navigate.google.some', { count: googleCovers })
+      : t('tripday.navigate.google.all', { count: googleCovers });
+  const nextOnly = t('tripday.navigate.nextOnly');
+  return (
+    <View
+      testID="tripday.navigate"
+      style={{
+        backgroundColor: theme.colors.surface,
+        paddingHorizontal: tokens.layout.gutter,
+        paddingVertical: theme.space['4'],
+        gap: theme.space['4'],
+      }}
+    >
+      <AppText role="screenTitle" accessibilityRole="header">
+        {t('tripday.navigate.title')}
+      </AppText>
+      {failed ? <StatusStrip kind="error" text={t('tripday.navigate.failed')} /> : null}
+      <View>
+        <ListRow
+          title={t('tripday.navigate.google')}
+          supporting={googleDetail}
+          leading={<AppIcon name="navigate" />}
+          disabled={busy}
+          onPress={() => {
+            onChoose('google_maps');
+          }}
+          testID="tripday.navigate.google"
+        />
+        <ListRow
+          title={t('tripday.navigate.waze')}
+          supporting={nextOnly}
+          leading={<AppIcon name="navigate" />}
+          disabled={busy}
+          onPress={() => {
+            onChoose('waze');
+          }}
+          testID="tripday.navigate.waze"
+        />
+        {android ? (
+          <ListRow
+            title={t('tripday.navigate.other')}
+            supporting={nextOnly}
+            leading={<AppIcon name="navigate" />}
+            disabled={busy}
+            onPress={() => {
+              onChoose('other');
+            }}
+            testID="tripday.navigate.other"
+          />
+        ) : null}
+      </View>
+      <View>
+        <AppText role="secondary" style={grey}>
+          {t('tripday.navigate.remember')}
+        </AppText>
+        <AppText role="secondary" style={grey}>
+          {t('tripday.navigate.disclosure')}
+        </AppText>
+      </View>
+      <AppButton
+        variant="tertiary"
+        size="lg"
+        label={t('common.close')}
+        onPress={onClose}
+        testID="tripday.navigate.close"
+      />
+    </View>
+  );
+}

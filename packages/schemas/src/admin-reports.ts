@@ -1,0 +1,236 @@
+// The console's report detail read (B40; 06 §9.3, §10): admin_get_report (one report with its evidence snapshot),
+// as 20261217225000_b40_report_reads.sql builds it. The console only reads. A parsed value keeps just the keys the pages show: a key the server adds later (an e-mail, a
+// coordinate, the photo path) never reaches a page. The evidence snapshot is member-written text: it is parsed
+// as schema 1 and a snapshot that is not is `null`, so the report still shows. A malformed answer is null.
+import { z } from 'zod';
+
+export const REPORT_STATUSES = ['open', 'in_review', 'escalated', 'actioned', 'dismissed'] as const;
+export type ReportStatus = (typeof REPORT_STATUSES)[number];
+
+export const REPORT_CATEGORIES = [
+  'harassment',
+  'inappropriate_message',
+  'unsafe_driving',
+  'asked_for_cash_or_fare',
+  'fake_identity',
+  'discrimination',
+  'spam',
+  'low_rating_followup',
+  'payment',
+  'other',
+] as const;
+export type ReportCategory = (typeof REPORT_CATEGORIES)[number];
+
+export const REPORT_SOURCES = ['profile', 'chat', 'trip', 'rating', 'urgence'] as const;
+export type ReportSource = (typeof REPORT_SOURCES)[number];
+
+export const REPORT_ESCALATED_FILTERS = ['yes', 'no', 'any'] as const;
+export const REPORT_ASSIGNED_FILTERS = ['me', 'unassigned', 'any'] as const;
+
+const at = z.iso.datetime({ offset: true });
+const person = z
+  .object({ user_id: z.uuid(), display_name: z.string() })
+  .nullable()
+  .transform((value) =>
+    value === null ? null : { id: value.user_id, displayName: value.display_name },
+  );
+
+/** A member as a chip shows them: the id and the full name. Null for a pseudonymised or missing account. */
+export type ReportPerson = { id: string; displayName: string } | null;
+
+const head = {
+  id: z.uuid(),
+  target_kind: z.enum(['member', 'trip', 'message', 'rating']),
+  category: z.enum(REPORT_CATEGORIES),
+  source: z.enum(REPORT_SOURCES),
+  status: z.enum(REPORT_STATUSES),
+  escalated: z.boolean(),
+  created_at: at,
+  target: person,
+  reporter: person,
+  assigned_to: person,
+};
+
+export interface ReportRow {
+  id: string;
+  targetKind: 'member' | 'trip' | 'message' | 'rating';
+  category: ReportCategory;
+  source: ReportSource;
+  status: ReportStatus;
+  escalated: boolean;
+  createdAt: string;
+  target: ReportPerson;
+  reporter: ReportPerson;
+  assignedTo: ReportPerson;
+}
+
+function headOf(value: z.infer<z.ZodObject<typeof head>>): ReportRow {
+  return {
+    id: value.id,
+    targetKind: value.target_kind,
+    category: value.category,
+    source: value.source,
+    status: value.status,
+    escalated: value.escalated,
+    createdAt: value.created_at,
+    target: value.target,
+    reporter: value.reporter,
+    assignedTo: value.assigned_to,
+  };
+}
+
+// Evidence snapshot v1 (06 §9.3). Only text the console shows: stop labels (never a coordinate, R-8), no
+// photo path (X1 shows photos through get-media-url, later), no rating (X4). Unknown keys are dropped.
+const evidence = z.object({
+  schema: z.literal(1),
+  captured_at: at,
+  target: z.object({ display_name: z.string(), faculty: z.string().nullable() }).nullable(),
+  trip: z
+    .object({
+      direction: z.enum(['to_campus', 'from_campus']),
+      departure_at: at,
+      status: z.string(),
+      notes: z.string().nullable(),
+      stops: z.array(z.object({ seq: z.number().int(), label: z.string() })),
+    })
+    .nullable(),
+  messages: z.array(
+    z.object({
+      // A bigint in the table, so a JSON number in the snapshot; kept as text, only ever a list key.
+      id: z.union([z.number().int(), z.string()]).transform(String),
+      sender: z.enum(['target', 'reporter', 'other']),
+      sent_at: at,
+      body: z.string(),
+    }),
+  ),
+  request_note: z.string().nullable(),
+});
+
+export interface ReportEvidence {
+  capturedAt: string;
+  target: { displayName: string; faculty: string | null } | null;
+  trip: {
+    direction: 'to_campus' | 'from_campus';
+    departureAt: string;
+    status: string;
+    notes: string | null;
+    stops: { seq: number; label: string }[];
+  } | null;
+  messages: { id: string; sender: 'target' | 'reporter' | 'other'; sentAt: string; body: string }[];
+  requestNote: string | null;
+}
+
+function readEvidence(value: unknown): ReportEvidence | null {
+  const parsed = evidence.safeParse(value);
+  if (!parsed.success) return null;
+  const { captured_at, target, trip, messages, request_note } = parsed.data;
+  return {
+    capturedAt: captured_at,
+    target: target === null ? null : { displayName: target.display_name, faculty: target.faculty },
+    trip:
+      trip === null
+        ? null
+        : {
+            direction: trip.direction,
+            departureAt: trip.departure_at,
+            status: trip.status,
+            notes: trip.notes,
+            stops: trip.stops,
+          },
+    messages: messages.map((m) => ({
+      id: m.id,
+      sender: m.sender,
+      sentAt: m.sent_at,
+      body: m.body,
+    })),
+    requestNote: request_note,
+  };
+}
+
+const detail = z.object({
+  ...head,
+  note: z.string().nullable(),
+  resolution_reason: z.string().nullable(),
+  updated_at: at,
+  closed_at: at.nullable(),
+  has_conversation: z.boolean(),
+  evidence: z.unknown(),
+  target_history: z.object({
+    account_status: z.string().nullable(),
+    reports_received_12m: z.number().int().nonnegative(),
+    blocking_cancellations: z.number().int().nonnegative(),
+    sanctions: z.array(
+      z.object({
+        action: z.enum(['warn', 'suspend', 'ban']),
+        suspend_days: z.number().int().nullable(),
+        starts_at: at,
+        ends_at: at.nullable(),
+        lifted: z.boolean(),
+      }),
+    ),
+  }),
+  related: z.array(
+    z.object({
+      id: z.uuid(),
+      category: z.enum(REPORT_CATEGORIES),
+      status: z.enum(REPORT_STATUSES),
+      created_at: at,
+    }),
+  ),
+});
+
+export interface ReportDetail extends ReportRow {
+  note: string | null;
+  resolutionReason: string | null;
+  updatedAt: string;
+  closedAt: string | null;
+  hasConversation: boolean;
+  /** The snapshot as filed, or null when it is not schema 1. */
+  evidence: ReportEvidence | null;
+  targetHistory: {
+    accountStatus: string | null;
+    reportsReceived12m: number;
+    blockingCancellations: number;
+    sanctions: {
+      action: 'warn' | 'suspend' | 'ban';
+      suspendDays: number | null;
+      startsAt: string;
+      endsAt: string | null;
+      lifted: boolean;
+    }[];
+  };
+  related: { id: string; category: ReportCategory; status: ReportStatus; createdAt: string }[];
+}
+
+export function parseReportDetail(answer: unknown): ReportDetail | null {
+  const parsed = detail.safeParse(answer);
+  if (!parsed.success) return null;
+  const v = parsed.data;
+  return {
+    ...headOf(v),
+    note: v.note,
+    resolutionReason: v.resolution_reason,
+    updatedAt: v.updated_at,
+    closedAt: v.closed_at,
+    hasConversation: v.has_conversation,
+    evidence: readEvidence(v.evidence),
+    targetHistory: {
+      accountStatus: v.target_history.account_status,
+      reportsReceived12m: v.target_history.reports_received_12m,
+      blockingCancellations: v.target_history.blocking_cancellations,
+      sanctions: v.target_history.sanctions.map((s) => ({
+        action: s.action,
+        suspendDays: s.suspend_days,
+        startsAt: s.starts_at,
+        endsAt: s.ends_at,
+        lifted: s.lifted,
+      })),
+    },
+    related: v.related.map((r) => ({
+      id: r.id,
+      category: r.category,
+      status: r.status,
+      createdAt: r.created_at,
+    })),
+  };
+}

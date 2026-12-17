@@ -104,6 +104,9 @@ export {
   type SessionStartClient,
   type WhoamiClient,
 } from './src/console-staff.ts';
+// B40: the console's report detail read.
+export type { ReportDetail } from '@cousj/schemas';
+export { adminGetReport, type GetReportClient } from './src/console-reports.ts';
 export type { PushRegistration, PushUnregistration } from '@cousj/schemas';
 export {
   registerPushToken,
@@ -210,6 +213,15 @@ export {
 export { listMyConsents, type ConsentsClient } from './src/privacy.ts';
 export type { Consent, ConsentListPurpose } from '@cousj/schemas';
 export { CONSENT_LIST_PURPOSES } from '@cousj/schemas';
+
+// B38a: the driver's end of the live: topic.
+export {
+  LIVE_POS_EVENT,
+  openLiveChannel,
+  type LiveChannel,
+  type LiveChannelClient,
+  type LiveRealtimeChannel,
+} from './src/live.ts';
 
 /** What bindRealtimeAuth needs of a client: its auth events and its socket (a SupabaseClient has both). */
 export interface RealtimeAuthTarget {
@@ -361,3 +373,19 @@ export {
   getTripWrapUp,
   type TripDayReadsClient,
 } from './src/trip-day-reads.ts';
+// B42: the console's two contest reads (the queue, one contest).
+export type {
+  DisputeDetail,
+  DisputeMember,
+  DisputePage,
+  DisputeRow,
+  DisputeTimelineEvent,
+} from '@cousj/schemas';
+export {
+  adminGetDispute,
+  adminListDisputes,
+  type DisputeFilter,
+  type DisputeGetClient,
+  type DisputeListClient,
+  type DisputeListInput,
+} from './src/admin-disputes.ts';

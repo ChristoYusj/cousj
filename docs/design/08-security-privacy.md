@@ -580,13 +580,13 @@ Where provisioning should live (C3 in the hook, or a trigger on `auth.identities
 | `ride_requests` | public | the passenger and the trip's driver | — | kind `request` or `invite` |
 | `bookings`, `series_bookings` | public | the passenger and the driver | — | — |
 | `conversations`, `messages` | public | the two participants | moderators never read these tables; they read `reports.evidence` | read-only at trip + 24 h; purged at trip + 30 days unless held |
-| `reports.evidence` (a column of `reports`, 02 §6.7.2) | public table, column not granted | none | `admin_get_report(report_id)` (06 §10) for the assigned moderator (audited) | frozen copy made when the report is filed |
+| `reports.evidence` (a column of `reports`, 02 §6.7.2) | public table, column not granted | none | `admin_get_report(report_id)` (06 §10) for any moderator, every read audited as `report.view` *(Amended Thu 17 Dec 2026, the student's decision; decisions log: any moderator, not only the assigned one; a party to the report never reads it, 06 R-11)* | frozen copy made when the report is filed |
 | `notifications` | public | recipient | — | — |
 | `notification_outbox` | private | none | the dispatcher (service) | — |
 | `push_tokens` | public | none (write-only via `register_push_token` / `unregister_push_token`) | the dispatcher | tokens are credentials: never readable by clients |
 | `blocks` | public | the blocker only | — | the blocked member never sees it |
 | `reports` | public | reporter (own reports, status only) | moderators via console RPCs | the reported member never sees the reporter |
-| `moderation_actions` | public | the subject (actions against them, reason, end date) | moderators/admins | the ban hash lives in `private.banned_subjects.subject_hash` (02), never exposed; no action touches the subject's Verified mark (S0-38), so other members never learn of an action from it |
+| `moderation_actions` | public | the subject (actions against them and the end date, never the internal reason or the moderator: 02 §6.7.3, 06 R-3) | moderators/admins | the ban hash lives in `private.banned_subjects.subject_hash` (02), never exposed; no action touches the subject's Verified mark (S0-38), so other members never learn of an action from it |
 | `consents` | public | self | admins (proof, audited) | append-only |
 | `ratings` | public | the rater (what they gave); the ratee only **revealed** ratings | `get_rating_summary(user_id)` = average after ≥ 3 revealed ratings, tag counts | double-blind (§13.5) |
 | `reliability_events` | public | the subject | `get_reliability_counts(user_id)` = counts only, shown on ride cards | raw events never shown to others; no mark, not even a `confirmed` no-show, removes the subject's Verified mark (S0-38) |
@@ -1444,7 +1444,7 @@ The law has no breach-notification duty, no DPO duty and no explicit transfer ru
 | `ride_requests` | who asked or invited whom, note, status | Request handling | the two parties | declined/expired/withdrawn: 30 days; accepted: with the booking | withdrawn or pseudonymised |
 | `bookings`, `series_bookings` | passenger, trip, status, locked price, rules snapshot | Seat management, penalties; the first completed one sets the Verified mark (S0-38) | the two parties | pseudonymised at 12 months | future cancelled; past pseudonymised |
 | `conversations`, `messages` | message text, quick-reply codes, times | Coordination | the two participants | read-only at trip + 24 h; deleted at trip + 30 days unless held | own messages deleted ("message deleted" shown) |
-| `reports.evidence` | frozen conversation copy | Moderation | assigned moderator | report closure + 12 months, unless USJ requires otherwise [U] | kept pseudonymised under legal hold |
+| `reports.evidence` | frozen conversation copy | Moderation | any moderator, every read audited (amended Thu 17 Dec 2026, the student's decision) | report closure + 12 months, unless USJ requires otherwise [U] | kept pseudonymised under legal hold |
 | `reports`, `moderation_actions` | category, text, decision, reason, subject hash (bans) | Safety (no input to the Verified mark since S0-38) | §6.3 | 12 months after closure / after the sanction ends | reports against the member kept pseudonymised until closure + retention |
 | `blocks` | who blocked whom | Safety | the blocker | until unblocked | deleted |
 | `ratings` (X4) | stars, tags | Trust | rater; revealed to ratee; aggregate | account lifetime | rater link removed; aggregate kept |

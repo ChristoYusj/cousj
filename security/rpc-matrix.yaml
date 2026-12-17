@@ -93,6 +93,156 @@ rpcs:
       svc: '42501'
     others: forbidden
     audit: console.session_start
+  # B41 part 1 (06 §9.5, §6.5; AC-16, AC-20): the user reads; cells follow 06 §10's rows (moderator, audited).
+  # The rules rows are proven by supabase/tests/database/51-user-reads.test.sql.
+  admin_search_users: # 06 §9.5: an exact e-mail or a name fragment, at most 20 rows, audited with the ids
+    call: "public.admin_search_users('name', 'matrix check')"
+    allow: [MOD, ADM]
+    deny:
+      anon: '42501'
+      U-SUS: forbidden # a suspended member holds no staff power (02 §5.2)
+      MOD_aal1: mfa_required
+      ADM_aal1: mfa_required
+      svc: '42501'
+    others: forbidden
+    rules:
+      mode_not_email_or_name: invalid_input
+      name_under_3_characters: invalid_input # rule min_length
+      email_not_an_address: invalid_input # rule format
+      the_31st_call_in_10_minutes: rate_limited # 06 §6.5
+    audit: user.search
+  admin_get_user: # 06 §9.5: the member detail; the e-mail only for an admin; verified_on only here
+    call: 'public.admin_get_user(:U-UNR)'
+    allow: [MOD, ADM]
+    deny:
+      anon: '42501'
+      U-SUS: forbidden
+      MOD_aal1: mfa_required
+      ADM_aal1: mfa_required
+      svc: '42501'
+    others: forbidden
+    rules:
+      unknown_member: not_found
+      null_id: invalid_input
+    audit: user.view
+  # B40 part 1b (03 §3.17; 06 §9.3, §10; 08 §6.7, §13.3): the two report reads, drafted by Claude from 06 §10's rows.
+  # The rules rows are proven by supabase/tests/database/52-admin-report-reads.test.sql.
+  admin_list_reports: # 06 §9.3: the queue, filtered and paged; moderator or admin, MFA
+    call: "public.admin_list_reports('{}'::jsonb, null, 25)"
+    allow: [MOD, ADM]
+    deny:
+      anon: '42501'
+      U-SUS: forbidden # a suspended member holds no staff power (02 §5.2)
+      MOD_aal1: mfa_required
+      ADM_aal1: mfa_required
+      svc: '42501'
+    others: forbidden
+    rules:
+      unknown_filter_key: invalid_input
+      limit_below_one: invalid_input
+      bad_cursor: invalid_input
+  admin_get_report: # 06 §9.3: one report with its evidence snapshot; every call is audited report.view
+    call: "public.admin_get_report('a3900000-0000-4000-8000-000000000001')"
+    allow: [MOD, ADM]
+    deny:
+      anon: '42501'
+      U-SUS: forbidden
+      MOD_aal1: mfa_required
+      ADM_aal1: mfa_required
+      svc: '42501'
+    others: forbidden
+    rules:
+      unknown_report: not_found
+      caller_is_a_party: not_found # the reporter, the target, the driver or a passenger of the trip (06 R-11)
+    audit: report.view
+  # B40 part 2 (06 §9.3, §5.3; 03 §3.17): take/release and dismiss (escalate and reopen follow). The calls act on the fixture
+  # report RP1 (in_review, taken by MOD, filed by U-ACC about U-DRV). The rules rows are proven by 53-report-triage.test.sql.
+  admin_assign_report: # a moderator takes an open report or releases their own; an admin assigns anyone
+    call: "public.admin_assign_report('a3900000-0000-4000-8000-000000000001', null)"
+    allow: [MOD, ADM] # the assignee releases, an admin releases anyone's
+    deny:
+      anon: '42501'
+      U-SUS: forbidden
+      MOD_aal1: mfa_required
+      ADM_aal1: mfa_required
+      svc: '42501'
+    others: forbidden
+    rules:
+      unknown_report: not_found
+      the_moderator_is_the_target: self_action_forbidden
+      the_staff_member_filed_the_report_or_drives_or_rides_its_trip: involved_party
+      a_moderator_assigns_someone_else_or_releases_another_moderators_report: forbidden
+      assignee_is_not_an_active_staff_member: invalid_input
+      take_of_a_report_that_is_not_open_or_release_of_one_that_is_not_in_review: invalid_state
+    audit: report.assign
+  admin_dismiss_report: # in_review (or escalated, admin) to dismissed; the reporter is told
+    call: "public.admin_dismiss_report('a3900000-0000-4000-8000-000000000001', 'matrix check of the dismissal')"
+    allow: [MOD, ADM]
+    deny:
+      anon: '42501'
+      U-SUS: forbidden
+      MOD_aal1: mfa_required
+      ADM_aal1: mfa_required
+      svc: '42501'
+    others: forbidden
+    rules:
+      reason_outside_10_to_500: reason_required
+      unknown_report: not_found
+      the_moderator_is_the_target: self_action_forbidden
+      the_staff_member_filed_the_report_or_drives_or_rides_its_trip: involved_party
+      a_moderator_dismisses_an_escalated_report: forbidden
+      report_not_in_review_or_escalated: invalid_state
+    audit: report.dismiss
+  # B42 part 1 (06 §9.4, §10): the contests' two reads, drafted by Claude from 06 §10's rows (cells that follow
+  # the design are Claude's, the hand-over of Tue 15 Dec 2026). What each answers is proven by the hand-written
+  # supabase/tests/database/51-console-disputes.test.sql.
+  admin_list_disputes: # 06 §9.4 Queue: moderator or admin, with MFA; not audited
+    call: 'public.admin_list_disputes()'
+    allow: [MOD, ADM]
+    deny:
+      anon: '42501'
+      U-SUS: forbidden # a suspended member holds no staff power (02 §5.2)
+      MOD_aal1: mfa_required
+      ADM_aal1: mfa_required
+      svc: '42501'
+    others: forbidden
+  admin_get_dispute: # 06 §9.4 Detail: the same gate; one dispute.view audit row per call
+    call: "public.admin_get_dispute('a3800000-0000-4000-8000-0000000000d1')"
+    allow: [MOD, ADM]
+    deny:
+      anon: '42501'
+      U-SUS: forbidden
+      MOD_aal1: mfa_required
+      ADM_aal1: mfa_required
+      svc: '42501'
+    others: forbidden
+    rules:
+      unknown_dispute: not_found
+    audit: dispute.view
+  # B42 part 2 (06 §9.4, BK-14): DP1's booking is confirmed, not disputed, so a call that passes every input check
+  # reaches the state guard (MOD and ADM: invalid_state); 52-console-resolve-dispute.test.sql proves the decisions.
+  admin_resolve_dispute:
+    call:
+      "public.admin_resolve_dispute('a3800000-0000-4000-8000-0000000000d1', 'void', 'completed', null, '[]',
+      'matrix check of the resolution', null, 'c4200000-0000-4000-8000-0000000000aa')"
+    allow: []
+    deny:
+      anon: '42501'
+      U-SUS: forbidden
+      MOD: invalid_state
+      ADM: invalid_state
+      MOD_aal1: mfa_required
+      ADM_aal1: mfa_required
+      svc: '42501'
+    others: forbidden
+    rules:
+      reason_outside_10_to_500: reason_required
+      bad_decision_state_marks_amount_or_missing_key: invalid_input
+      unknown_dispute: not_found
+      the_moderator_is_a_party: self_action_forbidden
+      dispute_not_open_or_booking_not_disputed: invalid_state
+      same_key_other_arguments: idempotency_key_reused
+    audit: dispute.resolve
   # B13a (03 §1.1, §3.20, §4.1, §4.13; 08 §6.3, §14): drafted by Claude from those rows (the student delegated
   # these technical cells, Fri 13 Nov 2026). The rules rows are proven by the hand-written
   # supabase/tests/database/13-push-outbox.test.sql.
@@ -1333,6 +1483,9 @@ private:
     - private.clean_name(text)
     - private.require_reason(text)
     - private.require_staff(staff_role) # B19, 06 §5.2: every admin_* RPC but admin_whoami starts with it
+    - private.console_user_chip(uuid) # B42, 06 §6.3: UserChip's data, display_name only
+    - private.console_dispute_history(uuid, uuid) # B42, 06 §9.4: a party's 12-month dispute counts
+    - private.months_before(timestamp with time zone, integer) # B41, 06 §9.5: the reliability window in Beirut calendar months
     # B10 pass 2 (F3): every other private function, so each has its EXECUTE rights asserted. B03a's default
     # revoke left them with the owner only, which is the design: the CHECK helpers (02 §1.4), the triggers
     # and the transition check (02 §13.2), the settings validation (02 §6.11.8, 06) and the audit log (02 §6.13.5,
@@ -1501,6 +1654,9 @@ private:
     - private.open_dispute(uuid, dispute_subject, uuid, dispute_opener, uuid, text, text, bigint, timestamp with time zone)
     - private.conflicting_claim(uuid, text, uuid, uuid, timestamp with time zone)
     - private.job_close_contest_windows(timestamp with time zone)
+    # B42 follow-up, 03 §3.12 (drafted by Claude from 02 §5.1's internal-helper family): ends a contest's hold on the
+    # conversation unless a report still names it.
+    - private.release_dispute_hold(uuid)
     # B38 part 2c, 03 §3.1 TR-6, TR-8, §3.5 BK-6, §6 auto-close and trip-tick (drafted by Claude from 02 §5.1's
     # internal-helper family): a booking's completion, a trip's arrival, and the two jobs.
     - private.complete_booking(uuid, arrival_source, timestamp with time zone)
@@ -1508,6 +1664,9 @@ private:
     - private.arrive_trip(uuid, arrival_source, timestamp with time zone)
     - private.job_auto_close(timestamp with time zone)
     - private.job_complete_trips(timestamp with time zone)
+    # B38a part 2, 03 §3.16, §6 trip-tick (drafted by Claude from 02 §5.1's internal-helper family): ends a live
+    # session past its expires_at with the cap.
+    - private.job_stop_expired_live_sessions(timestamp with time zone)
     # B38 pickup code (03 §4.7, DL-19; drafted by Claude from 02 §5.1's internal-helper family): a new code, the
     # booking's code row, and whether the driver boarded a seat without its code.
     - private.new_pickup_code()
@@ -1526,6 +1685,10 @@ private:
     # snapshot's trip block with role labels, the trip-report link, and the frozen-evidence trigger.
     - private.report_trip_block(uuid)
     - private.trip_reportable(uuid, uuid)
+    - private.is_report_party(uuid, uuid, uuid, uuid) # B40 part 1b, 06 R-11: the reporter, the target, the driver or a passenger of the trip
+    - private.refuse_report_party(uuid, uuid, uuid, uuid) # B40 part 2, 06 §5.3: self_action_forbidden for the target, involved_party for any other party
+    - private.report_action_dto(uuid) # B40 part 2, 06 §9.3: the state and the assignee a triage action returns
+    - private.is_dispute_party(uuid, uuid, uuid, uuid) # audit L2, 06 R-11: the contester, the other side, the driver or a passenger of the trip
     - private.report_context(uuid, uuid)
     - private.report_conversation_member(uuid, uuid)
     # B39 follow-ups, 03 §4.9 (drafted by Claude): may a member report (onboarded, active or suspended).
@@ -1559,9 +1722,14 @@ private:
     # only until B33 part 1b wires it into rls_trip_participant.
     - private.rls_trip_passenger(uuid)
     # B38a part 1, 02 §5.3 (drafted by Claude from 02 §5.1's RLS-helper family): an active session the caller may
-    # watch (a confirmed or boarded seat on its trip); live_sessions_select. rls_can_send_live and the live: topic
-    # branch are part 2's.
+    # watch (a confirmed or boarded seat on its trip); live_sessions_select.
     - private.rls_can_watch_live(uuid)
+    # B38a part 2, 02 §5.3, §7.2 (the trip: and conversation: branches' form): the session's driver while it is active,
+    # and the live: topic's two wrappers, the join (realtime_select) and the send (realtime_insert), which run as the
+    # member (topic_uuid itself is the owner's).
+    - private.rls_can_send_live(uuid)
+    - private.rls_live_topic(text)
+    - private.rls_live_send_topic(text)
     # B35 part 1b, 02 §5.1, §7.2 (the trip: branch's form, B28 part 2b): the conversation: branch of realtime_select,
     # which runs as the joining member (topic_uuid itself is the owner's).
     - private.rls_conversation_topic(text)
