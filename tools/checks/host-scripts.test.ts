@@ -1158,7 +1158,11 @@ describe('infra/systemd: the timers and services (01 §6.3; B16b)', () => {
     const verify = spawnSync('systemd-analyze', ['verify', '--man=no', ...files], {
       encoding: 'utf8',
     });
-    expect(`${verify.stdout}${verify.stderr}`).toBe('');
+    // The runner's own system units may warn too (CPUAccounting= on a CI image): only lines about our files count.
+    const ours = `${verify.stdout}${verify.stderr}`
+      .split('\n')
+      .filter((line) => line.includes(scratch));
+    expect(ours).toEqual([]);
     expect(verify.status).toBe(0);
     for (const when of ['*-*-* 00:30:00 UTC', '*-*-01 05:00:00 UTC']) {
       expect(spawnSync('systemd-analyze', ['calendar', when], { encoding: 'utf8' }).status).toBe(0);
