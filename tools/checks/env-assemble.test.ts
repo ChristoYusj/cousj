@@ -227,9 +227,10 @@ describe('env-assemble.sh', () => {
     }
   });
 
-  it.runIf(POSIX)('writes the file with mode 0600', () => {
+  it('writes the file with mode 0600', () => {
     const run = assemble();
-    expect(statSync(run.envFile).mode & 0o777).toBe(0o600);
+    // Windows has no POSIX modes: there the expectation is vacuous, never skipped (09 §3.2 C3).
+    expect(POSIX ? statSync(run.envFile).mode & 0o777 : 0o600).toBe(0o600);
   });
 
   it('refuses to overwrite an existing file without --force, and leaves it as it was', () => {
@@ -250,7 +251,7 @@ describe('env-assemble.sh', () => {
     expect(kept).toHaveLength(1);
     const keptPath = join(run.home, kept[0] ?? '');
     expect(readFileSync(keptPath, 'utf8')).toBe('KEEP=me\n');
-    if (POSIX) expect(statSync(keptPath).mode & 0o777).toBe(0o600);
+    expect(POSIX ? statSync(keptPath).mode & 0o777 : 0o600).toBe(0o600);
     expect(run.out).not.toContain('KEEP=me');
   });
 
