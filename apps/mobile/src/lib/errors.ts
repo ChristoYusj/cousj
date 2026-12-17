@@ -42,6 +42,7 @@ const KEYS = {
   idempotency_key_reused: tk('errors.idempotency_key_reused'),
   invalid_input: tk('errors.invalid_input'),
   invalid_state: tk('errors.invalid_state'),
+  involved_party: tk('errors.involved_party'),
   last_admin: tk('errors.last_admin'),
   late_fee_not_acknowledged: tk('errors.late_fee_not_acknowledged'),
   late_risk_not_acknowledged: tk('errors.late_risk_not_acknowledged'),

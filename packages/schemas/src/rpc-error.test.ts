@@ -189,6 +189,7 @@ describe('RPC_ERROR_CODES', () => {
       'idempotency_key_reused',
       'invalid_input',
       'invalid_state',
+      'involved_party',
       'last_admin',
       'late_fee_not_acknowledged',
       'late_risk_not_acknowledged',
