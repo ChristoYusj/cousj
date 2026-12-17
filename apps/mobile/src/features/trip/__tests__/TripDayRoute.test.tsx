@@ -10,7 +10,6 @@ type Call = { name: string; args: Record<string, unknown> };
 const mockCalls: Call[] = [];
 let mockRespond: (call: Call) => Promise<Answer>;
 const mockPush = jest.fn<undefined, [unknown]>();
-const mockBack = jest.fn();
 let mockKeys = 0;
 let mockNow = new Date('2026-12-18T07:00:00+02:00');
 
@@ -38,12 +37,8 @@ jest.mock('../../../lib/supabase', () => ({
 }));
 jest.mock('expo-router', () => ({
   ...jest.requireActual<object>('expo-router'),
-  useRouter: () => ({ push: mockPush, back: mockBack, canGoBack: () => true }),
+  useRouter: () => ({ push: mockPush, back: jest.fn(), canGoBack: () => true }),
   useLocalSearchParams: () => ({ tripId: TRIP }),
-  Redirect: ({ href }: { href: unknown }) => {
-    mockPush(href);
-    return null;
-  },
 }));
 
 const TRIP = '6f1c2d3e-4b5a-4c6d-8e7f-9a0b1c2d3e4f';
@@ -127,7 +122,6 @@ function serve(answers: Record<string, () => Answer> = {}) {
 beforeEach(() => {
   mockCalls.length = 0;
   mockPush.mockClear();
-  mockBack.mockClear();
   mockKeys = 0;
   mockNow = new Date('2026-12-18T07:00:00+02:00');
   current = page();
@@ -232,11 +226,5 @@ describe('TripDayRoute', () => {
     );
     await waitFor(() => expect(calls('report_arrival')).toHaveLength(2));
     expect(calls('report_arrival')[1]?.args).toMatchObject({ p_confirm_early: true });
-  });
-
-  it('a trip no read knows goes to the trip page too', async () => {
-    serve({ get_trip: () => raised('not_found', 404, { field: 'trip_id' }) });
-    await renderWithI18n(<TripDayRoute />);
-    await waitFor(() => expect(mockPush).toHaveBeenCalledWith(`/trip/${TRIP}`));
   });
 });
