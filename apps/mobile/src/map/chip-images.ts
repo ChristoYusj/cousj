@@ -223,6 +223,8 @@ export function createChipImageCache(options: ChipImageCacheOptions): ChipImageC
   // A Map keeps its insertion order: the first key is the least recently used one.
   const entries = new Map<string, ChipImage>();
   const pending = new Map<string, Promise<ChipImage>>();
+  // Bumped by `clear()`: a draw that started before it hands its image to its caller and keeps nothing.
+  let generation = 0;
   // The drawing version is a constant of the build, so it is part of every key without the caller passing it.
   const lookup = (id: string) => `${platform}|${CHIP_STYLE_VERSION}|${id}`;
 
@@ -243,6 +245,7 @@ export function createChipImageCache(options: ChipImageCacheOptions): ChipImageC
   return {
     ensure(id, spec) {
       const key = lookup(id);
+      const startedIn = generation;
       const inflight = pending.get(key);
       if (inflight !== undefined) return inflight;
       const run = (async () => {
@@ -251,14 +254,16 @@ export function createChipImageCache(options: ChipImageCacheOptions): ChipImageC
           // A use first: while the file check is awaited, a parallel draw must not evict this image.
           touch(key, hit);
           if (exists === undefined || (await exists(hit.uri))) {
-            if (entries.get(key) === hit) return hit;
-          } else if (entries.get(key) === hit) {
+            if (generation === startedIn && entries.get(key) === hit) return hit;
+          } else if (generation === startedIn && entries.get(key) === hit) {
             entries.delete(key);
           }
         }
         const image = await render(spec);
-        entries.set(key, image);
-        evict();
+        if (generation === startedIn) {
+          entries.set(key, image);
+          evict();
+        }
         return image;
       })();
       pending.set(key, run);
@@ -279,6 +284,8 @@ export function createChipImageCache(options: ChipImageCacheOptions): ChipImageC
     clear() {
       const gone = [...entries.values()];
       entries.clear();
+      pending.clear();
+      generation += 1;
       if (remove !== undefined) for (const image of gone) remove(image.uri).catch(() => undefined);
     },
     images(ids) {

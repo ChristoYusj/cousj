@@ -456,4 +456,50 @@ describe('createChipImageCache', () => {
     expect(cache.has('A')).toBe(false);
     expect(removed).toHaveLength(2);
   });
+
+  it('keeps nothing of a draw that was running when the cache was cleared', async () => {
+    const releases: Array<() => void> = [];
+    const render = jest.fn(
+      (spec: ChipSpec) =>
+        new Promise<ChipImage>((resolve) => {
+          releases.push(() =>
+            resolve({
+              uri: `file:///c/${spec.runs[0]?.text ?? ''}.png`,
+              width: 1,
+              height: 1,
+              pixelRatio: 3,
+            }),
+          );
+        }),
+    );
+    const cache = createChipImageCache({ render, platform: 'ios' });
+    const english = cache.ensure('X', TIME_SPEC('en'));
+    cache.clear();
+    const french = cache.ensure('X', TIME_SPEC('fr'));
+    releases.forEach((release) => release());
+    expect((await french).uri).toBe('file:///c/fr.png');
+    await english;
+    expect(cache.get('X')?.uri).toBe('file:///c/fr.png');
+  });
+
+  it('does not put back a hit whose file check ran across a clear', async () => {
+    const { render } = fakeRenderer();
+    let release: (found: boolean) => void = () => undefined;
+    const exists = jest
+      .fn<Promise<boolean>, [string]>()
+      .mockImplementationOnce(
+        () =>
+          new Promise<boolean>((resolve) => {
+            release = resolve;
+          }),
+      )
+      .mockResolvedValue(true);
+    const cache = createChipImageCache({ render, platform: 'android', exists });
+    await cache.ensure('X', TIME_SPEC('en'));
+    const again = cache.ensure('X', TIME_SPEC('en'));
+    cache.clear();
+    release(true);
+    await again;
+    expect(cache.has('X')).toBe(false);
+  });
 });
