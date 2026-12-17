@@ -2024,7 +2024,7 @@ Section 03 §3 is the source of truth for triggers, guards and side effects. The
 | `series_bookings.status` | active → paused, ended; paused → active, ended | ended |
 | `bookings.status` | awaiting_funds → confirmed, cancelled_by_passenger, cancelled_by_driver, cancelled_by_system; confirmed → boarded, completed, no_show, driver_no_show, disputed, cancelled_by_passenger, cancelled_by_driver, cancelled_by_system; boarded → completed, disputed, cancelled_by_driver, cancelled_by_system; no_show, driver_no_show, completed → disputed; disputed → completed, no_show, driver_no_show, cancelled_by_system | cancelled_* (completed, no_show and driver_no_show stay open to a dispute until their window closes) |
 | `wallet.wallet_holds.status` (X6) | held → scheduled, disputed, settled; scheduled → scheduled (re-tier), disputed, release_blocked, settled; disputed → scheduled, settled; release_blocked → scheduled, settled | settled |
-| `reports.status` | open → in_review, dismissed; in_review → open, actioned, dismissed, escalated; escalated → actioned, dismissed; actioned or dismissed → in_review (admin reopen) | none (reopenable) |
+| `reports.status` | open → in_review, dismissed; in_review → open, actioned, dismissed, escalated; escalated → actioned, dismissed; actioned or dismissed → in_review (admin reopen; *as built Thu 17 Dec 2026, B40 part 2*: a report escalated before it closed goes on to escalated again) | none (reopenable) |
 | `disputes.status` | open → decided, withdrawn | decided, withdrawn |
 | `wallet.wallet_topups.status` | pending → completed, failed, expired, cancelled | all except pending |
 | `wallet.withdrawals.status` | requested → completed, failed, cancelled | all except requested |

@@ -193,6 +193,42 @@ rpcs:
       a_moderator_dismisses_an_escalated_report: forbidden
       report_not_in_review_or_escalated: invalid_state
     audit: report.dismiss
+  admin_escalate_report: # 06 §9.3, §12: in_review to escalated; every admin who is no party gets staff.report_escalated
+    call: "public.admin_escalate_report('a3900000-0000-4000-8000-000000000001', 'matrix check of the escalation')"
+    allow: [MOD, ADM]
+    deny:
+      anon: '42501'
+      U-SUS: forbidden
+      MOD_aal1: mfa_required
+      ADM_aal1: mfa_required
+      svc: '42501'
+    others: forbidden
+    rules:
+      reason_outside_10_to_500: reason_required
+      unknown_report: not_found
+      the_moderator_is_the_target: self_action_forbidden
+      the_staff_member_filed_the_report_or_drives_or_rides_its_trip: involved_party
+      report_not_in_review: invalid_state
+    audit: report.escalate
+  admin_reopen_report: # 06 §9.3: an admin only; actioned or dismissed back to in_review
+    call: "public.admin_reopen_report('a3900000-0000-4000-8000-000000000001', 'matrix check of the reopening')"
+    allow: [] # RP1 is in_review, so an admin gets invalid_state; the success path is proven by the pgTAP file
+    deny:
+      anon: '42501'
+      U-SUS: forbidden
+      MOD: forbidden # reopening is an admin's (06 §9.3)
+      ADM: invalid_state
+      MOD_aal1: forbidden # a moderator is refused before MFA is looked at (private.has_role first)
+      ADM_aal1: mfa_required
+      svc: '42501'
+    others: forbidden
+    rules:
+      reason_outside_10_to_500: reason_required
+      unknown_report: not_found
+      the_admin_is_the_target: self_action_forbidden
+      the_admin_filed_the_report_or_drives_or_rides_its_trip: involved_party
+      report_not_actioned_or_dismissed: invalid_state
+    audit: report.reopen
   # B42 part 1 (06 §9.4, §10): the contests' two reads, drafted by Claude from 06 §10's rows (cells that follow
   # the design are Claude's, the hand-over of Tue 15 Dec 2026). What each answers is proven by the hand-written
   # supabase/tests/database/51-console-disputes.test.sql.
@@ -1604,6 +1640,10 @@ private:
     - private.copy_series_route(uuid, uuid)
     - private.materialise_series(uuid, timestamp with time zone)
     - private.job_materialise_series(timestamp with time zone)
+    # B29 part P3a, 03 §4.2 step 7 (drafted by Claude from 03 §1.1 "Internal: other functions and pg_cron (owner)"):
+    # the weekly repeat's input checks, which publish_trip's repeat path calls (P3b).
+    - private.repeat_date(jsonb, text)
+    - private.check_repeat(jsonb, boolean, integer, timestamp with time zone)
     # B47 core-invariants, 03 §6, RC-23 (drafted by Claude from 03 §1.1 "Internal: other functions and pg_cron
     # (owner)"): the nightly report-only job; its only effects are its job_runs row and the staff alerts.
     - private.job_core_invariants(timestamp with time zone)

@@ -1,5 +1,6 @@
-// The console's report detail read (B40; 06 §9.3, §10): admin_get_report (one report with its evidence snapshot),
-// as 20261217225000_b40_report_reads.sql builds it. The console only reads. A parsed value keeps just the keys the pages show: a key the server adds later (an e-mail, a
+// The console's two report reads (B40; 06 §9.3, §10): admin_list_reports (the queue's page) and admin_get_report
+// (one report with its evidence snapshot), as 20261217225000_b40_report_reads.sql builds them. The console only
+// reads. A parsed value keeps just the keys the pages show: a key the server adds later (an e-mail, a
 // coordinate, the photo path) never reaches a page. The evidence snapshot is member-written text: it is parsed
 // as schema 1 and a snapshot that is not is `null`, so the report still shows. A malformed answer is null.
 import { z } from 'zod';
@@ -17,6 +18,7 @@ export const REPORT_CATEGORIES = [
   'spam',
   'low_rating_followup',
   'payment',
+  'charter',
   'other',
 ] as const;
 export type ReportCategory = (typeof REPORT_CATEGORIES)[number];
@@ -77,6 +79,26 @@ function headOf(value: z.infer<z.ZodObject<typeof head>>): ReportRow {
     reporter: value.reporter,
     assignedTo: value.assigned_to,
   };
+}
+
+const listRow = z
+  .object({ ...head, open_on_target: z.number().int().nonnegative() })
+  .transform((value) => ({ ...headOf(value), openOnTarget: value.open_on_target }));
+const list = z.object({ rows: z.array(listRow), next_cursor: z.string().nullable() });
+
+export interface ReportListRow extends ReportRow {
+  /** Open reports on the same target, a party to them left out (the server counts). */
+  openOnTarget: number;
+}
+
+export interface ReportList {
+  rows: ReportListRow[];
+  nextCursor: string | null;
+}
+
+export function parseReportList(answer: unknown): ReportList | null {
+  const parsed = list.safeParse(answer);
+  return parsed.success ? { rows: parsed.data.rows, nextCursor: parsed.data.next_cursor } : null;
 }
 
 // Evidence snapshot v1 (06 §9.3). Only text the console shows: stop labels (never a coordinate, R-8), no
