@@ -36,6 +36,8 @@ export interface PublishForm {
   /** The promise of a trip to the campus, "HH:MM", Beirut. */
   arriveBy: string | null;
   seats: number;
+  /** M16's "Every week" switch (S0-101): the trip repeats on its day's weekday; holidays are skipped. */
+  repeat: boolean;
 }
 
 export type PublishFormAction =
@@ -46,6 +48,7 @@ export type PublishFormAction =
   | { type: 'leaveAt'; time: string }
   | { type: 'arriveBy'; time: string }
   | { type: 'seats'; seats: number }
+  | { type: 'repeat'; repeat: boolean }
   /** A whole new draft: M21's return trip (05 M21). */
   | { type: 'replace'; form: PublishForm };
 
@@ -59,6 +62,7 @@ export function initialPublishForm(now: Date, campusId: string | null): PublishF
     leaveAt: null,
     arriveBy: null,
     seats: SEATS_DEFAULT,
+    repeat: false,
   };
 }
 
@@ -95,6 +99,8 @@ export function publishFormReducer(form: PublishForm, action: PublishFormAction)
       return { ...form, arriveBy: action.time };
     case 'seats':
       return { ...form, seats: action.seats };
+    case 'repeat':
+      return { ...form, repeat: action.repeat };
     case 'replace':
       return action.form;
   }
@@ -102,7 +108,7 @@ export function publishFormReducer(form: PublishForm, action: PublishFormAction)
 
 /**
  * M21's Add the return trip (05 M21 Accept): from the same campus to the same point, on the same day with the
- * same seats, the time empty (never copied: the driver chooses it).
+ * same seats and weekly choice, the time empty (never copied: the driver chooses it).
  */
 export function returnTripForm(form: PublishForm): PublishForm {
   return withoutTimes({ ...form, direction: 'from_campus' });

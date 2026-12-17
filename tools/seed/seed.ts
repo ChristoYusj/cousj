@@ -2,9 +2,12 @@
 // packages/test-fixtures/personas.json and the trips of supabase/seed/demo.json, as SQL for the local
 // database. Every date is relative to the reset instant, in Beirut time, so the same instant always gives the
 // same bytes. It writes only the tables already on main: the rides (requests, bookings, chats) are tools/seed/seed-rides.ts,
-// and the series, reports and the rest of 02 §14.4 arrive with their steps. Prints the script with `node tools/seed/seed.ts --now <iso>`.
+// the weekly series and the drivers' live-location consent tools/seed/seed-series.ts, the reports and the contest
+// tools/seed/seed-safety.ts, and the rest of 02 §14.4 arrives with its steps. Prints the script with `node tools/seed/seed.ts --now <iso>`.
 import { read } from '../checks/lib/repo.ts';
 import { ridesSql } from './seed-rides.ts';
+import { safetySql } from './seed-safety.ts';
+import { seriesSql } from './seed-series.ts';
 
 type Group = 'student' | 'teacher' | 'psg';
 type State = 'active' | 'suspended' | 'banned' | 'not_onboarded';
@@ -503,6 +506,8 @@ cross join lateral (values
 where t.id = any (array[${plan.trips.map((t) => lit(t.id)).join(', ')}]::uuid[]);
 `);
   out.push(ridesSql(plan, now));
+  out.push(seriesSql(plan, now));
+  out.push(safetySql(plan, now));
   return out.join('\n');
 }
 
