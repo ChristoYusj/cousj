@@ -128,15 +128,13 @@ const modelOf = (text: string): string | undefined =>
   /\b(opus|sonnet|haiku)\b/i.exec(text)?.[1]?.toLowerCase();
 
 /**
- * The writers an Author line names: its first model, as before, but an Author line that names Haiku together with
- * another model counts both (two writers, refused): "Author: Haiku draft, rebuilt by Opus" must not pass an Opus
- * critique of Opus's own commits.
+ * The writers an Author line names: every model it names, once ("Author: Sonnet draft, rebuilt by Opus" has two
+ * writers). Each writer's commits need a clean critique by another model (`critiqueReasons`); a Haiku writer named
+ * with another model stays refused outright.
  */
-const writersOf = (text: string): string[] => {
-  const named = [...text.toLowerCase().matchAll(/\b(opus|sonnet|haiku)\b/g)].map((m) => m[1] ?? '');
-  const first = modelOf(text);
-  return first === undefined ? [] : named.includes('haiku') ? [...new Set(named)] : [first];
-};
+const writersOf = (text: string): string[] => [
+  ...new Set([...text.toLowerCase().matchAll(/\b(opus|sonnet|haiku)\b/g)].map((m) => m[1] ?? '')),
+];
 
 /** The models whose critique counts: Haiku writes mechanical work but never critiques anything. */
 const CRITICS: readonly string[] = ['opus', 'sonnet'];
@@ -144,17 +142,19 @@ const CRITICS: readonly string[] = ['opus', 'sonnet'];
 /** The record guards of every pull request: the Author line, and the other model's clean critique of the head. */
 function critiqueReasons(sha: string, facts: Facts): string[] {
   const reasons: string[] = [];
-  const authors = new Set(
-    ownerLines(facts)
-      .map((line) => labelled(line, 'Author'))
-      .flatMap((rest) => (rest === undefined ? [] : writersOf(rest))),
-  );
-  const author = authors.size === 1 ? [...authors][0] : undefined;
+  const authorLines = ownerLines(facts)
+    .map((line) => labelled(line, 'Author'))
+    .map((rest) => (rest === undefined ? [] : writersOf(rest)))
+    .filter((writers) => writers.length > 0);
+  const authors = new Set(authorLines.flat());
+  // Refused as before (only the student may loosen it): a Haiku author with another model, and separate Author lines
+  // that name different models. Several models count as a rebuild only inside ONE Author line, never Haiku with another.
+  const haikuMixed = authors.size > 1 && (authors.has('haiku') || authorLines.length > 1);
   if (authors.size === 0) {
     reasons.push(
       'no Author line names the model that wrote the change: add an owner comment line "Author: Opus", "Author: Sonnet" or "Author: Haiku"',
     );
-  } else if (authors.size > 1) {
+  } else if (haikuMixed) {
     reasons.push(
       `the Author lines name more than one writer (${[...authors].sort().join(', ')}): name the one model that wrote the change`,
     );
@@ -180,20 +180,31 @@ function critiqueReasons(sha: string, facts: Facts): string[] {
       `an owner Critique line on ${sha} does not say clean: land only a head with no open high or medium finding`,
     );
   }
-  const other = critiques.some((rest) => {
-    const critic = modelOf(rest);
-    return (
-      clean(rest) &&
-      critic !== undefined &&
-      CRITICS.includes(critic) &&
-      author !== undefined &&
-      critic !== author
-    );
-  });
-  if (!other) {
+  // The critics that say clean on this head; a writer is covered by any of them but itself.
+  const critics = new Set(
+    critiques
+      .filter(clean)
+      .map(modelOf)
+      .filter((critic): critic is string => critic !== undefined && CRITICS.includes(critic)),
+  );
+  const covered = (writer: string): boolean => [...critics].some((critic) => critic !== writer);
+  const writers = [...authors].sort();
+  const [only] = writers;
+  if (only !== undefined && writers.length === 1) {
+    if (!covered(only)) {
+      reasons.push(
+        `no owner comment line "Critique: <model>, clean, on head ${sha}" by a model other than the author (${only})`,
+      );
+    }
+  } else if (writers.length === 0 || haikuMixed) {
     reasons.push(
-      `no owner comment line "Critique: <model>, clean, on head ${sha}" by a model other than the author${author === undefined ? '' : ` (${author})`}`,
+      `no owner comment line "Critique: <model>, clean, on head ${sha}" by a model other than the author`,
     );
+  } else {
+    for (const writer of writers.filter((w) => !covered(w))) {
+      const name = `${writer.charAt(0).toUpperCase()}${writer.slice(1)}`;
+      reasons.push(`no clean critique of ${name}'s commits by another model on ${sha}`);
+    }
   }
   return reasons;
 }
