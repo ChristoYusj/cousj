@@ -176,12 +176,10 @@ create temp table adm_all as select pg_temp.overview('ADM') as dto;
 select is((select dto -> 'reports' from adm_all) - 'oldest_open_at',
   '{"open_unassigned": 3, "assigned_to_me": 1, "escalated": 1, "overdue": 1, "queue_total": 6}'::jsonb,
   'ADM: R6 (filed by ADM) is not counted; R7 is assigned to ADM; RP1 is not');
-select is((select dto -> 'contests' from adm_all), '{"open": 3, "overdue": 1}'::jsonb, 'ADM, a party to D5, counts every other contest but not D5'
-);
+select is((select dto -> 'contests' from adm_all), '{"open": 3, "overdue": 1}'::jsonb, 'ADM, a party to D5, counts every other contest but not D5');
 select is((pg_temp.overview('ADM') #>> '{contests,open}')::int,
   jsonb_array_length(pg_temp.run_as('ADM', $q$select public.admin_list_disputes('{}'::jsonb, null, 50)$q$) -> 'rows'),
-  'the contests count is the size of the contests queue for ADM'
-);
+  'the contests count is the size of the contests queue for ADM');
 select is((pg_temp.overview('MOD') #>> '{contests,open}')::int,
   jsonb_array_length(pg_temp.run_as('MOD', $q$select public.admin_list_disputes('{}'::jsonb, null, 50)$q$) -> 'rows'),
   'and for MOD');

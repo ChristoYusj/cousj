@@ -9,7 +9,8 @@
 -- contest through its trip; the Campuses tile lists that campus only); a report with no trip is counted only under
 -- null (06 §9.2). The closed campus is accepted (its reports and contests still exist) and not listed in the tile.
 -- queue_total is the sidebar's Reports badge: the size of the queue (open, in_review and escalated) as admin_list_reports
--- lists it for the caller, so the badge and the list agree.
+-- lists it for the caller, so the badge and the list agree. They agree under all campuses (null), which is what the
+-- sidebar calls; under a campus filter queue_total counts that campus only, and the list has no campus filter.
 -- Decided by Claude: "open" for the oldest-age line is the queue's three states (open, in_review, escalated); "open
 -- unassigned" is state open (a taken report is in_review with its assignee); "assigned to me" is in_review or escalated
 -- with the caller as assignee; "overdue" is state open (no first action yet) and older than
@@ -88,4 +89,4 @@ $$;
 revoke all on function public.admin_overview(uuid) from public, anon, service_role;
 grant execute on function public.admin_overview(uuid) to authenticated;
 comment on function public.admin_overview(uuid) is
-  'The console Overview counts (06 §9.2): moderator or admin with MFA; Campuses, Reports and Contests tiles, all campuses or one; counts only, no id, name, e-mail or coordinate; reports the caller is a party to are not counted; not audited.';
+  'The console Overview counts (06 §9.2): moderator or admin with MFA; Campuses, Reports and Contests tiles, all campuses or one; counts only, no id, name, e-mail or coordinate; reports and contests the caller is a party to are not counted; not audited.';
