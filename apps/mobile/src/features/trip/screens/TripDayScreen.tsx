@@ -1,0 +1,248 @@
+// M36 Trip day, the driver's view (05 M36 as amended by S0-113, §4.9; B38): a full-screen RouteMap under the
+// three-height sheet and the ActionBar below it at every height (S0-66). The peek is the next stop only: "Next stop ·
+// 07:46", its place, and two buttons: « I'm here » (open from the pickup − 15 min) and « Absent » (greyed as "Absent ·
+// 07:51" until its time); On board is not a button. Half lists the other stops as plain rows, then the campus with its
+// planned arrival and the promise. The bar is Start trip, then Navigate (→ M37) with Arrived beside it, then Close
+// once the trip is over. The instants are the server's (trip-day-driver.ts); a refusal shows in the peek, the early
+// Arrived as a strip that records it anyway. Fed by props; calls no server. The passenger's view is part 2.
+import type { DriverTrip } from '@cousj/api-client';
+import { tokens } from '@cousj/design-tokens';
+import { tk } from '@cousj/i18n';
+import { useMemo, useState } from 'react';
+import { View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useTranslation } from 'react-i18next';
+import { decodePolyline } from '../../../lib/polyline';
+import { formatTime } from '../../../lib/time';
+import { RouteMap, type LatLng } from '../../../map';
+import { useAppTheme } from '../../../theme/theme';
+import {
+  ActionBar,
+  AppButton,
+  AppIconButton,
+  AppText,
+  SectionHeader,
+  StatusStrip,
+} from '../../../ui';
+import { AppBottomSheet } from '../../../ui/AppBottomSheet';
+import { driverDay, type DayStop } from '../trip-day-driver';
+import type { TripDayActions } from '../useTripDayActions';
+
+export interface TripDayScreenProps {
+  trip: DriverTrip;
+  now: Date;
+  actions: TripDayActions;
+  onBack: () => void;
+  onNavigate: () => void;
+}
+
+const TRIP_OVER: Record<string, string> = {
+  arrived: tk('tripday.state.arrived'),
+  completed: tk('trip.state.completed'),
+  cancelled: tk('trip.state.cancelled'),
+  lapsed: tk('trip.state.cancelled'),
+};
+
+function pointOf(trip: DriverTrip, seq: number): LatLng | undefined {
+  const point = trip.stops.find((s) => s.seq === seq)?.point;
+  return point === null || point === undefined ? undefined : { lat: point.lat, lng: point.lng };
+}
+
+export function TripDayScreen({ trip, now, actions, onBack, onNavigate }: TripDayScreenProps) {
+  const theme = useAppTheme();
+  const insets = useSafeAreaInsets();
+  const { t } = useTranslation();
+  const [sheetHeight, setSheetHeight] = useState(0);
+  const day = driverDay(trip, now);
+  const edge = tokens.layout.gutter;
+  const route = useMemo(
+    () => (trip.route === null ? null : decodePolyline(trip.route)),
+    [trip.route],
+  );
+  const campusAt = day.campus === null ? undefined : pointOf(trip, day.campus.seq);
+  const origin = trip.stops.find((s) => s.kind === 'origin');
+  const departure =
+    origin !== undefined && trip.direction === 'to_campus' ? pointOf(trip, origin.seq) : undefined;
+  // The passengers' stops are numbered on the map: pickups to a campus, drop-offs from it (04 §4.9).
+  const stops = trip.stops
+    .filter((s) => s.kind === 'pickup' || s.kind === 'dropoff')
+    .flatMap((s, index) => {
+      const at = pointOf(trip, s.seq);
+      return at === undefined ? [] : [{ at, n: index + 1 }];
+    });
+  const campus = trip.campus.shortName;
+  const time = (stop: DayStop) => (stop.at === null ? null : formatTime(stop.at));
+  const campusTime = day.campus === null ? null : time(day.campus);
+  const campusLine =
+    campusTime === null
+      ? campus
+      : trip.direction === 'to_campus' && trip.latestArrivalAt !== null
+        ? t('tripday.campus.to', {
+            campus,
+            time: campusTime,
+            promise: formatTime(new Date(trip.latestArrivalAt)),
+          })
+        : trip.direction === 'to_campus'
+          ? t('tripday.campus.to.noPromise', { campus, time: campusTime })
+          : t('tripday.campus.from', { campus, time: campusTime });
+  const rowLine = (stop: DayStop) => {
+    const at = time(stop);
+    if (stop.n === null) return at === null ? '' : t('tripday.row.dropoff', { time: at });
+    return at === null
+      ? t('tripday.row.noTime', { n: stop.n })
+      : t('tripday.row', { n: stop.n, time: at });
+  };
+  const over = TRIP_OVER[trip.status];
+  const next = day.next;
+  const notice = actions.notice;
+
+  const bar =
+    day.bar === 'over' ? (
+      <ActionBar testID="tripday.action" primary={{ label: t('common.close'), onPress: onBack }} />
+    ) : day.bar === 'navigate' ? (
+      <ActionBar
+        testID="tripday.action"
+        primary={{ label: t('tripday.navigate'), icon: 'navigate', onPress: onNavigate }}
+        text={{
+          label: t('tripday.arrived'),
+          onPress: () => actions.arrived(),
+          disabled: !day.arrived || actions.busy,
+        }}
+      />
+    ) : (
+      <ActionBar
+        testID="tripday.action"
+        primary={{
+          label: t('tripday.start'),
+          onPress: actions.start,
+          disabled: day.bar === 'start_blocked',
+          loading: actions.busy,
+        }}
+      />
+    );
+
+  return (
+    <View style={{ flex: 1, backgroundColor: theme.colors.surface }}>
+      {day.campus !== null && campusAt !== undefined ? (
+        <RouteMap
+          route={route}
+          {...(departure === undefined ? {} : { departure })}
+          stops={stops}
+          campus={{ at: campusAt, code: trip.campus.code }}
+          attributionBottom={sheetHeight}
+          testID="tripday.map"
+        />
+      ) : null}
+      <View
+        style={{
+          position: 'absolute',
+          top: insets.top + theme.space['2'],
+          start: edge,
+          borderRadius: theme.radius.full,
+          backgroundColor: theme.colors.surface,
+        }}
+      >
+        <AppIconButton
+          icon="back"
+          accessibilityLabel={t('common.back.a11y')}
+          onPress={onBack}
+          color="onSurface"
+          outlined
+        />
+      </View>
+      <AppBottomSheet
+        testID="tripday.sheet"
+        onIndexChange={(_index, height) => setSheetHeight(height)}
+        peek={
+          <View
+            style={{
+              paddingHorizontal: edge,
+              paddingBottom: theme.space['3'],
+              gap: theme.space['2'],
+            }}
+          >
+            {over !== undefined ? <StatusStrip kind="neutral" icon="time" text={t(over)} /> : null}
+            {notice === null ? null : notice.kind === 'early' ? (
+              <StatusStrip
+                kind="warning"
+                text={t('errors.confirm_early_required')}
+                onPress={() => actions.arrived(true)}
+                busy={actions.busy}
+              />
+            ) : (
+              <StatusStrip kind="error" text={t(notice.key, notice.params)} />
+            )}
+            {day.bar === 'start_blocked' ? (
+              <AppText role="secondary">{t('tripday.noSeat')}</AppText>
+            ) : null}
+            {next === null ? (
+              over === undefined ? (
+                <AppText role="body">{t('tripday.noNext')}</AppText>
+              ) : null
+            ) : (
+              <>
+                <View
+                  accessible
+                  accessibilityLabel={t('tripday.next.a11y', { time: time(next.stop) ?? '' })}
+                >
+                  <AppText role="secondary" style={{ color: theme.colors.onSurfaceVariant }}>
+                    {t('tripday.next', { time: time(next.stop) ?? '' })}
+                  </AppText>
+                </View>
+                <AppText role="cardTitle">{next.stop.label}</AppText>
+                {next.here === 'none' ? null : (
+                  <View style={{ flexDirection: 'row', gap: theme.space['3'] }}>
+                    <View style={{ flex: 1 }}>
+                      <AppButton
+                        label={next.here === 'done' ? t('tripday.here.sent') : t('tripday.here')}
+                        variant="secondary"
+                        disabled={next.here !== 'ready' || actions.busy}
+                        onPress={() => next.bookingId !== null && actions.here(next.bookingId)}
+                        testID="tripday.here"
+                      />
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <AppButton
+                        label={
+                          next.absent === 'waiting' && next.absentOpensAt !== null
+                            ? t('tripday.absent.at', { time: formatTime(next.absentOpensAt) })
+                            : t('tripday.absent')
+                        }
+                        variant="tertiary"
+                        disabled={next.absent !== 'ready' || actions.busy}
+                        onPress={() => next.bookingId !== null && actions.absent(next.bookingId)}
+                        testID="tripday.absent"
+                      />
+                    </View>
+                  </View>
+                )}
+              </>
+            )}
+          </View>
+        }
+        bar={bar}
+      >
+        <View style={{ paddingHorizontal: edge, gap: theme.space['2'] }}>
+          {day.later.length === 0 ? null : (
+            <>
+              <SectionHeader title={t('tripday.others')} />
+              {day.later.map((stop) => (
+                <View key={stop.seq} accessible style={{ minHeight: theme.size.touchMin }}>
+                  <AppText role="body">{stop.label}</AppText>
+                  <AppText role="secondary" style={{ color: theme.colors.onSurfaceVariant }}>
+                    {rowLine(stop)}
+                  </AppText>
+                </View>
+              ))}
+            </>
+          )}
+          {day.campus === null ? null : (
+            <View accessible style={{ minHeight: theme.size.touchMin }}>
+              <AppText role="body">{campusLine}</AppText>
+            </View>
+          )}
+        </View>
+      </AppBottomSheet>
+    </View>
+  );
+}
