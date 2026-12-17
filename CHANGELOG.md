@@ -996,6 +996,68 @@ signal)`, settled as the other writes: the parsed answer, the server's error (in
 - B33 (part B1, the insert quote hook for M29): `useInsertQuote` asks trip-quote's insert mode once when M29 opens
   (10 s limit, an answer of an old or gone screen dropped, `retry()` after an error, `requote()` for a changed
   trip), and `quotedDetail` writes the quote's detour and arrival into the request M29 shows.
+- B19 part 3: the console's auth storage: the session lives in the tab's memory without the provider's tokens, only
+  the PKCE verifiers go to `sessionStorage`, and the console's Supabase client signs in with PKCE and shares no
+  session with another tab.
+- B18b part 3: `pnpm e2e:console`, Playwright with axe and a CSP listener on the built console served by the
+  digest-pinned Caddy (`infra/caddy/console-local.Caddyfile`, :8088) against the local stack: the shell, a deep
+  link, the menu under 1024 px, "Service unavailable" then Retry, no browser storage, every 06 §6.2 header and a
+  nonce per response.
+- B27 (part W, the pin check in the app's client): `quotePin` in `@cousj/api-client` asks trip-quote's pin mode
+  about one point for the campus already picked, and `parsePinQuote` in `@cousj/schemas` reads the answer (the road
+  point and how far it moved, the area's label, the drive to or from the campus, up to three nearby places),
+  refusing one that does not hold together.
+- B32 (part 1c, 03 PR-4): the minute tick expires an open request pin 15 minutes before its time, telling no one,
+  and the "Where to?" recent campuses count the campus of each pin the member posted.
+- B33 (part B2, M29 for the driver): `RequestAnswer` asks for the insert quote when M29 opens, shows the stop's
+  detour and campus arrival from it, keeps Accept off until the quote is in, sends the quote's id with the accept,
+  and after `route_changed` or `quote_expired` asks for a new one and says the trip changed.
+- B32 (part 1d, 05 M17): the pin picker's Recent points include the member's own request pins, in any status, with
+  the same rules as the others (one entry per point, latest label, newest first, at most three).
+- B29 (part 1a, 02 §6.3.1): `public.trip_series`, the weekly rule a driver repeats (weekdays, one Beirut time, one
+  direction), with the enum `series_status`, the status edges active ⇄ paused and → ended, and
+  `private.rls_series_member` (the driver only until B37). Read through RLS only, never in search; no client write.
+- B27 (part 2a, the pin route): M17 opens at `/pin`, checks the point under the pin through trip-quote's pin mode
+  once the map has rested for 400 ms, shows the place and the drive or the refusal's words, and Confirm hands the
+  road point back to the page that opened it.
+- B33: `listRideRequests` and `getRideRequest` in `@cousj/api-client`, with `parseRideRequestList` and
+  `parseRideRequest` in `@cousj/schemas`: the boxes of the Requests tab and one request for M29, each answer parsed
+  before the app sees it.
+- B39: the report category `charter` (the server accepts it; the app still sends `other` until a screen follow-up);
+  design 02, 03, 05, 06 and 08 amended to match, and `list_my_reports` documented as carrying no outcome category.
+- B27 (part W2c-1, the pin picker's lists in the app's client): `listPlaces(campusId)` and `getMyRecentPins()` in
+  `@cousj/api-client` read the Common spots of a campus and the member's last points, and `parsePlaces` and
+  `parseRecentPins` in `@cousj/schemas` parse the answers (a place's id, name, kind and point; a recent point's
+  label, point and date last used; at most three recent points), dropping every other key.
+- B33: `acceptRideRequest` and `declineRideRequest` in `@cousj/api-client`, with `parseRideRequestAccepted` and
+  `parseRideRequestDeclined` in `@cousj/schemas`. Accept sends the request, the shown quote, the late-risk answer and
+  a key, and no price; an expired request or an unavailable passenger is an outcome, `route_changed` and
+  `quote_expired` are error codes.
+- B33: the Requests tab reads To answer, Sent and History from `list_ride_requests` on focus, shows a failed read
+  with Try again and Get help, and Withdraw on a request I sent takes it back.
+- B27 (part 2b, "Use my location"): the pin picker's button reads one foreground position and centres the map on it,
+  with the explainer first and the S-PERM sheet (Open settings) when the phone refuses; the "Approximate location"
+  and "Turn on location services" notices.
+- B29 (part 1b, 02 §6.3.2, §6.3.3): `public.trip_series_exceptions`, the dates a weekly series skipped or overrode
+  (enum `series_exception_kind`, one row a date and kind), and `trips.series_id` and `trips.detached`, so an
+  occurrence knows its series and a series edit skips a trip edited on its own. One occurrence a series a date,
+  even a cancelled one. Read through RLS only (the driver for now); no client write.
+- B27 (part 2b, M17 finished): the `location_pin` consent is recorded on the first location grant; the privacy tip
+  opens in full the first 3 times for a purpose, then the "About this point" row; a failed check offers Try again;
+  `returnTo`, when it is one of the app's own paths, is where Confirm goes; the picker opens on a confirmed point a
+  caller held.
+- B33: the request page `/request/<id>` reads the request, asks the insert quote, and lets the driver accept or
+  decline; after an answer it leaves (an accept to the trip page, a decline to the Requests tab), and a request that
+  is no longer open shows "This request is no longer open." with a way back. A card on the Requests tab opens it.
+- B29 (part P2, the materialisation job): `private.job_materialise_series(p_now)` runs hourly at :05 and makes each active series' dates inside the 7-day horizon, with the series' route and its two stops (`private.copy_series_route`); a holiday of the series' campus or a date the driver already drives is recorded as `holiday_skip` or `conflict_skip` and told to the driver in-app; a series whose `ends_on` has passed ends, and a pause that has run out resumes.
+- B38: parsers for the answers of the trip day's actions (`start_trip`, `signal_at_pickup`, `mark_boarded`, `get_pickup_code`, `submit_pickup_code`, `mark_absent`, `report_driver_no_show`); the typed calls follow.
+- B38: `get_navigation_stops` (the driver's pending stops in route order, with coordinates, then the campus point or
+  the driver's own end) and `get_trip_wrap_up` (per seat: the arrival, the no-show mark and a `late` key that
+  B38c fills), database side only.
+- B38: typed calls for the trip day's arrival in `@cousj/api-client` (`reportArrival`, `confirmArrival`), with their parsers in `@cousj/schemas`. The driver's arrival is a driver tap only (the geofence source and the evidence are B38c's); an answer for another trip, seat or booking than the one sent is refused as malformed.
+- B27 (part 2b, the start point): with no point held by the caller, the pin picker moves the map to the newest of the
+  member's own recent pins once they are read, unless the member has already moved the map; a failed or empty read
+  changes nothing.
 
 ### Changed
 
@@ -1106,6 +1168,8 @@ signal)`, settled as the other writes: the parsed answer, the server's error (in
   keep the job's token, now read-only on contents.
 - B18b part 3: the console site body moves to `infra/caddy/sites/console.caddy`, imported by staging's
   `Caddyfile.tmpl` and by the local prod-like site `infra/caddy/console-local.Caddyfile` (:8088).
+- B02a: `/land` reads `Author: Haiku` as well as Opus and Sonnet. The critic must still be Opus or Sonnet and another model than the author, so a Haiku critique never counts.
+- B02a: `/land` reads every model an Author line names as a writer, and needs a clean critique on the head by Opus or Sonnet for each writer, from a model other than that writer. "Author: Sonnet draft, rebuilt by Opus" now needs a clean Sonnet critique and a clean Opus critique. A Haiku author named with another model stays refused. The refusal names the writer whose critique is missing.
 
 ### Fixed
 
