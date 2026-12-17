@@ -18,8 +18,7 @@ const SUBJECTS = [
   'driver_no_show',
   'conflicting_no_show',
   'interrupted_trip',
-  'late_arrival',
-] as const;
+] as const; // B38c adds late_arrival to the enum; the filter offers it then (a value the server refuses is invalid_input)
 const STATUSES = ['open', 'decided', 'withdrawn'] as const;
 const DECISIONS = ['void', 'uphold', 'passenger_absent', 'driver_absent', 'both_void'] as const;
 
@@ -70,7 +69,7 @@ function Filter({
 export function ContestsPage() {
   const { t } = useTranslation();
   const client = useConsoleClient();
-  const [now] = useState(() => new Date());
+  const [now, setNow] = useState(() => new Date());
   const [subject, setSubject] = useState('all');
   const [status, setStatus] = useState('open');
   const [decision, setDecision] = useState('all');
@@ -172,6 +171,7 @@ export function ContestsPage() {
         emptyText={t('console.contests.empty')}
         fetchPage={async ({ cursor, limit, signal }) => {
           const result = await adminListDisputes(client, { filter, cursor, limit }, signal);
+          setNow(new Date()); // the ages count from this load, also after a refetch on focus
           if (result.error !== null) throw new Error(result.error.code);
           return { rows: result.data.rows, nextCursor: result.data.nextCursor };
         }}

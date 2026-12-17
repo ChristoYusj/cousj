@@ -132,6 +132,21 @@ describe('ContestsPage', () => {
     expect(within(rowAt(rows, 1)).getByText(t('console.contests.status.unknown'))).toBeTruthy();
   });
 
+  it("offers only the subjects the server's enum has (B38c adds late_arrival)", async () => {
+    setup(() => ok([]));
+    const select = await screen.findByLabelText(t('console.contests.filter.subject'));
+    const values = within(select)
+      .getAllByRole('option')
+      .map((o) => o.getAttribute('value'));
+    expect(values).toEqual([
+      'all',
+      'passenger_no_show',
+      'driver_no_show',
+      'conflicting_no_show',
+      'interrupted_trip',
+    ]);
+  });
+
   it('asks again with the chosen filters, every status as a JSON null', async () => {
     const { calls } = setup(() => ok([row(1)]));
     await screen.findByRole('table');
