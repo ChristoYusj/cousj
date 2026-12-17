@@ -54,7 +54,12 @@ const rpc: RpcMatrix = {
     admin_grant_role: {
       call: "public.admin_grant_role(:U-UNR, 'moderator', 'matrix check of the grant')",
       allow: ['ADM'],
-      deny: { anon: '42501', MOD: 'forbidden', ADM_stale_sso: 'reauth_required' },
+      deny: {
+        anon: '42501',
+        MOD: 'forbidden',
+        ADM_stale_sso: 'reauth_required',
+        ADM_aal1: 'mfa_required',
+      },
       others: 'forbidden',
     },
   },
@@ -216,9 +221,16 @@ describe('generate: an RPC file (08 §7.4; rpc-matrix.yaml)', () => {
       `select matches(tests.call_as('MOD', ${call}), '^PT[0-9]{3}:forbidden$', 'MOD is refused admin_grant_role with forbidden');`,
     ]);
     expect(lines(path, "tests.call_as('anon', ")[0]).toContain("'^42501:'");
-    expect(lines(path, "tests.call_as('ADM', $$")).toHaveLength(2); // the allowed call and the stale one
-    expect(lines(path, ', true), ')).toEqual([
+    // the allowed call, the stale step-up and the session before MFA
+    expect(lines(path, "tests.call_as('ADM', $$")).toHaveLength(3);
+    expect(lines(path, '$$, true), ')).toEqual([
       `select matches(tests.call_as('ADM', ${call}, true), '^PT[0-9]{3}:reauth_required$', 'ADM_stale_sso is refused admin_grant_role with reauth_required');`,
+    ]);
+  });
+
+  it('expects the exact code from a staff persona before MFA (B19, 06 §4.5)', () => {
+    expect(lines(path, ', false, true), ')).toEqual([
+      `select matches(tests.call_as('ADM', ${call}, false, true), '^PT[0-9]{3}:mfa_required$', 'ADM_aal1 is refused admin_grant_role with mfa_required');`,
     ]);
   });
 
@@ -302,6 +314,24 @@ describe('validateRls and validateRpc', () => {
     ]);
     delete (badRpc.rpcs['admin_grant_role'] as { call?: string }).call;
     expect(validateRpc(badRpc, CODES)).toContain('rpc-matrix.yaml admin_grant_role: no call');
+  });
+
+  it('accept a staff persona before MFA and refuse _aal1 on any other persona (B19, 06 §4.5)', () => {
+    const ok = structuredClone(rpc);
+    const grant = ok.rpcs['admin_grant_role'];
+    if (grant === undefined) throw new Error('fixture');
+    grant.deny = { ...grant.deny, MOD_aal1: 'mfa_required' };
+    expect(validateRpc(ok, CODES)).toEqual([]);
+    grant.deny = {
+      'U-DRV_aal1': 'mfa_required',
+      anon_aal1: 'mfa_required',
+      'U-FOO_aal1': 'mfa_required',
+    };
+    expect(validateRpc(ok, CODES)).toEqual([
+      'rpc-matrix.yaml admin_grant_role deny: unknown persona U-DRV_aal1',
+      'rpc-matrix.yaml admin_grant_role deny: unknown persona anon_aal1',
+      'rpc-matrix.yaml admin_grant_role deny: unknown persona U-FOO_aal1',
+    ]);
   });
 
   it('refuse an RPC row that names no others code, or an empty one (decision 5)', () => {

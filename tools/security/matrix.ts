@@ -72,6 +72,10 @@ export interface RpcMatrix {
 
 /** A pseudo persona: a persona in another state, here a persona whose session's SSO is stale (08 §5.9). */
 export const STALE_SSO = '_stale_sso';
+/** A pseudo persona: a staff persona (MOD, ADM) whose session has not passed MFA yet (aal1; 06 §4.5, B19). */
+export const AAL1 = '_aal1';
+/** The personas that hold a staff role, the only ones `_aal1` may follow (06 §4.5). */
+const STAFF_CODES: readonly string[] = ['MOD', 'ADM'];
 const PLACEHOLDER = /:((?:U-[A-Z]+)|MOD|ADM)\b/g;
 const SQLSTATE = /^[0-9A-Z]{5}$/;
 const RPC_NAME = /^(?:[a-z_][a-z0-9_]*\.)?[a-z_][a-z0-9_]*$/;
@@ -242,7 +246,10 @@ export function validateRpc(
     name === 'svc' ||
     name === 'members' ||
     codes.includes(name) ||
-    (name.endsWith(STALE_SSO) && codes.includes(name.slice(0, -STALE_SSO.length)));
+    (name.endsWith(STALE_SSO) && codes.includes(name.slice(0, -STALE_SSO.length))) ||
+    (name.endsWith(AAL1) &&
+      STAFF_CODES.includes(name.slice(0, -AAL1.length)) &&
+      codes.includes(name.slice(0, -AAL1.length)));
   for (const [name, row] of Object.entries(doc.rpcs)) {
     const where = `rpc-matrix.yaml ${name}`;
     if (!RPC_NAME.test(name))

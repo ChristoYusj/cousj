@@ -117,6 +117,7 @@ Suspended or banned members may still call: the privacy-centre reads, `get_delet
 | `account_inactive` | 403 | §1.2 |
 | `driver_attestation_required`, `vehicle_required` | 403 | §1.2 |
 | `forbidden` | 403 | The caller has the wrong role for an object it may see |
+| `mfa_required` | 403 | A staff RPC from a session that has not passed MFA (the JWT `aal` is not `aal2`) while `app.staff_mfa_required` is on (06 §4.5, §5.2) *(Added Tue 15 Dec 2026 (B19): 06 §10 named it; the matrix check reads this table)* |
 | `not_found` | 404 | Missing, **or invisible to the caller** (blocked, not a participant). Never reveal a block |
 | `invalid_state` | 409 | The object is not in a state that allows the call; `detail = {"state": ..., "allowed": [...]}` |
 | `seat_unavailable`, `trip_full` | 409 | No free seat |
