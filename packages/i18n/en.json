@@ -766,6 +766,8 @@
   "trip.request.subtitle.to": "{{name}} · {{date}} · To {{campus}}",
   "trip.request.title": "Request a seat",
   "trip.seatsLeftShort": "{{count}} left",
+  "trip.state.booked": "You're booked",
+  "trip.state.onBoard": "You're on board",
   "trip.state.requestPending": "Request pending",
   "trip.title.from": "{{date}} · From {{campus}}",
   "trip.title.to": "{{date}} · To {{campus}}",

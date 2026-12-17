@@ -5,7 +5,7 @@
 // its route to read get_trip again (onChanged). The driver row opens M35 in a sheet. A trip neither read knows is
 // "no longer available". The writes are faked; the find session is the real one.
 import { fireEvent, screen } from '@testing-library/react-native';
-import type { RequesterTrip, SearchTrip } from '@cousj/api-client';
+import type { PassengerTrip as BookedTrip, RequesterTrip, SearchTrip } from '@cousj/api-client';
 import { renderWithI18n } from '../../../test/render';
 import { forgetFind, rememberResults, startSearch, currentSearch } from '../../find';
 import { PassengerTrip } from '../screens/PassengerTrip';
@@ -76,6 +76,41 @@ const page: RequesterTrip = {
     expiresAt: '2026-12-16T05:05:00+00:00',
   },
   estPickupEtaAt: '2026-12-16T05:41:00+00:00',
+};
+
+/** get_trip's page for a booked passenger (B38): Maya's seat, picked up at 07:40 in Beirut. */
+const booked: BookedTrip = {
+  relation: 'passenger',
+  id: TRIP,
+  status: 'scheduled',
+  isFull: false,
+  direction: 'to_campus',
+  campus: { id: CAMPUS, code: 'CXA', shortName: 'CXA North Hill' },
+  departureAt: '2026-12-16T05:20:00+00:00',
+  latestArrivalAt: '2026-12-16T05:55:00+00:00',
+  seatsLeft: 1,
+  editSeq: 0,
+  routeVersion: 1,
+  notes: null,
+  boardingAt: null,
+  startedAt: null,
+  arrivedAt: null,
+  driverStartedAt: null,
+  route: null,
+  stops: [],
+  coRiders: [],
+  driver: { id: DRIVER, firstName: 'Karim', lastName: 'Haddad', verified: true },
+  myBooking: {
+    id: REQUEST,
+    status: 'confirmed',
+    pickupLabel: PLACE.label,
+    plannedEtaAt: '2026-12-16T05:40:00+00:00',
+    promisedAt: '2026-12-16T05:45:00+00:00',
+    changed: false,
+    atPickupAt: null,
+    boardedAt: null,
+    driverReportOpensAt: '2026-12-16T06:00:00+00:00',
+  },
 };
 
 function searched() {
@@ -188,6 +223,58 @@ describe('PassengerTrip (M26, a passenger)', () => {
       <PassengerTrip
         tripId={TRIP}
         page={{ ...page, driver: null }}
+        onChanged={jest.fn()}
+        now={NOW}
+      />,
+    );
+    expect(screen.getByText('This trip is no longer available.')).toBeOnTheScreen();
+  });
+
+  it('a booked passenger: the trip, "You\'re booked" and the driver row, with no request or withdraw action (B38)', async () => {
+    await renderWithI18n(
+      <PassengerTrip tripId={TRIP} page={booked} onChanged={jest.fn()} now={NOW} />,
+    );
+    expect(screen.getByRole('header', { name: 'Tomorrow · To CXA North Hill' })).toBeOnTheScreen();
+    expect(screen.getByText("You're booked")).toBeOnTheScreen();
+    expect(
+      screen.getByRole('button', { name: 'Karim Haddad, Verified, 1 seat left' }),
+    ).toBeOnTheScreen();
+    expect(screen.queryByText('Request pending')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Withdraw request' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Request a seat' })).toBeNull();
+    // The pickup is the seat's planned 07:40 (Beirut) with its promise 07:45, not the trip's 07:20 departure.
+    expect(screen.queryByText(/07:20/)).toBeNull();
+    expect(screen.getByText(/07:4[0-9]/)).toBeOnTheScreen();
+    await fireEvent.press(screen.getByRole('button', { name: /Karim Haddad/ }));
+    expect(screen.getByText('Signed in with a USJ account')).toBeOnTheScreen();
+  });
+
+  it('a booked passenger who has boarded sees that, on a trip from the campus', async () => {
+    await renderWithI18n(
+      <PassengerTrip
+        tripId={TRIP}
+        page={{
+          ...booked,
+          direction: 'from_campus',
+          latestArrivalAt: null,
+          myBooking: { ...booked.myBooking, status: 'boarded' },
+        }}
+        onChanged={jest.fn()}
+        now={NOW}
+      />,
+    );
+    expect(
+      screen.getByRole('header', { name: 'Tomorrow · From CXA North Hill' }),
+    ).toBeOnTheScreen();
+    expect(screen.getByText("You're on board")).toBeOnTheScreen();
+    expect(screen.queryByText("You're booked")).toBeNull();
+  });
+
+  it('a booked passenger whose driver the server hides: no longer available', async () => {
+    await renderWithI18n(
+      <PassengerTrip
+        tripId={TRIP}
+        page={{ ...booked, driver: null }}
         onChanged={jest.fn()}
         now={NOW}
       />,
