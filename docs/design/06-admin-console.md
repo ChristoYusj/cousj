@@ -1012,7 +1012,7 @@ Delivered through `private.emit` (03 §1.7) to the staff member's in-app inbox a
 | `staff.fuel_price_pending` | admins | a feed row enters `pending` | X3 |
 | `staff.release_blocked` | admins | a hold enters `release_blocked` | X6 |
 | `staff.wallet_invariants_red` | admins | the daily invariants job fails | X6 |
-| `staff.core_invariants_red` | admins | the nightly `core-invariants` job finds drift (one alert per kind: `seat_counter`, `booking_without_stop`, `booking_on_ended_trip`; `ctx` holds the check and the row count only) *(added Thu 17 Dec 2026, B47; decisions log)* | Core |
+| `staff.core_invariants_red` | admins | the nightly `core-invariants` job finds drift (one alert per kind: `seat_counter`, `booking_without_stop`, `booking_on_ended_trip`, `live_session_past_expiry` (a session open more than five minutes past its `expires_at`, B38a part 3); `ctx` holds the check and the row count only) *(added Thu 17 Dec 2026, B47; decisions log)* | Core |
 
 - Deduplication key per item (for example `staff.report_new:<report_id>`); at most one push per staff member per 10 minutes per event type (digest text "3 items need review") [I].
 - A staff member cannot mute these in v1 (per-type notification settings are X7 and cover them then).
