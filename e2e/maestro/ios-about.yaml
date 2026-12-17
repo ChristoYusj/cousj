@@ -1,0 +1,16 @@
+# ios-about (design 09 §5.5; B06): the iOS simulator lane's first flow. The e2e build (a release bundle, no
+# developer menu, 05 §18.1) opens on the About stub, where the app opens until the boot flow exists (B08), and
+# the stub shows the commit the build was made from. tools/ci/ios-sim-run.ts passes that commit as COMMIT (the
+# seven characters of app.config.ts `commit()`), records the screen and takes the screenshot after this flow.
+appId: app.cousj.dev
+tags:
+  - ios-evidence
+---
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible: 'About'
+    timeout: 60000
+- assertVisible: 'Commit'
+- assertVisible: '${COMMIT}'
+- assertVisible: 'e2e'
