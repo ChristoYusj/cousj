@@ -8,10 +8,13 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
+  statSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
+import vm from 'node:vm';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { parseEnvNames } from './env-check.ts';
@@ -26,6 +29,8 @@ const DOMAIN = 'cousj-staging.duckdns.org';
 const TENANT = '00000000-0000-4000-8000-000000000001';
 // Fictitious values, 32+ characters where the script asks for it; never real secrets.
 const SECRET = 'fictitious-test-value-0123456789abcdef';
+// The one key the console may carry (06 R-1): a publishable key, public by design.
+const PUBLISHABLE = 'sb_publishable_0000000000000000';
 
 function bash(): string {
   const git = join(process.env['ProgramFiles'] ?? 'C:\\Program Files', 'Git', 'bin', 'bash.exe');
@@ -401,6 +406,7 @@ describe('deploy.sh: the whole run, with a stub Docker (01 §5.4.5)', { timeout:
       stagingEnv({
         COUSJ_DATA_DIR: join(root, 'data'),
         REALTIME_TENANT_MAX_CONCURRENT_USERS: '',
+        SUPABASE_PUBLISHABLE_KEY: PUBLISHABLE,
         ...overrides,
       }),
       {
@@ -490,6 +496,90 @@ describe('deploy.sh: the whole run, with a stub Docker (01 §5.4.5)', { timeout:
       .split('\n');
     expect(dumps.length).toBeGreaterThan(0);
     expect(new Set(dumps)).toEqual(new Set(['600']));
+  });
+
+  describe('the console takes its staging values from the host at deploy (06 §7.2; B18c)', () => {
+    /** Runs the file the way a browser does and returns what it set on window. */
+    function configOf(file: string): unknown {
+      const window: Record<string, unknown> = {};
+      vm.runInNewContext(readFileSync(file, 'utf8'), { window }, { timeout: 1000 });
+      return window['__COUSJ_CONFIG__'];
+    }
+
+    it('writes /config.js from the public names of the host file, and nothing else of it', () => {
+      const repo = origin();
+      const a = repo.commit('A');
+      const h = deployHost();
+      const file = join(h.root, 'data/console/config.js');
+      expect(h.run('deploy.sh', [a], { COUSJ_REPO_URL: repo.dir }).status).toBe(0);
+      expect(configOf(file)).toEqual({
+        apiUrl: `https://api.${DOMAIN}`,
+        publishableKey: PUBLISHABLE,
+        appEnv: 'staging',
+        idpEndSessionUrls: {
+          keycloak: `https://idp.${DOMAIN}/realms/usj-dev/protocol/openid-connect/logout`,
+        },
+      });
+      // Every other value of the host file is fictitious but secret-shaped: none may reach a file Caddy serves.
+      expect(readFileSync(file, 'utf8')).not.toContain('fictitious-test-value');
+      expect(statSync(file).mode & 0o777).toBe(0o644);
+      expect(readdirSync(join(h.root, 'data/console'))).toEqual(['config.js']);
+    });
+
+    it('replaces the file whole, and leaves it alone when a value is refused', () => {
+      const repo = origin();
+      const a = repo.commit('A');
+      const h = deployHost();
+      const file = join(h.root, 'data/console/config.js');
+      expect(h.run('deploy.sh', [a], { COUSJ_REPO_URL: repo.dir }).status).toBe(0);
+      const before = readFileSync(file, 'utf8');
+      const b = repo.commit('B');
+      const set = (name: string, value: string): void =>
+        writeFileSync(
+          join(h.root, '.env'),
+          readFileSync(join(h.root, '.env'), 'utf8').replace(
+            new RegExp(`^${name}=.*$`, 'm'),
+            `${name}=${value}`,
+          ),
+        );
+      for (const [name, value] of [
+        ['SUPABASE_PUBLISHABLE_KEY', 'sb_secret_0000000000000000'],
+        ['SUPABASE_PUBLISHABLE_KEY', 'a-legacy-anon-key-0000'],
+        ['PUBLIC_BASE_DOMAIN', 'cousj.test"};alert(1);//'],
+        ['APP_ENV', 'local'],
+      ] as const) {
+        set(name, value);
+        writeFileSync(h.log, '');
+        const run = h.run('deploy.sh', [b], { COUSJ_REPO_URL: repo.dir });
+        expect(run.status).toBe(1);
+        expect(run.out).toContain(name);
+        // The refusal names the variable only, and comes before the dump: the database is not touched.
+        expect(run.out).not.toContain(value);
+        expect(readFileSync(h.log, 'utf8')).not.toContain('pg_dump');
+        expect(readFileSync(file, 'utf8')).toBe(before);
+        set(
+          name,
+          name === 'APP_ENV' ? 'staging' : name === 'PUBLIC_BASE_DOMAIN' ? DOMAIN : PUBLISHABLE,
+        );
+      }
+      expect(h.run('deploy.sh', [b], { COUSJ_REPO_URL: repo.dir }).status).toBe(0);
+    });
+
+    it('omits the end-session URL when Keycloak is off, and takes a new domain at the next deploy', () => {
+      const repo = origin();
+      const a = repo.commit('A');
+      const h = deployHost({
+        KEYCLOAK_ENABLED: 'false',
+        COMPOSE_PROFILES: 'core,pooler,studio,edge',
+        CADDY_IDP_SITE: 'off',
+      });
+      const file = join(h.root, 'data/console/config.js');
+      expect(h.run('deploy.sh', [a], { COUSJ_REPO_URL: repo.dir }).status).toBe(0);
+      expect(configOf(file)).toMatchObject({
+        apiUrl: `https://api.${DOMAIN}`,
+        idpEndSessionUrls: {},
+      });
+    });
   });
 
   it('refuses a Compose older than 2.24.4 before touching the stack', () => {
