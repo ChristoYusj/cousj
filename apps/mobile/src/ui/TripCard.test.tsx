@@ -94,6 +94,12 @@ const fromCampus = (over: Overrides = {}) => (
 );
 
 describe('TripCard, to a campus (07 §5.5, S0-65)', () => {
+  it('with no seats count draws no chip, and the driver row reads the name and the mark only (S0-86)', async () => {
+    await renderWithI18n(toCampus({ seatsLeft: null }));
+    expect(screen.queryByTestId('trip-card-seats')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Karim Haddad, Verified' })).toBeOnTheScreen();
+  });
+
   it('shows four texts: "Pickup", the range, "Arrives by" and the time, each label first', async () => {
     await renderWithI18n(toCampus());
     expect(screen.getByText('Pickup')).toBeOnTheScreen();

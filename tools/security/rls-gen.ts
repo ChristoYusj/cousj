@@ -8,6 +8,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { repoRoot } from '../checks/lib/repo.ts';
 import {
+  AAL1,
   STALE_SSO,
   expand,
   personaOrder,
@@ -153,7 +154,9 @@ function rpcLines(name: string, row: RpcRow, personas: MatrixPersona[]): string[
   const as = (persona: string): string =>
     persona.endsWith(STALE_SSO)
       ? `tests.call_as('${persona.slice(0, -STALE_SSO.length)}', ${sql}, true)`
-      : `tests.call_as('${persona}', ${sql})`;
+      : persona.endsWith(AAL1)
+        ? `tests.call_as('${persona.slice(0, -AAL1.length)}', ${sql}, false, true)`
+        : `tests.call_as('${persona}', ${sql})`;
   for (const persona of personaOrder(personas)) {
     const code = deny[persona];
     if (code !== undefined) {
@@ -169,7 +172,7 @@ function rpcLines(name: string, row: RpcRow, personas: MatrixPersona[]): string[
     }
   }
   for (const [persona, code] of Object.entries(deny)) {
-    if (persona.endsWith(STALE_SSO)) {
+    if (persona.endsWith(STALE_SSO) || persona.endsWith(AAL1)) {
       lines.push(
         `select matches(${as(persona)}, ${expectation(code)}, ${literal(`${persona} is refused ${name} with ${code}`)});`,
       );

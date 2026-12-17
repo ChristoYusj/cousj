@@ -83,7 +83,8 @@ interface TripCardBase {
   campus: { shortName: string; code: string };
   /** The driver's full name and the read model's `verified`. */
   driver: { name: string; verified: boolean };
-  seatsLeft: number;
+  /** The seats chip's count; null draws no chip, as on a ride the member has booked (Home's next ride, S0-86). */
+  seatsLeft: number | null;
   /** Opens the trip (M26); without it, the sheet form of M26's peek. */
   onPress?: () => void;
   /** Opens the person card (M35). */
@@ -157,9 +158,14 @@ export function TripCard(props: TripCardProps) {
 
   const cardName = t('trip.card.a11y', { line });
   const shownName = breakAfterHyphens(driver.name);
-  const driverName = driver.verified
-    ? t('trip.card.driver.verified.a11y', { name: driver.name, count: seatsLeft })
-    : t('trip.card.driver.a11y', { name: driver.name, count: seatsLeft });
+  const driverName =
+    seatsLeft === null
+      ? driver.verified
+        ? t('trip.card.driver.verifiedOnly.a11y', { name: driver.name })
+        : driver.name
+      : driver.verified
+        ? t('trip.card.driver.verified.a11y', { name: driver.name, count: seatsLeft })
+        : t('trip.card.driver.a11y', { name: driver.name, count: seatsLeft });
 
   return (
     <View
@@ -333,26 +339,28 @@ export function TripCard(props: TripCardProps) {
                 </AppText>
               ) : null}
             </View>
-            <View
-              testID={`${testID}-seats`}
-              style={{
-                flexShrink: 0,
-                flexDirection: 'row',
-                alignItems: 'center',
-                gap: theme.space['1'],
-                minHeight: theme.size.badgeHeight,
-                paddingHorizontal: theme.space['2'],
-                marginStart: stacked ? 0 : theme.space['2'],
-                marginEnd: stacked ? 0 : theme.space['3'],
-                borderRadius: theme.radius.full,
-                backgroundColor: theme.colors.tealWash,
-              }}
-            >
-              <AppIcon name="seats" size="sm" color="success" />
-              <AppText role="chip" style={{ color: theme.colors.success }}>
-                {t('trip.seatsLeftShort', { count: seatsLeft })}
-              </AppText>
-            </View>
+            {seatsLeft === null ? null : (
+              <View
+                testID={`${testID}-seats`}
+                style={{
+                  flexShrink: 0,
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  gap: theme.space['1'],
+                  minHeight: theme.size.badgeHeight,
+                  paddingHorizontal: theme.space['2'],
+                  marginStart: stacked ? 0 : theme.space['2'],
+                  marginEnd: stacked ? 0 : theme.space['3'],
+                  borderRadius: theme.radius.full,
+                  backgroundColor: theme.colors.tealWash,
+                }}
+              >
+                <AppIcon name="seats" size="sm" color="success" />
+                <AppText role="chip" style={{ color: theme.colors.success }}>
+                  {t('trip.seatsLeftShort', { count: seatsLeft })}
+                </AppText>
+              </View>
+            )}
           </View>
           <AppIcon name="chevron.next" />
         </View>
