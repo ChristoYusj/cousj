@@ -257,6 +257,9 @@ select ok(not has_function_privilege('service_role', 'private.materialise_series
 select ok(not has_function_privilege('anon', 'private.job_materialise_series(timestamp with time zone)', 'execute'), 'anon may not execute private.job_materialise_series(timestamp with time zone)');
 select ok(not has_function_privilege('authenticated', 'private.job_materialise_series(timestamp with time zone)', 'execute'), 'authenticated may not execute private.job_materialise_series(timestamp with time zone)');
 select ok(not has_function_privilege('service_role', 'private.job_materialise_series(timestamp with time zone)', 'execute'), 'service_role may not execute private.job_materialise_series(timestamp with time zone)');
+select ok(not has_function_privilege('anon', 'private.job_core_invariants(timestamp with time zone)', 'execute'), 'anon may not execute private.job_core_invariants(timestamp with time zone)');
+select ok(not has_function_privilege('authenticated', 'private.job_core_invariants(timestamp with time zone)', 'execute'), 'authenticated may not execute private.job_core_invariants(timestamp with time zone)');
+select ok(not has_function_privilege('service_role', 'private.job_core_invariants(timestamp with time zone)', 'execute'), 'service_role may not execute private.job_core_invariants(timestamp with time zone)');
 select ok(not has_function_privilege('anon', 'private.tod_factor(timestamp with time zone)', 'execute'), 'anon may not execute private.tod_factor(timestamp with time zone)');
 select ok(not has_function_privilege('authenticated', 'private.tod_factor(timestamp with time zone)', 'execute'), 'authenticated may not execute private.tod_factor(timestamp with time zone)');
 select ok(not has_function_privilege('service_role', 'private.tod_factor(timestamp with time zone)', 'execute'), 'service_role may not execute private.tod_factor(timestamp with time zone)');

@@ -27,3 +27,11 @@ export { TripRoute } from './screens/TripRoute';
 export { EditTripRoute } from './screens/EditTripRoute';
 export { DriverCancelSheet, type DriverCancelSheetProps } from './screens/DriverCancelSheet';
 export { DriverTripPage, type DriverTripPageProps } from './screens/DriverTripPage';
+// B26 (M64): the per-device Navigate preference that Settings changes and M37 will read.
+export {
+  getNavApp,
+  NAV_APP_KEY,
+  setNavApp,
+  type NavApp,
+  type PreferenceStore,
+} from './nav-preference';

@@ -265,3 +265,60 @@ describe('Use my location', () => {
     expect(screen.getByText('Turn on location services')).toBeOnTheScreen();
   });
 });
+
+describe('Common spots and Recent (05 M17: the tools at half height)', () => {
+  const spots = [
+    { key: 'p1', title: 'Zouk Mikael exit', point: { lat: 33.97, lng: 35.6 } },
+    { key: 'p2', title: 'Kaslik roundabout', point: { lat: 33.98, lng: 35.61 } },
+  ];
+  const recent = [{ key: 'r1', title: 'Near Jounieh', point: { lat: 33.99, lng: 35.62 } }];
+
+  it('lists the Common spots, then Recent, then Use my location, each section under its header', async () => {
+    await renderWithI18n(
+      <PinPickerScreen {...props({ commonSpots: spots, recent, tip: 'row' })} />,
+    );
+    expect(screen.getByRole('header', { name: 'Common spots' })).toBeOnTheScreen();
+    expect(screen.getByRole('header', { name: 'Recent' })).toBeOnTheScreen();
+    const order = visibleTexts().filter((text) =>
+      [
+        'Common spots',
+        'Zouk Mikael exit',
+        'Kaslik roundabout',
+        'Recent',
+        'Near Jounieh',
+        'Use my location',
+      ].includes(text),
+    );
+    expect(order).toEqual([
+      'Common spots',
+      'Zouk Mikael exit',
+      'Kaslik roundabout',
+      'Recent',
+      'Near Jounieh',
+      'Use my location',
+    ]);
+  });
+
+  it('hands the point of a pressed row to the route, a spot or a recent one', async () => {
+    const onPickSpot = jest.fn();
+    await renderWithI18n(
+      <PinPickerScreen {...props({ commonSpots: spots, recent, onPickSpot })} />,
+    );
+    await fireEvent.press(screen.getByRole('button', { name: 'Kaslik roundabout' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Near Jounieh' }));
+    expect(onPickSpot.mock.calls).toEqual([[spots[1]?.point], [recent[0]?.point]]);
+  });
+
+  it('shows no header for a list with no rows, and no coordinate anywhere', async () => {
+    await renderWithI18n(<PinPickerScreen {...props({ commonSpots: [], recent })} />);
+    expect(screen.queryByRole('header', { name: 'Common spots' })).toBeNull();
+    expect(screen.getByRole('header', { name: 'Recent' })).toBeOnTheScreen();
+    expect(visibleTexts().join(' ')).not.toMatch(/33\.9|35\.6/);
+  });
+
+  it('shows neither section when the route has no lists yet', async () => {
+    await renderWithI18n(<PinPickerScreen {...props()} />);
+    expect(screen.queryByRole('header', { name: 'Common spots' })).toBeNull();
+    expect(screen.queryByRole('header', { name: 'Recent' })).toBeNull();
+  });
+});
