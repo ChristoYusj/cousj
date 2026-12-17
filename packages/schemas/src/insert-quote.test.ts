@@ -201,6 +201,9 @@ describe('parseInsertQuote', () => {
       const middle = quote(4, 1);
       middle.stops[2] = { ...existing(2, 'destination') };
       expect(parseInsertQuote(middle)).toBeNull();
+      const again = quote(4, 1);
+      again.stops[2] = { ...existing(2, 'origin') };
+      expect(parseInsertQuote(again)).toBeNull();
     });
   });
 
