@@ -281,6 +281,24 @@ describe('preflight.sh (01 §5.4.4)', () => {
     expect(out).not.toContain(SECRET);
   });
 
+  it('refuses a line that is not a comment, a blank or NAME=value, naming its line only', () => {
+    const h = host(stagingEnv());
+    const env = join(h.root, '.env');
+    writeFileSync(
+      env,
+      `${readFileSync(env, 'utf8')}\n# a comment\n\n \t\n  # an indented comment (Compose reads it as one)\n  TRUSTED_PROXY_CIDRS=0.0.0.0/0\nexport APP_ENV=${SECRET}\nnot a setting\n`,
+    );
+    const lines = readFileSync(env, 'utf8').split('\n').length;
+    const { status, out } = h.run('preflight.sh');
+    expect(status).toBe(1);
+    for (const n of [lines - 3, lines - 2, lines - 1]) {
+      expect(out).toContain(`line ${String(n)} of the environment file is not NAME=value`);
+    }
+    for (const n of [lines - 4, lines - 5, lines - 6, lines - 7])
+      expect(out).not.toContain(`line ${String(n)} of`);
+    expect(out).not.toContain(SECRET);
+  });
+
   it('accepts narrow proxy lists', () => {
     const { status } = host(
       stagingEnv({ TRUSTED_PROXY_CIDRS: '10.0.0.0/8 192.168.1.10/32 2001:db8::/32' }),
