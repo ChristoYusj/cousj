@@ -1428,6 +1428,12 @@ rpcs:
     deny:
       anon: '42501'
     others: '42501'
+  svc.ops_health: # 01 §14.5 (B16a part 4): the watchdog's snapshot, for ops-health only; counts and times
+    call: "svc.ops_health('2026-12-15 18:00:00+00')"
+    allow: [svc]
+    deny:
+      anon: '42501'
+    others: '42501'
   # B15 slice (03 §1.1, §3.7, §4.3; 02 §6.4.2): drafted by Claude from 03 §4.3's service-RPC table ("trip-quote |
   # Validates the shape and inserts the immutable quote"). The rules rows are proven by the hand-written
   # supabase/tests/database/18-route-quotes.test.sql. The call is a valid publish quote of U-DRV, to CST.
