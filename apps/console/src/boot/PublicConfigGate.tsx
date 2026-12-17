@@ -60,13 +60,17 @@ export function PublicConfigGate({ load, children }: PublicConfigGateProps) {
   }
   if (query.isPending && query.fetchStatus === 'fetching') {
     return (
-      <p className="sr-only" role="status">
-        {t('console.boot.loading')}
-      </p>
+      <>
+        <title>{t('console.shell.productName')}</title>
+        <p className="sr-only" role="status">
+          {t('console.boot.loading')}
+        </p>
+      </>
     );
   }
   return (
     <main className="grid min-h-screen place-items-center bg-background p-6 font-sans text-foreground">
+      <title>{t('console.shell.productName')}</title>
       <div role="alert" className="grid max-w-md gap-4 text-center">
         <h1 className="text-xl font-semibold">{t('console.boot.unavailable.title')}</h1>
         <p className="text-sm text-muted-foreground">{t('console.boot.unavailable.body')}</p>

@@ -1,7 +1,7 @@
 // The console's Caddy site (design 06 §6.2, R-7; B18b): infra/caddy/sites/console.caddy holds the site body that
 // staging (infra/caddy/Caddyfile.tmpl, B16a) and the local prod-like run (infra/caddy/console-local.Caddyfile,
 // :8088, the console-e2e run) both import, with the API origin as its one argument, so the two never drift. These tests pin what an edit must not lose;
-// the Playwright header test (apps/console/e2e) checks the headers Caddy really sends.
+// the Playwright header spec (apps/console/e2e, B18b part 3b) checks the headers Caddy really sends.
 import { describe, expect, it } from 'vitest';
 import { read } from './lib/repo.ts';
 
