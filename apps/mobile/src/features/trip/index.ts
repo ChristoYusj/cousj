@@ -13,8 +13,10 @@ export { tripDay } from './trip-day';
 export { geoIntentUrl, googleMapsUrl, type NavStop, wazeUrl } from './navigate';
 export { PassengerTrip, type PassengerTripProps } from './screens/PassengerTrip';
 export {
+  appError,
   useRequestSeat,
   useWithdrawRequest,
+  useWrite,
   type RequestSeatResult,
   type WithdrawResult,
 } from './request-mutations';

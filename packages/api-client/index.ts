@@ -9,7 +9,7 @@
 // campuses, the publish write, the driver's trip page and the live-location grant (listCampuses, publishTrip,
 // getTrip, recordConsent); B31 the requester's trip page and the request writes (createRideRequest,
 // withdrawRideRequest); B19 the console's staff calls (adminWhoami, adminSessionStart); B27 the pin picker's check
-// (quotePin).
+// and its two lists (quotePin, listPlaces, getMyRecentPins).
 import { createClient as createSupabaseClient } from '@supabase/supabase-js';
 
 export type {
@@ -163,8 +163,10 @@ export type {
   MyRideRequest,
   RequesterTrip,
   RequesterTripEnd,
+  RideRequestAccepted,
   RideRequestBox,
   RideRequestCreated,
+  RideRequestDeclined,
   RideRequestDetail,
   RideRequestMember,
   RideRequestRow,
@@ -172,10 +174,13 @@ export type {
   RideRequestWithdrawn,
 } from '@cousj/schemas';
 export {
+  acceptRideRequest,
   createRideRequest,
+  declineRideRequest,
   getRideRequest,
   listRideRequests,
   withdrawRideRequest,
+  type AcceptRideRequestInput,
   type CreateRideRequestInput,
   type RideRequestClient,
   type RideRequestReadsClient,
@@ -192,6 +197,14 @@ export {
   type PublishQuoteInput,
   type TripQuoteClient,
 } from './src/trip-quote.ts';
+// B27: the pin picker's Common spots and Recent lists.
+export type { Place, PlaceKind, RecentPin } from '@cousj/schemas';
+export {
+  getMyRecentPins,
+  listPlaces,
+  type PlacesClient,
+  type RecentPinsClient,
+} from './src/places.ts';
 
 /** What bindRealtimeAuth needs of a client: its auth events and its socket (a SupabaseClient has both). */
 export interface RealtimeAuthTarget {

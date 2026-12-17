@@ -1,15 +1,20 @@
-// B31's two writes and B33's two reads (03 §4.5; 05 M13, M26, M27, M29; 09 §2.6): createRideRequest asks for a seat on a trip, withdrawRideRequest
+// B31's two writes, B33's two reads and two writes (03 §4.5; 05 M13, M26, M27, M29; 09 §2.6): createRideRequest asks for
+// a seat on a trip, withdrawRideRequest
 // takes the caller's pending request back. Each is idempotent by the caller's key (`p_client_request_id`): a
 // repeated tap or a retry with the same key returns the first answer. Each answer is parsed with @cousj/schemas and
 // settled as the first run's reads are (first-run-reads.ts). The request carries the pin, its label and the note;
 // never a price (X3, server-computed), a scope (weekly with B37) or a passenger pin (B32).
 import {
   parseRideRequest,
+  parseRideRequestAccepted,
   parseRideRequestCreated,
+  parseRideRequestDeclined,
   parseRideRequestList,
   parseRideRequestWithdrawn,
+  type RideRequestAccepted,
   type RideRequestBox,
   type RideRequestCreated,
+  type RideRequestDeclined,
   type RideRequestDetail,
   type RideRequestRow,
   type RideRequestWithdrawn,
@@ -19,7 +24,7 @@ import { settle, type Pending, type RpcResult } from './first-run-reads.ts';
 
 type Functions = Database['public']['Functions'];
 
-/** The part of a client the two writes use; a SupabaseClient typed with the generated Database has it. */
+/** The part of a client the four writes use; a SupabaseClient typed with the generated Database has it. */
 export interface RideRequestClient {
   rpc(
     name: 'create_ride_request',
@@ -28,6 +33,14 @@ export interface RideRequestClient {
   rpc(
     name: 'withdraw_ride_request',
     args: Functions['withdraw_ride_request']['Args'],
+  ): { abortSignal(signal: AbortSignal): Pending };
+  rpc(
+    name: 'accept_ride_request',
+    args: Functions['accept_ride_request']['Args'],
+  ): { abortSignal(signal: AbortSignal): Pending };
+  rpc(
+    name: 'decline_ride_request',
+    args: Functions['decline_ride_request']['Args'],
   ): { abortSignal(signal: AbortSignal): Pending };
 }
 
@@ -129,5 +142,61 @@ export async function getRideRequest(
   return settle(answer, signal, (data) => {
     const request = parseRideRequest(data);
     return request !== null && request.id.toLowerCase() === id ? request : null;
+  });
+}
+
+/** What M29 sends to accept (05 M29 Writes): the shown insert quote and the driver's answer on the late risk. */
+export interface AcceptRideRequestInput {
+  requestId: string;
+  /** The id of the insert quote the driver was shown (trip-quote `insert`, B15); the server checks it. */
+  routeQuoteId: string;
+  /** True only when the driver ticked the late-risk notice; the server refuses an unticked one that needs it. */
+  ackLateRisk: boolean;
+  /** One fresh key per tap on Accept (03 §1.4): a retry with the same key returns the first answer. */
+  clientRequestId: string;
+}
+
+/**
+ * The driver accepts a pending request with its insert quote (B33; 03 §4.5). Sends the four arguments and nothing
+ * else: no price, no fuel figure, no stops (server-computed). An expired request or an unavailable passenger is an
+ * outcome of a successful call; route_changed, quote_expired, seat_unavailable, booking_conflict and
+ * late_risk_not_acknowledged come back as the error's code.
+ */
+export async function acceptRideRequest(
+  client: RideRequestClient,
+  input: AcceptRideRequestInput,
+  signal: AbortSignal,
+): Promise<RpcResult<RideRequestAccepted>> {
+  return settle(
+    await client
+      .rpc('accept_ride_request', {
+        p_request_id: input.requestId,
+        p_route_quote_id: input.routeQuoteId,
+        p_ack_late_risk: input.ackLateRisk,
+        p_client_request_id: input.clientRequestId,
+      })
+      .abortSignal(signal),
+    signal,
+    parseRideRequestAccepted,
+  );
+}
+
+/** The driver declines a pending request (B33; no reason is taken, 03 keeps it private). */
+export async function declineRideRequest(
+  client: RideRequestClient,
+  input: { requestId: string; clientRequestId: string },
+  signal: AbortSignal,
+): Promise<RpcResult<RideRequestDeclined>> {
+  const answer = await client
+    .rpc('decline_ride_request', {
+      p_request_id: input.requestId,
+      p_client_request_id: input.clientRequestId,
+    })
+    .abortSignal(signal);
+  // An answer for another request than the one sent is a fault, never taken for this one's.
+  const requestId = input.requestId.toLowerCase();
+  return settle(answer, signal, (data) => {
+    const done = parseRideRequestDeclined(data);
+    return done !== null && done.requestId.toLowerCase() === requestId ? done : null;
   });
 }

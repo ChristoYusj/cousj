@@ -1,14 +1,22 @@
 // The platform ports (review round 1, B14b): a later open only reads the answer and never prompts. On iOS
 // MapLibre has no read that never prompts, so `check` answers false and never reaches its request.
 import { PermissionsAndroid, Platform } from 'react-native';
-import { MAP_LOCATION_ASKED_KEY, platformLocationPorts } from '../map-location-ports';
+import {
+  MAP_LOCATION_ASKED_KEY,
+  platformLocationPorts,
+  POSITION_TIMEOUT_MS,
+} from '../map-location-ports';
 
 jest.mock('@react-native-async-storage/async-storage', () =>
   jest.requireActual<object>('@react-native-async-storage/async-storage/jest/async-storage-mock'),
 );
 const mockRequestPermissions = jest.fn(() => Promise.resolve(true));
+const mockCurrentPosition = jest.fn<Promise<unknown>, []>();
 jest.mock('@maplibre/maplibre-react-native', () => ({
-  LocationManager: { requestPermissions: () => mockRequestPermissions() },
+  LocationManager: {
+    requestPermissions: () => mockRequestPermissions(),
+    getCurrentPosition: () => mockCurrentPosition(),
+  },
 }));
 
 describe('platformLocationPorts', () => {
@@ -50,5 +58,31 @@ describe('platformLocationPorts', () => {
     await platformLocationPorts.markAsked();
     await expect(platformLocationPorts.wasAsked()).resolves.toBe(true);
     expect(MAP_LOCATION_ASKED_KEY).toBe('map_location_asked');
+  });
+
+  describe('position', () => {
+    beforeEach(() => jest.useFakeTimers());
+    afterEach(() => jest.useRealTimers());
+
+    it('gives the fix with its accuracy, and leaves no timer behind', async () => {
+      mockCurrentPosition.mockResolvedValue({
+        coords: { latitude: 33.9, longitude: 35.5, accuracy: 18 },
+      });
+      await expect(platformLocationPorts.position()).resolves.toEqual({
+        lat: 33.9,
+        lng: 35.5,
+        accuracyM: 18,
+      });
+      expect(jest.getTimerCount()).toBe(0);
+    });
+
+    it('gives null when MapLibre has none, and when none comes within 10 s', async () => {
+      mockCurrentPosition.mockResolvedValue(undefined);
+      await expect(platformLocationPorts.position()).resolves.toBeNull();
+      mockCurrentPosition.mockReturnValue(new Promise(() => undefined));
+      const slow = platformLocationPorts.position();
+      jest.advanceTimersByTime(POSITION_TIMEOUT_MS);
+      await expect(slow).resolves.toBeNull();
+    });
   });
 });

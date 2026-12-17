@@ -16,7 +16,13 @@ import { useTranslation } from 'react-i18next';
 import { StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { PinPurpose } from '../../../lib/pin-result';
-import { CousjMap, type CousjMapHandle, type LatLng, type MapUrls } from '../../../map';
+import {
+  CousjMap,
+  type CousjMapHandle,
+  type LatLng,
+  type LocateOutcome,
+  type MapUrls,
+} from '../../../map';
 import { useAppTheme } from '../../../theme/theme';
 import { ActionBar } from '../../../ui/ActionBar';
 import { AppBottomSheet, type SheetIndex } from '../../../ui/AppBottomSheet';
@@ -54,7 +60,11 @@ export type PinCheck =
       snapM: number;
     }
   /** A refused point (pin_off_road, pin_out_of_area) or a failed check, already in words. */
-  | { status: 'error'; message: string };
+  | {
+      status: 'error';
+      message: string;
+      /** A failure worth asking again: the strip offers Try again. */ retryable?: boolean;
+    };
 
 /** What the location flow has to say (05 §10.1). */
 export type LocationNotice = 'approximate' | 'off' | 'servicesOff';
@@ -77,9 +87,16 @@ export interface PinPickerScreenProps {
   focus?: LatLng & { seq: number };
   /** The map asks for the position when it opens (CousjMap's explainer, Q8b). */
   askLocation?: boolean;
+  /** The OS grant was just given (once): the route records the consent. */
+  onLocationGranted?: () => void;
   locating?: boolean;
   locationNotice?: LocationNotice | null;
+  /** The button was pressed; the map then reads the position and centres on it (CousjMap's `locate`). */
   onUseMyLocation: () => void;
+  /** What the read came to, for the notice (the point itself stays with the map). */
+  onLocated?: (outcome: LocateOutcome) => void;
+  /** Asks the check again (the strip's Try again). */
+  onRetry?: () => void;
   onOpenSettings?: () => void;
   onCloseNotice?: () => void;
   onCenterChange: (center: LatLng) => void;
@@ -140,9 +157,12 @@ export function PinPickerScreen({
   onOpenTip,
   focus,
   askLocation = false,
+  onLocationGranted,
   locating = false,
   locationNotice = null,
   onUseMyLocation,
+  onLocated,
+  onRetry,
   onOpenSettings,
   onCloseNotice,
   onCenterChange,
@@ -194,6 +214,7 @@ export function PinPickerScreen({
         zoom={15}
         urls={mapUrls}
         askLocation={askLocation}
+        onLocationGranted={onLocationGranted}
         attributionBottom={sheetHeight + ABOVE_SHEET}
         onPress={(point) => map.current?.easeTo(point)}
         onMoveEnd={onCenterChange}
@@ -244,7 +265,12 @@ export function PinPickerScreen({
               gap: theme.space['2'],
             }}
           >
-            {check.status === 'error' && <StatusStrip kind="error" text={check.message} />}
+            {check.status === 'error' &&
+              (check.retryable === true && onRetry ? (
+                <StatusStrip kind="error" text={check.message} onPress={onRetry} action="retry" />
+              ) : (
+                <StatusStrip kind="error" text={check.message} />
+              ))}
             <View
               accessible={selected !== undefined}
               accessibilityLabel={selected}
@@ -310,7 +336,10 @@ export function PinPickerScreen({
             label={t('pin.useMyLocation')}
             icon="locate"
             variant="secondary"
-            onPress={onUseMyLocation}
+            onPress={() => {
+              onUseMyLocation();
+              void map.current?.locate().then((outcome) => onLocated?.(outcome));
+            }}
             disabled={locating}
             testID="pin-use-my-location"
           />
