@@ -6,27 +6,58 @@
   sees a value and never runs these steps (01 §6.4; CLAUDE.md hard rules).
 - **Sources:** design 01 §5.4.1 to §5.4.5, §6.3, §6.4, §7.1; ADR 0017.
 
+## Run the bootstrap (steps 1, 2, 3, 5 and the DuckDNS timer)
+
+One script, `infra/scripts/bootstrap-host.sh`, does steps 1, 2, 3 and 5 below, and the DuckDNS timer of step 8, in one
+run as root. It can be run again: it changes nothing that is already right. It never writes `/opt/cousj/.env` and
+prints no value. Before it, do step 4 (the provider's firewall) and the first half of step 6 (the key pair), so that
+you have a public-key file; then, on the host:
+
+```
+git clone https://github.com/christoyaz/cousj.git && cd cousj   # any checkout of main
+sudo infra/scripts/bootstrap-host.sh --provider oracle --deploy-key-file /tmp/deploy.pub   # or --provider azure
+```
+
+- `--provider oracle` also opens ports 80 and 443 in the host's own `iptables` (Oracle's Ubuntu image lets in only
+  SSH, so the ACME check would fail) and saves the rule. `--provider azure` has no host firewall: the NSG of step 4
+  is the firewall.
+- `--deploy-key-file` is the public half of the deploy key: one `ssh-ed25519 ...` line. Anything else is refused.
+- The `admin` account gets the SSH keys of the account you signed in with (the cloud image's own user), or those of
+  `--admin-key-file PATH`. With no usable public key the script stops before it changes SSH, because SSH is then
+  locked to `deploy` and `admin`.
+- **Keep your current session open** until you have signed in as `admin` from a second terminal. The script tests the
+  new SSH settings (`sshd -t`) before it reloads them, and puts the old ones back if the test fails.
+- It adds Docker's apt repository only after checking the repository key's published fingerprint, and stops if the
+  Compose version is below 2.24.4.
+
 ## Steps
 
-1. **Packages.** `sudo apt-get update && sudo apt-get install -y ca-certificates curl git python3 postgresql-client
-fail2ban chrony unattended-upgrades`, then Docker Engine and the Compose plugin from Docker's own apt
-   repository (docs.docker.com, "Install Docker Engine on Ubuntu"). `docker compose version` must be 2.24.4 or
-   later (`include:` with a list of paths, the `!override` and `!reset` tags); `deploy.sh` refuses an older one (that floor is UNVERIFIED).
-2. **Users.** One administrator account (`admin`, in the `sudo` group) and one deploy account:
-   `sudo adduser --disabled-password --gecos '' deploy`. `deploy` joins no group: not `sudo`, not `docker`.
-3. **SSH** (`/etc/ssh/sshd_config.d/10-cousj.conf`): `PasswordAuthentication no`,
-   `KbdInteractiveAuthentication no`, `PermitRootLogin no`, `AllowUsers deploy admin`; then
-   `sudo systemctl reload ssh`. Keep a second session open until a new sign-in works.
-4. **Firewall.** In the Google Cloud console, the VM's network allows inbound 22, 80 and 443 only.
-5. **The layout.** `sudo mkdir -p /opt/cousj/bin /opt/cousj/data /opt/cousj/releases` (01 §5.4.2), then copy
-   the host scripts of the commit being deployed, root-owned and read-only for others:
-   `sudo cp -r infra/scripts/deploy.sh infra/scripts/lib /opt/cousj/bin/ && sudo chown -R root:root /opt/cousj/bin && sudo chmod -R go-w /opt/cousj/bin`.
-6. **The deploy key.** On the student's own PC, make an Ed25519 key pair for GitHub Actions. Its public part
-   goes on one line of `/home/deploy/.ssh/authorized_keys` (owned by `deploy`, mode 0600):
-   `command="sudo -n /opt/cousj/bin/deploy.sh \"$SSH_ORIGINAL_COMMAND\"",no-port-forwarding,no-agent-forwarding,no-X11-forwarding,no-pty ssh-ed25519 <public key>`
-   and one sudoers file, `sudo visudo -f /etc/sudoers.d/cousj-deploy`:
-   `deploy ALL=(root) NOPASSWD: /opt/cousj/bin/deploy.sh`. The private part goes only into GitHub (B16b's
-   secret names), then is deleted from the PC.
+1. **Packages** (done by the script). `ca-certificates curl gnupg git python3 postgresql-client fail2ban chrony
+unattended-upgrades`, then Docker Engine and the Compose plugin from Docker's own apt repository
+   (docs.docker.com, "Install Docker Engine on Ubuntu"). `docker compose version` must be 2.24.4 or later
+   (`include:` with a list of paths, the `!override` and `!reset` tags); the script and `deploy.sh` refuse an older
+   one (that floor is UNVERIFIED).
+2. **Users** (done by the script). One administrator account (`admin`, in the `sudo` group, key only, `sudo`
+   without a password since it has none) and one deploy account (`adduser --disabled-password --gecos '' deploy`).
+   `deploy` joins no group: not `sudo`, not `docker`; the script stops if it finds one.
+3. **SSH** (done by the script: `/etc/ssh/sshd_config.d/10-cousj.conf`): `PasswordAuthentication no`,
+   `KbdInteractiveAuthentication no`, `PermitRootLogin no`, `AllowUsers deploy admin`; tested with `sshd -t`, then
+   `systemctl reload ssh`. Keep a second session open until a new sign-in works.
+4. **Firewall: the provider's own, by hand, before the script.** The VM's network allows inbound 22, 80 and 443 only.
+   - **Oracle security list:** the security list of the instance's subnet (Networking, Virtual cloud networks, the subnet, Security
+     lists): ingress rules for TCP 22, 80 and 443 from `0.0.0.0/0`, and no others. The script adds the host's own rule.
+   - **Azure network security group (NSG):** the NSG of the VM: inbound rules for TCP 22, 80 and 443, and no others.
+5. **The layout** (done by the script). `/opt/cousj/bin`, `/opt/cousj/data` and `/opt/cousj/releases` (01 §5.4.2), and
+   `deploy.sh`, `dns-update.sh` and `lib/` of the checkout copied into `bin`, root-owned and read-only for others.
+6. **The deploy key.**
+   - By hand, on the student's own PC: make an Ed25519 key pair for GitHub Actions
+     (`ssh-keygen -t ed25519 -N '' -C cousj-deploy -f deploy`), and copy the public half (`deploy.pub`) to the host.
+   - Done by the script: its public part goes on one line of `/home/deploy/.ssh/authorized_keys` (owned by `deploy`,
+     mode 0600), with its comment dropped:
+     `command="sudo -n /opt/cousj/bin/deploy.sh \"$SSH_ORIGINAL_COMMAND\"",no-port-forwarding,no-agent-forwarding,no-X11-forwarding,no-pty ssh-ed25519 <public key>`
+     and one sudoers file, `/etc/sudoers.d/cousj-deploy` (checked with `visudo -cf`):
+     `deploy ALL=(root) NOPASSWD: /opt/cousj/bin/deploy.sh`.
+   - By hand: the private part goes only into GitHub (B16b's secret names), then is deleted from the PC and the host.
 7. **The values.** Copy `infra/compose/.env.example` to `/opt/cousj/.env`, then
    `sudo chown root:root /opt/cousj/.env && sudo chmod 600 /opt/cousj/.env`. Fill it in by hand:
    - `infra/scripts/gen-secrets.sh` prints fresh random values on the terminal for the names it lists.
@@ -41,13 +72,17 @@ fail2ban chrony unattended-upgrades`, then Docker Engine and the Compose plugin 
      `/realms/usj-dev`, `TRUSTED_PROXY_CIDRS` empty (nothing in front of Caddy), `EXPO_PUSH_URL=https://exp.host/--/api/v2` (push sends; `EXPO_ACCESS_TOKEN` is a secret).
    - Every value goes into the password manager too. `DUCKDNS_TOKEN`: a new token (the old one was shown
      once).
-8. **The name.** From a checkout of the commit, `sudo infra/scripts/dns-update.sh` once the token is in the
-   file, and again whenever the VM's address changes.
-9. **Later changes to `deploy.sh` or `lib/`** are not picked up by themselves: after one lands, repeat step 5
-   (the release notes of that change say so).
+8. **The name.** The script installed the timer `cousj-dns-update.timer`: every 5 minutes it runs
+   `/opt/cousj/bin/dns-update.sh` as root, which reads the token from `/opt/cousj/.env` itself (no token on any
+   command line), and it does nothing until that file exists. Run `sudo infra/scripts/dns-update.sh` once by hand
+   after the token is in the file, to see its answer; the timer then follows the VM's address by itself.
+   `systemctl list-timers cousj-dns-update.timer` shows the next run; `journalctl -u cousj-dns-update` the last one.
+9. **Later changes to `deploy.sh`, `dns-update.sh` or `lib/`** are not picked up by themselves: after one lands, run the
+   script again from a checkout of the new commit (the release notes of that change say so).
 
 ## Verification
 
+- `sudo infra/scripts/host-audit.sh` right after the bootstrap checks the SSH settings, the sudo line and `bin/`.
 - `sudo infra/scripts/preflight.sh` (from a checkout of the commit) prints `preflight: OK`, or the names of
   the variables to fix, never a value.
 - After the first deploy (B16c): `sudo infra/scripts/host-audit.sh` prints `host-audit: OK`, and the deploy
@@ -55,5 +90,5 @@ fail2ban chrony unattended-upgrades`, then Docker Engine and the Compose plugin 
 
 ## Rollback
 
-Nothing here changes data. A wrong value: fix the file and deploy the same commit again. A lost or leaked key:
+Nothing here changes data. Running the script again puts every file it owns back as it should be. A wrong value: fix the file and deploy the same commit again. A lost or leaked key:
 remove its `authorized_keys` line, make a new pair (step 6) and replace the GitHub secret.

@@ -1,0 +1,21 @@
+# b16a-bootstrap
+
+The host bootstrap script and the runbook's one-run setup (B16a).
+
+## CHANGELOG
+
+### Added
+
+- B16a: `infra/scripts/bootstrap-host.sh --provider oracle|azure --deploy-key-file PATH`, one idempotent root script for the staging host's packages, accounts, SSH settings, deploy key, layout and a DuckDNS timer (every 5 minutes); `docs/runbooks/staging-host.md` now says "run the script".
+
+## AI-USAGE
+
+| Date            | Step | What was done                                                                                                                  |
+| --------------- | ---- | ------------------------------------------------------------------------------------------------------------------------------ |
+| Thu 17 Dec 2026 | B16a | Cloud thread (Claude Sonnet): `bootstrap-host.sh` with its tests in `host-scripts.test.ts`, and the runbook's steps 1 to 6, 8. |
+
+## decisions-log
+
+| Date            | Id   | Decision                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      | Recorded in full |
+| --------------- | ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------- |
+| Thu 17 Dec 2026 | B16a | Decided by Claude (brief QA, 17 Dec): the `admin` account has no password (key only), so it gets `/etc/sudoers.d/cousj-admin` with `admin ALL=(ALL) NOPASSWD:ALL`, the same as the cloud images' own default user; without it nobody could use sudo once SSH is locked to `deploy admin`. It copies the keys of the account that ran sudo, and the script stops before touching SSH when there is none (no lock-out). The deploy key must be one plain `ssh-ed25519` line (an options prefix or a second key is refused; its comment is dropped), and Docker's apt key is accepted only with Docker's published fingerprint. The script's only test seam is `COUSJ_HOST_PREFIX` (a folder standing for `/etc` and `/home`) next to the existing `COUSJ_ROOT`. |                  |

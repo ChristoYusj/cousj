@@ -1,0 +1,240 @@
+#!/usr/bin/env bash
+# bootstrap-host.sh (design 01 §5.4.1 to §5.4.3, docs/runbooks/staging-host.md steps 1 to 3 and 5; B16a):
+# turns a bare Ubuntu 24.04 VM into the staging host, in one idempotent run, as root:
+#   sudo infra/scripts/bootstrap-host.sh --provider oracle|azure --deploy-key-file PATH [--admin-key-file PATH]
+# It does, in this order:
+#   1. packages (the runbook's list, Docker Engine and Compose from Docker's own apt repository, whose signing
+#      key must have Docker's published fingerprint), and Oracle's host firewall rule for 80 and 443;
+#   2. two accounts: `admin` (the sudo group, key only) and `deploy` (no group but its own);
+#   5. the layout /opt/cousj/{bin,data,releases} and root-owned copies of deploy.sh, dns-update.sh and lib/;
+#   6. the deploy key: the forced-command line of `deploy`'s authorized_keys and the one sudoers line;
+#   3. the SSH settings (key only, no root, AllowUsers deploy admin), tested with `sshd -t` before the reload;
+#   and a systemd timer that runs dns-update.sh every 5 minutes.
+# Provider: `oracle` also opens 80 and 443 in the host's iptables (Oracle's Ubuntu image lets in only SSH) and
+# saves them; `azure` has no host firewall, so its NSG alone is the firewall (runbook step 4).
+# The deploy key is read from a file (a public key: one `ssh-ed25519` line, nothing else). The admin account
+# gets the keys of --admin-key-file, or else of the account that ran sudo (SUDO_USER), so the first sign-in
+# as `admin` works before SSH is locked to `deploy admin`; with no usable key it stops first (a lock-out).
+# It never writes /opt/cousj/.env, never reads it (the timer only checks that it exists) and prints no value.
+# Tests set COUSJ_ROOT and COUSJ_HOST_PREFIX (a folder standing for / in /etc and /home) and put stub commands
+# first on PATH; nothing else changes the paths.
+set -euo pipefail
+shopt -s inherit_errexit
+umask 022
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=lib/common.sh
+. "$SCRIPT_DIR/lib/common.sh"
+
+PREFIX="${COUSJ_HOST_PREFIX:-}"
+ETC="$PREFIX/etc"
+HOME_DIR="$PREFIX/home"
+BIN_DIR="$COUSJ_ROOT/bin"
+COMPOSE_MIN=2.24.4
+DOCKER_KEY_FINGERPRINT=9DC858229FC7DD38854AE2D88D81803C0EBFCD88 # docs.docker.com, "Install Docker Engine on Ubuntu"
+usage='usage: bootstrap-host.sh --provider oracle|azure --deploy-key-file PATH [--admin-key-file PATH]'
+
+# --- Checks first: nothing is changed until everything the run needs has been checked ---
+[[ "$(id -u)" == 0 ]] || die 'bootstrap-host.sh must run as root (sudo)'
+[[ "$COUSJ_ROOT" =~ ^/[A-Za-z0-9/_.-]+$ ]] || die 'COUSJ_ROOT is not a plain absolute path'
+
+provider='' deploy_key_file='' admin_key_file=''
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --provider) provider="${2:-}" && shift 2 ;;
+    --deploy-key-file) deploy_key_file="${2:-}" && shift 2 ;;
+    --admin-key-file) admin_key_file="${2:-}" && shift 2 ;;
+    *) die "$usage" ;;
+  esac
+done
+[[ -n "$provider" && -n "$deploy_key_file" ]] || die "$usage"
+[[ "$provider" == oracle || "$provider" == azure ]] || die 'provider must be oracle or azure'
+
+os_field() { sed -n "s/^$1=//p" "$ETC/os-release" 2>/dev/null | tr -d '"' | head -n 1; }
+[[ "$(os_field ID)" == ubuntu && "$(os_field VERSION_ID)" == 24.04 ]] || die 'Ubuntu 24.04 only (ADR 0017)'
+codename="$(os_field VERSION_CODENAME)"
+[[ "$codename" =~ ^[a-z]+$ ]] || die 'cannot read the Ubuntu release name'
+
+# The deploy key: exactly one Ed25519 public key. Its comment is dropped; nothing else may come before it.
+[[ -f "$deploy_key_file" && -r "$deploy_key_file" ]] || die 'cannot read the deploy key file'
+mapfile -t deploy_lines < <(head -c 8192 "$deploy_key_file" | tr -d '\r' | grep -v '^[[:space:]]*$' || true)
+deploy_re='^ssh-ed25519 (AAAAC3NzaC1lZDI1NTE5[A-Za-z0-9+/]{48})( [^[:cntrl:]]*)?$'
+if [[ "${#deploy_lines[@]}" -ne 1 || ! "${deploy_lines[0]}" =~ $deploy_re ]]; then
+  die 'the deploy key file must hold exactly one ssh-ed25519 public key line'
+fi
+deploy_key="${BASH_REMATCH[1]}"
+
+# The admin's keys: plain public-key lines only (an options prefix is not copied), comments dropped.
+if [[ -z "$admin_key_file" ]]; then
+  caller="${SUDO_USER:-}"
+  [[ "$caller" =~ ^[a-z_][a-z0-9_-]*$ && "$caller" != root ]] ||
+    die 'pass --admin-key-file: there is no account to copy the admin key from'
+  caller_home="$(getent passwd "$caller" | cut -d: -f6)"
+  admin_key_file="$caller_home/.ssh/authorized_keys"
+fi
+admin_keys=''
+if [[ -f "$admin_key_file" && -r "$admin_key_file" ]]; then
+  admin_keys="$(head -c 65536 "$admin_key_file" | tr -d '\r' |
+    awk '$1 ~ /^(ssh-ed25519|ssh-rsa|ecdsa-sha2-nistp(256|384|521))$/ && $2 ~ /^[A-Za-z0-9+\/]+=*$/ && length($2) >= 60 { print $1 " " $2 }')"
+fi
+[[ -n "$admin_keys" ]] || die 'no usable public key for the admin account: pass --admin-key-file with one'
+
+# write_file MODE PATH: stdin becomes PATH, in one step (a rename), with that mode.
+write_file() {
+  local mode="$1" path="$2" tmp="$2.new"
+  cat >"$tmp"
+  chmod "$mode" "$tmp"
+  mv "$tmp" "$path"
+}
+
+# --- 1. Packages, Docker's repository, the host firewall (Oracle) ---
+log 'step 1: packages and Docker'
+export DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=a
+packages=(ca-certificates curl gnupg git python3 postgresql-client fail2ban chrony unattended-upgrades)
+[[ "$provider" == oracle ]] && packages+=(iptables-persistent)
+apt-get update -q
+apt-get install -y -q "${packages[@]}"
+
+keyring="$ETC/apt/keyrings/docker.asc"
+mkdir -p "$ETC/apt/keyrings" "$ETC/apt/sources.list.d"
+chmod 755 "$ETC/apt/keyrings"
+curl -fsSL --max-time 60 https://download.docker.com/linux/ubuntu/gpg -o "$keyring.new"
+fingerprint="$(gpg --show-keys --with-colons "$keyring.new" | awk -F: '$1 == "fpr" { print $10; exit }')"
+if [[ "$fingerprint" != "$DOCKER_KEY_FINGERPRINT" ]]; then
+  rm -f "$keyring.new"
+  die 'the Docker repository key has an unexpected fingerprint: refusing it'
+fi
+chmod 644 "$keyring.new"
+mv "$keyring.new" "$keyring"
+arch="$(dpkg --print-architecture)"
+[[ "$arch" =~ ^[a-z0-9]+$ ]] || die 'cannot read the package architecture'
+write_file 644 "$ETC/apt/sources.list.d/docker.sources" <<EOF
+Types: deb
+URIs: https://download.docker.com/linux/ubuntu
+Suites: $codename
+Components: stable
+Architectures: $arch
+Signed-By: /etc/apt/keyrings/docker.asc
+EOF
+apt-get update -q
+apt-get install -y -q docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
+systemctl enable --now docker fail2ban chrony >/dev/null
+
+compose_version="$(docker compose version --short)"
+compose_version="${compose_version#v}"
+if [[ "$(printf '%s\n%s\n' "$COMPOSE_MIN" "$compose_version" | sort -V | head -n 1)" != "$COMPOSE_MIN" ]]; then
+  die "Docker Compose $COMPOSE_MIN or later is needed (the host has $compose_version); deploy.sh would refuse it"
+fi
+
+if [[ "$provider" == oracle ]]; then
+  # Oracle's Ubuntu image lets in only SSH; 80 must be open for the ACME HTTP-01 check, 443 for the sites.
+  rule=(INPUT -p tcp -m multiport --dports '80,443' -j ACCEPT)
+  iptables -C "${rule[@]}" 2>/dev/null || iptables -I "${rule[@]}"
+  netfilter-persistent save >/dev/null
+fi
+
+# --- 2. The two accounts ---
+log 'step 2: accounts'
+ensure_user() { id "$1" >/dev/null 2>&1 || adduser --disabled-password --gecos '' "$1" >/dev/null; }
+ensure_user deploy
+ensure_user admin
+usermod -aG sudo admin
+for group in $(id -nG deploy); do
+  [[ "$group" == deploy ]] || die 'deploy must be in no group but its own (not sudo, not docker): remove it by hand and run again'
+done
+
+# put_keys USER: the authorized_keys of USER, from stdin: the directory 0700, the file 0600, USER's own.
+put_keys() {
+  local user="$1" dir="$HOME_DIR/$1/.ssh"
+  mkdir -p "$dir"
+  chmod 700 "$dir"
+  write_file 600 "$dir/authorized_keys"
+  chown -R "$user:$user" "$dir"
+}
+# put_sudoers NAME LINE: one sudoers file, checked with visudo before it is put in place. A name with a dot
+# is ignored by sudo, so the file is not live until the rename.
+put_sudoers() {
+  local tmp="$ETC/sudoers.d/$1.tmp"
+  printf '%s\n' "$2" >"$tmp"
+  chmod 440 "$tmp"
+  if ! visudo -cf "$tmp" >/dev/null; then
+    rm -f "$tmp"
+    die "visudo refused the sudoers file $1"
+  fi
+  chown root:root "$tmp"
+  mv "$tmp" "$ETC/sudoers.d/$1"
+}
+mkdir -p "$ETC/sudoers.d"
+printf '%s\n' "$admin_keys" | put_keys admin
+put_sudoers cousj-admin 'admin ALL=(ALL) NOPASSWD:ALL'
+
+# --- 5. The layout and the root-owned scripts ---
+log 'step 5: layout'
+mkdir -p "$BIN_DIR" "$COUSJ_ROOT/data" "$COUSJ_ROOT/releases"
+rm -rf "${BIN_DIR:?}/lib"
+cp -r "$SCRIPT_DIR/lib" "$BIN_DIR/lib"
+cp "$SCRIPT_DIR/deploy.sh" "$SCRIPT_DIR/dns-update.sh" "$BIN_DIR/"
+chmod 755 "$BIN_DIR/deploy.sh" "$BIN_DIR/dns-update.sh"
+chown -R root:root "$BIN_DIR"
+chmod -R go-w "$BIN_DIR"
+
+# --- 6. The deploy key: one line, one command, one sudoers entry ---
+log 'step 6: deploy key'
+# shellcheck disable=SC2016 # $SSH_ORIGINAL_COMMAND is for sshd to expand, not for this script
+printf 'command="sudo -n %s/bin/deploy.sh \\"$SSH_ORIGINAL_COMMAND\\"",no-port-forwarding,no-agent-forwarding,no-X11-forwarding,no-pty ssh-ed25519 %s\n' \
+  "$COUSJ_ROOT" "$deploy_key" | put_keys deploy
+put_sudoers cousj-deploy "deploy ALL=(root) NOPASSWD: $BIN_DIR/deploy.sh"
+
+# --- The DuckDNS timer: every 5 minutes, as root, reading the environment file itself (no token here) ---
+log 'dns timer'
+units="$ETC/systemd/system"
+mkdir -p "$units"
+write_file 644 "$units/cousj-dns-update.service" <<EOF
+[Unit]
+Description=Point the DuckDNS name at this host (CoUSJ, 01 §5.6.3)
+ConditionPathExists=$COUSJ_ROOT/.env
+
+[Service]
+Type=oneshot
+User=root
+ExecStart=$BIN_DIR/dns-update.sh
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectHome=yes
+ProtectSystem=strict
+EOF
+write_file 644 "$units/cousj-dns-update.timer" <<'EOF'
+[Unit]
+Description=Run the CoUSJ DuckDNS update every 5 minutes
+
+[Timer]
+OnBootSec=1min
+OnUnitActiveSec=5min
+AccuracySec=30s
+
+[Install]
+WantedBy=timers.target
+EOF
+systemctl daemon-reload
+systemctl enable --now cousj-dns-update.timer >/dev/null
+
+# --- 3. SSH last: it is tested before the reload, and the session that runs this stays open ---
+log 'step 3: ssh'
+conf="$ETC/ssh/sshd_config.d/10-cousj.conf"
+mkdir -p "$ETC/ssh/sshd_config.d"
+[[ ! -e "$conf" ]] || cp -p "$conf" "$conf.previous"
+write_file 644 "$conf" <<'EOF'
+PasswordAuthentication no
+KbdInteractiveAuthentication no
+PermitRootLogin no
+AllowUsers deploy admin
+EOF
+if ! sshd -t; then
+  if [[ -e "$conf.previous" ]]; then mv "$conf.previous" "$conf"; else rm -f "$conf"; fi
+  die 'sshd refused the new settings: the old ones are back and nothing was reloaded'
+fi
+rm -f "$conf.previous"
+systemctl reload ssh || systemctl reload sshd
+
+log 'bootstrap-host: done. Keep this session open and, in a second terminal, sign in as admin (and check that'
+log 'deploy gets no shell) before closing it. Next: the environment file of the host (runbook step 7), then dns-update.sh and preflight.sh.'
