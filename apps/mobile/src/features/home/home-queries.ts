@@ -1,10 +1,12 @@
 // Home's read (05 M11 Reads, §7.2 ['home']; B30): get_home through @cousj/api-client, under the 10 s limit,
 // read again each time Home is focused (a request answered, a seat booked or a trip edited elsewhere shows on
 // return). A failed read keeps nothing: Home then draws the card at rest, which needs no read (S0-88).
+// useHomeBell is the bell's unread count (get_unread_counts, B25), read again on the same returns.
 import { getHome, type Home } from '@cousj/api-client';
 import { useFocusEffect } from 'expo-router';
-import { useCallback, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { getSupabase } from '../../lib/supabase';
+import { useBellCount } from '../notifications';
 
 const READ_TIMEOUT_MS = 10_000;
 
@@ -41,4 +43,19 @@ export function useHome(): HomeQuery {
     }, []),
   );
   return query;
+}
+
+/** Home's bell: the unread inbox rows, 0 until the first read answers; read again each time Home regains focus. */
+export function useHomeBell(): number {
+  const client = useMemo(() => getSupabase(), []);
+  const { count, refetch } = useBellCount(client);
+  // The bell's own mount makes the first read: the first focus, which comes with it, asks for no second one.
+  const mounted = useRef(false);
+  useFocusEffect(
+    useCallback(() => {
+      if (mounted.current) refetch();
+      else mounted.current = true;
+    }, [refetch]),
+  );
+  return count ?? 0;
 }
