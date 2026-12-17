@@ -3,14 +3,15 @@
 // and the title; 07 §5.12). Opening the inbox reads it (S0-121): the mark is asked for at once, and useInbox
 // sends it once the page has answered, or when the inbox closes first. A tapped row's notificationRoute answer
 // (05 §11) is navigated to; a row that leads to the inbox itself (a type the app does not know) leaves it as
-// it is; a row that leads nowhere valid shows M68 under the bar, whose Back (and Android's) returns to the rows. A failed read
+// it is; a row that leads nowhere valid shows M68 under the bar, over the rows (kept mounted: their scroll place
+// and loaded pages stay), whose Back (and Android's) returns to them. A failed read
 // is the error state with Try again and Get help (M67). Older pages load as the list nears its end (loadOlder);
 // a failed one shows under the rows with Try again (lane review, 15 Dec 2026). Not yet: the campus codes of the rows' second line (no campus read
 // exists yet: the line is left out, as for a campus not in the list), and the sheets M32 and M40 a route
 // may carry (B36, B39): the route alone opens.
 import { useRouter } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
-import { BackHandler, Platform, View } from 'react-native';
+import { BackHandler, Platform, StyleSheet, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { InboxNotification } from '@cousj/api-client';
@@ -150,18 +151,29 @@ export function InboxRoute() {
           {t('notifications.title')}
         </AppText>
       </View>
-      {nowhere ? (
-        <NotFoundScreen onGoHome={() => router.replace('/')} />
-      ) : (
-        <InboxScreen
-          state={screenState}
-          now={new Date()}
-          campusCodes={NO_CAMPUSES}
-          onSeen={markAllSeen}
-          onOpen={open}
-          onHelp={() => router.push('/help')}
-        />
-      )}
+      {/* The rows stay mounted under M68, so Back finds the list, and the pages loaded so far, where they were
+          (05 M43); M68 covers them and hides them from a screen reader. */}
+      <View style={{ flex: 1 }}>
+        <View
+          style={{ flex: 1 }}
+          accessibilityElementsHidden={nowhere}
+          importantForAccessibility={nowhere ? 'no-hide-descendants' : 'auto'}
+        >
+          <InboxScreen
+            state={screenState}
+            now={new Date()}
+            campusCodes={NO_CAMPUSES}
+            onSeen={markAllSeen}
+            onOpen={open}
+            onHelp={() => router.push('/help')}
+          />
+        </View>
+        {nowhere ? (
+          <View style={[StyleSheet.absoluteFill, { backgroundColor: theme.colors.surface }]}>
+            <NotFoundScreen onGoHome={() => router.replace('/')} />
+          </View>
+        ) : null}
+      </View>
     </View>
   );
 }
