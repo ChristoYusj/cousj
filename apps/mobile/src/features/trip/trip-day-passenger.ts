@@ -97,7 +97,6 @@ export function passengerDay(trip: PassengerDayTrip, now: Date): PassengerDay {
 
   const opensAt = at(seat.driverReportOpensAt);
   const departed = now.getTime() >= departure.getTime();
-  const underWay = trip.status === 'in_progress' || trip.status === 'arrived';
   const noShow: PassengerButton =
     seat.status === 'driver_no_show'
       ? 'done'
@@ -132,7 +131,7 @@ export function passengerDay(trip: PassengerDayTrip, now: Date): PassengerDay {
     driverNoShow: noShow,
     driverNoShowOpensAt: opensAt,
     arrived,
-    bar: ended ? 'over' : arrived === 'ready' && underWay ? 'arrived' : 'message',
+    bar: ended ? 'over' : arrived === 'ready' ? 'arrived' : 'message',
     quickReplies: !ended && now.getTime() >= departure.getTime() - OPENS_BEFORE_MIN * MINUTE,
   };
 }

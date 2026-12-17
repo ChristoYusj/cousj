@@ -10,6 +10,7 @@ type Call = { name: string; args: Record<string, unknown> };
 const mockCalls: Call[] = [];
 let mockRespond: (call: Call) => Answer;
 let mockKeys = 0;
+let mockThrows = false;
 
 jest.mock('expo-crypto', () => ({
   randomUUID: () => {
@@ -22,6 +23,7 @@ jest.mock('../../../lib/supabase', () => ({
     rpc: (name: string, args: Record<string, unknown>) => ({
       abortSignal: () => {
         mockCalls.push({ name, args });
+        if (mockThrows && name !== 'list_conversations') return Promise.reject(new Error('closed'));
         return Promise.resolve(mockRespond({ name, args }));
       },
     }),
@@ -37,9 +39,9 @@ const offline: Answer = {
   error: { message: 'TypeError: Network request failed' },
   status: 0,
 };
-const thread = (tripId: string) => ({
+const thread = (tripId: string, role = 'passenger') => ({
   id: CONVERSATION,
-  role: 'passenger',
+  role,
   other_member: {
     id: '3c4d5e6f-7a8b-4c9d-8e1f-2a3b4c5d6e7f',
     first_name: 'Maya',
@@ -79,6 +81,7 @@ const calls = (name: string) => mockCalls.filter((c) => c.name === name);
 beforeEach(() => {
   mockCalls.length = 0;
   mockKeys = 0;
+  mockThrows = false;
   mockRespond = () => boarded;
 });
 
@@ -187,5 +190,24 @@ describe('usePassengerDayActions', () => {
       result.current.quickReply('on_my_way');
     });
     expect(calls('send_message')).toHaveLength(0);
+  });
+
+  it('shows a network notice when a call is lost, and reads nothing again', async () => {
+    const { onChanged, result } = await setup();
+    mockThrows = true;
+    await act(() => {
+      result.current.arrived();
+    });
+    await waitFor(() =>
+      expect(result.current.notice).toEqual(expect.objectContaining({ kind: 'error' })),
+    );
+    expect(result.current.notice).toEqual({ kind: 'error', key: 'errors.network', params: {} });
+    expect(onChanged).not.toHaveBeenCalled();
+  });
+
+  it("does not take the trip's conversation as the driver's side", async () => {
+    const { result } = await setup([thread(TRIP, 'driver')]);
+    await waitFor(() => expect(calls('list_conversations')).toHaveLength(1));
+    expect(result.current.conversationId).toBeNull();
   });
 });

@@ -160,3 +160,16 @@ describe("I've arrived (confirm_arrival) and the pinned bar", () => {
     expect(day.bar).toBe('over');
   });
 });
+
+describe('what the server accepts while the trip is still boarding or the seat still waits', () => {
+  it("offers « Driver didn't come » while the trip is boarding, once the server's instant is reached", () => {
+    expect(passengerDay(trip({ status: 'boarding' }), at('07:57')).driverNoShow).toBe('ready');
+    expect(passengerDay(trip({ status: 'scheduled' }), at('07:57')).driverNoShow).toBe('none');
+  });
+
+  it("offers « I've arrived » to a seat that was never marked on board", () => {
+    const day = passengerDay(trip({ status: 'in_progress' }), at('07:40'));
+    expect(day.arrived).toBe('ready');
+    expect(day.bar).toBe('arrived');
+  });
+});
