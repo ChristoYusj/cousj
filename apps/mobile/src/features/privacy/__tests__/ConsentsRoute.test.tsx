@@ -123,4 +123,17 @@ describe('ConsentsRoute (M59 wired)', () => {
     expect(screen.getByRole('button', { name: LIVE_GIVEN })).toBeOnTheScreen();
     expect(screen.getByText("Your account can't do this right now.")).toBeOnTheScreen();
   });
+
+  // Last in the file: two presses in one batch overlap React's act() scopes, which would spoil the next test.
+  it('two presses of the confirm button send one withdrawal', async () => {
+    await renderWithI18n(<ConsentsRoute />);
+    await fireEvent.press(await screen.findByRole('button', { name: LIVE_GIVEN }));
+    const confirm = screen.getByRole('button', { name: 'Stop sharing' });
+    // Both presses land before React renders the busy state in between.
+    await Promise.all([fireEvent.press(confirm), fireEvent.press(confirm)]);
+    await screen.findByRole('button', {
+      name: 'Live location sharing, Needed to offer rides · withdrawn Mon 12 Oct',
+    });
+    expect(mockRpc.mock.calls.filter(([name]) => name === 'record_consent')).toHaveLength(1);
+  });
 });

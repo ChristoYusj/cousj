@@ -107,4 +107,12 @@ describe('the privacy routes (05 §3.2, M58)', () => {
     expect(await screen.findByRole('header', { name: 'Privacy centre' })).toBeOnTheScreen();
     expect(rendered.getPathname()).toBe('/privacy');
   });
+
+  it('a suspended member may open the Consents page', async () => {
+    mockStatus = 'suspended';
+    const rendered = renderRouter(ROUTES, { initialUrl: '/privacy/consents' });
+    await Promise.resolve(rendered);
+    expect(await screen.findByRole('header', { name: 'Consents' })).toBeOnTheScreen();
+    expect(rendered.getPathname()).toBe('/privacy/consents');
+  });
 });

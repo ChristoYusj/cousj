@@ -5,7 +5,7 @@
 // snackbar (05 §4.4's mapped line). A suspended or banned member reaches the page too (05 §3.1).
 import type { Consent } from '@cousj/api-client';
 import { useRouter } from 'expo-router';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Linking, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -27,6 +27,8 @@ export function ConsentsRoute() {
   const onBack = usePrivacyBack();
   const { query, reload } = useMyConsents();
   const [busy, setBusy] = useState<Consent['purpose'] | null>(null);
+  // The guard is a ref, set before the call: two presses before the next render send one withdrawal.
+  const running = useRef(false);
   const [refusal, setRefusal] = useState<string | null>(null);
 
   let state: ConsentsState;
@@ -43,10 +45,13 @@ export function ConsentsRoute() {
   };
 
   const onWithdraw = (consent: Consent) => {
-    if (busy !== null || consent.version === null) return;
-    if (consent.purpose === 'charter' || consent.purpose === 'privacy_notice') return;
+    if (running.current || consent.version === null) return;
+    // Only these two are withdrawn here; the charter and the notice are read, notifications are the phone's.
+    if (consent.purpose !== 'location_pin' && consent.purpose !== 'live_location') return;
+    running.current = true;
     setBusy(consent.purpose);
     void withdraw(consent.purpose, consent.version).then((result) => {
+      running.current = false;
       setBusy(null);
       if (result.error === null) reload();
       else {
