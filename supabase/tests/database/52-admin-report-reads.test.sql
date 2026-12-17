@@ -6,7 +6,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(43);
+select plan(55);
 set local search_path = "$user", public, extensions;
 
 create function pg_temp.uid(p_code text) returns uuid
@@ -182,12 +182,52 @@ select is(position('@' in pg_temp.run_as('MOD', $$select public.admin_get_report
 select is(pg_temp.run_as('MOD', $$select public.admin_get_report('a3900000-0000-4000-8000-000000000001') -> 'related'$$)
   -> 0 ->> 'id', 'a3900000-0000-4000-8000-000000000002', 'the other open report on the same target (R2) is related');
 select is(pg_temp.run_as('MOD', $$select public.admin_get_report('a3900000-0000-4000-8000-000000000003') -> 'target_history'$$),
-  jsonb_build_object('account_status', 'suspended', 'reports_received_12m', 1,
+  jsonb_build_object('account_status', 'suspended', 'reports_received_12m', 1, 'blocking_cancellations', 0,
     'sanctions', jsonb_build_array(jsonb_build_object('action', 'suspend', 'suspend_days', 7,
       'starts_at', (select starts_at from public.moderation_actions where id = 'a4000000-0000-4000-8000-000000000001'),
       'ends_at', (select ends_at from public.moderation_actions where id = 'a4000000-0000-4000-8000-000000000001'),
       'lifted', false))),
   'a suspended target: the account status, the reports received, the sanction (never its reason or its moderator)');
+
+-- 8. A party to a report never reads it (06 R-11, §5.3): not as the target, not as the reporter. The queue leaves such a
+-- report out and the detail says not_found (so it does not say the report exists), and writes no audit row.
+insert into public.reports (id, reporter_id, target_kind, target_user_id, category, source, evidence)
+values ('a3900000-0000-4000-8000-0000000000e1', pg_temp.uid('U-REQ'), 'member', pg_temp.uid('MOD'), 'discrimination', 'chat',
+          jsonb_build_object('schema', 1)),
+       ('a3900000-0000-4000-8000-0000000000e2', pg_temp.uid('MOD'), 'member', pg_temp.uid('U-DRV'), 'fake_identity', 'profile',
+          jsonb_build_object('schema', 1));
+select is(pg_temp.ids(pg_temp.queue('{"category": "discrimination"}')), '{}'::text[],
+  'a moderator who is the target does not see the report in the queue');
+select is(pg_temp.ids(pg_temp.queue('{"category": "fake_identity"}')), '{}'::text[],
+  'nor one they filed themselves');
+select is(pg_temp.ids(pg_temp.queue('{"category": "discrimination"}', null, 25, 'ADM')),
+  array['a3900000-0000-4000-8000-0000000000e1'], 'an admin who is no party sees it');
+select is(pg_temp.run_as('MOD', $$select public.admin_get_report('a3900000-0000-4000-8000-0000000000e1')$$) ->> 'message',
+  'not_found', 'the detail of a report about the moderator is not_found');
+select is(pg_temp.run_as('MOD', $$select public.admin_get_report('a3900000-0000-4000-8000-0000000000e2')$$) ->> 'message',
+  'not_found', 'and of a report the moderator filed');
+select is(pg_temp.views('a3900000-0000-4000-8000-0000000000e1') + pg_temp.views('a3900000-0000-4000-8000-0000000000e2'),
+  0::bigint, 'and no audit row is written for either');
+select is(pg_temp.run_as('ADM', $$select public.admin_get_report('a3900000-0000-4000-8000-0000000000e1') ->> 'id'$$),
+  '"a3900000-0000-4000-8000-0000000000e1"'::jsonb, 'an admin who is no party reads it');
+-- The helper: the reporter, the target, the trip's driver and a passenger of the trip are parties.
+select is(private.is_report_party(pg_temp.uid('U-DRV'), null, null, 'a2800000-0000-4000-8000-000000000001'), true,
+  'the trip''s driver is a party');
+select is(private.is_report_party(pg_temp.uid('U-ACC'), null, null, 'a2800000-0000-4000-8000-000000000001'), true,
+  'a passenger of the trip is a party');
+select is(private.is_report_party(pg_temp.uid('U-UNR'), pg_temp.uid('U-REQ'), pg_temp.uid('U-DRV'), 'a2800000-0000-4000-8000-000000000001'),
+  false, 'a member who is none of them is not');
+select is(private.is_report_party(null, pg_temp.uid('U-REQ'), pg_temp.uid('U-DRV'), null), false, 'a null caller is no party');
+
+-- 9. Target history: what a member's blocks cost others (06 §9.3, 03 DL-9), counted from the staff-only audit rows
+select private.audit(pg_temp.uid('U-DRV'), 'block.system_cancel', 'booking', 'a3300000-0000-4000-8000-000000000001',
+  jsonb_build_object('trip_id', 'a2800000-0000-4000-8000-000000000001', 'booking_id', 'a3300000-0000-4000-8000-000000000001'));
+select private.audit(pg_temp.uid('U-DRV'), 'block.system_cancel', 'booking', 'a3300000-0000-4000-8000-000000000002',
+  jsonb_build_object('trip_id', 'a2800000-0000-4000-8000-000000000002', 'booking_id', 'a3300000-0000-4000-8000-000000000002'));
+select is(pg_temp.run_as('MOD', $$select public.admin_get_report('a3900000-0000-4000-8000-000000000001') -> 'target_history' -> 'blocking_cancellations'$$),
+  '2'::jsonb, 'the system cancellations the target caused by blocking are counted');
+select is(pg_temp.run_as('MOD', $$select public.admin_get_report('a3900000-0000-4000-8000-000000000003') -> 'target_history' -> 'blocking_cancellations'$$),
+  '0'::jsonb, 'and a target who blocked nobody has none');
 
 select * from finish();
 rollback;
