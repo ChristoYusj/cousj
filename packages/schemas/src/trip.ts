@@ -142,7 +142,9 @@ const published = z
     first_departure_at: instant.nullable(),
   })
   .refine((p) => p.series_id !== null || (p.trip_ids.length === 1 && p.first_departure_at !== null))
-  .refine((p) => (p.trip_ids.length === 0) === (p.first_departure_at === null));
+  .refine((p) => (p.trip_ids.length === 0) === (p.first_departure_at === null))
+  // One trip per date: the same id twice is not an answer of the server.
+  .refine((p) => new Set(p.trip_ids).size === p.trip_ids.length);
 
 const consent = z.object({
   purpose: z.enum(CONSENT_PURPOSES),

@@ -39,6 +39,8 @@ describe('parsePublishedTrip', () => {
       // A departure with no trip, or a trip with no departure, is not an answer of the server.
       { series_id: CAMPUS, trip_ids: [], first_departure_at: answer.first_departure_at },
       { series_id: CAMPUS, trip_ids: [TRIP], first_departure_at: null },
+      // One trip per date: the same trip twice is not an answer.
+      { series_id: CAMPUS, trip_ids: [TRIP, TRIP], first_departure_at: answer.first_departure_at },
     ]) {
       expect(parsePublishedTrip(bad)).toBeNull();
     }
