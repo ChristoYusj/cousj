@@ -73,6 +73,20 @@ function vertexOf(t: PlanTrip, label: string): number {
   return found;
 }
 
+/** A named point of a trip's own line as a pickup: the vertex, and the seconds from the start to reach it. */
+export function pickupOn(t: PlanTrip, label: string) {
+  const at = vertexOf(t, label);
+  const vertex = t.line[at] ?? [0, 0];
+  const metres = alongLine(t.line)[at] ?? 0;
+  const total = alongLine(t.line).at(-1) ?? 1;
+  return {
+    at,
+    lon: vertex[0],
+    lat: vertex[1],
+    offsetS: Math.round((metres / total) * t.durationS),
+  };
+}
+
 /** A message's time: c (the seat's confirmation), e (its pickup time) or a (the trip's arrival), plus or minus minutes. */
 function messagesOf(
   lines: readonly Line[],
@@ -105,18 +119,7 @@ export function ridesPlan(plan: DemoPlan, now: Date): RidesPlan {
   };
   const firstName = (username: string): string =>
     plan.members.find((m) => m.username === username)?.first ?? username;
-  const pickupOf = (t: PlanTrip, label: string) => {
-    const at = vertexOf(t, label);
-    const vertex = t.line[at] ?? [0, 0];
-    const metres = alongLine(t.line)[at] ?? 0;
-    const total = alongLine(t.line).at(-1) ?? 1;
-    return {
-      at,
-      lon: vertex[0],
-      lat: vertex[1],
-      offsetS: Math.round((metres / total) * t.durationS),
-    };
-  };
+  const pickupOf = pickupOn;
   const placed = rides.bookings.map((b) => ({
     ...b,
     t: tripOf(b.trip),

@@ -172,10 +172,13 @@ export type {
 export {
   getTrip,
   listCampuses,
+  publishSeries,
   publishTrip,
   recordConsent,
   withdrawConsent,
   type ConsentClient,
+  type PublishRepeat,
+  type PublishSeriesInput,
   type PublishTripClient,
   type PublishTripInput,
   type TripClient,
@@ -183,7 +186,11 @@ export {
 // B31: the requester's trip page (through getTrip) and the request writes.
 // B33 part 2: the request reads for M13 and M29.
 export type {
+  MyBooking,
   MyRideRequest,
+  PassengerTrip,
+  PassengerTripPerson,
+  PassengerTripStop,
   RequesterTrip,
   RequesterTripEnd,
   RideRequestAccepted,
@@ -378,6 +385,29 @@ export {
   type OpenContestInput,
   type TripIncidentClient,
 } from './src/trip-incident.ts';
+// B39: the report and block calls (file a report, the caller's reports, block and unblock a member, what a block
+// would end, the blocked list).
+export type {
+  BlockEffect,
+  BlockedUser,
+  MyReport,
+  ReportCreated,
+  ReportTargetKind,
+  UserBlocked,
+  UserUnblocked,
+} from '@cousj/schemas';
+export { REPORT_TARGET_KINDS } from '@cousj/schemas';
+export {
+  blockUser,
+  createReport,
+  getBlockEffects,
+  listBlockedUsers,
+  listMyReports,
+  unblockUser,
+  type BlockUserInput,
+  type CreateReportInput,
+  type SafetyClient,
+} from './src/safety.ts';
 // B38: the trip day's two reads (the driver's stops left, M40's wrap-up).
 export type {
   NavigationStop,

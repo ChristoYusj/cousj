@@ -1,7 +1,7 @@
 // M26 wired (05 M26, §3.2 `(app)/trip/[tripId]/index.tsx`; B28 part 4, with B31): what the trip's route shows.
 // It reads get_trip (useTrip): the driver relation is the driver's sheet, whose requests row opens the Requests
-// tab; every other answer is the passenger's page (B31's PassengerTrip): the requester's page, or none for
-// not_found (a prospect reads the find session's row; a trip no read knows is "no longer available"). The
+// tab; every other answer is the passenger's page (B31's PassengerTrip): the requester's page, a booked
+// passenger's (B38), or none for not_found (a prospect reads the find session's row; a trip no read knows is "no longer available"). The
 // link's `show=driver` opens the driver's card there (M23). Another failure is an ErrorState with Try again.
 // The page reads the trip again each time it comes back into view (after M30's Save changes; B36 part 4c), not
 // on its first focus, which is the first read's; the trip shown stays until the answer.
@@ -55,7 +55,7 @@ export function TripRoute() {
   return (
     <PassengerTrip
       tripId={tripId}
-      page={query.status === 'ready' && query.trip.relation === 'requester' ? query.trip : null}
+      page={query.status === 'ready' && query.trip.relation !== 'driver' ? query.trip : null}
       onChanged={refetch}
       showDriver={show === 'driver'}
     />

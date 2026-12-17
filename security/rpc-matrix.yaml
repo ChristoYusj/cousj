@@ -184,6 +184,7 @@ rpcs:
       the_moderator_is_the_target: self_action_forbidden
       the_staff_member_filed_the_report_or_drives_or_rides_its_trip: involved_party
       a_moderator_assigns_someone_else_or_releases_another_moderators_report: forbidden
+      a_moderator_takes_a_report_about_a_staff_member: forbidden # the target holds any staff role row (06 R-11, review M1)
       assignee_is_not_an_active_staff_member: invalid_input
       take_of_a_report_that_is_not_open_or_release_of_one_that_is_not_in_review: invalid_state
     audit: report.assign
@@ -203,6 +204,7 @@ rpcs:
       the_moderator_is_the_target: self_action_forbidden
       the_staff_member_filed_the_report_or_drives_or_rides_its_trip: involved_party
       a_moderator_dismisses_an_escalated_report: forbidden
+      a_moderator_dismisses_a_report_about_a_staff_member: forbidden # the target holds any staff role row (06 R-11, review M1)
       report_not_in_review_or_escalated: invalid_state
     audit: report.dismiss
   admin_escalate_report: # 06 §9.3, §12: in_review to escalated; every admin who is no party gets staff.report_escalated
@@ -241,6 +243,44 @@ rpcs:
       the_admin_filed_the_report_or_drives_or_rides_its_trip: involved_party
       report_not_actioned_or_dismissed: invalid_state
     audit: report.reopen
+  # B40 part 3 (06 §9.3, §10; 03 §4.9): the sanctions, drafted by Claude from those rows. What each does is proven by
+  # supabase/tests/database/55-sanctions.test.sql.
+  admin_preview_sanction: # 06 §9.3 Preview: moderator or admin with MFA; nothing is written, so nothing is audited
+    call: "public.admin_preview_sanction(:U-UNR, 'suspend_7d')"
+    allow: [MOD, ADM]
+    deny:
+      anon: '42501'
+      U-SUS: forbidden
+      MOD_aal1: mfa_required
+      ADM_aal1: mfa_required
+      svc: '42501'
+    others: forbidden
+    rules:
+      unknown_step_or_ban: invalid_input
+      the_staff_member_is_the_target: self_action_forbidden
+      unknown_member: not_found
+      banned_or_deleting_member: invalid_state
+      a_moderator_previews_staff: forbidden
+  admin_apply_sanction: # 06 §9.3: warn (suspend and ban are the next parts); moderator, staff targets an admin's
+    call: "public.admin_apply_sanction(:U-UNR, 'warn', 'matrix check of the warning')"
+    allow: [MOD, ADM]
+    deny:
+      anon: '42501'
+      U-SUS: forbidden
+      MOD_aal1: mfa_required
+      ADM_aal1: mfa_required
+      svc: '42501'
+    others: forbidden
+    rules:
+      reason_outside_10_to_500: reason_required
+      unknown_step_ban_or_long_message: invalid_input
+      the_staff_member_is_the_target: self_action_forbidden
+      unknown_member_or_report: not_found
+      banned_or_deleting_member_or_report_not_in_review: invalid_state
+      a_moderator_sanctions_staff_or_closes_an_escalated_report: forbidden
+      the_staff_member_filed_the_report_or_drives_or_rides_its_trip: involved_party
+      same_key_other_arguments: idempotency_key_reused
+    audit: moderation.warn
   # B42 part 1 (06 §9.4, §10): the contests' two reads, drafted by Claude from 06 §10's rows (cells that follow
   # the design are Claude's, the hand-over of Tue 15 Dec 2026). What each answers is proven by the hand-written
   # supabase/tests/database/51-console-disputes.test.sql.
@@ -785,6 +825,20 @@ rpcs:
       a_needed_time_within_15_min: too_late
       a_live_seat_for_the_same_need: booking_conflict # same direction and Beirut date, ±30 min, any campus (DL-18)
       a_sixth_open_pin_or_the_daily_cap: rate_limited
+  search_passenger_requests: # B32 part 2, 03 §4.4, 08 V-3: the driver of a scheduled trip; proven by 53-pin-search
+    call: "public.search_passenger_requests('a2800000-0000-4000-8000-000000000001')"
+    allow: [U-DRV] # T1's driver: R1 and R2 as areas, never R3 (02 §12.2)
+    deny:
+      anon: '42501'
+      U-NEW: account_inactive
+      U-SUS: account_inactive
+      U-BAN: account_inactive
+      svc: '42501'
+    others: not_found # a trip the caller does not drive is never revealed
+    rules:
+      a_trip_not_scheduled: invalid_state
+      past_the_invite_cut_off: an empty list
+      the_limits_of_08_14_2: rate_limited
   # B31 part 1c (02 §7.1; 05 M29, M13's requests boxes): the request reads, proven by
   # supabase/tests/database/25-request-reads.test.sql. An inactive member gets account_inactive (suggested; waits for
   # the student, doc item 20 (d)); the history shows the other member's name for 7 days (doc item 20 (c), waiting).
@@ -1424,6 +1478,12 @@ rpcs:
     deny:
       anon: '42501'
     others: '42501'
+  svc.ops_health: # 01 §14.5 (B16a part 4): the watchdog's snapshot, for ops-health only; counts and times
+    call: "svc.ops_health('2026-12-15 18:00:00+00')"
+    allow: [svc]
+    deny:
+      anon: '42501'
+    others: '42501'
   # B15 slice (03 §1.1, §3.7, §4.3; 02 §6.4.2): drafted by Claude from 03 §4.3's service-RPC table ("trip-quote |
   # Validates the shape and inserts the immutable quote"). The rules rows are proven by the hand-written
   # supabase/tests/database/18-route-quotes.test.sql. The call is a valid publish quote of U-DRV, to CST.
@@ -1621,6 +1681,7 @@ private:
     - private.person(uuid, uuid)
     - private.request_trip(uuid)
     - private.passenger_request_json(passenger_requests) # B32 part 1b, A: the owner's view of its pin
+    - private.point_area(geography) # B32 part 2: 08 V-9's area of one point
     # B31 part 1d (03 §3.4 RQ-5, §6 trip-tick; drafted by Claude from 03 §1.1 "Internal: other functions and pg_cron
     # (owner)"): the request expiry and the minute tick that runs it.
     - private.job_expire_requests(timestamp with time zone)
@@ -1712,6 +1773,9 @@ private:
     - private.complete_booking(uuid, arrival_source, timestamp with time zone)
     - private.mark_verified_all(uuid[], timestamp with time zone) # 03 §1.8 level 10: last, ascending id
     - private.arrive_trip(uuid, arrival_source, timestamp with time zone)
+    # B38c part 1, 03 §3.10 (drafted by Claude from 02 §5.1's internal-helper family): the trip's late evaluation, called
+    # by arrive_trip; owner only.
+    - private.evaluate_late(uuid, timestamp with time zone)
     - private.job_auto_close(timestamp with time zone)
     - private.job_complete_trips(timestamp with time zone)
     # B38a part 2, 03 §3.16, §6 trip-tick (drafted by Claude from 02 §5.1's internal-helper family): ends a live
@@ -1747,6 +1811,14 @@ private:
     - private.is_report_party(uuid, uuid, uuid, uuid) # B40 part 1b, 06 R-11: the reporter, the target, the driver or a passenger of the trip
     - private.refuse_report_party(uuid, uuid, uuid, uuid) # B40 part 2, 06 §5.3: self_action_forbidden for the target, involved_party for any other party
     - private.report_action_dto(uuid) # B40 part 2, 06 §9.3: the state and the assignee a triage action returns
+    - private.sanction_days(text) # B40 part 3, 06 §9.3: the step a p_action names; a ban is not available yet
+    - private.sanction_suggestion(uuid, timestamp with time zone) # the ladder's next step from the last 12 months
+    - private.sanction_target(uuid, uuid, boolean) # the target's checks: not the actor, active or suspended, staff only for an admin
+    - private.sanction_trips(uuid, timestamp with time zone) # the trips a suspension ending then cancels
+    - private.sanction_seats(uuid, timestamp with time zone) # the seats it cancels
+    - private.sanction_impact(uuid, timestamp with time zone) # the preview's counts
+    - private.suspend_effects(uuid, timestamp with time zone, timestamp with time zone) # a suspension's effects on rides, series, live sharing and the account (FC1b; refuses until then)
+    - private.sanction_notify(text, uuid, jsonb, text) # a notice sent as the system's own (no acting member)
     - private.is_dispute_party(uuid, uuid, uuid, uuid) # audit L2, 06 R-11: the contester, the other side, the driver or a passenger of the trip
     - private.report_context(uuid, uuid)
     - private.report_conversation_member(uuid, uuid)
@@ -1783,6 +1855,9 @@ private:
     # B38a part 1, 02 §5.3 (drafted by Claude from 02 §5.1's RLS-helper family): an active session the caller may
     # watch (a confirmed or boarded seat on its trip); live_sessions_select.
     - private.rls_can_watch_live(uuid)
+    # B38a follow-up (L1, student decision 17 Dec 2026): live_sessions_select reads through this one: the session's driver,
+    # or a watcher with no block between the viewer and the driver, in either direction.
+    - private.rls_can_read_live(uuid)
     # B38a part 2, 02 §5.3, §7.2 (the trip: and conversation: branches' form): the session's driver while it is active,
     # and the live: topic's two wrappers, the join (realtime_select) and the send (realtime_insert), which run as the
     # member (topic_uuid itself is the owner's).

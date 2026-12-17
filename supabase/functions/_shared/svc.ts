@@ -58,8 +58,10 @@ export interface SvcOptions {
   fetch?: typeof fetch;
 }
 
-/** The PostgREST client of the svc schema. A legacy service-role JWT also goes as the bearer token. */
-export function svcClient(options: SvcOptions): Svc {
+/** One svc RPC through PostgREST (svcClient's, and ops-health's svc.ops_health). */
+export function svcRpc(
+  options: SvcOptions,
+): <T>(name: string, args: Record<string, unknown>) => Promise<T> {
   const fetcher = options.fetch ?? fetch;
   const base = `${options.url.replace(/\/+$/, '')}/rest/v1/rpc`;
   const headers: Record<string, string> = {
@@ -82,10 +84,18 @@ export function svcClient(options: SvcOptions): Svc {
     }
     return (await response.json()) as T;
   }
+  return rpc;
+}
+
+/** The PostgREST client of the svc schema. A legacy service-role JWT also goes as the bearer token. */
+export function svcClient(options: SvcOptions): Svc {
+  const rpc = svcRpc(options);
   return {
     claim: (batch) => rpc<ClaimedRow[]>('outbox_claim', { p_batch: batch }),
     mark: (results) =>
-      rpc<{ marked: number; skipped: number }>('outbox_mark', { p_results: results }),
+      rpc<{ marked: number; skipped: number }>('outbox_mark', {
+        p_results: results,
+      }),
     prune: (token) => rpc<boolean>('prune_push_token', { p_token: token }),
     receiptsDue: () => rpc<DueReceipt[]>('push_receipts_due', {}),
   };

@@ -1,0 +1,53 @@
+{
+  "$comment": "The weekly series of the demo seed (design 02 §14.4 \"Series occurrences\", demo script §8.1 (1); B23 IE2). Fictitious only: the people are personas by username, `like` is demo.json's trip whose start, campus and line the series repeats (`reverse` repeats it the other way: the same home pin, the other direction). weekdays are ISO (1 = Monday); time is the Beirut departure; promiseMin is the promise to a campus (none from one). Karim's S1 runs Tuesday to Friday, so his Monday commute is the one DS-02 publishes live. The series only start here: the job private.job_materialise_series makes their trips, as it does every hour.",
+  "series": [
+    {
+      "key": "S1",
+      "driver": "karim.haddad",
+      "like": "T1",
+      "weekdays": [2, 3, 4, 5],
+      "time": "07:25",
+      "promiseMin": 40
+    },
+    {
+      "key": "R1",
+      "driver": "karim.haddad",
+      "like": "T1",
+      "reverse": true,
+      "weekdays": [1, 2, 3, 4, 5],
+      "time": "17:30"
+    },
+    {
+      "key": "CSM",
+      "driver": "nadine.moussa",
+      "like": "P07",
+      "weekdays": [1, 3],
+      "time": "07:30",
+      "promiseMin": 30
+    },
+    {
+      "key": "CFDSS",
+      "driver": "rita.hamdan",
+      "like": "U05",
+      "weekdays": [2, 4],
+      "time": "07:15",
+      "promiseMin": 35
+    },
+    {
+      "key": "CIS",
+      "driver": "ali.awad",
+      "like": "U07",
+      "reverse": true,
+      "weekdays": [1, 2, 3, 4],
+      "time": "16:00"
+    },
+    {
+      "key": "CLS",
+      "driver": "rita.kassab",
+      "like": "U09",
+      "reverse": true,
+      "weekdays": [2, 4],
+      "time": "16:30"
+    }
+  ]
+}

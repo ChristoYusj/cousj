@@ -87,7 +87,9 @@ interface Call {
 function setup(
   read: Record<string, unknown>,
   resolve: (call: Call, n: number) => Answer | Promise<Answer> = () => refused('forbidden'),
+  failRereads = false,
 ) {
+  let reads = 0;
   const calls: Call[] = [];
   let current = read;
   let resolves = 0;
@@ -95,7 +97,10 @@ function setup(
     rpc: (name: string, args: Record<string, unknown>) => ({
       abortSignal: () => {
         calls.push({ name, args });
-        if (name === 'admin_get_dispute') return Promise.resolve(ok(current));
+        if (name === 'admin_get_dispute')
+          return Promise.resolve(
+            failRereads && reads++ > 0 ? refused('internal_error', 500) : ok(current),
+          );
         const answer = resolve({ name, args }, resolves++);
         void Promise.resolve(answer).then((a) => {
           if (a.error === null)
@@ -282,6 +287,58 @@ describe('the Decide panel', () => {
     expect(resolveCalls()[1]?.args['p_client_request_id']).toBe(
       resolveCalls()[0]?.args['p_client_request_id'],
     );
+  });
+
+  it('reads the contest again after a refusal that says it changed, so a retry sends current marks', async () => {
+    const { calls } = setup(detail(), () => refused('invalid_state', 409));
+    await panel();
+    const reads = () => calls.filter((c) => c.name === 'admin_get_dispute').length;
+    expect(reads()).toBe(1);
+    fireEvent.click(radio(label('uphold')));
+    fireEvent.click(decideButton('uphold'));
+    fireEvent.change(reasonBox(), { target: { value: REASON } });
+    fireEvent.click(confirm());
+    await within(dialog()).findByRole('alert');
+    await waitFor(() => expect(reads()).toBe(2));
+    expect(reasonBox()).toHaveProperty('value', REASON);
+  });
+
+  it('keeps the dialog and its text when the re-read after a refusal fails', async () => {
+    const { calls } = setup(detail(), () => refused('invalid_state', 409), true);
+    await panel();
+    fireEvent.click(radio(label('uphold')));
+    fireEvent.click(decideButton('uphold'));
+    fireEvent.change(reasonBox(), { target: { value: REASON } });
+    fireEvent.click(confirm());
+    await within(dialog()).findByRole('alert');
+    await waitFor(() =>
+      expect(calls.filter((c) => c.name === 'admin_get_dispute')).toHaveLength(2),
+    );
+    await new Promise((r) => setTimeout(r, 50));
+    expect(reasonBox()).toHaveProperty('value', REASON);
+  });
+
+  it('does not read the contest again after a refusal that is not about its state', async () => {
+    const { calls } = setup(detail(), () => refused('forbidden'));
+    await panel();
+    fireEvent.click(radio(label('uphold')));
+    fireEvent.click(decideButton('uphold'));
+    fireEvent.change(reasonBox(), { target: { value: REASON } });
+    fireEvent.click(confirm());
+    await within(dialog()).findByRole('alert');
+    expect(calls.filter((c) => c.name === 'admin_get_dispute')).toHaveLength(1);
+  });
+
+  it('shows the start of the request id as the reference of an unknown error', async () => {
+    const { resolveCalls } = setup(detail(), () => refused('some_new_code', 500));
+    await panel();
+    fireEvent.click(radio(label('uphold')));
+    fireEvent.click(decideButton('uphold'));
+    fireEvent.change(reasonBox(), { target: { value: REASON } });
+    fireEvent.click(confirm());
+    const alert = await within(dialog()).findByRole('alert');
+    const id = String(resolveCalls()[0]?.args['p_client_request_id']);
+    expect(alert.textContent).toContain(id.slice(0, 8));
   });
 
   it('keeps the panel and its choice when the dialog is cancelled, and makes a new request id on reopening', async () => {

@@ -25,7 +25,7 @@ const TOO_EARLY = tk('tripday.tooEarly');
 export type DayNotice =
   { kind: 'error'; key: string; params: Record<string, string | number> } | { kind: 'early' };
 
-function noticeOf(error: AppError): DayNotice {
+export function noticeOf(error: AppError): DayNotice {
   if (error.code === 'confirm_early_required') return { kind: 'early' };
   if (error.code === 'too_early') {
     const opens = error.params?.['opens_at'];
