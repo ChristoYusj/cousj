@@ -1,0 +1,88 @@
+// The privacy routes (05 §3.2 `(account)/privacy/…`; B43, the small privacy page): the real route files resolve
+// `/privacy` to M58 (its list page, `/privacy/what-we-keep`, comes with its own part). An active member reaches them, and so does a
+// suspended one, whom the gate keeps on M09 and the privacy pages (05 §3.1). lib/supabase is a fake.
+import { renderRouter, screen } from 'expo-router/testing-library';
+import PrivacyCentre from '../app/(account)/privacy/index';
+import NotFound from '../app/+not-found';
+import RootLayout from '../app/_layout';
+import {
+  accountRow,
+  config,
+  fakeBootClient,
+  ok,
+  present,
+} from '../features/boot/__tests__/boot-fakes';
+
+jest.mock('@react-native-async-storage/async-storage', () =>
+  jest.requireActual<object>('@react-native-async-storage/async-storage/jest/async-storage-mock'),
+);
+jest.mock('../lib/buildInfo', () => ({
+  getBuildInfo: () => ({ version: '1.0.0', build: '7', commit: 'abc1234', environment: 'test' }),
+}));
+
+type Answer = { data: unknown; error: unknown; status: number };
+let mockStatus = 'active';
+
+function mockAnswer(name: string): Answer {
+  switch (name) {
+    case 'get_public_config':
+      return ok(config({ 'support.contact_email': 'privacy@demo.usj.test' }));
+    case 'get_my_account_state':
+      return ok(
+        accountRow(
+          mockStatus === 'active'
+            ? {}
+            : { status: mockStatus, suspended_until: '2099-01-01T00:00:00+02:00' },
+        ),
+      );
+    default:
+      throw new Error(`unexpected ${name}`);
+  }
+}
+
+const mockGateAuth = fakeBootClient(present).client.auth;
+jest.mock('../lib/supabase', () => ({
+  getSupabase: () => ({
+    rpc: (name: string) => ({ abortSignal: () => Promise.resolve(mockAnswer(name)) }),
+    auth: { ...mockGateAuth, signOut: () => Promise.resolve({ error: null }) },
+  }),
+}));
+
+function Home() {
+  return null;
+}
+function Restricted() {
+  return null;
+}
+
+const ROUTES = {
+  _layout: RootLayout,
+  index: Home,
+  restricted: Restricted,
+  '(account)/privacy/index': PrivacyCentre,
+  '+not-found': NotFound,
+};
+
+beforeEach(() => {
+  mockStatus = 'active';
+});
+
+describe('the privacy routes (05 §3.2, M58)', () => {
+  it('/privacy is M58, with the contact row once the config is read', async () => {
+    const rendered = renderRouter(ROUTES, { initialUrl: '/privacy' });
+    await Promise.resolve(rendered);
+    expect(await screen.findByRole('header', { name: 'Privacy centre' })).toBeOnTheScreen();
+    expect(
+      await screen.findByRole('button', { name: 'Contact the data-protection contact' }),
+    ).toBeOnTheScreen();
+    expect(rendered.getPathname()).toBe('/privacy');
+  });
+
+  it('a suspended member may stay on the privacy pages', async () => {
+    mockStatus = 'suspended';
+    const rendered = renderRouter(ROUTES, { initialUrl: '/privacy' });
+    await Promise.resolve(rendered);
+    expect(await screen.findByRole('header', { name: 'Privacy centre' })).toBeOnTheScreen();
+    expect(rendered.getPathname()).toBe('/privacy');
+  });
+});
