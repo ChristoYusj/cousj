@@ -346,7 +346,7 @@ describe('TripDayRoute: the sheet and the bar', () => {
 });
 
 describe('TripDayRoute: other states', () => {
-  it('sends a passenger to the trip page (their trip day is part 2)', async () => {
+  it('sends a requester (no seat yet) to the trip page', async () => {
     serve({
       get_trip: () =>
         ok({

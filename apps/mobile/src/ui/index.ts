@@ -55,6 +55,7 @@ export {
 } from './StatusStrip';
 export { StopList, type StopEntry, type StopListProps, type StopStatus } from './StopList';
 export { NO_COUNTS, type TabCounts, type TabIcon } from './tab-spec';
+export { SwitchRow, type SwitchRowProps } from './SwitchRow';
 export { TimeField, type TimeFieldProps } from './TimeField';
 export { ToggleChip, type ToggleChipProps } from './ToggleChip';
 export { breakAfterHyphens, STACK_AT, TripCard, type TripCardProps } from './TripCard';

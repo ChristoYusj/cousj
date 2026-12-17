@@ -87,6 +87,23 @@ describe('RouteMap', () => {
     ]);
   });
 
+  it('draws a route cut in pieces as one line per piece (JD1)', async () => {
+    const parts = [
+      [KASLIK, ZOUK],
+      [JDEIDEH, CST],
+    ];
+    await renderWithI18n(
+      <RouteMap
+        urls={URLS}
+        locationPorts={NEVER_ASKED}
+        route={null}
+        routeParts={parts}
+        campus={{ at: CST, code: 'CST' }}
+      />,
+    );
+    expect(data('cousj-route').features.map((f) => f.geometry.coordinates.length)).toEqual([2, 2]);
+  });
+
   it('registers the marker images the layers name, before the sources that draw them (part E)', async () => {
     await renderWithI18n(
       <RouteMap

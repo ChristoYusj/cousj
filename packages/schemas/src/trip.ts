@@ -35,11 +35,12 @@ export type ConsentAction = 'grant' | 'withdraw';
 
 /** publish_trip's answer: the trips it created and the first departure (03 §4.2). */
 export interface PublishedTrip {
-  /** null for a one-off trip; a series id comes with the weekly repeat (B29). */
+  /** null for a one-off trip; the series' id for a weekly repeat (B29). */
   seriesId: string | null;
+  /** One trip for a one-off publish; for a repeat the dates inside the horizon, which may be none. */
   tripIds: string[];
-  /** ISO 8601. */
-  firstDepartureAt: string;
+  /** ISO 8601; null when a repeat has no trip yet. */
+  firstDepartureAt: string | null;
 }
 
 /** record_consent's answer: recorded is false when the same grant was already the latest (03 §4.1). */
@@ -136,11 +137,19 @@ export interface DriverTrip {
 const instant = z.iso.datetime({ offset: true });
 const count = z.number().int().min(0);
 
-const published = z.object({
-  series_id: z.uuid().nullable(),
-  trip_ids: z.array(z.uuid()).min(1),
-  first_departure_at: instant,
-});
+// A one-off publish makes its one trip and names its departure. A weekly publish (B29, 03 §4.2) names its series
+// and the trips of the dates inside the horizon, which are none when the series starts later or every date is
+// skipped; the first departure is then null. A departure goes with the trips it belongs to, never without them.
+const published = z
+  .object({
+    series_id: z.uuid().nullable(),
+    trip_ids: z.array(z.uuid()),
+    first_departure_at: instant.nullable(),
+  })
+  .refine((p) => p.series_id !== null || (p.trip_ids.length === 1 && p.first_departure_at !== null))
+  .refine((p) => (p.trip_ids.length === 0) === (p.first_departure_at === null))
+  // One trip per date: the same id twice is not an answer of the server.
+  .refine((p) => new Set(p.trip_ids).size === p.trip_ids.length);
 
 const consent = z.object({
   purpose: z.enum(CONSENT_PURPOSES),
