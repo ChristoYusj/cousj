@@ -13,6 +13,7 @@ import { I18nextProvider } from 'react-i18next';
 import { createBrowserRouter, RouterProvider } from 'react-router';
 import { createConsoleClient } from './api/client';
 import { createQueryClient } from './api/query-client';
+import { AuthProvider } from './auth/AuthProvider';
 import { createConsoleAuthStorage } from './auth/consoleAuthStorage';
 import { PublicConfigGate } from './boot/PublicConfigGate';
 import { Toaster } from './components/Toaster';
@@ -23,7 +24,8 @@ import { createRoutes } from './router';
 
 const config = parseConfig(readEnv());
 applyStyleNonce(document);
-const client = createConsoleClient(config, createConsoleAuthStorage());
+const authStorage = createConsoleAuthStorage();
+const client = createConsoleClient(config, authStorage);
 const queryClient = createQueryClient();
 const root = document.getElementById('root');
 if (root === null) throw new Error('index.html has no #root element');
@@ -32,9 +34,13 @@ createRoot(root).render(
     <QueryClientProvider client={queryClient}>
       <I18nextProvider i18n={consoleI18n}>
         <Toaster>
-          <PublicConfigGate load={(signal) => getPublicConfig(client, signal)}>
-            <RouterProvider router={createBrowserRouter(createRoutes(config.appEnv))} />
-          </PublicConfigGate>
+          {/* Above the gate: a sign-out clears the query cache, which makes the gate read the public config
+              again, and the provider (and the person's place in the sign-in) must not be rebuilt by that. */}
+          <AuthProvider client={client} storage={authStorage}>
+            <PublicConfigGate load={(signal) => getPublicConfig(client, signal)}>
+              <RouterProvider router={createBrowserRouter(createRoutes(config.appEnv))} />
+            </PublicConfigGate>
+          </AuthProvider>
         </Toaster>
       </I18nextProvider>
     </QueryClientProvider>
