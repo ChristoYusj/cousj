@@ -32,6 +32,12 @@ describe('initialFindForm', () => {
     expect(initialFindForm(LATE_MORNING).direction).toBe('to_campus');
   });
 
+  // 05 M22: "default by Beirut time ... remembered for the session", and the route's `direction` link parameter.
+  it('takes the direction it is given over the hour of the day', () => {
+    expect(initialFindForm(NOON, null, null, 'to_campus').direction).toBe('to_campus');
+    expect(initialFindForm(NOW, null, null, 'from_campus').direction).toBe('from_campus');
+  });
+
   it('has no campus and no point when none is given (the campus step first)', () => {
     expect(initialFindForm(NOW)).toMatchObject({ campusId: null, place: null });
   });
@@ -77,6 +83,22 @@ describe('findFormReducer', () => {
       day: '2026-10-14',
       time: '08:10',
     });
+  });
+});
+
+describe('the pre-filled pickup (05 M22 Accept: the last used point prefills)', () => {
+  it('sets the point when there is none yet, keeping everything else', () => {
+    const form = initialFindForm(NOW, 'id-CXA');
+    expect(findFormReducer(form, { type: 'prefill', place: PLACE })).toEqual({
+      ...form,
+      place: PLACE,
+    });
+  });
+
+  it('never replaces a point the member already chose', () => {
+    const form = filled();
+    const other = { label: 'Kaslik exit', lat: 33.98, lng: 35.62 };
+    expect(findFormReducer(form, { type: 'prefill', place: other })).toBe(form);
   });
 });
 
