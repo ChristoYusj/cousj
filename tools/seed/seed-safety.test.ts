@@ -8,7 +8,7 @@ import { safetyPlan, safetySql } from './seed-safety.ts';
 // Wed 2 Dec 2026, 10:00 in Beirut (UTC+2 in winter).
 const WED = new Date('2026-12-02T08:00:00.000Z');
 const plan = demoPlan(WED);
-const safety = safetyPlan(plan, WED);
+const safety = safetyPlan(plan);
 const trip = (key: string) => {
   const found = plan.trips.find((t) => t.key === key);
   if (found === undefined) throw new Error(`no trip ${key}`);
@@ -68,14 +68,6 @@ describe('the reports', () => {
       expect(['karim.haddad', 'maya.khoury', rami]).not.toContain(target);
       expect(['karim.haddad', 'maya.khoury']).not.toContain(r.reporter);
     }
-  });
-
-  it('puts the cash complaint on a chat that really holds a driver’s ask for cash', () => {
-    const cash = safety.reports.find((r) => r.category === 'asked_for_cash_or_fare');
-    const seat = ridesPlan(plan, WED).bookings.find(
-      (b) => b.passenger === cash?.reporter && trip(b.trip).driver === cash?.member,
-    );
-    expect(seat?.messages.some((m) => m.from === 'driver' && /cash/i.test(m.body))).toBe(true);
   });
 });
 

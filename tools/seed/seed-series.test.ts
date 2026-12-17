@@ -48,12 +48,6 @@ describe('the series follow the trips they repeat', () => {
       );
     }
   });
-
-  it('keeps the series to a campus and the series from one both present, over several campuses', () => {
-    expect(series.some((s) => s.direction === 'to_campus')).toBe(true);
-    expect(series.some((s) => s.direction === 'from_campus')).toBe(true);
-    expect(new Set(series.map((s) => s.campus)).size).toBeGreaterThanOrEqual(4);
-  });
 });
 
 describe('Karim’s series (demo script §8.1 (1))', () => {

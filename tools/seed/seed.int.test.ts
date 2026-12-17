@@ -50,8 +50,10 @@ describe('the demo seed on the local database', () => {
         'profiles', (select count(*) from public.profiles where is_demo),
         'links', (select count(*) from private.identity_links),
         'roles', (select count(*) from public.user_roles),
-        'trips', (select count(*) from public.trips),
-        'stops', (select count(*) from public.trip_stops),
+        -- the 22 one-off trips; the series' own occurrences (IE2) depend on the day of the reset and are counted below
+        'trips', (select count(*) from public.trips where series_id is null),
+        'stops', (select count(*) from public.trip_stops as s join public.trips as t on t.id = s.trip_id
+                  where t.series_id is null),
         'blocks', (select count(*) from public.blocks))`),
     ).toEqual({
       users: 40,
@@ -105,9 +107,9 @@ describe('the demo seed on the local database', () => {
     const karim = seeded(
       `set local role authenticated;
 select set_config('request.jwt.claims', '{"sub": "${KARIM}", "role": "authenticated"}', true);
-select json_build_object('n', (select count(*) from public.trips))`,
+select json_build_object('n', (select count(*) from public.trips where series_id is null))`,
     );
-    expect(karim).toMatchObject({ n: expect.any(Number) });
+    expect(karim).toEqual({ n: 6 });
     const jad = seeded(
       `set local role authenticated;
 select set_config('request.jwt.claims', '{"sub": "${JAD}", "role": "authenticated"}', true);
@@ -130,8 +132,8 @@ select json_build_object('n', (select count(*) from public.trips), 'only', (sele
         'pending', (select count(*) from public.ride_requests where status = 'pending'),
         'accepted', (select count(*) from public.ride_requests where status = 'accepted' and booking_id is not null),
         'chats', (select count(*) from public.conversations),
-        'quiet', (select count(*) from public.conversations as c
-                  where (select count(*) from public.messages where conversation_id = c.id) < 3),
+        'quiet', (select count(*) from public.conversations as c join public.bookings as b on b.id = c.booking_id
+                  where b.status not in ('no_show', 'disputed') and (select count(*) from public.messages where conversation_id = c.id) < 3),
         'future', (select count(*) from public.messages where created_at > now()),
         'seats_ok', (select bool_and(t.seats_booked = (select count(*) from public.bookings as b
                        where b.trip_id = t.id and b.status in ('confirmed', 'boarded'))) from public.trips as t),
@@ -142,8 +144,8 @@ select json_build_object('n', (select count(*) from public.trips), 'only', (sele
       confirmed: 7,
       completed: 6,
       pending: 6,
-      accepted: 13,
-      chats: 13,
+      accepted: 15, // the 13 seats and the 2 absent passengers of IE2
+      chats: 15,
       quiet: 0,
       future: 0,
       seats_ok: true,
@@ -161,7 +163,7 @@ select json_build_object('n', (select count(*) from public.trips), 'only', (sele
         'find01_done', (select count(*) from public.trips
                         where driver_id = '${FIND01_DRIVER}' and status = 'completed'),
         'mondays', (select count(*) from public.trips
-                    where driver_id = '${KARIM}' and status = 'scheduled' and extract(isodow from departure_at at time zone 'Asia/Beirut') = 1))`),
+                    where driver_id = '${KARIM}' and status = 'scheduled' and direction = 'to_campus' and extract(isodow from departure_at at time zone 'Asia/Beirut') = 1))`),
     ).toEqual({ profile: 'demo', lead: '2', expiry: '1', find01_done: 0, mondays: 0 });
   });
 
@@ -218,39 +220,42 @@ select json_build_object('n', (select count(*) from public.trips), 'only', (sele
     ).toEqual({ driver: RAMI, status: 'completed', cash: 1 });
   });
 
-  it('IE2 series: Karim’s S1 and his return are made by the job, none on a Monday, and a clash is a conflict_skip', () => {
+  it('IE2 series: Karim’s S1 and his return are made by the job, none on a Monday morning, none clashing', () => {
+    // Which weekdays fall in the 7-day horizon, and which a clash with T1, T2 or today's trip skips, depends on the
+    // day of the reset: the test holds for any of them.
     expect(
       seeded(`select json_build_object(
         'series', (select count(*) from public.trip_series where status = 'active'),
-        'made', (select count(*) from public.trips where series_id is not null),
-        's1_days', (select json_agg(distinct extract(isodow from t.departure_at at time zone 'Asia/Beirut'))
-                    from public.trips as t join public.trip_series as s on s.id = t.series_id
-                    where s.driver_id = '${KARIM}' and s.direction = 'to_campus'),
-        's1_time', (select json_agg(distinct (t.departure_at at time zone 'Asia/Beirut')::time::text)
-                    from public.trips as t join public.trip_series as s on s.id = t.series_id
-                    where s.driver_id = '${KARIM}' and s.direction = 'to_campus'),
-        'skips', (select count(*) from public.trip_series_exceptions where kind = 'conflict_skip'),
+        'made', (select count(*) from public.trips where series_id is not null) > 10,
+        's1_off_days', (select count(*) from public.trips as t join public.trip_series as s on s.id = t.series_id
+                        where (s.driver_id = '${KARIM}' and s.direction = 'to_campus'
+                              and extract(isodow from t.departure_at at time zone 'Asia/Beirut') not in (2, 3, 4, 5))),
+        's1_off_time', (select count(*) from public.trips as t join public.trip_series as s on s.id = t.series_id
+                        where s.driver_id = '${KARIM}' and s.direction = 'to_campus'
+                          and (t.departure_at at time zone 'Asia/Beirut')::time <> '07:25'),
+        'return_time', (select json_agg(distinct (t.departure_at at time zone 'Asia/Beirut')::time::text)
+                        from public.trips as t join public.trip_series as s on s.id = t.series_id
+                        where s.driver_id = '${KARIM}' and s.direction = 'from_campus'),
         'mondays', (select count(*) from public.trips
                     where driver_id = '${KARIM}' and status = 'scheduled' and direction = 'to_campus'
                       and extract(isodow from departure_at at time zone 'Asia/Beirut') = 1),
         'routed', (select bool_and(route_status = 'ready' and route_line is not null) from public.trips
                    where series_id is not null),
-        'job_ran', (select count(*) from private.job_runs where job = 'materialise-series'))`),
-    ).toMatchObject({
-      series: 6,
-      s1_days: [2, 3, 4, 5],
-      s1_time: ['07:25:00'],
-      mondays: 0,
-      routed: true,
-      job_ran: 1,
-    });
-    // the trips it made are in the 7-day horizon and none overlaps another of its driver
-    expect(
-      seeded(`select json_build_object('made', (select count(*) from public.trips where series_id is not null) > 10,
+        'job_ran', (select count(*) from private.job_runs where job = 'materialise-series'),
         'clash', (select count(*) from public.trips as a join public.trips as b
                   on a.driver_id = b.driver_id and a.id < b.id and a.status <> 'cancelled' and b.status <> 'cancelled'
                   and tstzrange(a.departure_at, a.window_end_at) && tstzrange(b.departure_at, b.window_end_at)))`),
-    ).toEqual({ made: true, clash: 0 });
+    ).toEqual({
+      series: 6,
+      made: true,
+      s1_off_days: 0,
+      s1_off_time: 0,
+      return_time: ['17:30:00'],
+      mondays: 0,
+      routed: true,
+      job_ran: 1,
+      clash: 0,
+    });
   });
 
   it('IE2 consents: every seeded driver holds the current live-location notice, so the series and Start trip can run', () => {
@@ -277,16 +282,16 @@ select json_build_object('n', (select count(*) from public.trips), 'only', (sele
                       from public.reports where status = 'dismissed'),
         'about_us', (select count(*) from public.reports where target_user_id in ('${KARIM}', '${MAYA}') or reporter_id = '${MAYA}'),
         'about_rami', (select count(*) from public.reports where target_user_id = '${RAMI}'),
-        'audited', (select count(*) from public.audit_log where action in ('report.create', 'report.assign', 'report.dismiss')))`),
+        'audited', (select count(*) from private.audit_log where action in ('report.create', 'report.assign', 'report.dismiss')))`),
     ).toEqual({
       by_state: { open: 1, in_review: 1, dismissed: 1 },
       cash: true,
-      held: 2,
+      held: 3,
       review_to_lina: 1,
       closed_ok: true,
       about_us: 0,
       about_rami: 0,
-      audited: 5,
+      audited: 6,
     });
   });
 
