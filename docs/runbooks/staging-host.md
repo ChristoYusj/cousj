@@ -77,7 +77,7 @@ fail2ban chrony unattended-upgrades`, then Docker Engine and the Compose plugin 
     `demo-reset.sh`, and nothing else) into a new folder `/opt/cousj/bin-releases/<sha>` and makes `/opt/cousj/bin` a
     link to it with one rename; the folder you copied in step 8 is kept as `bin-releases/initial`, and the five
     newest folders stay for a rollback. It also installs the systemd units of `infra/systemd` (a `.service` and
-    its `.timer`, for `cousj-dns-update`, `cousj-backup` and `cousj-restore-drill`) into `/etc/systemd/system`,
+    its `.timer`: `cousj-dns-update` every 5 minutes, `cousj-backup` at 00:30 UTC = 02:30 in Beirut, `cousj-restore-drill` monthly) into `/etc/systemd/system`,
     reloads systemd and enables the timers; a unit is installed only once its script exists in the release. A
     file outside those lists, a link, a script with a syntax error or a service without its timer refuses the
     deploy before anything changes; a failure after the swap puts the previous scripts and units back, with the
@@ -94,7 +94,8 @@ fail2ban chrony unattended-upgrades`, then Docker Engine and the Compose plugin 
 - After the first deploy (B16c): `sudo infra/scripts/host-audit.sh` prints `host-audit: OK`, and the deploy
   run's `smoke.sh` lines all read PASS.
 - After the first deploy of a commit with `infra/scripts/lib/host-install.sh`: `ls -l /opt/cousj/bin` shows a link
-  into `bin-releases/`.
+  into `bin-releases/`, and `systemctl list-timers 'cousj-*'` lists the DNS timer (the backup and drill timers once
+  their scripts exist).
 
 ## Rollback
 
