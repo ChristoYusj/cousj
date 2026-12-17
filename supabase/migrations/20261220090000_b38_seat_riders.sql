@@ -3,11 +3,11 @@
 -- next, so each entry of the driver's `seats` gains `rider`: the booked passenger as private.person shows a member
 -- to the driver, id, first and last name and the boolean `verified`, and null where person is null (a block between
 -- the two, DM-7, or a suspended, banned or deleting rider). Never an e-mail, a phone, a faculty or a role. Expand only:
--- get_trip is re-created on 20261218190000's body with that one key more on the driver's seats; the passenger's and
--- the requester's answers are byte for byte what they were (the passenger still sees the other riders only through
--- co_riders). No table, column, grant or guard changes; nothing is logged and no coordinate is added.
+-- get_trip is re-created on 20261220031500's body (#483: the pending count is of kind 'request' only) with that one
+-- key more on the driver's seats; the passenger's and the requester's answers are byte for byte what they were (the
+-- passenger still sees the other riders only through co_riders). No table, column, grant or guard changes; nothing is logged and no coordinate is added.
 
--- 02 §7.1: get_trip as 20261218190000 wrote it, plus `rider` on the driver's seats (above).
+-- 02 §7.1: get_trip as 20261220031500 wrote it, plus `rider` on the driver's seats (above).
 create or replace function public.get_trip(p_trip_id uuid) returns jsonb
 language plpgsql stable security definer set search_path = ''
 as $$
@@ -75,9 +75,9 @@ begin
           'eta_at', s.planned_eta_at, 'promised_at', s.promised_at, 'status', s.status) order by s.seq)
         from public.trip_stops as s where s.trip_id = v.id and s.status <> 'removed'), '[]'),
       'co_riders', '[]'::jsonb,
-      -- 05 M26: the driver's count of pending requests (the To answer list holds them).
+      -- 05 M26: the driver's count of pending requests (the To answer list holds them; its own invites are not there).
       'pending_requests_count', (select count(*) from public.ride_requests as r
-        where r.trip_id = v.id and r.status = 'pending' and r.expires_at > now()),
+        where r.trip_id = v.id and r.kind = 'request' and r.status = 'pending' and r.expires_at > now()),
       -- 03 §4.7, 05 M36: the trip's clock marks and, per seat, what the driver's buttons need.
       'boarding_at', v.boarding_at,
       'started_at', v.started_at,
