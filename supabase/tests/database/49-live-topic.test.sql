@@ -153,14 +153,14 @@ savepoint blocked_now;
 set local session_replication_role = replica;
 insert into public.blocks (blocker_id, blocked_id) values (pg_temp.uid('U-ACC'), pg_temp.uid('U-DRV'));
 set local session_replication_role = origin;
-select is(pg_temp.reads('U-ACC', 'live:a3a00000-0000-4000-8000-000000000001'), '0', 'after U-ACC blocks U-DRV, U-ACC reads nothing');
+select is(pg_temp.reads('U-ACC', 'live:a3a00000-0000-4000-8000-000000000001'), '0', 'T-BLK-06: after U-ACC blocks U-DRV, U-ACC reads nothing');
 select is(pg_temp.reads('U-DRV', 'live:a3a00000-0000-4000-8000-000000000001'), '1', 'and the driver still joins to send');
 rollback to savepoint blocked_now;
 savepoint blocked_other_way;
 set local session_replication_role = replica;
 insert into public.blocks (blocker_id, blocked_id) values (pg_temp.uid('U-DRV'), pg_temp.uid('U-ACC'));
 set local session_replication_role = origin;
-select is(pg_temp.reads('U-ACC', 'live:a3a00000-0000-4000-8000-000000000001'), '0', 'after U-DRV blocks U-ACC, U-ACC reads nothing');
+select is(pg_temp.reads('U-ACC', 'live:a3a00000-0000-4000-8000-000000000001'), '0', 'T-BLK-06: after U-DRV blocks U-ACC, U-ACC reads nothing');
 rollback to savepoint blocked_other_way;
 
 -- 6b. An account that is not active joins and sends nothing new (the conversation: branch's rule); the session's end
