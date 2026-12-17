@@ -754,9 +754,6 @@ if [ "$1" = -nG ]; then echo "\${FAKE_GROUPS:-deploy}"; exit 0; fi
       systemctl: `echo "systemctl $*" >> "${log}"`,
       sshd: `echo "sshd $*" >> "${log}"; [ -z "\${FAKE_SSHD_FAIL:-}" ]`,
       visudo: `echo "visudo $*" >> "${log}"`,
-      iptables: `echo "iptables $*" >> "${log}"
-case "$1" in -C) [ -e "${marks}/iptables" ];; -I) touch "${marks}/iptables";; esac`,
-      'netfilter-persistent': `echo "netfilter-persistent $*" >> "${log}"`,
       ...stubs,
     };
     for (const [name, body] of Object.entries(defaults)) {
@@ -790,12 +787,7 @@ case "$1" in -C) [ -e "${marks}/iptables" ];; -I) touch "${marks}/iptables";; es
       calls: () => (existsSync(log) ? readFileSync(log, 'utf8').split('\n').filter(Boolean) : []),
     };
   }
-  const good = (b: Boot, provider = 'oracle'): string[] => [
-    '--provider',
-    provider,
-    '--deploy-key-file',
-    b.deployKey,
-  ];
+  const good = (b: Boot): string[] => ['--deploy-key-file', b.deployKey];
 
   it('refuses to run as anyone but root, before touching anything', () => {
     const b = boot();
@@ -806,14 +798,11 @@ case "$1" in -C) [ -e "${marks}/iptables" ];; -I) touch "${marks}/iptables";; es
     expect(existsSync(join(b.root, 'bin'))).toBe(false);
   });
 
-  it('refuses a missing or unknown provider, a missing key file and a bad deploy key, writing nothing', () => {
+  it('refuses an unknown option, a missing key file and a bad deploy key, writing nothing', () => {
     const b = boot();
-    expect(b.run(['--deploy-key-file', b.deployKey]).out).toContain('--provider');
-    expect(b.run(['--provider', 'aws', '--deploy-key-file', b.deployKey]).out).toContain(
-      'provider must be oracle, azure or gcp',
-    );
-    expect(b.run(['--provider', 'oracle']).out).toContain('--deploy-key-file');
-    expect(b.run(['--provider', 'oracle', '--deploy-key-file', '/nonexistent']).out).toContain(
+    expect(b.run([...good(b), '--provider', 'oracle']).out).toContain('usage: bootstrap-host.sh');
+    expect(b.run([]).out).toContain('--deploy-key-file');
+    expect(b.run(['--deploy-key-file', '/nonexistent']).out).toContain(
       'cannot read the deploy key file',
     );
     const bad: Record<string, string> = {
@@ -837,7 +826,7 @@ case "$1" in -C) [ -e "${marks}/iptables" ];; -I) touch "${marks}/iptables";; es
     expect(existsSync(join(b.prefix, 'etc/ssh/sshd_config.d/10-cousj.conf'))).toBe(false);
   });
 
-  it('sets up an Oracle host: users, SSH, the forced-command key, sudoers, layout and the 80/443 rule', () => {
+  it('sets up the host: users, SSH, the forced-command key, sudoers and the layout', () => {
     const b = boot();
     const { status, out } = b.run(good(b));
     expect(status, out).toBe(0);
@@ -868,8 +857,7 @@ case "$1" in -C) [ -e "${marks}/iptables" ];; -I) touch "${marks}/iptables";; es
     expect(calls).toContain('adduser --disabled-password --gecos  deploy');
     expect(calls).toContain('adduser --disabled-password --gecos  admin');
     expect(calls).toContain('usermod -aG sudo admin');
-    expect(calls).toContain('iptables -I INPUT -p tcp -m multiport --dports 80,443 -j ACCEPT');
-    expect(calls).toContain('netfilter-persistent save');
+    expect(calls.filter((c) => /^(iptables|netfilter)/.test(c))).toEqual([]);
     const at = (call: string): number => calls.findIndex((c) => c.startsWith(call));
     expect(at('sshd -t')).toBeGreaterThan(-1);
     expect(at('systemctl reload ssh')).toBeGreaterThan(at('sshd -t'));
@@ -877,14 +865,6 @@ case "$1" in -C) [ -e "${marks}/iptables" ];; -I) touch "${marks}/iptables";; es
     expect(readFileSync(join(b.root, '.env'), 'utf8')).toBe(`DUCKDNS_TOKEN=${SENTINEL}\n`);
     expect(out).not.toContain(SENTINEL);
     expect(out).not.toContain(KEY.split(' ')[1]);
-  });
-
-  it('opens no host firewall port on Azure or Google Cloud, which have none', () => {
-    for (const provider of ['azure', 'gcp']) {
-      const b = boot();
-      expect(b.run(good(b, provider)).status).toBe(0);
-      expect(b.calls().filter((c) => /^(iptables|netfilter)/.test(c))).toEqual([]);
-    }
   });
 
   it('installs the DuckDNS timer: every 5 minutes, root, a oneshot with no token anywhere in it', () => {
@@ -906,7 +886,7 @@ case "$1" in -C) [ -e "${marks}/iptables" ];; -I) touch "${marks}/iptables";; es
     expect(calls).toContain('systemctl enable --now cousj-dns-update.timer');
   });
 
-  it('can run again: the same files, the firewall rule once, the environment file untouched', () => {
+  it('can run again: the same files, the environment file untouched', () => {
     const b = boot();
     expect(b.run(good(b)).status).toBe(0);
     const files = [
@@ -922,7 +902,6 @@ case "$1" in -C) [ -e "${marks}/iptables" ];; -I) touch "${marks}/iptables";; es
     const second = b.run(good(b));
     expect(second.status, second.out).toBe(0);
     expect(files.map((f) => b.read(f))).toEqual(first);
-    expect(b.calls().filter((c) => c.startsWith('iptables -I'))).toHaveLength(1);
     expect(b.calls().filter((c) => c.startsWith('adduser'))).toHaveLength(2);
     expect(readFileSync(join(b.root, '.env'), 'utf8')).toBe(`DUCKDNS_TOKEN=${SENTINEL}\n`);
   });
@@ -934,7 +913,12 @@ case "$1" in -C) [ -e "${marks}/iptables" ];; -I) touch "${marks}/iptables";; es
     expect(b.run([...good(b), '--admin-key-file', adminFile]).status).toBe(0);
     expect(b.read('home/admin/.ssh/authorized_keys')).toBe(`${KEY}\n`);
 
-    const none = boot({}, { adminKeys: '# no keys here\ncommand="id" ssh-rsa AAAA\n' });
+    const none = boot(
+      {},
+      {
+        adminKeys: `# no keys here\ncommand="id" ssh-rsa AAAA\n${KEY} google-ssh {"userName":"x","expireOn":"2026-12-17T18:00:00+0000"}\n`,
+      },
+    );
     const result = none.run(good(none));
     expect(result.status).toBe(1);
     expect(result.out).toContain('no usable public key for the admin account');
@@ -1039,10 +1023,8 @@ case "$1" in -C) [ -e "${marks}/iptables" ];; -I) touch "${marks}/iptables";; es
 
   it('is the runbook: its steps 1 to 3 and 5 and the timer point at the script', () => {
     const runbook = read('docs/runbooks/staging-host.md');
-    expect(runbook).toContain('infra/scripts/bootstrap-host.sh --provider');
-    expect(runbook).toContain('--deploy-key-file');
-    expect(runbook).toMatch(/Oracle security list/);
-    expect(runbook).toMatch(/Azure network security group|NSG/);
+    expect(runbook).toContain('infra/scripts/bootstrap-host.sh --deploy-key-file');
+    expect(runbook).not.toMatch(/--provider/);
     expect(runbook).toContain(
       'command="sudo -n /opt/cousj/bin/deploy.sh \\"$SSH_ORIGINAL_COMMAND\\"",no-port-forwarding,no-agent-forwarding,no-X11-forwarding,no-pty ssh-ed25519 <public key>',
     );

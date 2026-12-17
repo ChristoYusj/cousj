@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # bootstrap-host.sh (design 01 §5.4.1 to §5.4.3, docs/runbooks/staging-host.md steps 1 to 3 and 5; B16a): turns a
 # bare Ubuntu 24.04 VM into the staging host, in one idempotent run as root:
-#   sudo infra/scripts/bootstrap-host.sh --provider oracle|azure|gcp --deploy-key-file PATH [--admin-key-file PATH]
+#   sudo infra/scripts/bootstrap-host.sh --deploy-key-file PATH [--admin-key-file PATH]
 # Order: checks (nothing changes before they pass) → packages and Docker's repository (its key must have Docker's
-# published fingerprint) → the accounts `admin` (sudo, key only) and `deploy` (no group but its own) → the layout and
+# published fingerprint) → the accounts `admin` (sudo, key only) and `deploy` (no privileged group) → the layout and
 # root-owned scripts → the deploy key (forced-command line, one sudoers entry) → the DuckDNS timer → SSH settings,
-# tested with `sshd -t` before the reload. `oracle` also opens 80 and 443 in the host's iptables (its Ubuntu image
-# lets in only SSH); `azure` and `gcp` have no host firewall (the NSG or the VPC rules are, runbook step 4).
+# tested with `sshd -t` before the reload. The host is ADR 0017's Google Cloud VM (Ubuntu 24.04, x86_64), whose own
+# firewall opens 22, 80 and 443: the host needs no iptables rule.
 # The deploy key file holds one `ssh-ed25519` public key line. `admin` gets the keys of --admin-key-file or of the
 # account that ran sudo, and with none the script stops first (SSH is then locked to deploy and admin).
 # It never writes /opt/cousj/.env, never reads it (the timer only checks that it exists) and prints no value.
@@ -25,23 +25,21 @@ HOME_DIR="$PREFIX/home"
 BIN_DIR="$COUSJ_ROOT/bin"
 COMPOSE_MIN=2.24.4
 DOCKER_KEY_FINGERPRINT=9DC858229FC7DD38854AE2D88D81803C0EBFCD88 # docs.docker.com, "Install Docker Engine on Ubuntu"
-usage='usage: bootstrap-host.sh --provider oracle|azure|gcp --deploy-key-file PATH [--admin-key-file PATH]'
+usage='usage: bootstrap-host.sh --deploy-key-file PATH [--admin-key-file PATH]'
 
 # --- Checks first: nothing is changed until everything the run needs has been checked ---
 [[ "$(id -u)" == 0 ]] || die 'bootstrap-host.sh must run as root (sudo)'
 [[ "$COUSJ_ROOT" =~ ^/[A-Za-z0-9/_.-]+$ ]] || die 'COUSJ_ROOT is not a plain absolute path'
 
-provider='' deploy_key_file='' admin_key_file=''
+deploy_key_file='' admin_key_file=''
 while [[ $# -gt 0 ]]; do
   case "$1" in
-    --provider) provider="${2:-}" && shift 2 ;;
     --deploy-key-file) deploy_key_file="${2:-}" && shift 2 ;;
     --admin-key-file) admin_key_file="${2:-}" && shift 2 ;;
     *) die "$usage" ;;
   esac
 done
-[[ -n "$provider" && -n "$deploy_key_file" ]] || die "$usage"
-[[ "$provider" == oracle || "$provider" == azure || "$provider" == gcp ]] || die 'provider must be oracle, azure or gcp'
+[[ -n "$deploy_key_file" ]] || die "$usage"
 
 os_field() { sed -n "s/^$1=//p" "$ETC/os-release" 2>/dev/null | tr -d '"' | head -n 1; }
 [[ "$(os_field ID)" == ubuntu && "$(os_field VERSION_ID)" == 24.04 ]] || die 'Ubuntu 24.04 only (ADR 0017)'
@@ -57,7 +55,8 @@ if [[ "${#deploy_lines[@]}" -ne 1 || ! "${deploy_lines[0]}" =~ $deploy_re ]]; th
 fi
 deploy_key="${BASH_REMATCH[1]}"
 
-# The admin's keys: plain public-key lines only (an options prefix is not copied), comments dropped.
+# The admin's keys: plain public-key lines only (an options prefix is not copied), comments dropped. Google's
+# "SSH in browser" keys (comment `google-ssh`) expire and nobody holds their private half: they are skipped.
 if [[ -z "$admin_key_file" ]]; then
   caller="${SUDO_USER:-}"
   [[ "$caller" =~ ^[a-z_][a-z0-9_-]*$ && "$caller" != root ]] ||
@@ -68,7 +67,7 @@ fi
 admin_keys=''
 if [[ -f "$admin_key_file" && -r "$admin_key_file" ]]; then
   admin_keys="$(head -c 65536 "$admin_key_file" | tr -d '\r' |
-    awk '$1 ~ /^(ssh-ed25519|ssh-rsa|ecdsa-sha2-nistp(256|384|521))$/ && $2 ~ /^[A-Za-z0-9+\/]+=*$/ && length($2) >= 60 { print $1 " " $2 }')"
+    awk '$1 ~ /^(ssh-ed25519|ssh-rsa|ecdsa-sha2-nistp(256|384|521))$/ && $2 ~ /^[A-Za-z0-9+\/]+=*$/ && length($2) >= 60 && $3 !~ /^google-ssh/ { print $1 " " $2 }')"
 fi
 [[ -n "$admin_keys" ]] || die 'no usable public key for the admin account: pass --admin-key-file with one'
 
@@ -80,23 +79,12 @@ write_file() {
   mv "$tmp" "$path"
 }
 
-# --- 1. Packages, Docker's repository, the host firewall (Oracle) ---
+# --- 1. Packages and Docker's repository ---
 log 'step 1: packages and Docker'
 export DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=a
 packages=(ca-certificates curl gnupg git python3 postgresql-client fail2ban chrony unattended-upgrades)
-[[ "$provider" == oracle ]] && packages+=(iptables-persistent)
 apt-get update -q
 apt-get install -y -q "${packages[@]}"
-
-if [[ "$provider" == oracle ]]; then
-  # Oracle's Ubuntu image lets in only SSH; 80 must be open for the ACME HTTP-01 check, 443 for the sites.
-  # Saved before Docker exists, so Docker's own chains never land in the saved rules; a rule already there is left.
-  rule=(INPUT -p tcp -m multiport --dports '80,443' -j ACCEPT)
-  if ! iptables -C "${rule[@]}" 2>/dev/null; then
-    iptables -I "${rule[@]}"
-    netfilter-persistent save >/dev/null
-  fi
-fi
 
 keyring="$ETC/apt/keyrings/docker.asc"
 mkdir -p "$ETC/apt/keyrings" "$ETC/apt/sources.list.d"
