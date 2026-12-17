@@ -8,9 +8,11 @@
 // then confirms is checked, as for any tap.
 // Part 2b-2: the tip opens in full the first 3 times (pin-tip.ts); a failed check (network, limit) offers Try again;
 // `returnTo`, when it is one of the app's own paths, is where Confirm goes (return-to.ts). The map opens on the
-// confirmed point a caller held (pin-start.ts), else goes to the member's newest recent pin (recent-start.ts) unless
+// confirmed point a caller held (pin-start.ts), else goes to the member's newest recent pin (pin-lists.ts) unless
 // they moved it first, else stays on Beirut: the campuses read keeps no location. Never the device position unasked.
-import { getMyRecentPins, quotePin, recordConsent } from '@cousj/api-client';
+// Part 2c-2: the half-height sheet's two lists: the campus's Common spots and the member's Recent points
+// (pin-lists.ts); a row centres the map on its point (as a tap does) and the check then runs as for any move.
+import { getMyRecentPins, listPlaces, quotePin, recordConsent } from '@cousj/api-client';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -22,10 +24,10 @@ import type { LatLng, LocateOutcome } from '../../../map';
 import { useActiveCampuses } from '../../campuses';
 import { isRetryable, usePinCheck, type PinCheckRequest, type PinQuoter } from '../pin-check';
 import { takePinStart } from '../pin-start';
-import { useNewestRecentPin, type RecentReader } from '../recent-start';
+import { usePinLists, type PlacesReader, type RecentReader } from '../pin-lists';
 import { usePinTip } from '../pin-tip';
 import { safeReturnTo } from '../return-to';
-import { PinPickerScreen, type PinCheck } from './PinPickerScreen';
+import { PinPickerScreen, type PinCheck, type PinSpot } from './PinPickerScreen';
 
 const REF = 'M17';
 const INVALID: AppError = { code: 'invalid_input', params: {} };
@@ -37,6 +39,8 @@ const START: LatLng = { lat: 33.8938, lng: 35.5018 };
 const LOCATION_PIN_TEXT = 'location_pin@v1';
 
 const quoter: PinQuoter = (request, signal) => quotePin(getSupabase(), request, signal);
+const placesReader: PlacesReader = (campusId, signal) =>
+  listPlaces(getSupabase(), campusId, signal);
 const recentReader: RecentReader = (signal) => getMyRecentPins(getSupabase(), signal);
 /** About 10 m: a move of the map smaller than this is the map settling, not the member. */
 const MOVED_DEG = 1e-4;
@@ -64,8 +68,8 @@ export function PinPickerRoute() {
   const [pin, setPin] = useState<LatLng>(start);
   // With no held point, the newest recent pin is the start: the map goes there unless the member moved it first.
   const [moved, setMoved] = useState(false);
-  const recent = useNewestRecentPin(recentReader, held === null && purpose !== undefined);
-  const focus = recent !== null && !moved ? { ...recent, seq: 1 } : undefined;
+  // A row of a list sends the map to its point (a newer seq each press); the first seq is the start point's.
+  const [jump, setJump] = useState<(LatLng & { seq: number }) | null>(null);
   const { tip, dismiss, reopen } = usePinTip(purpose ?? 'departure');
   const [attempt, setAttempt] = useState(0);
   const [locating, setLocating] = useState(false);
@@ -76,6 +80,23 @@ export function PinPickerRoute() {
   const linked = purpose !== undefined && direction !== undefined && campusId !== undefined;
   const campus =
     campuses.status === 'ready' ? campuses.campuses.find(({ id }) => id === campusId) : undefined;
+
+  // The lists: the places of the campus once it is an active one, and the recent pins for any valid link.
+  const lists = usePinLists(placesReader, recentReader, campus?.id ?? null, purpose !== undefined);
+  const newest = held === null ? lists.recent[0] : undefined;
+  const focus =
+    jump ??
+    (newest !== undefined && !moved
+      ? { lat: newest.point.lat, lng: newest.point.lng, seq: 1 }
+      : undefined);
+  const commonSpots = useMemo<PinSpot[]>(
+    () => lists.places.map(({ id, name, point }) => ({ key: id, title: name, point })),
+    [lists.places],
+  );
+  const recentSpots = useMemo<PinSpot[]>(
+    () => lists.recent.map(({ label, point }, i) => ({ key: String(i), title: label, point })),
+    [lists.recent],
+  );
 
   const request = useMemo<PinCheckRequest | null>(
     () =>
@@ -169,6 +190,12 @@ export function PinPickerRoute() {
       onRetry={campuses.status === 'error' ? retryCampuses : () => setAttempt((n) => n + 1)}
       onOpenSettings={() => void Linking.openSettings()}
       onCloseNotice={() => setNotice(null)}
+      commonSpots={commonSpots}
+      recent={recentSpots}
+      onPickSpot={(point) => {
+        setMoved(true);
+        setJump((from) => ({ lat: point.lat, lng: point.lng, seq: (from?.seq ?? 1) + 1 }));
+      }}
       focus={focus}
       onCenterChange={(next) => {
         if (

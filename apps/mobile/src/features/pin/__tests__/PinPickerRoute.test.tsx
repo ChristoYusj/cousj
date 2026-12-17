@@ -23,6 +23,9 @@ const mockRpcs: { name: string; args: unknown }[] = [];
 /** What get_my_recent_pins answers (the server's own shape, newest first); a function for a late or failed read. */
 let mockRecent: () => Promise<{ data: unknown; error: unknown }>;
 let mockRecentReads = 0;
+/** What list_places answers (the server's own shape, by name); a function for a late or failed read. */
+let mockPlaces: () => Promise<{ data: unknown; error: unknown }>;
+const mockPlaceReads: unknown[] = [];
 /** How many of the next consent calls fail. */
 const mockConsentFailures = { remaining: 0 };
 /** The phone's location, as the map's ports see it. */
@@ -78,6 +81,10 @@ jest.mock('../../../lib/supabase', () => ({
       if (name === 'get_my_recent_pins') {
         mockRecentReads += 1;
         return { abortSignal: () => mockRecent() };
+      }
+      if (name === 'list_places') {
+        mockPlaceReads.push(args);
+        return { abortSignal: () => mockPlaces() };
       }
       mockRpcs.push({ name, args });
       const failing = mockConsentFailures.remaining > 0;
@@ -172,6 +179,8 @@ beforeEach(() => {
   mockEaseTo.mockClear();
   mockRpcs.length = 0;
   mockRecentReads = 0;
+  mockPlaceReads.length = 0;
+  mockPlaces = () => Promise.resolve({ data: [], error: null });
   mockRecent = () => Promise.resolve({ data: [], error: null });
   mockConsentFailures.remaining = 0;
   Object.assign(mockLoc, {
@@ -548,11 +557,13 @@ describe('the newest recent pin as the start point', () => {
     expect(mockEaseTo).toHaveBeenCalledTimes(1);
   });
 
-  it('does not read the recent pins when a caller held a confirmed point', async () => {
+  it('keeps the held point as the start: the recent pins still fill the Recent list, the map stays', async () => {
+    mockRecent = () => Promise.resolve({ data: [recent('Kaslik', 33.98, 35.61)], error: null });
     setPinStart('departure', { lat: 33.97512, lng: 35.61234 });
     await open();
     await settle();
-    expect(mockRecentReads).toBe(0);
+    await settle();
+    expect(screen.getByRole('button', { name: 'Kaslik' })).toBeOnTheScreen();
     expect(mockEaseTo).not.toHaveBeenCalled();
   });
 
@@ -577,5 +588,124 @@ describe('the newest recent pin as the start point', () => {
     await settle();
     expect(mockEaseTo).not.toHaveBeenCalled();
     expect(screen.queryByText(/Something went wrong|connection/i)).toBeNull();
+  });
+});
+
+describe('Common spots and Recent (05 M17)', () => {
+  const place = (id: string, name: string, lat: number, lng: number) => ({
+    id,
+    name,
+    kind: 'landmark',
+    point: { lat, lng },
+  });
+  const SPOTS = [
+    place('5a1c2f10-0000-4000-8000-000000000001', 'Zouk Mikael exit', 33.9751, 35.6123),
+    place('5a1c2f10-0000-4000-8000-000000000002', 'Kaslik roundabout', 33.9856, 35.6211),
+  ];
+  const RECENT = [
+    {
+      label: 'Near Jounieh',
+      point: { lat: 33.98, lng: 35.62 },
+      last_used_at: '2026-12-16T07:30:00+02:00',
+    },
+    {
+      label: 'Near Zouk',
+      point: { lat: 33.97, lng: 35.6 },
+      last_used_at: '2026-12-15T07:30:00+02:00',
+    },
+  ];
+
+  it('reads the campus’s places once, for the campus in the link, and lists them by name', async () => {
+    mockPlaces = () => Promise.resolve({ data: SPOTS, error: null });
+    await open();
+    await settle();
+    await settle();
+    expect(mockPlaceReads).toEqual([{ p_campus_id: CAMPUS.id }]);
+    expect(screen.getByRole('header', { name: 'Common spots' })).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: 'Zouk Mikael exit' })).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: 'Kaslik roundabout' })).toBeOnTheScreen();
+  });
+
+  it('reads no places for a campus that is not an active one', async () => {
+    await open({ ...DEPARTURE, campus: '11111111-1111-4111-8111-111111111111' });
+    await settle();
+    expect(mockPlaceReads).toEqual([]);
+  });
+
+  it('lists the recent pins by their labels, newest first, under Recent', async () => {
+    mockRecent = () => Promise.resolve({ data: RECENT, error: null });
+    await open();
+    await settle();
+    await settle();
+    expect(screen.getByRole('header', { name: 'Recent' })).toBeOnTheScreen();
+    const texts = visibleTexts();
+    expect(texts.indexOf('Near Jounieh')).toBeGreaterThan(-1);
+    expect(texts.indexOf('Near Jounieh')).toBeLessThan(texts.indexOf('Near Zouk'));
+  });
+
+  it('a row centres the map on its point, then the check runs for that point as for a tap', async () => {
+    mockPlaces = () => Promise.resolve({ data: SPOTS, error: null });
+    await open();
+    await settle();
+    await settle();
+    await fireEvent.press(screen.getByRole('button', { name: 'Kaslik roundabout' }));
+    expect(mockEaseTo).toHaveBeenLastCalledWith({ center: [35.6211, 33.9856], duration: 300 });
+    await rested(33.9856, 35.6211);
+    await wait(400);
+    expect(nth(mockCalls, mockCalls.length - 1).body).toMatchObject({
+      mode: 'pin',
+      point: { lat: 33.9856, lng: 35.6211 },
+    });
+  });
+
+  it('a recent row centres the map too, and the newest recent pin no longer moves it after that', async () => {
+    let answerRecent: (value: { data: unknown; error: unknown }) => void = () => undefined;
+    mockPlaces = () => Promise.resolve({ data: SPOTS, error: null });
+    mockRecent = () => new Promise((resolve) => (answerRecent = resolve));
+    await open();
+    await settle();
+    await settle();
+    await fireEvent.press(screen.getByRole('button', { name: 'Zouk Mikael exit' }));
+    answerRecent({ data: RECENT, error: null });
+    await settle();
+    await settle();
+    expect(mockEaseTo).toHaveBeenCalledTimes(1);
+    await fireEvent.press(screen.getByRole('button', { name: 'Near Zouk' }));
+    expect(mockEaseTo).toHaveBeenLastCalledWith({ center: [35.6, 33.97], duration: 300 });
+  });
+
+  it('pressing the same row twice centres twice', async () => {
+    mockPlaces = () => Promise.resolve({ data: SPOTS, error: null });
+    await open();
+    await settle();
+    await settle();
+    await fireEvent.press(screen.getByRole('button', { name: 'Kaslik roundabout' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Kaslik roundabout' }));
+    expect(mockEaseTo).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([
+    ['a failed read', () => Promise.resolve({ data: null, error: { message: 'Failed to fetch' } })],
+    ['a malformed answer', () => Promise.resolve({ data: [{ id: 'x' }], error: null })],
+    ['no places', () => Promise.resolve({ data: [], error: null })],
+  ])(
+    'shows no Common spots for %s, and says nothing wrong: the map still works',
+    async (_n, read) => {
+      mockPlaces = read;
+      await open();
+      await settle();
+      await settle();
+      expect(screen.queryByRole('header', { name: 'Common spots' })).toBeNull();
+      expect(screen.queryByText(/Something went wrong|connection/i)).toBeNull();
+    },
+  );
+
+  it('never logs or shows a coordinate from either list', async () => {
+    mockPlaces = () => Promise.resolve({ data: SPOTS, error: null });
+    mockRecent = () => Promise.resolve({ data: RECENT, error: null });
+    await open();
+    await settle();
+    await settle();
+    expect(visibleTexts().join(' ')).not.toMatch(/33\.9|35\.6/);
   });
 });

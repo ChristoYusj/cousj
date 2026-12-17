@@ -66,6 +66,13 @@ export type PinCheck =
       /** A failure worth asking again: the strip offers Try again. */ retryable?: boolean;
     };
 
+/** One row of Common spots or Recent: the name or label, and the point it centres the map on (never shown). */
+export interface PinSpot {
+  key: string;
+  title: string;
+  point: LatLng;
+}
+
 /** What the location flow has to say (05 §10.1). */
 export type LocationNotice = 'approximate' | 'off' | 'servicesOff';
 
@@ -83,7 +90,12 @@ export interface PinPickerScreenProps {
   tip: 'open' | 'row';
   onDismissTip: () => void;
   onOpenTip: () => void;
-  /** A point to centre on (Use my location); a new `seq` centres again. */
+  /** The campus's Common spots and the member's Recent points (05 M17; none: no section). */
+  commonSpots?: readonly PinSpot[];
+  recent?: readonly PinSpot[];
+  /** A row was pressed: the route centres the map there, and the check runs as for a tap. */
+  onPickSpot?: (point: LatLng) => void;
+  /** A point to centre on (Use my location, a list row); a new `seq` centres again. */
   focus?: LatLng & { seq: number };
   /** The map asks for the position when it opens (CousjMap's explainer, Q8b). */
   askLocation?: boolean;
@@ -145,6 +157,39 @@ function PinPlacer({ driver }: { driver: boolean }) {
   );
 }
 
+/** One list of the sheet's tools (Common spots, Recent): a section title over rows that centre the map. */
+function SpotList({
+  title,
+  spots,
+  onPick,
+  testID,
+}: {
+  title: string;
+  spots: readonly PinSpot[];
+  onPick?: (point: LatLng) => void;
+  testID: string;
+}) {
+  const { t } = useTranslation();
+  const theme = useAppTheme();
+  if (spots.length === 0) return null;
+  return (
+    <View>
+      <AppText role="sectionTitle" style={{ color: theme.colors.onSurfaceVariant }}>
+        {title}
+      </AppText>
+      {spots.map((spot) => (
+        <ListRow
+          key={spot.key}
+          title={spot.title}
+          accessibilityHint={t('pin.spot.hint')}
+          onPress={() => onPick?.(spot.point)}
+          testID={`${testID}-${spot.key}`}
+        />
+      ))}
+    </View>
+  );
+}
+
 export function PinPickerScreen({
   purpose,
   direction,
@@ -155,6 +200,9 @@ export function PinPickerScreen({
   tip,
   onDismissTip,
   onOpenTip,
+  commonSpots = [],
+  recent = [],
+  onPickSpot,
   focus,
   askLocation = false,
   onLocationGranted,
@@ -332,6 +380,18 @@ export function PinPickerScreen({
           ) : (
             <ListRow title={t('pin.about.title')} onPress={onOpenTip} testID="pin-about" />
           )}
+          <SpotList
+            title={t('pin.commonSpots')}
+            spots={commonSpots}
+            onPick={onPickSpot}
+            testID="pin-place"
+          />
+          <SpotList
+            title={t('pin.recent')}
+            spots={recent}
+            onPick={onPickSpot}
+            testID="pin-recent"
+          />
           <AppButton
             label={t('pin.useMyLocation')}
             icon="locate"
