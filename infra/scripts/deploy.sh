@@ -56,19 +56,24 @@ app_env="$(env_get APP_ENV)"
 
 # --- The console (B18c): built on the host from the release being deployed, never uploaded ---
 # The host has no Node, so the build runs in the node image pinned in the release's own infra/compose/images.lock
-# (by digest, like every image of the stack): `pnpm install --frozen-lockfile --ignore-scripts` for the console and
-# the workspace packages it imports, then `pnpm --filter @cousj/console build`. Nothing is sent over the deploy
-# key but the commit's name, so the key's power is what it was: the console is what the reviewed commit builds.
+# (the first `node:` line, by digest, like every image of the stack; ADR 0022 and 0023). Nothing is sent over the
+# deploy key but the commit's name, so the key's power is what it was: the console is what the reviewed commit builds.
 #   - it runs after preflight and before the database, the functions and the stack are touched, so a failed build
 #     refuses the deploy with nothing changed, and it is done before the stack's own images come up;
-#   - the container is capped (memory and swap CONSOLE_BUILD_MEMORY, Node's heap CONSOLE_BUILD_HEAP_MB, CPUs, PIDs,
-#     COUSJ_CONSOLE_BUILD_SECONDS), runs as an ordinary user with every capability dropped, no new privileges and a
-#     read-only root, and sees two folders only: a copy of the release (the build folder) and the package store
-#     (a cache whose files pnpm checks against the lockfile's hashes). It gets none of the host's environment
-#     file and no Docker socket. The build needs no value of ours: the console reads its public values at run time
-#     from config.js (write_console_config, #494), so nothing from the host file is baked in;
-#   - the result is checked (a plain folder tree with an index.html, no link, device or pipe) and held in
-#     $COUSJ_ROOT/console-incoming; it goes live only after the smoke test, just before the `current` link.
+#   - two containers, so no dependency code ever sees the package store or the network together:
+#       1. install: network on, the package store mounted, `pnpm install --frozen-lockfile --ignore-scripts` with
+#          the copy import method (no hardlink from node_modules into the store), so no dependency code runs;
+#       2. build: `--network none`, no package store, the console's own build (plugins and loaders may run here);
+#     both are capped (memory and swap CONSOLE_BUILD_MEMORY, Node's heap CONSOLE_BUILD_HEAP_MB, CPUs, PIDs, a time
+#     limit), run as an ordinary user with every capability dropped, no new privileges and a read-only root, and see a
+#     copy of the release plus (for the install) the package store. They get none of the host's environment file and
+#     no Docker socket. The build needs no value of ours: the console reads its public values at run time from
+#     config.js (write_console_config, #494), so nothing from the host file is baked in. A container that outlives
+#     its time limit is removed by name, before and after every run;
+#   - the result is checked (a plain folder tree under the literal dist path, with an index.html, no link, device
+#     or pipe) and held in $COUSJ_ROOT/console-incoming without setuid, setgid or sticky bits; it goes live only
+#     after the smoke test, just before the `current` link, and a failure after that puts the previous console back
+#     with the previous release.
 # Caddy mounts $COUSJ_DATA_DIR/console itself, so that folder is never renamed (a rename would leave Caddy on the
 # old inode): its contents are saved in $COUSJ_ROOT/console-previous, then emptied and refilled in place, and a
 # failed copy puts the saved contents back. The host's own config.js stays over the build's stub, so a deploy and
@@ -82,10 +87,23 @@ CONSOLE_BUILD_MIN_AVAILABLE_KB=2621440
 # The node image's own non-root user (uid and gid 1000 in the official image).
 CONSOLE_BUILD_USER=1000:1000
 
+# console_run NAME ARGUMENT...: `docker run` under a time limit, after removing a container of that name that an
+# earlier run left (a timed-out container keeps running: `timeout` only signals the client), and removing it again
+# if this run fails.
+console_run() {
+  local name="$1"
+  shift
+  docker rm -f "$name" >/dev/null 2>&1 || true
+  if ! timeout --kill-after=30 "$CONSOLE_BUILD_SECONDS" docker run --rm --init --name "$name" "$@" >&2; then
+    docker rm -f "$name" >/dev/null 2>&1 || true
+    return 1
+  fi
+}
+
 # build_console RELEASE: builds RELEASE's console into $COUSJ_ROOT/console-incoming, or dies with nothing changed.
 build_console() {
   local src="$1" build="$COUSJ_ROOT/console-build" store="$COUSJ_ROOT/cache/pnpm-store"
-  local incoming="$COUSJ_ROOT/console-incoming" image available
+  local incoming="$COUSJ_ROOT/console-incoming" image available dist
   image="$(grep -E '^node:[^ ]+@sha256:[0-9a-f]{64}$' "$src/infra/compose/images.lock" | head -n 1)" || true
   [[ -n "$image" ]] || die 'infra/compose/images.lock pins no node image (node:<tag>@sha256:...): no console build'
   available="$(awk '/^MemAvailable:/ { print $2 }' "${COUSJ_MEMINFO:-/proc/meminfo}")"
@@ -97,26 +115,30 @@ build_console() {
   cp -a "$src/." "$build/" || die 'the release could not be copied for the console build'
   chown -R "$CONSOLE_BUILD_USER" "$build" "$store" 2>/dev/null || [[ "$(id -u)" != 0 ]] ||
     die 'the console build folders could not be handed to the build user'
-  log "building the console of $sha in $image (heap ${CONSOLE_BUILD_HEAP_MB} MB, container ${CONSOLE_BUILD_MEMORY})"
-  timeout --kill-after=30 "$CONSOLE_BUILD_SECONDS" docker run --rm --name cousj-console-build \
-    --user="$CONSOLE_BUILD_USER" --memory="$CONSOLE_BUILD_MEMORY" --memory-swap="$CONSOLE_BUILD_MEMORY" \
-    --cpus=2 --pids-limit=1024 --cap-drop=ALL --security-opt=no-new-privileges --read-only \
-    --tmpfs /tmp:rw,size=256m,mode=1777 \
-    -e NODE_OPTIONS="--max-old-space-size=$CONSOLE_BUILD_HEAP_MB" -e COREPACK_HOME=/tmp/corepack \
-    -e CI=true -e HOME=/tmp \
-    -v "$build:/work" -v "$store:/pnpm-store" -w /work "$image" \
-    sh -c 'corepack pnpm install --frozen-lockfile --ignore-scripts --store-dir /pnpm-store --filter "@cousj/console..." &&
-      corepack pnpm --filter @cousj/console build' >&2 ||
+  local common=(--user="$CONSOLE_BUILD_USER" --memory="$CONSOLE_BUILD_MEMORY" --memory-swap="$CONSOLE_BUILD_MEMORY"
+    --cpus=2 --pids-limit=1024 --cap-drop=ALL --security-opt=no-new-privileges --read-only
+    '--tmpfs=/tmp:rw,size=256m,mode=1777' -e CI=true -e HOME=/tmp -e COREPACK_HOME=/work/.corepack
+    -e NODE_OPTIONS="--max-old-space-size=$CONSOLE_BUILD_HEAP_MB" -v "$build:/work" -w /work)
+  log "installing the console's packages for $sha in $image (heap ${CONSOLE_BUILD_HEAP_MB} MB, container ${CONSOLE_BUILD_MEMORY})"
+  console_run cousj-console-install "${common[@]}" -v "$store:/pnpm-store" "$image" \
+    sh -c 'corepack pnpm install --frozen-lockfile --ignore-scripts --store-dir /pnpm-store --config.package-import-method=copy --filter "@cousj/console..."' ||
+    die 'the console packages could not be installed: nothing was changed (the log above says why)'
+  log "building the console of $sha without network or package store"
+  console_run cousj-console-build "${common[@]}" --network=none "$image" \
+    sh -c 'corepack pnpm --filter @cousj/console build' ||
     die 'the console build failed: nothing was changed (the log above says why)'
-  [[ -f "$build/apps/console/dist/index.html" ]] || die 'the console build has no index.html'
-  [[ -z "$(find "$build/apps/console/dist" ! -type f ! -type d -print -quit)" ]] ||
+  # The build output is root's to check only through its literal path: no link in the way to somewhere else.
+  dist="$(readlink -f "$build")/apps/console/dist"
+  [[ "$(readlink -f "$dist")" == "$dist" ]] || die 'the console build folder is not at its literal path (a link)'
+  [[ -f "$dist/index.html" ]] || die 'the console build has no index.html'
+  [[ -z "$(find "$dist" ! -type f ! -type d -print -quit)" ]] ||
     die 'the console build holds something that is not a file or a folder'
   mkdir -m 755 "$incoming"
-  cp -a "$build/apps/console/dist/." "$incoming/" || die 'the console build could not be copied'
+  cp -a "$dist/." "$incoming/" || die 'the console build could not be copied'
   rm -rf "$build"
-  # Whatever the build user owned is root's now, plain files and folders only.
+  # Whatever the build user owned is root's now: plain files and folders, no setuid, setgid or sticky bit.
   chown -R 0:0 "$incoming" 2>/dev/null || true
-  chmod -R u+rwX,go+rX,go-w "$incoming"
+  chmod -R u+rwX,go+rX,go-w,a-s,a-t "$incoming"
 }
 
 # console_fill SOURCE LIVE: empties LIVE and copies SOURCE's contents in (a function, since semgrep's bash parser
@@ -242,6 +264,7 @@ stage_functions() {
   rm -rf "$data_dir/functions.old"
 }
 
+console_installed=0
 # From here on, a failure of any kind rolls back (the EXIT trap; `die` and a failed command alike).
 on_exit() {
   local status=$?
@@ -250,6 +273,9 @@ on_exit() {
   set +e
   log "the deploy of $sha failed"
   host_restore || log 'the previous host scripts and timers could not all be restored'
+  if [[ "$console_installed" == 1 ]]; then
+    (console_swap "$COUSJ_ROOT/console-previous") || log 'the previous console could not be put back: run console-rollback'
+  fi
   if [[ -n "$previous" ]]; then
     log "rolling back to $(basename "$previous")"
     stage_functions "$previous" || log 'the previous functions could not be staged'
@@ -424,6 +450,7 @@ compose "$release" up -d --wait
 "$release/infra/scripts/smoke.sh" || die "the smoke test failed for $sha"
 host_install
 console_swap "$COUSJ_ROOT/console-incoming"
+console_installed=1
 ln -sfn "$release" "$COUSJ_ROOT/current.next"
 mv -T "$COUSJ_ROOT/current.next" "$COUSJ_ROOT/current"
 trap - EXIT

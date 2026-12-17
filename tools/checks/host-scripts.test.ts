@@ -620,18 +620,24 @@ const gitEnv = {
 /**
  * The part of a stub `docker` that answers `docker run` (the console build, B18c): it logs the call, can fail on a
  * marker file, and writes a fake Vite build into the folder mounted at /work (a copy of the release, so the page it
- * writes names the release's marker). DIST_MODE picks a bad build: noindex, symlink.
+ * writes names the release's marker). The `cousj-console-install` run only succeeds or fails (install-fails marker);
+ * the `cousj-console-build` run writes the dist. DIST_MODE picks a bad build: noindex, symlink, linkdist.
  */
 const DOCKER_RUN_STUB = [
   'if [[ "$1" == run ]]; then',
   '  echo "docker $*" >> "$COUSJ_ROOT/calls.log"',
+  '  if [[ "$*" == *cousj-console-install* ]]; then [[ -s "$COUSJ_ROOT/install-fails" ]] && exit 1; exit 0; fi',
   '  [[ -s "$COUSJ_ROOT/build-fails" ]] && exit 1',
   '  work=""',
   '  for arg in "$@"; do [[ "$arg" == *:/work ]] && work="${arg%:/work}"; done',
   '  [[ -n "$work" ]] || exit 2',
   '  dist="$work/apps/console/dist"',
-  '  mkdir -p "$dist/assets"',
   '  version="$(cat "$work/supabase/functions/hello/version.txt")"',
+  '  if [[ "${DIST_MODE:-ok}" == linkdist ]]; then',
+  '    mkdir -p "$work/elsewhere/assets"; echo "<html>$version</html>" > "$work/elsewhere/index.html"',
+  '    mkdir -p "$work/apps/console"; ln -s "$work/elsewhere" "$dist"; exit 0',
+  '  fi',
+  '  mkdir -p "$dist/assets"',
   '  case "${DIST_MODE:-ok}" in',
   '    noindex) echo x > "$dist/assets/a.js" ;;',
   '    symlink) echo "<html>$version</html>" > "$dist/index.html"; ln -s /etc "$dist/link" ;;',
@@ -639,6 +645,7 @@ const DOCKER_RUN_STUB = [
   '      echo "<html>$version</html>" > "$dist/index.html"',
   '      echo "// $version" > "$dist/assets/index-$version.js"',
   '      echo "// the build stub" > "$dist/config.js"',
+  '      echo "x" > "$dist/assets/s.bin"; chmod 6755 "$dist/assets/s.bin"',
   '      ;;',
   '  esac',
   '  exit 0',
@@ -646,7 +653,7 @@ const DOCKER_RUN_STUB = [
 ];
 
 /** The node image the fixture releases pin (infra/compose/images.lock); the digest is fictitious. */
-const NODE_IMAGE = `node:24.12.0-bookworm-slim@sha256:${'1'.repeat(64)}`;
+const NODE_IMAGE = `node:24.23.0-alpine3.23@sha256:${'1'.repeat(64)}`;
 
 /** A file of a fixture release: its text, or a symbolic link to a path. */
 type ReleaseFile = string | { symlink: string };
@@ -1466,43 +1473,74 @@ describe(
       }
     });
 
-    it('builds from the release in the pinned node image, capped and unprivileged, before the stack restarts', () => {
+    it('builds in two pinned, capped, unprivileged containers, install with the store and build without network, before the stack restarts', () => {
       const c = consoleHost();
       const a = c.repo.commit('A');
       const run = c.deploy(a);
       expect(run.status, run.out).toBe(0);
       const calls = c.calls();
       const runs = calls.split('\n').filter((line) => line.startsWith('docker run '));
-      expect(runs).toHaveLength(1);
-      const line = runs[0] ?? '';
-      expect(line).toContain(NODE_IMAGE);
-      expect(line).toContain('--memory=');
-      expect(line).toContain('--cap-drop=ALL');
-      expect(line).toContain('--security-opt=no-new-privileges');
-      expect(line).toContain('--read-only');
-      expect(line).toMatch(/--user=\d+:\d+/);
-      expect(line).toMatch(/NODE_OPTIONS=--max-old-space-size=\d+/);
-      for (const forbidden of [
-        '--privileged',
-        'docker.sock',
-        '--env-file',
-        '--network=host',
-        '/opt/cousj',
-      ]) {
-        expect(line, forbidden).not.toContain(forbidden);
+      expect(runs).toHaveLength(2);
+      const [install = '', build = ''] = runs;
+      expect(install).toContain('cousj-console-install');
+      expect(build).toContain('cousj-console-build');
+      for (const line of runs) {
+        expect(line).toContain(NODE_IMAGE);
+        expect(line).toContain('--init');
+        expect(line).toContain('--memory=');
+        expect(line).toContain('--cap-drop=ALL');
+        expect(line).toContain('--security-opt=no-new-privileges');
+        expect(line).toContain('--read-only');
+        expect(line).toMatch(/--user=\d+:\d+/);
+        expect(line).toMatch(/NODE_OPTIONS=--max-old-space-size=\d+/);
+        for (const forbidden of [
+          '--privileged',
+          'docker.sock',
+          '--env-file',
+          '--network=host',
+          '/opt/cousj',
+        ]) {
+          expect(line, forbidden).not.toContain(forbidden);
+        }
+        expect(line).not.toContain('fictitious-test-value');
       }
-      // Two mounts only (the build folder and the package store), no value of the host's environment file.
-      expect(line.match(/ -v | --volume[= ]/g)).toHaveLength(2);
-      expect(line).not.toContain('fictitious-test-value');
-      // Before the database is touched and before the stack is brought up.
-      expect(calls.indexOf('docker run ')).toBeGreaterThan(-1);
-      expect(calls.indexOf('docker run ')).toBeLessThan(calls.indexOf('exec -T db pg_dump'));
-      expect(calls.indexOf('docker run ')).toBeLessThan(
+      // The install has the package store and the network, and runs no dependency script, with copied files (no
+      // hardlink into the store); the build has neither the store nor the network.
+      expect(install).toContain(':/pnpm-store');
+      expect(install).toContain('--ignore-scripts');
+      expect(install).toContain('--config.package-import-method=copy');
+      expect(install).not.toContain('--network=none');
+      expect(install.match(/ -v /g)).toHaveLength(2);
+      expect(build).toContain('--network=none');
+      expect(build).not.toContain('pnpm-store');
+      expect(build.match(/ -v /g)).toHaveLength(1);
+      // A container left by an earlier run is removed before each run, then both runs come before the database
+      // is touched and before the stack is brought up.
+      for (const name of ['cousj-console-install', 'cousj-console-build']) {
+        expect(calls.indexOf(`docker rm -f ${name}`), name).toBeGreaterThan(-1);
+        expect(calls.indexOf(`docker rm -f ${name}`), name).toBeLessThan(
+          calls.indexOf(`--name ${name}`),
+        );
+      }
+      expect(calls.indexOf('--name cousj-console-install')).toBeLessThan(
+        calls.indexOf('--name cousj-console-build'),
+      );
+      expect(calls.indexOf('--name cousj-console-build')).toBeLessThan(
+        calls.indexOf('exec -T db pg_dump'),
+      );
+      expect(calls.indexOf('--name cousj-console-build')).toBeLessThan(
         calls.indexOf('up -d --wait --remove-orphans'),
       );
-      // The build ran on this release's files, and its result is what Caddy serves.
+      // The build ran on this release's files, and its result is what Caddy serves, without a setuid bit.
       expect(index(c.live)).toBe('<html>A</html>\n');
-      expect(files(c.live)).toEqual(['assets', 'assets/index-A.js', 'config.js', 'index.html']);
+      expect(files(c.live)).toEqual([
+        'assets',
+        'assets/index-A.js',
+        'assets/s.bin',
+        'config.js',
+        'index.html',
+      ]);
+      expect(statSync(join(c.live, 'assets', 's.bin')).mode & 0o7000).toBe(0);
     });
 
     it('installs the new console after the smoke test, keeps the previous one, and leaves it on a failed smoke test', () => {
@@ -1521,17 +1559,27 @@ describe(
       expect(statSync(join(c.live, 'index.html')).mode & 0o777).toBe(0o644);
     });
 
-    it('stops a deploy whose build fails before anything changes', () => {
-      const c = consoleHost();
-      const a = c.repo.commit('A');
-      writeFileSync(join(c.h.root, 'build-fails'), 'x');
-      const run = c.deploy(a);
-      expect(run.status).toBe(1);
-      expect(run.out).toContain('the console build failed');
-      expect(c.calls()).not.toContain('pg_dump');
-      expect(c.calls()).not.toContain('up -d');
-      expect(existsSync(join(c.h.root, 'current'))).toBe(false);
-      expect(files(c.live)).toEqual([]);
+    it('stops a deploy whose install or build fails before anything changes, and removes the container', () => {
+      for (const [marker, message, name] of [
+        ['build-fails', 'the console build failed', 'cousj-console-build'],
+        ['install-fails', 'the console packages could not be installed', 'cousj-console-install'],
+      ] as const) {
+        const c = consoleHost();
+        const a = c.repo.commit('A');
+        writeFileSync(join(c.h.root, marker), 'x');
+        const run = c.deploy(a);
+        expect(run.status, marker).toBe(1);
+        expect(run.out, marker).toContain(message);
+        const calls = c.calls();
+        // A timed-out container outlives `timeout`: it is removed by name after the failed run, too.
+        expect(calls.lastIndexOf(`docker rm -f ${name}`), marker).toBeGreaterThan(
+          calls.indexOf(`--name ${name}`),
+        );
+        expect(calls, marker).not.toContain('pg_dump');
+        expect(calls, marker).not.toContain('up -d');
+        expect(existsSync(join(c.h.root, 'current')), marker).toBe(false);
+        expect(files(c.live), marker).toEqual([]);
+      }
     });
 
     it('refuses a build when the host has too little memory available, before anything changes', () => {
@@ -1548,8 +1596,8 @@ describe(
       expect(c.deploy(a, { COUSJ_MEMINFO: meminfo }).status).toBe(0);
     });
 
-    it('refuses a build with a link in it or without index.html, and a release that pins no node image', () => {
-      for (const mode of ['symlink', 'noindex']) {
+    it('refuses a build with a link in it, a linked dist folder or no index.html, and a release that pins no node image', () => {
+      for (const mode of ['symlink', 'noindex', 'linkdist']) {
         const c = consoleHost();
         const a = c.repo.commit('A');
         const run = c.deploy(a, { DIST_MODE: mode });
@@ -1603,6 +1651,31 @@ describe(
       expect(readlinkSync(join(c.h.root, 'current'))).toBe(join(c.h.root, 'releases', a));
     });
 
+    it('puts the previous console back with the previous release when the link switch fails after the swap', () => {
+      const c = consoleHost();
+      const a = c.repo.commit('A');
+      const b = c.repo.commit('B');
+      expect(c.deploy(a).status).toBe(0);
+      // A mv that fails once on the `current` link, the last step after the console went live.
+      const stub = join(c.h.bin, 'mv');
+      writeFileSync(
+        stub,
+        [
+          '#!/usr/bin/env bash',
+          'if [[ "$*" == *current.next* && ! -e "$COUSJ_ROOT/mv-failed" ]]; then',
+          '  : > "$COUSJ_ROOT/mv-failed"; exit 1',
+          'fi',
+          'exec /bin/mv "$@"',
+        ].join('\n'),
+      );
+      chmodSync(stub, 0o755);
+      const run = c.deploy(b);
+      expect(run.status).toBe(1);
+      expect(run.out).toContain(`rolling back to ${a}`);
+      expect(index(c.live)).toBe('<html>A</html>\n');
+      expect(readlinkSync(join(c.h.root, 'current'))).toBe(join(c.h.root, 'releases', a));
+    });
+
     it('keeps the saved copy and says so when the restore fails too', () => {
       const c = consoleHost();
       const a = c.repo.commit('A');
@@ -1641,12 +1714,13 @@ describe(
       expect(index(c.live)).toBe('<html>B</html>\n');
     });
 
-    it('pins one node image by digest in images.lock, as new as the jsdom engines ask (24.15)', () => {
+    it('uses the node image pinned in images.lock, new enough for the console toolchain (24.15)', () => {
       const lock = read('infra/compose/images.lock')
         .split('\n')
         .filter((line) => line.startsWith('node:'));
-      expect(lock).toHaveLength(1);
-      expect(lock[0]).toMatch(/^node:24\.\d+\.\d+-bookworm-slim@sha256:[0-9a-f]{64}$/);
+      expect(lock.length).toBeGreaterThanOrEqual(1);
+      // build_console takes the first `node:` line.
+      expect(lock[0]).toMatch(/^node:24\.\d+\.\d+-[a-z0-9.-]+@sha256:[0-9a-f]{64}$/);
       expect(Number((lock[0] ?? '').split('.')[1])).toBeGreaterThanOrEqual(15);
     });
 

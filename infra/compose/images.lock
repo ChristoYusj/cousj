@@ -23,6 +23,6 @@ supabase/supavisor:2.10.2@sha256:f3b520dbbb6cac7963d82a59c853346e69d0fe1d1900128
 caddy:2.11.9@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7
 caddy:2.11.9-builder@sha256:409a9e515de42fb07fda78ac23b0c37f75d6a039858c399cad3de5c1c97eeeeb
 
-# The console's build on the staging host (deploy.sh build_console, B18c): the official Node image, Debian slim, run
-# with Node >= 24.15 (jsdom 30's engines; package.json asks >= 24.12). Index digest of the multi-architecture tag (amd64, arm64, ...).
-node:24.24.0-bookworm-slim@sha256:115c0283a4266dd3efe6c0cd3841738842d8fd66fb8b4fd2eebbaee2ff7d27b8
+# The key script of env-assemble.sh (B16a): upstream's utils/add-new-auth-keys.sh runs in this image on the
+# host, with no network, only when the host's environment file is made. Not part of the running stack.
+node:24.23.0-alpine3.23@sha256:5628fc5dfc8988bba1d56977ef27a39c4d42e3f33f6cf59c207e19e1379c8b35
