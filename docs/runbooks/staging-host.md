@@ -38,6 +38,9 @@ DUCKDNS_TOKEN EXPO_ACCESS_TOKEN ACME_EMAIL`. It refuses to overwrite an existing
      shown once), `EXPO_ACCESS_TOKEN` and `ACME_EMAIL` (the project account address). Later steps add theirs
      (the backup names, B17).
    - Copy every value of the file into the password manager now: nothing else keeps them.
+   - While upstream's key scripts run (a few seconds), a secret is on their command line, readable by any local user
+     through `/proc`. Before the first run, `sudo mount -o remount,hidepid=2 /proc` hides other users' processes
+     (until the next reboot; the VM has one administrator, so this is a second line only; ADR 0022).
    - `sudo infra/scripts/preflight.sh` must print `preflight: OK` before step 8. To change a plain value later,
      change `infra/compose/staging.plain.env` in a pull request and edit the host's file by hand to match.
 8. **The name.** From a checkout of the commit, `sudo infra/scripts/dns-update.sh` once the token is in the

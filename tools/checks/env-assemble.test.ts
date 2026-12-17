@@ -262,7 +262,15 @@ describe('env-assemble.sh', () => {
       .filter((line) => line.startsWith('docker run'));
     expect(calls).toHaveLength(1);
     const call = calls[0] ?? '';
-    expect(call).toContain('--network none');
+    for (const flag of [
+      '--network none',
+      '--cap-drop ALL',
+      '--security-opt no-new-privileges',
+      '--memory 256m',
+      '--pids-limit 64',
+    ]) {
+      expect(call).toContain(flag);
+    }
     const pinned = /^(node:\S+@sha256:[0-9a-f]{64})$/m.exec(read('infra/compose/images.lock'))?.[1];
     expect(pinned).toBeDefined();
     expect(call).toContain(` ${pinned ?? ''} `);
