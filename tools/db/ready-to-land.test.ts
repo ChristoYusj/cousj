@@ -1,17 +1,21 @@
 // B02a: pnpm db:ready (design 09 §6.2), the "ready to land" helper of a database pull request. It renames the
 // branch's added migrations above main's newest and every open pull request's version, regenerates the generated
-// files when the local stack is up (or prints the commands), and prints what is left to commit (part 2 of 3: the
-// renames, the open PR list and the printed commands; part 3 runs the commands and prints the summary). It is advisory:
+// files when the local stack is up (or prints the commands), and prints what is left to commit (part 3 of 3: the
+// run of the commands, the note's Source cell, the stale-name search and the summary). It is advisory:
 // it never commits, pushes, merges or posts, and never edits a migration's content. The checks stay as they are.
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
   type Deps,
   GENERATED_STEPS,
+  GH_BUDGET_MS,
   fetchOpenPrVersions,
+  limitGh,
   nextVersion,
+  parseStatus,
   planRenames,
   repoFromRemote,
+  rewriteNoteSource,
   run,
 } from './ready-to-land.ts';
 
@@ -150,14 +154,14 @@ describe('fetchOpenPrVersions', () => {
     }
   });
 
-  it('knows its own PR by its head commit when the branch name differs or HEAD is detached', () => {
+  it('knows its own PR by a head commit that is in its history, whatever the branch is called', () => {
     const sha = 'c'.repeat(40);
     const gh = answer(
       [{ number: 9, head: { ref: 'step/mine', sha, repo: { full_name: 'o/r' } } }],
       { '9': files([mig('20261218000000')]) },
     );
-    expect(fetchOpenPrVersions(gh, 'o/r', 'HEAD', sha).versions).toEqual([]);
-    expect(fetchOpenPrVersions(gh, 'o/r', 'HEAD', 'd'.repeat(40)).versions).toEqual([
+    expect(fetchOpenPrVersions(gh, 'o/r', 'HEAD', (head) => head === sha).versions).toEqual([]);
+    expect(fetchOpenPrVersions(gh, 'o/r', 'HEAD', () => false).versions).toEqual([
       '20261218000000',
     ]);
   });
@@ -271,6 +275,53 @@ describe('repoFromRemote', () => {
   });
 });
 
+describe('rewriteNoteSource', () => {
+  const renames = [{ from: mig('20261217090000'), to: mig('20261218000001') }];
+  it('renames the migration in a Source cell, with or without .sql', () => {
+    const text =
+      '| a | B40 | x | migration `20261217090000_b40_reports.sql`, and 20261217090000_b40_reports |';
+    expect(rewriteNoteSource(text, renames)).toBe(
+      '| a | B40 | x | migration `20261218000001_b40_reports.sql`, and 20261218000001_b40_reports |',
+    );
+  });
+  it('does not touch a longer name that starts the same way, or another version', () => {
+    const text = '20261217090000_b40_reports_v2.sql 20261217090001_b40_reports.sql';
+    expect(rewriteNoteSource(text, renames)).toBe(text);
+  });
+  it('changes nothing when nothing was renamed', () => {
+    expect(rewriteNoteSource('20261217090000_b40_reports', [])).toBe('20261217090000_b40_reports');
+  });
+});
+
+describe('parseStatus', () => {
+  it('reads -z output, taking a rename as its new path', () => {
+    expect(parseStatus(' M a.ts\0R  new.sql\0old.sql\0?? b b.md\0')).toEqual([
+      { state: ' M', path: 'a.ts' },
+      { state: 'R ', path: 'new.sql' },
+      { state: '??', path: 'b b.md' },
+    ]);
+  });
+  it('reads an empty status', () => {
+    expect(parseStatus('')).toEqual([]);
+  });
+});
+
+describe('limitGh', () => {
+  it('lets calls through inside the budget and refuses them after it', () => {
+    let clock = 0;
+    const gh = limitGh(
+      () => 'ok',
+      1000,
+      () => clock,
+    );
+    expect(gh(['api', 'x'])).toBe('ok');
+    clock = 1001;
+    expect(() => gh(['api', 'x'])).toThrow('gh took more than 1 s');
+  });
+});
+
+const baseName = (path: string): string => path.slice(path.lastIndexOf('/') + 1);
+
 /** A fake of everything the helper touches. `calls` records each git, gh and shell call. */
 function fake(options: {
   base?: string[];
@@ -282,15 +333,30 @@ function fake(options: {
   openRef?: string;
   openSha?: string;
   tracked?: boolean;
+  /** Commits in this branch's history (what `merge-base --is-ancestor` accepts). */
+  ancestors?: string[];
+  upToDate?: boolean;
+  stack?: boolean;
+  failStep?: string;
+  /** Notes by path: the ones the branch added, and the ones on main. */
+  notes?: Record<string, string>;
+  notesOnBase?: string[];
+  grepHits?: string[];
+  grepStatus?: number;
+  status?: string;
+  tick?: number;
 }): {
   deps: Deps;
   calls: string[];
   out: string[];
   moved: string[][];
+  written: Map<string, string>;
 } {
   const calls: string[] = [];
   const out: string[] = [];
   const moved: string[][] = [];
+  const written = new Map<string, string>();
+  let clock = 0;
   const base = options.base ?? [mig('20261217100000', 'b39_old')];
   const deps: Deps = {
     root: '/repo',
@@ -299,13 +365,27 @@ function fake(options: {
       calls.push(`git ${args.join(' ')}`);
       if (args[0] === 'fetch') return '';
       if (args[0] === 'ls-tree') {
-        return base.map((name) => `${name}\0`).join('');
+        const names = args.includes('docs/notes') ? (options.notesOnBase ?? []) : base;
+        return names.map((name) => `${name}\0`).join('');
       }
-      if (args[0] === 'rev-parse') {
-        return args.includes('--abbrev-ref')
-          ? `${options.branch ?? 'step/mine'}\n`
-          : `${OWN_SHA}\n`;
+      if (args[0] === 'rev-parse') return `${options.branch ?? 'step/mine'}\n`;
+      if (args[0] === 'merge-base') {
+        const [, , commit] = args;
+        if (commit === 'refs/remotes/origin/main') {
+          if (options.upToDate === false) throw new Error('behind');
+          return '';
+        }
+        if ((options.ancestors ?? [OWN_SHA]).includes(commit ?? '')) return '';
+        throw new Error('not an ancestor');
       }
+      if (args[0] === 'grep') {
+        if (options.grepStatus !== undefined) {
+          throw Object.assign(new Error('git grep failed'), { status: options.grepStatus });
+        }
+        if (options.grepHits === undefined) throw Object.assign(new Error('none'), { status: 1 });
+        return options.grepHits.map((hit) => `${hit}\0`).join('');
+      }
+      if (args[0] === 'status') return options.status ?? '';
       if (args[0] === 'remote') return 'https://github.com/christoyaz/cousj\n';
       if (args[0] === 'ls-files') {
         if (options.tracked === false) throw new Error('untracked');
@@ -337,15 +417,33 @@ function fake(options: {
         { filename: options.openFile ?? mig('20261218000000', 'b41_x'), status: 'added' },
       ]);
     },
-    listDir: () => options.disk ?? ['20261217090000_b40_reports.sql'],
+    probe: (command) => {
+      calls.push(`probe ${command}`);
+      return options.stack === true;
+    },
+    sh: (command) => {
+      calls.push(`sh ${command}`);
+      return options.failStep !== undefined && command.includes(options.failStep) ? 2 : 0;
+    },
+    now: () => {
+      clock += options.tick ?? 0;
+      return clock;
+    },
+    listDir: (path) =>
+      path === 'docs/notes'
+        ? Object.keys(options.notes ?? {}).map(baseName)
+        : (options.disk ?? ['20261217090000_b40_reports.sql']),
+    readText: (path) => options.notes?.[path] ?? '',
+    writeText: (path, text) => {
+      written.set(path, text);
+    },
     rename: (from, to) => {
       calls.push(`fs-rename ${from} ${to}`);
     },
   };
-  return { deps, calls, out, moved };
+  return { deps, calls, out, moved, written };
 }
 
-const baseName = (path: string): string => path.slice(path.lastIndexOf('/') + 1);
 const diskNames = (paths: string[]): string[] => paths.map(baseName);
 
 describe('run', () => {
@@ -356,8 +454,9 @@ describe('run', () => {
     expect(f.moved).toEqual([['mv', '--', mig('20261217090000'), mig('20261218000001')]]);
     const text = f.out.join('\n');
     expect(text).toContain(`${mig('20261217090000')} -> ${mig('20261218000001')}`);
-    expect(text).toContain('local stack up');
+    expect(text).toContain('the local stack is not running');
     expect(text).toContain('CI will refuse');
+    expect(f.calls.filter((call) => call.startsWith('sh '))).toEqual([]);
     for (const step of GENERATED_STEPS) expect(text).toContain(step.command);
   });
 
@@ -378,6 +477,34 @@ describe('run', () => {
     });
     expect(run([], f.deps)).toBe(0);
     expect(f.moved).toEqual([]);
+  });
+
+  it('does not count its own PR when commits were made since the push, under another branch name', () => {
+    const pushed = 'e'.repeat(40);
+    const f = fake({
+      branch: 'local-name',
+      openRef: 'step/mine',
+      openSha: pushed,
+      ancestors: [pushed],
+      openFile: mig('20261218000000', 'b40_reports'),
+      disk: diskNames([mig('20261218000000', 'b40_reports')]),
+    });
+    expect(run([], f.deps)).toBe(0);
+    expect(f.moved).toEqual([]);
+    expect(f.calls).toContain(`git merge-base --is-ancestor ${pushed} HEAD`);
+  });
+
+  it('never hands a head that is not 40 hex digits to git', () => {
+    const f = fake({ openSha: '--upload-pack=x', disk: diskNames([mig('20261218000005')]) });
+    run([], f.deps);
+    expect(f.calls.some((call) => call.includes('--upload-pack'))).toBe(false);
+  });
+
+  it('gives up on gh once its time budget is spent, says so, and goes on with main only', () => {
+    const f = fake({ tick: GH_BUDGET_MS, disk: diskNames([mig('20261217090000')]) });
+    expect(run([], f.deps)).toBe(0);
+    expect(f.out.join('\n')).toContain('open pull requests were not checked (gh took more than');
+    expect(f.moved).toEqual([['mv', '--', mig('20261217090000'), mig('20261217100001')]]);
   });
 
   it('goes on with main only when the remote is not a GitHub one, and says so', () => {
@@ -459,6 +586,18 @@ describe('run', () => {
     expect(text).toContain(`could not rename ${mig('20261217090000', 'b40_a')}`);
   });
 
+  it('still updates the notes for the renames that happened when a later rename fails', () => {
+    const mine = 'docs/notes/b40-mine.md';
+    const f = fake({
+      failMvAt: 1,
+      ghFails: true,
+      disk: diskNames([mig('20261217090000', 'b40_a'), mig('20261217090500', 'b40_b')]),
+      notes: { [mine]: '20261217090000_b40_a 20261217090500_b40_b' },
+    });
+    expect(run([], f.deps)).toBe(1);
+    expect(f.written.get(mine)).toBe('20261217090000_b40_a 20261217100002_b40_b');
+  });
+
   it('renames the last file first, so a rename that fails partway keeps the files in order', () => {
     const f = fake({
       failMvAt: 1,
@@ -499,6 +638,100 @@ describe('run', () => {
     }
     const source = readFileSync(new URL('./ready-to-land.ts', import.meta.url), 'utf8');
     expect(source).not.toMatch(/['"](commit|push|merge)['"]/);
+  });
+
+  it('runs every generation step in order when the stack is up and the branch is current', () => {
+    const f = fake({ stack: true, disk: diskNames([mig('20261218000005')]) });
+    expect(run([], f.deps)).toBe(0);
+    expect(f.calls.filter((call) => call.startsWith('sh ')).map((call) => call.slice(3))).toEqual(
+      GENERATED_STEPS.map((step) => step.command),
+    );
+    expect(f.calls).toContain('probe supabase status');
+  });
+
+  it('runs only constant commands with no shell metacharacters', () => {
+    for (const step of GENERATED_STEPS) expect(step.command).toMatch(/^[\w:./ -]+$/);
+  });
+
+  it('stops at the first failing step, names it, and still prints the summary', () => {
+    const f = fake({ stack: true, failStep: 'rls:gen', disk: diskNames([mig('20261218000005')]) });
+    expect(run([], f.deps)).toBe(1);
+    expect(f.calls.filter((call) => call.startsWith('sh ')).at(-1)).toBe('sh pnpm rls:gen');
+    const text = f.out.join('\n');
+    expect(text).toContain('pnpm rls:gen failed');
+    expect(text).toContain('left to commit');
+  });
+
+  it('does not regenerate on a branch behind main, and says to merge main first', () => {
+    const f = fake({ stack: true, upToDate: false, disk: diskNames([mig('20261218000005')]) });
+    expect(run([], f.deps)).toBe(0);
+    expect(f.calls.filter((call) => call.startsWith('sh '))).toEqual([]);
+    expect(f.calls).not.toContain('probe supabase status');
+    expect(f.out.join('\n')).toContain('merge main');
+  });
+
+  it('does not regenerate with --dry-run, and changes no note', () => {
+    const mine = 'docs/notes/b40-mine.md';
+    const f = fake({
+      stack: true,
+      disk: diskNames([mig('20261217090000')]),
+      notes: { [mine]: 'migration `20261217090000_b40_reports.sql`' },
+    });
+    expect(run(['--dry-run'], f.deps)).toBe(0);
+    expect(f.calls.filter((call) => call.startsWith('sh '))).toEqual([]);
+    expect(f.written.size).toBe(0);
+    expect(f.out.join('\n')).toContain(`would update the Source cell in ${mine}`);
+  });
+
+  it('updates the Source cell of a note the branch added, never a landed note', () => {
+    const mine = 'docs/notes/b40-mine.md';
+    const landed = 'docs/notes/b39-landed.md';
+    const f = fake({
+      disk: diskNames([mig('20261217090000')]),
+      notes: {
+        [mine]: 'migration `20261217090000_b40_reports.sql`',
+        [landed]: 'migration `20261217090000_b40_reports.sql`',
+        'docs/notes/README.md': '20261217090000_b40_reports',
+      },
+      notesOnBase: [landed],
+    });
+    run([], f.deps);
+    expect([...f.written.keys()]).toEqual([mine]);
+    expect(f.written.get(mine)).toContain('20261218000001_b40_reports.sql');
+  });
+
+  it('lists the tracked files that still name an old migration name', () => {
+    const f = fake({
+      disk: diskNames([mig('20261217090000')]),
+      grepHits: ['security/rpc-matrix.yaml', 'docs/generated/erd.md'],
+    });
+    run([], f.deps);
+    const text = f.out.join('\n');
+    expect(text).toContain('security/rpc-matrix.yaml');
+    expect(text).toContain('docs/generated/erd.md (generated: it is rewritten by the commands)');
+    expect(f.calls.find((call) => call.startsWith('git grep'))).toContain(
+      '-e 20261217090000_b40_reports',
+    );
+  });
+
+  it('says so when the search for old names itself fails', () => {
+    const f = fake({ disk: diskNames([mig('20261217090000')]), grepStatus: 128 });
+    expect(run([], f.deps)).toBe(0);
+    expect(f.out.join('\n')).toContain('could not search for files that still name an old version');
+  });
+
+  it('prints what is left to commit, generated files marked, and a clean tree as nothing', () => {
+    const f = fake({
+      disk: diskNames([mig('20261218000005')]),
+      status: ' M packages/api-client/src/database.types.ts\0?? supabase/migrations/x.sql\0',
+    });
+    run([], f.deps);
+    const text = f.out.join('\n');
+    expect(text).toContain('packages/api-client/src/database.types.ts (generated)');
+    expect(text).toContain('supabase/migrations/x.sql');
+    const clean = fake({ disk: diskNames([mig('20261218000005')]) });
+    run([], clean.deps);
+    expect(clean.out.join('\n')).toContain('left to commit: nothing');
   });
 
   it('refuses an unknown flag', () => {

@@ -1,6 +1,7 @@
 // B38a client part 1 (04 §5.4, §5.5): the driver's end of the private topic `live:<session uuid>`. A position goes
 // out as one Realtime Broadcast message and is never stored (PV-1); the table-backed "Broadcast from Database" is
 // never used for it, because those rows are kept. The RLS on `realtime.messages` (02 §7.2) decides who may send.
+import { parseLivePos, type LivePos } from '@cousj/schemas';
 
 /** The event name of a driver position message. */
 export const LIVE_POS_EVENT = 'pos';
@@ -20,8 +21,12 @@ export interface LiveChannelClient {
 }
 
 export interface LiveChannel {
-  /** Sends one `pos` message; rejects with `live_send_failed` when the server did not take it. */
-  send(payload: unknown): Promise<void>;
+  /**
+   * Sends one `pos` message. It is parsed with @cousj/schemas first and the parsed copy is what goes out
+   * (L4: the server cannot check a Broadcast body): a payload that is not exactly a `LivePos` is not sent and
+   * rejects with `live_payload_invalid`. Rejects with `live_send_failed` when the server did not take it.
+   */
+  send(payload: LivePos): Promise<void>;
   /** Leaves the topic; later sends fail. Safe to call twice. */
   close(): Promise<void>;
 }
@@ -53,10 +58,16 @@ export async function openLiveChannel(
   let open = true;
   return {
     async send(payload) {
+      const parsed = parseLivePos(payload);
+      if (parsed === null) throw new Error('live_payload_invalid');
       let result: string | undefined;
       try {
         if (open)
-          result = await channel.send({ type: 'broadcast', event: LIVE_POS_EVENT, payload });
+          result = await channel.send({
+            type: 'broadcast',
+            event: LIVE_POS_EVENT,
+            payload: parsed,
+          });
       } catch {
         result = undefined;
       }
