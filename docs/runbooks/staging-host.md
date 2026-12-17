@@ -18,9 +18,11 @@ fail2ban chrony unattended-upgrades`, then Docker Engine and the Compose plugin 
    `KbdInteractiveAuthentication no`, `PermitRootLogin no`, `AllowUsers deploy admin`; then
    `sudo systemctl reload ssh`. Keep a second session open until a new sign-in works.
 4. **Firewall.** In the Google Cloud console, the VM's network allows inbound 22, 80 and 443 only.
-5. **The layout.** `sudo mkdir -p /opt/cousj/bin /opt/cousj/data /opt/cousj/releases` (01 §5.4.2), then copy
-   the host scripts of the commit being deployed, root-owned and read-only for others:
-   `sudo cp -r infra/scripts/deploy.sh infra/scripts/lib /opt/cousj/bin/ && sudo chown -R root:root /opt/cousj/bin && sudo chmod -R go-w /opt/cousj/bin`.
+5. **The layout.** `sudo mkdir -p /opt/cousj/bin /opt/cousj/data /opt/cousj/releases` (01 §5.4.2), then, once,
+   copy the host scripts of a commit that has `infra/scripts/lib/host-install.sh`, root-owned and read-only for
+   others:
+   `sudo cp -r infra/scripts/deploy.sh infra/scripts/dns-update.sh infra/scripts/lib /opt/cousj/bin/ && sudo chown -R root:root /opt/cousj/bin && sudo chmod -R go-w /opt/cousj/bin`.
+   This first copy is the last one made by hand: from the first deploy on, `deploy.sh` replaces it (step 9).
 6. **The deploy key.** On the student's own PC, make an Ed25519 key pair for GitHub Actions. Its public part
    goes on one line of `/home/deploy/.ssh/authorized_keys` (owned by `deploy`, mode 0600):
    `command="sudo -n /opt/cousj/bin/deploy.sh \"$SSH_ORIGINAL_COMMAND\"",no-port-forwarding,no-agent-forwarding,no-X11-forwarding,no-pty ssh-ed25519 <public key>`
@@ -43,8 +45,17 @@ fail2ban chrony unattended-upgrades`, then Docker Engine and the Compose plugin 
      once).
 8. **The name.** From a checkout of the commit, `sudo infra/scripts/dns-update.sh` once the token is in the
    file, and again whenever the VM's address changes.
-9. **Later changes to `deploy.sh` or `lib/`** are not picked up by themselves: after one lands, repeat step 5
-   (the release notes of that change say so).
+9. **The host keeps its own scripts current.** After a release's smoke test passes, `deploy.sh` copies the release's
+   host scripts (`deploy.sh`, `lib/`, `dns-update.sh`, `backup.sh`, `restore.sh`, `restore-drill.sh`,
+   `demo-reset.sh`, and nothing else) into a new folder `/opt/cousj/bin-releases/<sha>` and makes `/opt/cousj/bin` a
+   link to it with one rename; the folder you copied in step 5 is kept as `bin-releases/initial`, and the five
+   newest folders stay for a rollback. It also installs the systemd units of `infra/systemd` (`cousj-dns-update`
+   every 5 minutes, `cousj-backup` at 00:30 UTC = 02:30 in Beirut, `cousj-restore-drill` monthly) into
+   `/etc/systemd/system`, reloads systemd and enables the timers. A unit is installed only once its script
+   exists in the release. A file outside those lists, a link, a script with a syntax error or a service without
+   its timer refuses the deploy before anything changes; a failure after the swap puts the previous scripts and
+   units back, with the release. A new copy runs from the _next_ deploy. If a bad `deploy.sh` ever blocks every
+   deploy, run `sudo rm /opt/cousj/bin` (it is only a link) and repeat step 5 from a good commit.
 
 ## Verification
 
@@ -52,6 +63,9 @@ fail2ban chrony unattended-upgrades`, then Docker Engine and the Compose plugin 
   the variables to fix, never a value.
 - After the first deploy (B16c): `sudo infra/scripts/host-audit.sh` prints `host-audit: OK`, and the deploy
   run's `smoke.sh` lines all read PASS.
+- After the first deploy of a commit with `infra/systemd`: `ls -l /opt/cousj/bin` shows a link into
+  `bin-releases/`, and `systemctl list-timers 'cousj-*'` lists the DNS timer (and the backup and drill timers once
+  their scripts exist).
 
 ## Rollback
 

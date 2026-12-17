@@ -106,10 +106,11 @@ interface Host {
   ) => { status: number | null; out: string };
 }
 
-/** A scratch host: COUSJ_ROOT with an environment file, and a bin folder of stub commands first on PATH. */
+/** A scratch host: COUSJ_ROOT with an environment file, and a stubs folder of stub commands first on PATH. */
 function host(values: Record<string, string>, stubs: Record<string, string> = {}): Host {
   const root = mkdtempSync(join(tmpdir(), 'cousj-host-'));
-  const bin = join(root, 'bin');
+  // The stub commands live beside, not in, the host's own bin folder that deploy.sh now swaps (B16b).
+  const bin = join(root, 'stubs');
   const log = join(root, 'calls.log');
   mkdirSync(bin);
   writeFileSync(
@@ -606,6 +607,8 @@ describe(
             'cat >> "$COUSJ_ROOT/stdin.log"',
             'exit 0',
           ].join('\n'),
+          // Logs the swaps, then does them, so a test can see how the bin link changes.
+          mv: 'echo "mv $*" >> "$COUSJ_ROOT/mv.log"; PATH=/usr/bin:/bin exec mv "$@"',
           systemctl: [
             'echo "systemctl $*" >> "$COUSJ_ROOT/calls.log"',
             'if [[ -s "$COUSJ_ROOT/systemctl-fails" ]] && grep -qEf "$COUSJ_ROOT/systemctl-fails" <<<"$*"; then exit 1; fi',
@@ -675,6 +678,12 @@ describe(
       expect(readFileSync(join(units, 'cousj-backup.timer'), 'utf8')).toContain('01:00:00');
       const second = calls().slice(calls().indexOf(`releases/${b}/`));
       expect(second).toContain('systemctl try-restart cousj-backup.timer');
+      // The link changes with one rename over the old link (never a delete first), so bin is never missing.
+      const swaps = readFileSync(join(h.root, 'mv.log'), 'utf8')
+        .split('\n')
+        .filter((line) => line.includes('bin.next'));
+      expect(swaps.at(-1)).toBe(`mv -T ${bin}.next ${bin}`);
+      expect(readdirSync(h.root)).not.toContain('bin.next');
       expect(second).not.toContain('try-restart cousj-dns-update.timer');
     });
 
@@ -721,13 +730,13 @@ describe(
       ],
       [
         'a script that is a link',
-        { 'infra/scripts/dns-update.sh': { symlink: '/etc/passwd' } },
+        { 'infra/scripts/dns-update.sh': { symlink: 'deploy.sh' } },
         'dns-update.sh',
       ],
       [
         'a unit that is a link',
         {
-          'infra/systemd/cousj-dns-update.timer': { symlink: '/etc/hostname' },
+          'infra/systemd/cousj-dns-update.timer': { symlink: 'cousj-dns-update.service' },
           'infra/systemd/cousj-dns-update.service': UNIT_TEXT(''),
         },
         'cousj-dns-update.timer',
@@ -875,6 +884,21 @@ describe('host-audit.sh: published ports (01 §5.4.3)', () => {
     ]) {
       expect(out).toContain(bad);
     }
+  });
+});
+
+describe('host-audit.sh: the bin link (01 §5.4.2; B16b)', () => {
+  it('looks inside the folder /opt/cousj/bin links to', () => {
+    const h = host(stagingEnv(), { docker: 'exit 0', sshd: 'exit 0', systemctl: 'exit 0' });
+    const target = join(h.root, 'bin-releases/abc');
+    mkdirSync(target, { recursive: true });
+    writeFileSync(join(target, 'deploy.sh'), '#!/usr/bin/env bash\n');
+    chmodSync(join(target, 'deploy.sh'), 0o777);
+    symlinkSync(target, join(h.root, 'bin'));
+    // The runner is not root, so the check fails either way: what matters is that it names the file inside.
+    const out = h.run('host-audit.sh', [], { COUSJ_BIN_DIR: join(h.root, 'bin') }).out;
+    expect(out).toContain(`FAIL writable by others or not root's:`);
+    expect(out).toContain(join(h.root, 'bin/deploy.sh'));
   });
 });
 
