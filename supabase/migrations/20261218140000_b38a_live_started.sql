@@ -4,6 +4,8 @@
 --    after a stale session (ended with cap) is a new session. The push is trip.started (sent by start_trip). The
 --    payload names the trip, its campus and its direction: never the session id, the topic or a position. The
 --    dedupe key carries the session id, so a retry of the same session cannot tell twice.
+--    A passenger blocked by the driver, or who blocked the driver, is not told (a block made during the trip ends the
+--    session but not the seat, so a restart must not reach them: 03 §3.17, 02 §5.3).
 -- 2. private.job_core_invariants gets the fourth check its B47 header owes to live_sessions: a session still open more
 --    than five minutes past its expires_at, which the minute tick (job_stop_expired_live_sessions) ends within a
 --    minute. Still read-only, one alert per kind to each active admin, the check and the row count only.
@@ -66,6 +68,7 @@ begin
   for v_passenger in
     select b.passenger_id from public.bookings as b
     where b.trip_id = v_trip.id and b.status in ('confirmed', 'boarded') and b.passenger_id is not null
+      and not private.is_blocked_between(v_uid, b.passenger_id)
     order by b.passenger_id
   loop
     perform private.emit('live.started', v_passenger,

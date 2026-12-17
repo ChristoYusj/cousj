@@ -9,7 +9,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(102);
+select plan(106);
 set local search_path = "$user", public, extensions;
 
 create function pg_temp.uid(p_code text) returns uuid
@@ -382,6 +382,21 @@ select is((select count(*)::int from public.notifications as n where n.type = 's
 select private.job_core_invariants(now() + interval '2 minutes');
 select is((select count(*)::int from public.notifications as n where n.type = 'staff.core_invariants_red'
   and n.ctx ->> 'check' = 'live_session_past_expiry'), 1, 'six minutes past is drift');
+
+-- 17. A block, either way, keeps a restart from telling the passenger (the block ends the session, not the seat).
+select pg_temp.t1_running();
+select pg_temp.reset($$ update public.app_settings set value = 'true'::jsonb where key = 'features.live_location' $$);
+select pg_temp.reset($$ delete from public.live_sessions $$);
+select pg_temp.reset($$ delete from public.notifications where type = 'live.started' $$);
+select pg_temp.reset($$ delete from public.blocks $$);
+select pg_temp.reset($$ insert into public.blocks (blocker_id, blocked_id) values (pg_temp.uid('U-DRV'), pg_temp.uid('U-ACC')) $$);
+select is(pg_temp.run_as('U-DRV', $$select public.start_live_session('a2800000-0000-4000-8000-000000000001')$$), 'ok', 'a start after the driver blocked U-ACC');
+select is((select count(*)::int from public.notifications where type = 'live.started'), 0, 'the blocked passenger is not told');
+select pg_temp.reset($$ delete from public.live_sessions $$);
+select pg_temp.reset($$ delete from public.blocks $$);
+select pg_temp.reset($$ insert into public.blocks (blocker_id, blocked_id) values (pg_temp.uid('U-ACC'), pg_temp.uid('U-DRV')) $$);
+select is(pg_temp.run_as('U-DRV', $$select public.start_live_session('a2800000-0000-4000-8000-000000000001')$$), 'ok', 'a start after U-ACC blocked the driver');
+select is((select count(*)::int from public.notifications where type = 'live.started'), 0, 'the passenger who blocked is not told either');
 
 select * from finish();
 rollback;
