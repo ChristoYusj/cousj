@@ -307,12 +307,12 @@ from tests.personas as a, tests.personas as d, tests.personas as m
 where a.code = 'U-ACC' and d.code = 'U-DRV' and m.code = 'MOD';
 
 -- B40 part 1a (02 §12.1, §6.7.3, §6.1.11): MA1, MOD's 7-day suspension of U-SUS (the persona is suspended for 7 days
--- above; the action starts an hour ago and ends 7 days later), and MA2, ADM's ban of U-BAN with its banned_subjects row
+-- above; the action starts now and ends 7 days later, as suspended_until says), and MA2, ADM's ban of U-BAN with its banned_subjects row
 -- (a keyed hash in production; here the sha256 of a fictitious label). Written as the owner; fictitious text only.
 insert into public.moderation_actions (id, target_user_id, moderator_id, action, suspend_days, starts_at, ends_at, reason,
   user_message)
-select 'a4000000-0000-4000-8000-000000000001', t.user_id, m.user_id, 'suspend', 7, now() - interval '1 hour',
-  now() - interval '1 hour' + interval '7 days', 'Repeated rude messages to a co-passenger.',
+select 'a4000000-0000-4000-8000-000000000001', t.user_id, m.user_id, 'suspend', 7, now(),
+  now() + interval '7 days', 'Repeated rude messages to a co-passenger.',
   'Your account is paused for 7 days after rude messages.'
 from tests.personas as t, tests.personas as m where t.code = 'U-SUS' and m.code = 'MOD';
 insert into public.moderation_actions (id, target_user_id, moderator_id, action, starts_at, reason, user_message)
