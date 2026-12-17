@@ -2,7 +2,7 @@
 -- guards a branch of public.create_report that no earlier test pinned: the dedupe is per reporter (03 §3.17), the
 -- retention hold lands on the reported thread only (02 §6.5.1, 08 §13.2), the evidence never takes another pair's
 -- thread, a trip report's target and booking, the request note of the reporter's own request, a deleting sender,
--- and the open statuses that dedupe. Every test failed against its mutant (see the pull request's description).
+-- and the open statuses that dedupe. Each mutant of the pull request's description is killed by at least one of these tests.
 -- Fictitious people and public corners only; everything rolls back.
 begin;
 \set cousj_fixtures true
