@@ -71,6 +71,30 @@ export function roundHeading(degrees: number): number {
 
 const round4 = (degrees: number): number => Math.round(degrees * 10_000) / 10_000;
 
+const MAX_ETA_S = 86_399;
+const wholeSeconds = (s: number): number => Math.min(MAX_ETA_S, Math.max(0, Math.round(s)));
+
+/**
+ * The eta as the schema accepts it (review round 1, L-2, L-3): whole seconds in 0..86399, at most 4 stops, in
+ * route order with strictly rising `seq`; an entry that is not a number (an overdue or unknown stop) is left out,
+ * so one bad ETA never makes the schema refuse the message and silence the position with it.
+ */
+function cleanEta(eta: LiveEta): LiveEta {
+  const stops: LiveEta['stops'] = [];
+  let last = 0;
+  for (const stop of eta.stops) {
+    if (stops.length === LIVE_ETA_MAX_STOPS) break;
+    if (!Number.isInteger(stop.seq) || stop.seq <= last || !Number.isFinite(stop.s)) continue;
+    last = stop.seq;
+    stops.push({ seq: stop.seq, s: wholeSeconds(stop.s) });
+  }
+  const out: LiveEta = { stops, src: eta.src };
+  if (eta.campus_s !== undefined && Number.isFinite(eta.campus_s)) {
+    out.campus_s = wholeSeconds(eta.campus_s);
+  }
+  return out;
+}
+
 /** The message of 04 §5.4: coordinates to 4 decimals (about 11 m), and no speed, altitude or mock flag. */
 export function buildPos(input: {
   seq: number;
@@ -82,10 +106,9 @@ export function buildPos(input: {
   const pos: LivePos = {
     v: 2,
     seq: input.seq,
-    ts: input.ts,
+    ts: Math.round(input.ts), // an iOS fix time can carry a fraction of a millisecond
     status: fields.status,
-    // at most 4 stops (04 §5.4): the schema refuses a longer list, and a refused message is not sent
-    eta: { ...input.eta, stops: input.eta.stops.slice(0, LIVE_ETA_MAX_STOPS) },
+    eta: cleanEta(input.eta),
   };
   if (fields.status === 'moving') {
     if (fields.lat !== undefined) pos.lat = round4(fields.lat);
@@ -170,7 +193,12 @@ export function createThrottle(options: { startMaskM?: number }): Throttle {
         lng: fix.longitude,
         acc: roundAccuracy(fix.accuracy),
       };
-      if (fix.heading !== null && Number.isFinite(fix.heading) && fix.heading >= 0)
+      if (
+        fix.heading !== null &&
+        Number.isFinite(fix.heading) &&
+        fix.heading >= 0 &&
+        fix.heading <= 360
+      )
         fields.hdg = roundHeading(fix.heading);
       return fields;
     },

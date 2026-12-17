@@ -6,8 +6,10 @@ import {
   roundAccuracy,
   roundHeading,
   type Fix,
+  type LiveEta,
   type Throttle,
 } from '../live-position';
+import { parseLivePos } from '@cousj/schemas';
 
 // `wallMs` is required now (L5). Where a test gives none, the fix is stamped with `nowMs` and the wall clock reads
 // `nowMs` too: a device whose fixes arrive on time. Tests about stale or backwards stamps give their own.
@@ -343,5 +345,71 @@ describe('the eta list is cut to the 4 stops of 04 §5.4', () => {
       eta: { stops, src: 'pace' },
     });
     expect(pos.eta.stops.map((stop) => stop.seq)).toEqual([1, 2, 3, 4]);
+  });
+});
+
+describe('buildPos always yields a message the schema accepts (review round 1, L-2, L-3)', () => {
+  const build = (eta: LiveEta, ts = 1_800_000_000_000) =>
+    buildPos({ seq: 1, ts, fields: { status: 'starting' }, eta });
+
+  it.each([
+    ['a negative stop eta', { stops: [{ seq: 1, s: -5 }], src: 'model' as const }],
+    ['a NaN stop eta', { stops: [{ seq: 1, s: Number.NaN }], src: 'model' as const }],
+    [
+      'an eta of a million seconds',
+      { stops: [{ seq: 1, s: 1e6 }], campus_s: 1e6, src: 'pace' as const },
+    ],
+    ['a fractional eta', { stops: [{ seq: 1, s: 12.7 }], campus_s: 99.5, src: 'pace' as const }],
+    ['a NaN campus eta', { stops: [], campus_s: Number.NaN, src: 'traffic' as const }],
+    [
+      'repeated and unordered stops',
+      {
+        stops: [
+          { seq: 2, s: 5 },
+          { seq: 2, s: 6 },
+          { seq: 1, s: 7 },
+          { seq: 3, s: 8 },
+        ],
+        src: 'model' as const,
+      },
+    ],
+  ])('for %s', (_name, eta) => {
+    expect(parseLivePos(build(eta))).not.toBeNull();
+  });
+
+  it('clamps and rounds to whole seconds, and leaves out a stop with no number', () => {
+    const pos = build({
+      stops: [
+        { seq: 1, s: -5 },
+        { seq: 2, s: Number.NaN },
+        { seq: 3, s: 12.6 },
+        { seq: 4, s: 1e6 },
+      ],
+      campus_s: 99.4,
+      src: 'model',
+    });
+    expect(pos.eta).toEqual({
+      stops: [
+        { seq: 1, s: 0 },
+        { seq: 3, s: 13 },
+        { seq: 4, s: 86_399 },
+      ],
+      campus_s: 99,
+      src: 'model',
+    });
+  });
+
+  it('rounds a fractional fix time to whole milliseconds', () => {
+    expect(parseLivePos(build({ stops: [], src: 'model' }, 1_800_000_000_000.4))).toMatchObject({
+      ts: 1_800_000_000_000,
+    });
+  });
+
+  it('omits a heading over 360 instead of building a message the schema refuses', () => {
+    const throttle = createThrottle({});
+    feed(throttle, fix(HOME), 0);
+    const sent = feed(throttle, fix(north(400), { heading: 1e20 }), 40_000);
+    expect(sent).toMatchObject({ status: 'moving' });
+    expect(sent).not.toHaveProperty('hdg');
   });
 });

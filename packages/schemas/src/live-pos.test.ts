@@ -54,6 +54,35 @@ describe('parseLivePos', () => {
     ['a negative eta', { ...moving, eta: { ...eta, campus_s: -1 } }],
     ['an eta of a day or more', { ...moving, eta: { ...eta, campus_s: 86_400 } }],
     ['a stop seq of 0', { ...moving, eta: { ...eta, stops: [{ seq: 0, s: 1 }] } }],
+    ['a fractional time', { ...moving, ts: 1_800_000_000_000.5 }],
+    ['a fractional eta', { ...moving, eta: { ...eta, campus_s: 12.5 } }],
+    ['a fractional stop eta', { ...moving, eta: { ...eta, stops: [{ seq: 1, s: 1.5 }] } }],
+    [
+      'stops with a repeated seq',
+      {
+        ...moving,
+        eta: {
+          ...eta,
+          stops: [
+            { seq: 1, s: 1 },
+            { seq: 1, s: 2 },
+          ],
+        },
+      },
+    ],
+    [
+      'stops out of route order',
+      {
+        ...moving,
+        eta: {
+          ...eta,
+          stops: [
+            { seq: 2, s: 1 },
+            { seq: 1, s: 2 },
+          ],
+        },
+      },
+    ],
     ['a non-integer seq', { ...moving, seq: 1.5 }],
     ['a negative seq', { ...moving, seq: -1 }],
     ['a time that is not finite', { ...moving, ts: Number.NaN }],

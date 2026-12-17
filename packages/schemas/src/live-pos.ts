@@ -32,12 +32,13 @@ export interface LivePos {
 /** The most stops an eta carries (04 §5.4). */
 export const LIVE_ETA_MAX_STOPS = 4;
 
-const seconds = z.number().min(0).lt(86_400);
+const seconds = z.number().int().min(0).lt(86_400);
 const eta = z
   .object({
     stops: z
       .array(z.object({ seq: z.number().int().min(1), s: seconds }).strict())
-      .max(LIVE_ETA_MAX_STOPS),
+      .max(LIVE_ETA_MAX_STOPS)
+      .refine((stops) => stops.every((stop, i) => i === 0 || stop.seq > (stops[i - 1]?.seq ?? 0))),
     campus_s: seconds.optional(),
     src: z.enum(['model', 'pace', 'traffic']),
   })
@@ -55,7 +56,7 @@ const pos = z
   .object({
     v: z.literal(2),
     seq: z.number().int().min(0),
-    ts: z.number().min(0),
+    ts: z.number().int().min(0),
     status: z.enum(['starting', 'moving', 'arrived']),
     lat: fourDecimals(90).optional(),
     lng: fourDecimals(180).optional(),
