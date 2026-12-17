@@ -1314,6 +1314,7 @@ private:
     - private.clean_name(text)
     - private.require_reason(text)
     - private.require_staff(staff_role) # B19, 06 §5.2: every admin_* RPC but admin_whoami starts with it
+    - private.months_before(timestamp with time zone, integer) # B41, 06 §9.5: the reliability window in Beirut calendar months
     # B10 pass 2 (F3): every other private function, so each has its EXECUTE rights asserted. B03a's default
     # revoke left them with the owner only, which is the design: the CHECK helpers (02 §1.4), the triggers
     # and the transition check (02 §13.2), the settings validation (02 §6.11.8, 06) and the audit log (02 §6.13.5,

@@ -6,7 +6,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(91);
+select plan(94);
 set local search_path = "$user", public, extensions;
 
 create function pg_temp.uid(p_code text) returns uuid
@@ -250,6 +250,16 @@ select ok(not exists (select 1 from pg_temp.keys(pg_temp.detail('ADM', 'U-DRV'))
 insert into public.reliability_events (user_id, role, kind, trip_id, status, created_at)
 values (pg_temp.uid('U-NEW'), 'driver', 'no_show', 'a2800000-0000-4000-8000-000000000001', 'confirmed', now() - interval '13 months');
 select is(pg_temp.detail('MOD', 'U-NEW') #> '{reliability,no_shows}', '0'::jsonb, 'a no-show older than the window is not counted');
+-- The window start is counted in Beirut calendar months whatever the session zone is: 22:30 UTC on 31 March 2027 is
+-- 01:30 on 1 April in Beirut, one month back is 1 March 01:30 in Beirut, which is 23:30 UTC on 28 February.
+select is(private.months_before(timestamptz '2027-03-31 22:30:00+00', 1), timestamptz '2027-02-28 23:30:00+00',
+  'one month before a Beirut 1 April is the Beirut 1 March (session zone UTC)');
+select set_config('timezone', 'Pacific/Pago_Pago', true);
+select is(private.months_before(timestamptz '2027-03-31 22:30:00+00', 1), timestamptz '2027-02-28 23:30:00+00',
+  'and it is the same instant with another session zone');
+select set_config('timezone', 'UTC', true);
+select is(private.months_before(timestamptz '2026-12-17 06:00:00+00', 12), timestamptz '2025-12-17 06:00:00+00',
+  'twelve months across no DST edge keep the wall-clock time');
 update public.profiles set created_at = timestamptz '2026-11-30 22:30:00+00' where id = pg_temp.uid('U-REQ');
 select is(pg_temp.detail('MOD', 'U-REQ') ->> 'member_since', '2026-12-01', 'member since is the Beirut date');
 select is(pg_temp.search('ADM', 'name', 'jad tannous') -> 'rows' -> 0 ->> 'member_since', '2026-12', 'and the Beirut month in a row');

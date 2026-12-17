@@ -35,6 +35,15 @@ as $$
   }'::jsonb
 $$;
 
+-- Calendar months back from an instant, counted in Beirut time and never in the session zone (CLAUDE.md: business
+-- time is Asia/Beirut). A seam: the test fixes the instant and changes the session zone (review round 3).
+create function private.months_before(p_at timestamptz, p_months integer) returns timestamptz
+language sql immutable parallel safe set search_path = ''
+as $$
+  select ((p_at at time zone 'Asia/Beirut') - make_interval(months => p_months)) at time zone 'Asia/Beirut'
+$$;
+revoke all on function private.months_before(timestamptz, integer) from public, anon, authenticated, service_role;
+
 create function public.admin_search_users(p_mode text, p_query text) returns jsonb
 language plpgsql security definer set search_path = ''
 as $$
@@ -131,8 +140,7 @@ begin
       detail = json_build_object('field', 'user_id', 'rule', 'required')::text, hint = 'errors.invalid_input';
   end if;
   v_months := (private.setting('reliability.window') #>> '{}')::integer;
-  -- Calendar months in Beirut time, never the session zone (CLAUDE.md; review round 3).
-  v_since := ((now() at time zone 'Asia/Beirut') - make_interval(months => v_months)) at time zone 'Asia/Beirut';
+  v_since := private.months_before(now(), v_months);
 
   select jsonb_build_object(
       'user_id', p.id,
