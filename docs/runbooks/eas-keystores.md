@@ -76,18 +76,19 @@ the exact version:
    3. `Keystore: Manage everything needed to build your project`, then `Set up a new keystore`.
    4. Name: **`cousj-staging`**. `Generate a new Android Keystore?`: Enter (Yes).
    5. Press a key at `Press any key to continue...`, then `Go back`, then `Exit`.
-3. **Optional, same sitting:** the same tool holds the FCM V1 key for push. In either run, `What do you want to do?` →
+3. **Optional, same sitting:** the same tool holds the FCM V1 key for push, once per app id. In each run, `What do you want to do?` →
    `Google Service Account` → `Manage your Google Service Account Key for Push Notifications (FCM V1)` →
-   `Set up a Google Service Account Key for Push Notifications (FCM V1)`. That is step 2 of `push-credentials.md`, which
+   `Set up a Google Service Account Key for Push Notifications (FCM V1)` (in the second run it can use `Select an existing
+Google Service Account Key for Push Notifications (FCM V1)`). That is step 2 of `push-credentials.md`, which
    owns it: the Expo website's Credentials page is the other way to reach the same place.
 
 ## Verification
 
 - Run `npx --yes eas-cli@28.2.0 credentials --platform android` again, pick `development`, and read the block: it now
-  shows `app.cousj.dev` with the keystore `cousj-dev` as default (and the same for `staging`). Choose `Exit` straight
+  shows `app.cousj.dev` with the keystore `cousj-dev` as default (and the same for `staging`; after a redo, the new name). Choose `Exit` straight
   away.
 - In the Expo website, project `@cousj/cousj`, **Credentials**, Android: two application identifiers, each with one
-  keystore.
+  keystore. UNVERIFIED until seen: the website's wording is not in a dated Expo page.
 - The first `eas build --profile staging --platform android` then prints `Using Keystore from configuration:
 cousj-staging (default)` and does not ask to generate one. UNVERIFIED until that build runs.
 
@@ -96,8 +97,9 @@ cousj-staging (default)` and does not ask to generate one. UNVERIFIED until that
 - **No backup is needed.** The two apps are internal builds (`distribution: internal`), never on Google Play. If a
   keystore were lost, the only cost is that testers uninstall the app and install the new build once.
 - Do not use `Download existing keystore` unless you decide you want a copy: it writes a `.jks` file into the folder
-  the command runs in (`apps/mobile`, inside the repository) and, if you answer yes to its question, prints the
-  passwords. `*.jks` and `*.keystore` are in `.gitignore`, but a keystore must still never be committed, pasted in a
+  the command runs in (`apps/mobile`, inside the repository, named `@cousj__cousj.jks`). Its question `Do you want to
+display the sensitive information of the Android Keystore?` defaults to **Yes**: answer No, or the passwords are
+  printed. `*.jks` and `*.keystore` are in `.gitignore`, but a keystore must still never be committed, pasted in a
   chat or kept in a shared folder. If you do download one, move it to the password manager and delete the file.
 - The `production` keystore is USJ's, made and held in USJ's own Expo and Google Play accounts (01 §7.3), not by us.
 
@@ -105,15 +107,16 @@ cousj-staging (default)` and does not ask to generate one. UNVERIFIED until that
 
 Nothing is built or published by these runs, so there is normally nothing to undo. If a run went wrong for an id that
 has no builds yet, prefer the Expo website: project `@cousj/cousj`, **Credentials**, Android, the application id, and
-remove the keystore or the whole credentials entry there.
+remove the keystore or the whole credentials entry there (UNVERIFIED until seen).
 
-The CLI's `Delete your keystore` also works, but know what it does first: it **writes a `.bak.jks` backup of the
+The CLI's `Delete your keystore` also works, but know what it does first. It warns that the delete is permanent and
+asks `Permanently delete the Android Keystore?` (default No: Enter cancels). On Yes it **writes a `.bak.jks` backup of the
 keystore into the current folder (`apps/mobile`, inside the repository) and prints its passwords**, then deletes the
 keystore on Expo. Do it with no screen share or recording, move the `.bak.jks` to the password manager or delete it, and
 never commit it. It leaves the empty build-credentials entry (`cousj-dev` or `cousj-staging`) behind.
 
-To redo after a delete: the next run shows that entry, not `No credentials set up yet!`, so step 2's "stop" does not
-apply to this case. Choose `Set up a new keystore`, give a new name, and answer **Yes** to `Do you want to set this as
-your default build credentials?` (its default is No; with No the empty entry stays the default and builds find no
-keystore). If there are two or more entries, the delete and download menus also ask `Select build credentials`.
+To redo after a delete: the next run shows that entry, not `No credentials set up yet!`, so sub-step 2 of each run
+("stop") does not apply to this case. Choose `Set up a new keystore`, give a new name, and answer **Yes** to `Do you want to set this as
+your default build credentials?` (its default is No; with No the empty entry stays the default, and the next `eas build` makes a
+different keystore for it, leaving this one unused). If there are two or more entries, the delete and download menus also ask `Select build credentials`.
 Never delete or replace the keystore of an id that already has installed builds.
