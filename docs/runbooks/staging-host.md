@@ -30,6 +30,8 @@ fail2ban chrony unattended-upgrades`, then Docker Engine and the Compose plugin 
    (that floor is UNVERIFIED).
 6. **Users.** One administrator account (`admin`, in the `sudo` group) and one deploy account:
    `sudo adduser --disabled-password --gecos '' deploy`. `deploy` joins no group: not `sudo`, not `docker`.
+   If there is no `admin` account yet: `sudo adduser --disabled-password --gecos '' admin && sudo usermod -aG sudo admin`,
+   then give it your SSH key, so that step 7 does not lock you out (step 7 allows only `deploy` and `admin`).
 7. **SSH** (`/etc/ssh/sshd_config.d/10-cousj.conf`): `PasswordAuthentication no`,
    `KbdInteractiveAuthentication no`, `PermitRootLogin no`, `AllowUsers deploy admin`; then
    `sudo systemctl reload ssh`. Keep the browser window open until a new sign-in works.
