@@ -104,6 +104,15 @@ export type RequestDetail =
       note?: string;
     };
 
+/** A request on my trip as M29 shows it, its stop's effect from the insert quote (B33). */
+export type RequestOnMyTrip = Extract<RequestDetail, { kind: 'request' }>;
+
+/**
+ * A request on my trip before its insert quote is in (B33): what get_ride_request gives, without the effect
+ * that trip-quote works out (the detour, the campus arrival, the late minutes).
+ */
+export type RequestToQuote = Omit<RequestOnMyTrip, 'extraMinutes' | 'campusEtaAt' | 'lateMinutes'>;
+
 export type RequestsState =
   | { status: 'loading' }
   | { status: 'error'; retrying?: boolean }
