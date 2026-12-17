@@ -21,7 +21,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=lib/common.sh
 . "$SCRIPT_DIR/lib/common.sh"
 
-REPO_URL="${COUSJ_REPO_URL:-https://github.com/ChristoYusj/cousj.git}"
+REPO_URL="${COUSJ_REPO_URL:-https://github.com/christoyaz/cousj.git}"
 KEEP_RELEASES=5
 KEEP_DUMPS=5
 

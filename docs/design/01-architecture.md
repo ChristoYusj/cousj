@@ -376,6 +376,7 @@ No paid server and no bought domain; everything stays $0. Staging runs on the fi
 
 #### 5.4.5 Deployment (`deploy-staging` workflow)
 - **Note as built (Tue 15 Dec 2026, B16a, ADR 0017):** `deploy.sh` fetches the release from the public repository by commit (no deploy key) and refuses a commit that is not on `main`; it applies migrations with `psql` into the CLI's own history table instead of `supabase db push`; `preflight.sh` and `smoke.sh` came with B16a. Deploys run after each merge to `main` until the release candidate (the student, Tue 15 Dec 2026); the workflow and its gate are B16b's.
+- **Note as built (Tue 15 Dec 2026, B16b, ADR 0020):** steps 1 and 3 above changed: `deploy-staging` runs on a push to `main`, after every landing (a landing is a push; `land` sends nothing) and on dispatch, once the repository variable `STAGING_DEPLOY` is `on`; the runner builds nothing (the host takes the release from the repository) and the key's forced command is `sudo -n /opt/cousj/bin/deploy.sh "$SSH_ORIGINAL_COMMAND"`.
 1. Manual `workflow_dispatch` with a git ref; the GitHub Environment `staging` requires **the student's approval** before any secret is exposed.
 2. The runner builds the console (`vite build`) and the Edge Function bundle, and attaches them to the run.
 3. It connects over SSH as `deploy`. The `authorized_keys` entry is restricted: `command="/opt/cousj/bin/deploy.sh",no-port-forwarding,no-pty`.
