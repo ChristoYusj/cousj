@@ -210,6 +210,9 @@ Deno.test(
     assert.deepEqual(planRoute(away, [5, 6]).seqs, [5, 6]);
     assert.deepEqual(planRoute(away, [5]).seqs, [5]);
     assert.deepEqual(planRoute(away, []).seqs, []);
+    // only the campus is kept without a seq: a stop of another kind with no seq never is
+    const odd: NavStop[] = [{ seq: null, kind: 'pickup', point: [35.5, 33.9] }];
+    assert.deepEqual(planRoute(odd, []).seqs, []);
   },
 );
 
