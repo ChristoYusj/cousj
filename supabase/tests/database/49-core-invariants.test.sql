@@ -2,8 +2,9 @@
 -- core data and changes none. Crafted drift on the fixture trip T1 (a2800000-…01: one live seat B1 of U-ACC, its pending
 -- pickup stop, seats_booked 1) and on T2 (a2800000-…02): a seat counter that disagrees with the live bookings, a live
 -- booking with no pending stop, a live booking on a cancelled trip. One alert per kind to each active admin (ADM),
--- never per row, carrying the check and the row count only. The hold check (X6) and the live-session check (B38a) are
--- not in the job yet. Fictitious rows only; everything rolls back.
+-- never per row, carrying the check and the row count only. The hold check (X6) is not in the job yet; the live-session
+-- check (B38a, EB3) is tested in 52-live-ends. The fixture session LS1 is ended first: this file runs the job on dates
+-- far past LS1's two hours, which the live-session check would count as drift. Fictitious rows only; everything rolls back.
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
@@ -47,6 +48,11 @@ language sql stable as $$
   select r.rows || ' ' || coalesce(r.error, 'ok') || ' ' || (r.finished_at is not null)
   from private.job_runs as r where r.job = 'core-invariants' order by r.id desc limit 1
 $$;
+
+-- LS1 (the fixture's live session, metadata only) is ended by hand: no transition writes this.
+alter table public.live_sessions disable trigger user;
+update public.live_sessions set ended_at = now(), end_reason = 'cap' where ended_at is null;
+alter table public.live_sessions enable trigger user;
 
 -- The admin has a push token, so every alert also queues a push (03 §3.20).
 insert into public.push_tokens (user_id, token, platform, app_version)
