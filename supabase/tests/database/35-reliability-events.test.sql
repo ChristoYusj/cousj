@@ -15,8 +15,8 @@ $$;
 
 -- 1. The enums (02 §4).
 select enum_has_labels('public', 'trip_role', array['driver', 'passenger'], 'trip_role: driver, passenger');
-select enum_has_labels('public', 'reliability_kind', array['late_cancel', 'no_show'],
-  'reliability_kind: late_cancel, no_show (late_arrival comes with B38c)');
+select enum_has_labels('public', 'reliability_kind', array['late_cancel', 'no_show', 'late_arrival'],
+  'reliability_kind: late_cancel, no_show, late_arrival (B38c)');
 select enum_has_labels('public', 'reliability_status', array['pending', 'confirmed', 'disputed', 'voided'],
   'reliability_status: pending, confirmed, disputed, voided');
 
