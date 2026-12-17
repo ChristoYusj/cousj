@@ -1,0 +1,43 @@
+// The fixed route map behind M26's and M23's sheet (05 §4.9; JD1): RouteMap fed with a trip's map data, framed
+// inside the part of the screen the sheet leaves free (its height is the bottom padding). It fills its parent,
+// under the sheet, and is hidden from screen readers like every map.
+import { useMemo } from 'react';
+import { View } from 'react-native';
+import { RouteMap } from './RouteMap';
+import type { TripMapData } from './trip-map';
+
+const FILL = { position: 'absolute', top: 0, bottom: 0, start: 0, end: 0 } as const;
+
+/** Room kept around the drawn trip, in dp. */
+const MARGIN = 48;
+
+export interface TripRouteMapProps {
+  data: TripMapData;
+  /** Height the sheet covers at the bottom, in dp. */
+  sheetHeight?: number;
+}
+
+export function TripRouteMap({ data, sheetHeight = 0 }: TripRouteMapProps) {
+  // The camera's ViewPadding is physical, not a style (MapLibre's own keys): equal on both sides, so no
+  // right-to-left flip is lost.
+  const padding = useMemo(
+    // eslint-disable-next-line no-restricted-syntax
+    () => ({ top: MARGIN, left: MARGIN, right: MARGIN, bottom: sheetHeight + MARGIN }),
+    [sheetHeight],
+  );
+  return (
+    <View style={FILL} pointerEvents="box-none">
+      <RouteMap
+        route={null}
+        routeParts={data.parts}
+        {...(data.departure === undefined ? {} : { departure: data.departure })}
+        stops={data.stops}
+        {...(data.myStop === undefined ? {} : { myStop: data.myStop })}
+        campus={data.campus}
+        padding={padding}
+        attributionBottom={sheetHeight}
+        testID="trip.map"
+      />
+    </View>
+  );
+}

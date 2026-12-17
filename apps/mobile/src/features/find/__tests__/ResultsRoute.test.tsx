@@ -28,6 +28,17 @@ jest.mock('expo-router', () => ({
     return null;
   },
 }));
+const mockMap = jest.fn<undefined, [{ data: Record<string, unknown> }]>();
+jest.mock('../../../map', () => {
+  const { View } = jest.requireActual<typeof import('react-native')>('react-native');
+  return {
+    ...jest.requireActual<object>('../../../map'),
+    TripRouteMap: (props: { data: Record<string, unknown> }) => {
+      mockMap(props);
+      return <View testID="trip-route-map" />;
+    },
+  };
+});
 jest.mock('../search-queries', () => ({
   useSearchTrips: (query: unknown) => {
     mockAsked.push(query);
@@ -76,6 +87,7 @@ const SECOND = trip('8b2e1d4f-6c3a-4d2b-8f9e-2a3b4c5d6e7f', ['Rami', 'Nassar'], 
 describe('ResultsRoute (M23 wired)', () => {
   beforeEach(() => {
     mockPush.mockClear();
+    mockMap.mockClear();
     mockRedirect = null;
     mockAsked.length = 0;
     mockQuery = { status: 'loading' };
@@ -132,6 +144,23 @@ describe('ResultsRoute (M23 wired)', () => {
       screen.getByRole('header', { name: '1 driver going to CXA North Hill' }),
     ).toBeOnTheScreen();
     expect(screen.queryByText(/Leaves/)).toBeNull();
+  });
+
+  it('draws the best match’s line with my searched point behind the results (JD1)', async () => {
+    startSearch(SEARCH);
+    const ends = [
+      { type: 'end', seq: 0, kind: 'origin', label: 'Home', point: { lat: 33.98, lng: 35.62 } },
+      { type: 'end', seq: 9, kind: 'destination', label: 'CXA', point: { lat: 33.87, lng: 35.56 } },
+    ] as const;
+    mockQuery = { status: 'ready', trips: [{ ...FIRST, stops: ends }, SECOND] };
+    await renderWithI18n(<ResultsRoute />);
+    expect(screen.getByTestId('trip-route-map')).toBeOnTheScreen();
+    expect(mockMap.mock.lastCall?.[0].data).toMatchObject({
+      myStop: { lat: 33.96512, lng: 35.61234 },
+      departure: { lat: 33.98, lng: 35.62 },
+      campus: { at: { lat: 33.87, lng: 35.56 }, code: 'CXA' },
+    });
+    expect((mockMap.mock.lastCall?.[0].data.parts as unknown[]).length).toBe(1);
   });
 
   it("shows the server's error with Try again", async () => {
