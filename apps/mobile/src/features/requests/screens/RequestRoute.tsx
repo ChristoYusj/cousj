@@ -1,0 +1,151 @@
+// M29's route (05 M29, §3.2; B33 Z3): the driver answers a request on their trip. It reads get_ride_request and
+// gives RequestAnswer the insert quoter, the accept port and the decline. RequestAnswer re-enables Accept once
+// its port answers, so after a successful answer the route leaves (an accept to the trip page, a decline to the
+// Requests tab) and shows a blank page in its place: a second Accept cannot be sent (`answered` also refuses a
+// late press in the render before). Closed states (05 M29 States): a request no longer pending, an invite
+// (B32), not_found, accept's expired and unavailable outcomes, and invalid_state, trip_full or not_found from
+// either write. route_changed and quote_expired stay S-STALE in RequestAnswer. get_ride_request carries no role:
+// only To answer cards open this route, and a passenger on a sent request's id gets a refused quote.
+import { quoteInsert } from '@cousj/api-client';
+import type { RideRequestDetail } from '@cousj/schemas';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useCallback, useRef, useState } from 'react';
+import { View } from 'react-native';
+import { useTranslation } from 'react-i18next';
+import type { AppError } from '../../../lib/errors';
+import { errorText } from '../../../lib/errors';
+import { getSupabase } from '../../../lib/supabase';
+import { useAppTheme } from '../../../theme/theme';
+import { EmptyState, ErrorState } from '../../../ui';
+import { useRideRequest } from '../request-query';
+import { useAnswerRequest } from '../request-mutations';
+import type { RequestToQuote } from '../types';
+import { RequestAnswer, type AcceptWithQuote } from './RequestAnswer';
+
+const REF = 'M29';
+/** The refusals that mean the request is no longer open (05 M29 States). */
+const CLOSED_CODES: ReadonlySet<AppError['code']> = new Set([
+  'invalid_state',
+  'trip_full',
+  'not_found',
+]);
+
+const quoter = (id: string, signal: AbortSignal) => quoteInsert(getSupabase(), id, signal);
+
+/** The request on my trip as RequestAnswer takes it; null for an invite or a request no longer pending. */
+export function toRequestToQuote(request: RideRequestDetail): RequestToQuote | null {
+  const { otherMember, trip } = request;
+  if (request.kind !== 'request' || request.status !== 'pending' || otherMember === null) {
+    return null;
+  }
+  return {
+    kind: 'request',
+    id: request.id,
+    otherMember: {
+      name: `${otherMember.firstName} ${otherMember.lastName}`,
+      verified: otherMember.verified,
+    },
+    trip: {
+      departureAt: trip.departureAt,
+      campusCode: trip.campus.code,
+      campus: trip.campus.shortName,
+      direction: trip.direction,
+    },
+    stopLabel: request.pickup.label,
+    // The promise is a to-campus line only (03): from a campus the screen never reads it.
+    promiseAt: trip.latestArrivalAt ?? trip.departureAt,
+    ...(request.note === null ? {} : { note: request.note }),
+  };
+}
+
+export function RequestRoute() {
+  const theme = useAppTheme();
+  const { t } = useTranslation();
+  const router = useRouter();
+  const params = useLocalSearchParams<{ requestId?: string | string[] }>();
+  // A list or no value is no id: useRideRequest answers notFound for it without a call.
+  const requestId = typeof params.requestId === 'string' ? params.requestId : '';
+  const { query, retry } = useRideRequest(requestId);
+  const { accept: sendAccept, decline: sendDecline, declining } = useAnswerRequest(requestId);
+  const [outcome, setOutcome] = useState<'left' | 'closed' | null>(null);
+  const [declineError, setDeclineError] = useState<AppError | undefined>(undefined);
+  /** Set the moment an answer succeeded, before the next render: no second answer can go out from here. */
+  const answered = useRef(false);
+
+  const toRequests = useCallback(() => router.replace('/requests'), [router]);
+  const finish = useCallback((next: 'left' | 'closed', to?: () => void) => {
+    answered.current = true;
+    setOutcome(next);
+    to?.();
+  }, []);
+  const tripId = query.status === 'ready' ? query.request.trip.id : '';
+
+  const accept = useCallback(
+    async (input: AcceptWithQuote): Promise<AppError | null> => {
+      if (answered.current) return null;
+      const result = await sendAccept(input);
+      if (result === null || answered.current) return null;
+      if (!result.ok && !CLOSED_CODES.has(result.error.code)) return result.error;
+      if (result.ok && result.outcome === 'accepted') {
+        finish('left', () => router.replace(`/trip/${tripId}`));
+      } else {
+        finish('closed');
+      }
+      return null;
+    },
+    [sendAccept, finish, router, tripId],
+  );
+
+  const onDecline = useCallback(() => {
+    if (answered.current) return;
+    setDeclineError(undefined);
+    void sendDecline().then((result) => {
+      if (result === null || answered.current) return;
+      if (result.ok) finish('left', toRequests);
+      else if (CLOSED_CODES.has(result.error.code)) finish('closed');
+      else setDeclineError(result.error);
+    });
+  }, [sendDecline, finish, toRequests]);
+
+  const page = { flex: 1, backgroundColor: theme.colors.surface } as const;
+  const closed = (
+    <View style={{ ...page, justifyContent: 'center' }}>
+      <EmptyState
+        icon="status.info"
+        text={t('request.closed.text')}
+        primary={{ label: t('request.closed.back'), onPress: toRequests }}
+        testID="request.closed"
+      />
+    </View>
+  );
+
+  if (outcome === 'closed' || query.status === 'notFound') return closed;
+  // Answered: the route is leaving, and nothing on this page can send again.
+  if (outcome === 'left' || query.status === 'loading') return <View style={page} />;
+  if (query.status === 'error') {
+    const failure = errorText(query.error, REF);
+    return (
+      <View style={page}>
+        <ErrorState
+          text={t(failure.key, failure.params)}
+          onRetry={retry}
+          onHelp={() => router.push('/help')}
+          retrying={query.retrying}
+          testID="request.error"
+        />
+      </View>
+    );
+  }
+  const request = toRequestToQuote(query.request);
+  if (request === null) return closed;
+  return (
+    <RequestAnswer
+      request={request}
+      accept={accept}
+      onDecline={onDecline}
+      declining={declining}
+      declineError={declineError}
+      quoter={quoter}
+    />
+  );
+}

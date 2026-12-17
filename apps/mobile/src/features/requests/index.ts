@@ -21,6 +21,7 @@ export {
   type RequestDetailScreenProps,
 } from './screens/RequestDetailScreen';
 export { RequestsScreen, type RequestsScreenProps } from './screens/RequestsScreen';
+export { RequestRoute } from './screens/RequestRoute';
 export { RequestsTab } from './screens/RequestsTab';
 export type {
   HistoryItem,

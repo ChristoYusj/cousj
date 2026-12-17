@@ -1,6 +1,6 @@
 // The Requests tab (M13) as its route shows it (05 §2: a route file only re-exports a screen): the tab's
 // large title for its stack, and the pure RequestsScreen fed by useRideRequests (B33, Z2). A card will open its
-// request (M29, `/request/<id>`, Z3: no page exists yet, so it opens nothing); Withdraw on a request I sent takes it back and reads the boxes again. With
+// request (M29, `/request/<id>`, B33 Z3); Withdraw on a request I sent takes it back and reads the boxes again. With
 // no rows, M13's empty state shows with no Find a ride: M22 has no link from here until B30 gives the action
 // with its navigation test (05 M13, 07 §5.11 as amended Sat 28 Nov 2026); no card's action can be pressed then.
 import { Stack, useRouter } from 'expo-router';
@@ -24,9 +24,7 @@ export function RequestsTab() {
       <RequestsScreen
         state={state}
         busyId={submitting ? withdrawing : undefined}
-        // M29's route, `/request/<id>`, comes with Z3: until it exists a card opens nothing, since a dead link is
-        // not allowed (07 §5.11 as amended Sat 28 Nov 2026). Z3 passes the push here.
-        onOpen={noRow}
+        onOpen={(id) => router.push(`/request/${id}`)}
         onWithdraw={(id) => {
           // A press while a withdraw runs sends nothing, so the busy mark stays on the card that is running.
           if (submitting) return;
