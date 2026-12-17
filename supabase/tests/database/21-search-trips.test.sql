@@ -383,8 +383,8 @@ select pg_temp.mk(54, 'U-NEW', 'CST', 'to_campus', pg_temp.at(5, '07:30'), pg_te
 select is(pg_temp.ids(pg_temp.s(pg_temp.q('CST', 1, '08:00'), 'U-DRV')) @> array['a2800000-0000-4000-8000-000000000001'],
   false, 'U-DRV never finds its own T1');
 select is(pg_temp.ids(pg_temp.s(pg_temp.q('CST', 1, '08:00'), 'U-BLK')) @> array['a2800000-0000-4000-8000-000000000001'],
-  false, 'U-BLK, whom U-DRV blocked, never finds T1 (02 §12.1)');
-select is(pg_temp.has(51, pg_temp.q('CST', 5, '08:00'), 'U-DRV'), false, 'nor does U-DRV find U-BLK''s trip (the block, the other way)');
+  false, 'T-BLK-01: U-BLK, whom U-DRV blocked, never finds T1 (02 §12.1)');
+select is(pg_temp.has(51, pg_temp.q('CST', 5, '08:00'), 'U-DRV'), false, 'T-BLK-01: nor does U-DRV find U-BLK''s trip (the block, the other way)');
 select is(pg_temp.has(51, pg_temp.q('CST', 5, '08:00')), true, 'which U-ACC finds');
 select is(pg_temp.has(52, pg_temp.q('CST', 5, '08:00')), false, 'a suspended driver''s trip is not returned');
 select is(pg_temp.has(53, pg_temp.q('CST', 5, '08:00')), false, 'nor a banned driver''s');

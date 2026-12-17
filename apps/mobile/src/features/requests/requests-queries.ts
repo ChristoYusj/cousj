@@ -10,6 +10,7 @@ import type { RideRequestBox, RideRequestRow } from '@cousj/schemas';
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { getSupabase } from '../../lib/supabase';
+import { beginTabRead, publishTabCount } from '../../lib/tab-count-store';
 import type {
   HistoryItem,
   OtherMember,
@@ -96,6 +97,11 @@ export function toRequestsState(
   return { status: 'ready', toAnswer, sent, history };
 }
 
+/** The Requests tab's badge (05 §3.3): the cards To answer shows, so a row the server hides is not counted. */
+export function toAnswerCount(rows: readonly RideRequestRow[]): number {
+  return rows.filter((row) => row.otherMember !== null).length;
+}
+
 function settled(
   toAnswer: RpcResult<RideRequestRow[]>,
   sent: RpcResult<RideRequestRow[]>,
@@ -112,6 +118,7 @@ export function useRideRequests(): { state: RequestsState; refetch: () => void }
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     let live = true;
+    const ticket = beginTabRead();
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), RIDE_REQUESTS_TIMEOUT_MS);
     const client = getSupabase();
@@ -122,7 +129,11 @@ export function useRideRequests(): { state: RequestsState; refetch: () => void }
         (): RequestsState => ({ status: 'error' }),
       )
       .then((next) => {
-        if (live) setState(next);
+        if (live) {
+          // The Requests badge follows the To answer list on screen; a failed read leaves it as it was.
+          if (next.status === 'ready') publishTabCount('requests', next.toAnswer.length, ticket);
+          setState(next);
+        }
       })
       .finally(() => clearTimeout(timer));
     return () => {

@@ -5,7 +5,7 @@
 // searched point and the trimmed note. After a send or a withdrawal the route reads get_trip again (onChanged). The
 // driver row opens M35 in a sheet: the name and the mark only, with no Report until B39 brings it. A trip neither
 // read knows, or one whose driver the server hides, is "no longer available".
-import type { RequesterTrip } from '@cousj/api-client';
+import type { PassengerTrip as BookedTrip, RequesterTrip } from '@cousj/api-client';
 import { useState } from 'react';
 import { View } from 'react-native';
 import { useTranslation } from 'react-i18next';
@@ -26,8 +26,11 @@ const SECONDS_PER_MINUTE = 60;
 
 export interface PassengerTripProps {
   tripId: string;
-  /** get_trip's page for a member with a request on the trip; null when get_trip answered not_found. */
-  page: RequesterTrip | null;
+  /**
+   * get_trip's page for a member with a request on the trip, or (B38) a booked seat on it; null when get_trip
+   * answered not_found.
+   */
+  page: RequesterTrip | BookedTrip | null;
   /** Asks the route to read get_trip again, after a request is sent or taken back. */
   onChanged: () => void;
   /** The clock, for "Today" and "Tomorrow"; the current time when left out. */
@@ -45,10 +48,12 @@ interface Shown {
   stop: RequestStop | null;
   /** The pending request's id, for a requester only. */
   requestId: string | null;
+  /** The caller's seat state, for a booked passenger only (B38). */
+  seat: BookedTrip['myBooking']['status'] | null;
   pickup: Prospect['place'] | null;
 }
 
-function fromPage(page: RequesterTrip): Shown | null {
+function fromPage(page: RequesterTrip | BookedTrip): Shown | null {
   if (page.driver === null) return null;
   const driver = {
     name: `${page.driver.firstName} ${page.driver.lastName}`,
@@ -60,6 +65,11 @@ function fromPage(page: RequesterTrip): Shown | null {
     seatsLeft: page.seatsLeft,
     departureAt: new Date(page.departureAt),
   };
+  // A booked seat's pickup is its stop's planned time, and the card centres its range on the later of that and
+  // the stop's promise (03 §3.7); a request's is the server's estimate at the caller's pin.
+  const pickupEtaAt =
+    page.relation === 'passenger' ? page.myBooking.plannedEtaAt : page.estPickupEtaAt;
+  const promisedAt = page.relation === 'passenger' ? page.myBooking.promisedAt : null;
   let trip: CardTrip;
   if (page.direction === 'from_campus') {
     trip = { ...base, direction: 'from_campus', departsAt: new Date(page.departureAt) };
@@ -68,11 +78,14 @@ function fromPage(page: RequesterTrip): Shown | null {
     trip = {
       ...base,
       direction: 'to_campus',
-      pickupEtaAt: new Date(page.estPickupEtaAt ?? page.departureAt),
+      pickupEtaAt: new Date(pickupEtaAt ?? page.departureAt),
+      ...(promisedAt === null ? {} : { promisedPickupAt: new Date(promisedAt) }),
       latestArrivalAt: new Date(page.latestArrivalAt),
     };
   }
-  return { trip, driver, stop: null, requestId: page.myRequest.id, pickup: null };
+  return page.relation === 'passenger'
+    ? { trip, driver, stop: null, requestId: null, seat: page.myBooking.status, pickup: null }
+    : { trip, driver, stop: null, requestId: page.myRequest.id, seat: null, pickup: null };
 }
 
 function fromProspect({ trip: row, campus, place }: Prospect): Shown | null {
@@ -92,6 +105,7 @@ function fromProspect({ trip: row, campus, place }: Prospect): Shown | null {
       driver,
       stop: { direction: 'from_campus', label: place.label },
       requestId: null,
+      seat: null,
       pickup: place,
     };
   }
@@ -113,6 +127,7 @@ function fromProspect({ trip: row, campus, place }: Prospect): Shown | null {
       detourMinDisplay: Math.round(row.estDetourS / SECONDS_PER_MINUTE),
     },
     requestId: null,
+    seat: null,
     pickup: place,
   };
 }
@@ -179,15 +194,17 @@ export function PassengerTrip({
   };
 
   const viewer: TripDetailSheetProps['viewer'] =
-    shown.requestId === null
-      ? {
-          role: 'prospect',
-          onRequest: () => {
-            setRequestError(null);
-            setAsking(true);
-          },
-        }
-      : { role: 'requested', onWithdraw, withdrawing: withdrawRequest.submitting };
+    shown.seat !== null
+      ? { role: 'booked', status: shown.seat }
+      : shown.requestId === null
+        ? {
+            role: 'prospect',
+            onRequest: () => {
+              setRequestError(null);
+              setAsking(true);
+            },
+          }
+        : { role: 'requested', onWithdraw, withdrawing: withdrawRequest.submitting };
 
   return (
     <View style={{ flex: 1, justifyContent: 'flex-end', backgroundColor: theme.colors.surface }}>
