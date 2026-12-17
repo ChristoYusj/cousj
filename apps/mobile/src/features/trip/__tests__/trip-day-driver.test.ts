@@ -130,14 +130,36 @@ describe('driverDay: the two buttons of the next stop', () => {
     expect(driverDay(trip(), at('07:50')).next?.absent).toBe('ready');
   });
 
-  it("« I'm here » done once signalled; both off for a seat that is no longer waiting", () => {
+  it("« I'm here » signalled: the peek moves on to the next passenger still waiting", () => {
     const signalled = trip({ seats: [seat(1, { atPickupAt: T('07:31') }), seat(2)] });
-    expect(driverDay(signalled, at('07:35')).next?.here).toBe('done');
-    const gone = trip({ seats: [seat(1, { status: 'no_show' }), seat(2)] });
-    const next = driverDay(gone, at('07:55')).next;
+    // No RPC marks a pickup stop done before arrival, so progress is read from the seats.
+    const moved = driverDay(signalled, at('07:35'));
+    expect(moved.next?.stop.n).toBe(2);
+    expect(moved.next?.bookingId).toBe(seat(2).bookingId);
+    expect(moved.later).toEqual([]);
+    // Everyone reached: the last stop stays, with « I'm here » shown as sent.
+    const all = trip({
+      seats: [seat(1, { atPickupAt: T('07:31') }), seat(2, { atPickupAt: T('07:50') })],
+    });
+    expect(driverDay(all, at('07:55')).next).toMatchObject({ here: 'done', stop: { n: 2 } });
+  });
+
+  it('a seat no longer waiting is passed over, with its stop', () => {
+    for (const status of ['no_show', 'boarded', 'completed', 'disputed'] as const) {
+      const gone = trip({ seats: [seat(1, { status }), seat(2)] });
+      const day = driverDay(gone, at('07:55'));
+      expect(day.next?.stop.n).toBe(2);
+      expect(day.next?.bookingId).toBe(seat(2).bookingId);
+      expect(day.later).toEqual([]);
+    }
+  });
+
+  it('a seat the passenger says the driver missed still offers « Absent » (the counter-claim)', () => {
+    const missed = trip({ seats: [seat(1, { status: 'driver_no_show' }), seat(2)] });
+    const next = driverDay(missed, at('07:55')).next;
+    expect(next?.stop.n).toBe(1);
     expect(next?.here).toBe('none');
-    expect(next?.absent).toBe('none');
-    expect(next?.bookingId).toBeNull();
+    expect(next?.absent).toBe('ready');
   });
 
   it('neither opens before the trip is boarding or running', () => {
