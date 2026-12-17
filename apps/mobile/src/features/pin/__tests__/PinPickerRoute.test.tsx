@@ -16,6 +16,8 @@ const mockBack = jest.fn<undefined, []>();
 const mockEaseTo = jest.fn();
 const mockOpenSettings = jest.fn(() => Promise.resolve());
 const mockRpcs: { name: string; args: unknown }[] = [];
+/** How many of the next consent calls fail. */
+const mockConsentFailures = { remaining: 0 };
 /** The phone's location, as the map's ports see it. */
 const mockLoc = {
   asked: true,
@@ -64,12 +66,15 @@ jest.mock('../../../lib/supabase', () => ({
   getSupabase: () => ({
     rpc: (name: string, args: unknown) => {
       mockRpcs.push({ name, args });
+      const failing = mockConsentFailures.remaining > 0;
+      mockConsentFailures.remaining = Math.max(0, mockConsentFailures.remaining - 1);
       return {
         abortSignal: () =>
-          Promise.resolve({
-            data: { purpose: 'location_pin', action: 'grant', recorded: true },
-            error: null,
-          }),
+          Promise.resolve(
+            failing
+              ? { data: null, error: { message: 'Failed to fetch' } }
+              : { data: { purpose: 'location_pin', action: 'grant', recorded: true }, error: null },
+          ),
       };
     },
     functions: {
@@ -151,6 +156,7 @@ beforeEach(() => {
   mockBack.mockClear();
   mockEaseTo.mockClear();
   mockRpcs.length = 0;
+  mockConsentFailures.remaining = 0;
   Object.assign(mockLoc, {
     asked: true,
     granted: true,
@@ -292,15 +298,44 @@ const press = async (name: string) => {
 };
 
 describe('Use my location (05 §10.1; 08 L-2)', () => {
-  it('centres the map on the position the phone gives, with no prompt and no consent when it was already given', async () => {
+  it('centres the map on the position the phone gives, with no prompt', async () => {
     await open();
     await fireEvent.press(USE());
     await settle();
     await settle();
     expect(mockEaseTo).toHaveBeenCalledWith({ center: [35.5, 33.9], duration: 300 });
     expect(screen.queryByText(/Approximate location/)).toBeNull();
-    expect(mockRpcs).toHaveLength(0);
+    expect(screen.queryByTestId('map-location-explainer', HIDDEN)).toBeNull();
     expect(USE()).toBeEnabled();
+  });
+
+  // Review round 1 (M2): a consent that failed, or a permission given in the OS settings, is still recorded.
+  it('records the consent on the first use even when the permission was already there, and once only', async () => {
+    await open();
+    await fireEvent.press(USE());
+    await settle();
+    await settle();
+    await fireEvent.press(USE());
+    await settle();
+    await settle();
+    expect(mockRpcs.map((r) => r.name)).toEqual(['record_consent']);
+  });
+
+  it('asks again at the next use when recording the consent failed', async () => {
+    mockConsentFailures.remaining = 1;
+    await open();
+    await fireEvent.press(USE());
+    await settle();
+    await settle();
+    expect(mockRpcs).toHaveLength(1);
+    await fireEvent.press(USE());
+    await settle();
+    await settle();
+    expect(mockRpcs).toHaveLength(2);
+    await fireEvent.press(USE());
+    await settle();
+    await settle();
+    expect(mockRpcs).toHaveLength(2);
   });
 
   it('asks the map for the position when it opens (the one explainer), and records the consent once on the first grant', async () => {

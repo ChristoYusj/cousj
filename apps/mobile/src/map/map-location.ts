@@ -4,7 +4,8 @@
 // only read the answer, with no prompt. A refusal, or any error, gives "refused", and the map works without
 // the member's position: a pin is placed by hand. Nothing here sends, stores or logs a position.
 // "Use my location" (05 §10.1, locateMe): a tap reads the position once; with no permission it explains first
-// (the same explainer), then asks. Foreground only, never stored: the point is handed to the camera and forgotten.
+// (the same explainer), then asks. Foreground only: the point is handed to the camera and not kept by us (MapLibre keeps its last fix in memory,
+// never on disk, never sent).
 export type MapLocationAccess = 'granted' | 'refused';
 
 /** A fix as the phone gives it; `accuracyM` is the radius it claims (null when it claims none). */

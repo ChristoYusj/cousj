@@ -13,7 +13,7 @@ export const MAP_LOCATION_ASKED_KEY = 'map_location_asked';
 /** 05 §10.1: one fix, given up after 10 s. */
 export const POSITION_TIMEOUT_MS = 10_000;
 
-/** One foreground fix through MapLibre; nothing here keeps it. */
+/** One foreground fix through MapLibre; we keep nothing of it. */
 async function readPosition(): Promise<PositionFix | null> {
   const fix = await LocationManager.getCurrentPosition();
   if (fix === undefined) return null;
@@ -41,9 +41,17 @@ export const platformLocationPorts: MapLocationPorts = {
     }
     return false;
   },
-  position: () =>
-    Promise.race([
-      readPosition(),
-      new Promise<null>((resolve) => setTimeout(() => resolve(null), POSITION_TIMEOUT_MS)),
-    ]),
+  position: async () => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      return await Promise.race([
+        readPosition(),
+        new Promise<null>((resolve) => {
+          timer = setTimeout(() => resolve(null), POSITION_TIMEOUT_MS);
+        }),
+      ]);
+    } finally {
+      clearTimeout(timer);
+    }
+  },
 };

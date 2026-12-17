@@ -48,7 +48,6 @@ export function PinPickerRoute() {
   const [tip, setTip] = useState<'open' | 'row'>('open');
   const [locating, setLocating] = useState(false);
   const [notice, setNotice] = useState<'approximate' | 'off' | 'servicesOff' | null>(null);
-  const consented = useRef(false);
 
   const purpose = PURPOSES.find((p) => p === one(params.purpose));
   const direction = DIRECTIONS.find((d) => d === one(params.direction));
@@ -100,21 +99,25 @@ export function PinPickerRoute() {
     router.back();
   };
 
-  // The consent is recorded on the first OS grant (05 §10.1), once for this screen; a failure is not shown: the
-  // member's pin works either way.
-  const onGranted = () => {
-    if (consented.current) return;
-    consented.current = true;
-    void recordConsent(
-      getSupabase(),
-      'location_pin',
-      LOCATION_PIN_TEXT,
-      new AbortController().signal,
-    ).catch(() => undefined);
+  // The consent (05 §10.1: granted, then record_consent) is recorded once the member has a grant and has not
+  // yet been recorded on this screen: at the grant, and at any later use when that call failed (offline, rate
+  // limit) or when the permission was given in the OS settings. The server ignores a repeated grant.
+  const recording = useRef<'no' | 'busy' | 'done'>('no');
+  const recordConsentOnce = () => {
+    if (recording.current !== 'no') return;
+    recording.current = 'busy';
+    recordConsent(getSupabase(), 'location_pin', LOCATION_PIN_TEXT, new AbortController().signal)
+      .then((result) => {
+        recording.current = result.error === null ? 'done' : 'no';
+      })
+      .catch(() => {
+        recording.current = 'no';
+      });
   };
   const onLocated = (outcome: LocateOutcome) => {
     setLocating(false);
     if (outcome.kind === 'declined') return;
+    if (outcome.kind === 'found') recordConsentOnce();
     setNotice(
       outcome.kind === 'found' ? (outcome.approximate ? 'approximate' : null) : outcome.kind,
     );
@@ -131,7 +134,7 @@ export function PinPickerRoute() {
       onDismissTip={() => setTip('row')}
       onOpenTip={() => setTip('open')}
       askLocation
-      onLocationGranted={onGranted}
+      onLocationGranted={recordConsentOnce}
       locating={locating}
       locationNotice={notice}
       onUseMyLocation={() => {

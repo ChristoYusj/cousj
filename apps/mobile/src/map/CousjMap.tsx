@@ -10,7 +10,7 @@
 // config, it shows no map, only the credit, and asks nothing.
 // The pin picker (M17, B27) moves the camera through the map's handle (`ref`: centre on a point, step the zoom)
 // and learns where the map came to rest (`onMoveEnd`): that is the point under its fixed centre pin. Its
-// `locate` is "Use my location" (05 §10.1): one foreground read, then the camera moves there; nothing keeps it.
+// `locate` is "Use my location" (05 §10.1): one foreground read, then the camera moves there; only MapLibre's own in-memory last fix remains, never written or sent.
 import {
   Camera,
   Map,
@@ -21,6 +21,7 @@ import {
   type ViewStateChangeEvent,
 } from '@maplibre/maplibre-react-native';
 import {
+  useCallback,
   useEffect,
   useImperativeHandle,
   useMemo,
@@ -58,7 +59,7 @@ export interface CousjMapHandle {
   zoomBy: (delta: number) => void;
   /**
    * "Use my location" (05 §10.1): reads one position in the foreground, with our explainer first when the
-   * permission is not there yet, and centres the camera on it. The position is handed back and forgotten.
+   * permission is not there yet, and centres the camera on it. The position is handed to the camera and not kept by us.
    */
   locate: () => Promise<LocateOutcome>;
 }
@@ -137,6 +138,25 @@ export function CousjMap({
     grantedRef.current = onLocationGranted;
   });
 
+  // The one explainer card: every ask that needs it waits on the same answer (a second card would orphan the
+  // first ask), and leaving the map answers it "Not now" so no ask waits for ever.
+  const waiting = useRef<((go: boolean) => void)[]>([]);
+  const answerExplainer = useCallback((go: boolean) => {
+    const asks = waiting.current;
+    waiting.current = [];
+    setExplainer(null);
+    for (const resolve of asks) resolve(go);
+  }, []);
+  const showExplainer = useCallback(
+    () =>
+      new Promise<boolean>((resolve) => {
+        waiting.current.push(resolve);
+        setExplainer(() => answerExplainer);
+      }),
+    [answerExplainer],
+  );
+  useEffect(() => () => answerExplainer(false), [answerExplainer]);
+
   useImperativeHandle(
     ref,
     () => ({
@@ -147,16 +167,7 @@ export function CousjMap({
         camera.current?.zoomTo(next, { duration: CAMERA_MS });
       },
       locate: async () => {
-        const outcome = await locateMe(
-          locationPorts,
-          () =>
-            new Promise<boolean>((resolve) =>
-              setExplainer(() => (go: boolean) => {
-                setExplainer(null);
-                resolve(go);
-              }),
-            ),
-        );
+        const outcome = await locateMe(locationPorts, showExplainer);
         if (outcome.kind === 'found') {
           setAccess('granted');
           camera.current?.easeTo({
@@ -168,34 +179,21 @@ export function CousjMap({
         return outcome;
       },
     }),
-    [locationPorts],
+    [locationPorts, showExplainer],
   );
 
   useEffect(() => {
     if (mapStyle === null || !askLocation) return;
     let live = true;
-    // The open explainer's resolver, so that leaving the map answers it "no" and the shared ask settles (round 2)
-    let answer: ((go: boolean) => void) | null = null;
-    const explain = () =>
-      new Promise<boolean>((resolve) => {
-        if (!live) return resolve(false);
-        answer = resolve;
-        setExplainer(() => (go: boolean) => {
-          answer = null;
-          setExplainer(null);
-          resolve(go);
-        });
-      });
+    const explain = () => (live ? showExplainer() : Promise.resolve(false));
     void locationOnMapOpen(locationPorts, explain, () => grantedRef.current?.()).then((answer) => {
       if (live) setAccess(answer);
     });
     return () => {
       live = false;
-      answer?.(false);
-      answer = null;
-      setExplainer(null);
+      answerExplainer(false);
     };
-  }, [mapStyle, askLocation, locationPorts]);
+  }, [mapStyle, askLocation, locationPorts, showExplainer, answerExplainer]);
 
   const edge = theme.space['2'];
   return (
