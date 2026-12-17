@@ -71,6 +71,8 @@ export function RequestRoute() {
   const [declineError, setDeclineError] = useState<AppError | undefined>(undefined);
   /** Set the moment an answer succeeded, before the next render: no second answer can go out from here. */
   const answered = useRef(false);
+  /** An accept or a decline is on its way: the other cannot start in the same frame (two taps before a render). */
+  const sending = useRef(false);
 
   const toRequests = useCallback(() => router.replace('/requests'), [router]);
   const finish = useCallback((next: 'left' | 'closed', to?: () => void) => {
@@ -82,8 +84,15 @@ export function RequestRoute() {
 
   const accept = useCallback(
     async (input: AcceptWithQuote): Promise<AppError | null> => {
-      if (answered.current) return null;
-      const result = await sendAccept(input);
+      if (answered.current || sending.current) return null;
+      sending.current = true;
+      setDeclineError(undefined);
+      let result;
+      try {
+        result = await sendAccept(input);
+      } finally {
+        sending.current = false;
+      }
       if (result === null || answered.current) return null;
       if (!result.ok && !CLOSED_CODES.has(result.error.code)) return result.error;
       if (result.ok && result.outcome === 'accepted') {
@@ -97,9 +106,11 @@ export function RequestRoute() {
   );
 
   const onDecline = useCallback(() => {
-    if (answered.current) return;
+    if (answered.current || sending.current) return;
+    sending.current = true;
     setDeclineError(undefined);
     void sendDecline().then((result) => {
+      sending.current = false;
       if (result === null || answered.current) return;
       if (result.ok) finish('left', toRequests);
       else if (CLOSED_CODES.has(result.error.code)) finish('closed');

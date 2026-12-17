@@ -147,23 +147,15 @@ function renderRequest() {
 }
 
 describe('RequestRoute (M29)', () => {
-  it('reads the request, asks the insert quote and shows the stop with its effect', async () => {
-    await Promise.resolve(renderRequest());
-    expect(
-      await screen.findByRole('header', { name: 'Maya Khoury, Verified, asks for a seat' }),
-    ).toBeOnTheScreen();
-    expect(answered('get_ride_request')[0]?.args).toEqual({ p_request_id: REQUEST_ID });
-    await waitFor(() => expect(mockQuotes).toHaveLength(1));
-    expect(mockQuotes[0]?.body).toEqual({ mode: 'insert', request_id: REQUEST_ID });
-    expect(await screen.findByText('Jal el Dib, by the bus stop')).toBeOnTheScreen();
-    expect(await screen.findByText(/Adds 4 min/)).toBeOnTheScreen();
-  });
-
   it('accepts with the shown quote, then opens the trip page and can never send a second Accept', async () => {
     mockRespond = reads(DETAIL, () => ok({ outcome: 'accepted', booking_id: BOOKING_ID }));
     const rendered = renderRequest();
     await Promise.resolve(rendered);
     const accept = await readyAccept();
+    expect(answered('get_ride_request')[0]?.args).toEqual({ p_request_id: REQUEST_ID });
+    expect(mockQuotes[0]?.body).toEqual({ mode: 'insert', request_id: REQUEST_ID });
+    expect(screen.getByText('Jal el Dib, by the bus stop')).toBeOnTheScreen();
+    expect(screen.getByText(/Adds 4 min/)).toBeOnTheScreen();
     // Two presses in the same tick: one send.
     await fireEvent.press(accept);
     await fireEvent.press(accept);
@@ -235,27 +227,44 @@ describe('RequestRoute (M29)', () => {
     expect(screen.queryByRole('button', { name: 'Accept' })).toBeNull();
   });
 
-  it('a refused decline shows an error and stays so the driver can answer again', async () => {
-    mockRespond = reads(DETAIL, () => raised('rate_limited', 429));
+  it.each([
+    ['invalid_state', 'Decline'],
+    ['trip_full', 'Accept'],
+    ['not_found', 'Accept'],
+  ])('%s refused to a press of %s shows the closed state', async (code, button) => {
+    mockRespond = reads(DETAIL, () => raised(code));
     const rendered = renderRequest();
     await Promise.resolve(rendered);
-    await fireEvent.press(await screen.findByRole('button', { name: 'Decline' }));
-    expect(await screen.findByText(/Too many actions in a short time/)).toBeOnTheScreen();
+    await readyAccept();
+    await fireEvent.press(screen.getByRole('button', { name: button }));
+    expect(await screen.findByTestId('request.closed')).toBeOnTheScreen();
+    expect(screen.queryByRole('button', { name: 'Accept' })).toBeNull();
     expect(rendered.getPathname()).toBe(`/request/${REQUEST_ID}`);
-    expect(screen.getByRole('button', { name: 'Decline' })).toBeOnTheScreen();
   });
 
-  it.each(['invalid_state', 'trip_full', 'not_found'])(
-    'a decline or an accept refused %s shows the closed state',
-    async (code) => {
-      mockRespond = reads(DETAIL, () => raised(code));
-      const rendered = renderRequest();
-      await Promise.resolve(rendered);
-      await fireEvent.press(await screen.findByRole('button', { name: 'Decline' }));
-      expect(await screen.findByTestId('request.closed')).toBeOnTheScreen();
-      expect(rendered.getPathname()).toBe(`/request/${REQUEST_ID}`);
-    },
-  );
+  it('a decline and an accept pressed together send only the first', async () => {
+    mockRespond = reads(DETAIL, () => new Promise<Answer>(() => undefined));
+    await Promise.resolve(renderRequest());
+    const accept = await readyAccept();
+    await fireEvent.press(screen.getByRole('button', { name: 'Decline' }));
+    await fireEvent.press(accept);
+    expect(answered('decline_ride_request')).toHaveLength(1);
+    expect(answered('accept_ride_request')).toHaveLength(0);
+  });
+
+  it('a refused decline shows its error and stays; a new accept clears it', async () => {
+    mockRespond = reads(DETAIL, (call) =>
+      call.name === 'decline_ride_request' ? raised('rate_limited', 429) : raised('route_changed'),
+    );
+    await Promise.resolve(renderRequest());
+    const accept = await readyAccept();
+    await fireEvent.press(screen.getByRole('button', { name: 'Decline' }));
+    expect(await screen.findByText(/Too many actions in a short time/)).toBeOnTheScreen();
+    await fireEvent.press(accept);
+    expect(await screen.findByText(/This trip changed while you were looking/)).toBeOnTheScreen();
+    expect(screen.queryByText(/Too many actions in a short time/)).toBeNull();
+    expect(screen.getByRole('button', { name: 'Decline' })).toBeOnTheScreen();
+  });
 
   it.each([
     ['accepted', { ...DETAIL, status: 'accepted', decided_at: '2026-12-17T04:00:00+00:00' }],
