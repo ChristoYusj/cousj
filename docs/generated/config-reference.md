@@ -13,7 +13,6 @@ Caddyfile template variables, the EAS build profiles and the `features.*` defaul
 | `VITE_API_URL` | — |
 | `VITE_SUPABASE_PUBLISHABLE_KEY` | — |
 | `VITE_APP_ENV` | local \| staging \| production |
-| `VITE_GLITCHTIP_DSN` | Empty locally |
 | `VITE_IDP_END_SESSION_URLS` | The identity providers' end-session URLs for console sign-out (06 §4.4; B19) |
 
 ## `apps/mobile/.env.example`

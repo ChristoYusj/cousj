@@ -76,6 +76,43 @@ data_dir="$(env_get COUSJ_DATA_DIR)"
 mkdir -p "$data_dir"/{db,storage,functions,snippets,caddy,caddy-config,console,tiles,www} \
   "$COUSJ_ROOT/backups/pre-deploy"
 
+# write_console_config: the console's public values, one file the console loads before it starts (design 06
+# §7.2; B18c): $data/console/config.js sets window.__COUSJ_CONFIG__. Only four public names of the host file
+# go in (PUBLIC_BASE_DOMAIN, SUPABASE_PUBLISHABLE_KEY, APP_ENV, KEYCLOAK_ISSUER_URL), each checked for its
+# shape first, so no secret and no free text can reach a file Caddy serves; a refusal names the variable and
+# leaves the old file in place. The file is written whole beside the old one and moved with one `mv -T`.
+# It runs before the database is touched, so a refused value stops the deploy with nothing to roll back.
+write_console_config() {
+  local domain key env_name issuer='' file="$data_dir/console/config.js" tmp
+  domain="$(env_get PUBLIC_BASE_DOMAIN)"
+  key="$(env_get SUPABASE_PUBLISHABLE_KEY)"
+  env_name="$(env_get APP_ENV)"
+  [[ "$domain" =~ ^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$ ]] || die 'PUBLIC_BASE_DOMAIN is not a plain host name: no console config'
+  [[ "$key" =~ ^sb_publishable_[A-Za-z0-9_-]+$ ]] ||
+    die 'SUPABASE_PUBLISHABLE_KEY must be a publishable key (sb_publishable_...): no console config'
+  [[ "$env_name" == staging || "$env_name" == production ]] || die 'APP_ENV must be staging or production'
+  if [[ "$(env_get KEYCLOAK_ENABLED)" == true ]]; then
+    # Keycloak's end-session endpoint, on the host's own IdP name (preflight pins the issuer to it).
+    [[ "$(env_get KEYCLOAK_ISSUER_URL)" == "https://idp.$domain/realms/usj-dev" ]] ||
+      die 'KEYCLOAK_ISSUER_URL must be https://idp.<PUBLIC_BASE_DOMAIN>/realms/usj-dev: no console config'
+    issuer="https://idp.$domain/realms/usj-dev/protocol/openid-connect/logout"
+  fi
+  tmp="$(mktemp "$data_dir/console/.config.js.XXXXXX")"
+  # The values travel in the environment of one python3 (a public key, but nothing goes on a command line).
+  CFG_API="https://api.$domain" CFG_KEY="$key" CFG_ENV="$env_name" CFG_KEYCLOAK="$issuer" python3 -c '
+import json, os
+urls = {"keycloak": os.environ["CFG_KEYCLOAK"]} if os.environ["CFG_KEYCLOAK"] else {}
+config = {"apiUrl": os.environ["CFG_API"], "publishableKey": os.environ["CFG_KEY"],
+          "appEnv": os.environ["CFG_ENV"], "idpEndSessionUrls": urls}
+print("window.__COUSJ_CONFIG__ = Object.freeze(" + json.dumps(config, sort_keys=True) + ");")
+' >"$tmp" || {
+    rm -f "$tmp"
+    die 'the console config could not be written'
+  }
+  chmod 644 "$tmp"
+  mv -T "$tmp" "$file"
+}
+
 # psql inside the database container, as the given role; extra arguments are psql's (-v name=value...).
 psql_as() {
   local role="$1"
@@ -113,6 +150,9 @@ stage_functions() {
   mv "$staged" "$data_dir/functions"
   rm -rf "$data_dir/functions.old"
 }
+
+# The console's public values, before the database: a refused value stops the deploy with nothing to undo.
+write_console_config
 
 # From here on, a failure of any kind rolls back (the EXIT trap; `die` and a failed command alike).
 on_exit() {

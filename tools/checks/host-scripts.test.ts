@@ -499,6 +499,14 @@ describe('deploy.sh: the whole run, with a stub Docker (01 §5.4.5)', { timeout:
   });
 
   describe('the console takes its staging values from the host at deploy (06 §7.2; B18c)', () => {
+    /** A file of the console folder of the host's data directory. */
+    const consoleDir = (h: Host, name = ''): string =>
+      join(
+        readFileSync(join(h.root, '.env'), 'utf8').match(/^COUSJ_DATA_DIR=(.*)$/m)?.[1] ?? '',
+        'console',
+        name,
+      );
+
     /** Runs the file the way a browser does and returns what it set on window. */
     function configOf(file: string): unknown {
       const window: Record<string, unknown> = {};
@@ -510,7 +518,7 @@ describe('deploy.sh: the whole run, with a stub Docker (01 §5.4.5)', { timeout:
       const repo = origin();
       const a = repo.commit('A');
       const h = deployHost();
-      const file = join(h.root, 'data/console/config.js');
+      const file = consoleDir(h, 'config.js');
       expect(h.run('deploy.sh', [a], { COUSJ_REPO_URL: repo.dir }).status).toBe(0);
       expect(configOf(file)).toEqual({
         apiUrl: `https://api.${DOMAIN}`,
@@ -523,18 +531,18 @@ describe('deploy.sh: the whole run, with a stub Docker (01 §5.4.5)', { timeout:
       // Every other value of the host file is fictitious but secret-shaped: none may reach a file Caddy serves.
       expect(readFileSync(file, 'utf8')).not.toContain('fictitious-test-value');
       expect(statSync(file).mode & 0o777).toBe(0o644);
-      expect(readdirSync(join(h.root, 'data/console'))).toEqual(['config.js']);
+      expect(readdirSync(consoleDir(h))).toEqual(['config.js']);
     });
 
     it('replaces the file whole, and leaves it alone when a value is refused', () => {
       const repo = origin();
       const a = repo.commit('A');
       const h = deployHost();
-      const file = join(h.root, 'data/console/config.js');
+      const file = consoleDir(h, 'config.js');
       expect(h.run('deploy.sh', [a], { COUSJ_REPO_URL: repo.dir }).status).toBe(0);
       const before = readFileSync(file, 'utf8');
       const b = repo.commit('B');
-      const set = (name: string, value: string): void =>
+      const set = (name: string, value: string): void => {
         writeFileSync(
           join(h.root, '.env'),
           readFileSync(join(h.root, '.env'), 'utf8').replace(
@@ -542,6 +550,7 @@ describe('deploy.sh: the whole run, with a stub Docker (01 §5.4.5)', { timeout:
             `${name}=${value}`,
           ),
         );
+      };
       for (const [name, value] of [
         ['SUPABASE_PUBLISHABLE_KEY', 'sb_secret_0000000000000000'],
         ['SUPABASE_PUBLISHABLE_KEY', 'a-legacy-anon-key-0000'],
@@ -565,7 +574,7 @@ describe('deploy.sh: the whole run, with a stub Docker (01 §5.4.5)', { timeout:
       expect(h.run('deploy.sh', [b], { COUSJ_REPO_URL: repo.dir }).status).toBe(0);
     });
 
-    it('omits the end-session URL when Keycloak is off, and takes a new domain at the next deploy', () => {
+    it('omits the end-session URL when Keycloak is off', () => {
       const repo = origin();
       const a = repo.commit('A');
       const h = deployHost({
@@ -573,7 +582,7 @@ describe('deploy.sh: the whole run, with a stub Docker (01 §5.4.5)', { timeout:
         COMPOSE_PROFILES: 'core,pooler,studio,edge',
         CADDY_IDP_SITE: 'off',
       });
-      const file = join(h.root, 'data/console/config.js');
+      const file = consoleDir(h, 'config.js');
       expect(h.run('deploy.sh', [a], { COUSJ_REPO_URL: repo.dir }).status).toBe(0);
       expect(configOf(file)).toMatchObject({
         apiUrl: `https://api.${DOMAIN}`,
