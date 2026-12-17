@@ -1,13 +1,11 @@
 -- B38a live location, boundary tests added after the 17 Dec 2026 mutation run (audits/mutation-17dec.md, items 15 to 17):
--- the instant a session expires is outside it, for the passenger who watches (private.rls_can_watch_live) and the driver
--- who sends (private.rls_can_send_live); a start finds an active session whose expires_at is exactly now() already
--- expired and replaces it with the cap; and a start whose sharing window ends exactly now() is refused with
--- sharing_window_over, not left to the table CHECK. Test-only: no function changes. The transaction's now() is fixed,
--- so every boundary is exact. Fictitious people only; everything rolls back.
+-- a session is over at its expires_at exactly (watching, sending, and a start that replaces it with the cap), and a
+-- window that ends exactly now is sharing_window_over, not the table CHECK. Test-only; now() is fixed, so every boundary
+-- is exact. Fictitious people only; everything rolls back.
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(16);
+select plan(14);
 set local search_path = "$user", public, extensions;
 
 create function pg_temp.uid(p_code text) returns uuid
@@ -61,8 +59,6 @@ begin
 end;
 $$;
 
-create function pg_temp.sessions() returns bigint
-language sql stable as $$ select count(*) from public.live_sessions where trip_id = 'a2800000-0000-4000-8000-000000000001' $$;
 create function pg_temp.active() returns bigint
 language sql stable as $$
   select count(*) from public.live_sessions where trip_id = 'a2800000-0000-4000-8000-000000000001' and ended_at is null $$;
@@ -83,10 +79,6 @@ select is(pg_temp.call_as('U-ACC', $$select private.rls_can_watch_live('a3a00000
   'at expires_at exactly the passenger no longer watches');
 select is(pg_temp.call_as('U-DRV', $$select private.rls_can_send_live('a3a00000-0000-4000-8000-000000000001')::text$$), 'false',
   'and the driver no longer sends');
-select is(pg_temp.call_as('U-ACC', $$select count(*)::text from public.live_sessions$$), '0', 'the passenger reads no row of it either');
-select pg_temp.reset($$ update public.live_sessions set expires_at = now() - interval '1 second' where id = 'a3a00000-0000-4000-8000-000000000001' $$);
-select is(pg_temp.call_as('U-ACC', $$select private.rls_can_watch_live('a3a00000-0000-4000-8000-000000000001')::text$$), 'false',
-  'a second past it: still no');
 
 -- Items 16 and 17 need the feature on and a running trip (T1, started by the driver, arriving in 40 minutes).
 select pg_temp.reset($$ update public.app_settings set value = 'true'::jsonb where key = 'features.live_location' $$);

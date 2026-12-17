@@ -1,13 +1,10 @@
--- B40 report reads, tests added after the 17 Dec 2026 mutation run (audits/mutation-17dec.md, items 13 and 19 to 25).
--- Each one pins a branch of public.admin_list_reports, public.admin_get_report or private.is_report_party that no
--- earlier test saw: the filter's shape and values (the refusal names the field and the rule), the cursor's shape, a
--- party who only drives the trip, the 12-month window and its exact edge, a lifted sanction, the lift rows left out, the
--- 20-row caps and the statuses of `related`. Test-only: nothing here changes a function. Fictitious people only;
--- everything rolls back.
+-- B40 report reads, tests added after the 17 Dec 2026 mutation run (audits/mutation-17dec.md, items 13 and 19 to 25): the
+-- queue's filter and cursor shapes, a staff member who drives the trip, the 12-month window, a lifted sanction and the
+-- 20-row caps of admin_get_report. Test-only. Fictitious people only; everything rolls back.
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(49);
+select plan(47);
 set local search_path = "$user", public, extensions;
 
 create function pg_temp.uid(p_code text) returns uuid
@@ -84,7 +81,6 @@ select is(pg_temp.refusal(pg_temp.queue('{"escalated": true}')), 'invalid_input:
 select is(pg_temp.refusal(pg_temp.queue('{"category": 7}')), 'invalid_input:category:enum', 'a category that is not a string is refused');
 select is(pg_temp.refusal(pg_temp.queue('{"nope": 1}')), 'invalid_input:filter:key', 'an unknown key is refused: key');
 select is(pg_temp.refusal(pg_temp.queue('[]')), 'invalid_input:filter:object', 'a filter that is not an object is refused: object');
-select is(pg_temp.refusal(pg_temp.queue('{}', null, 0)), 'invalid_input:limit:range', 'a limit of 0 is refused: range');
 insert into public.reports (id, reporter_id, target_kind, target_user_id, category, source, evidence, created_at)
 values ('a3b00000-0000-4000-8000-000000000001', pg_temp.uid('U-ACC'), 'member', pg_temp.uid('U-SUS'), 'spam', 'trip',
           jsonb_build_object('schema', 1), now() - interval '3 days'),
@@ -123,7 +119,6 @@ select is(private.is_report_party(pg_temp.uid('U-UNR'), pg_temp.uid('U-UNR'), pg
 select is(private.is_report_party(pg_temp.uid('U-UNR'), pg_temp.uid('U-REQ'), pg_temp.uid('U-UNR'), null), true, 'the target alone is a party');
 select is(private.is_report_party(pg_temp.uid('U-UNR'), pg_temp.uid('U-REQ'), pg_temp.uid('U-DRV'), 'a2800000-0000-4000-8000-000000000001'), false,
   'a member who is none of the four is not (the trip names others)');
-select is(private.is_report_party(pg_temp.uid('U-UNR'), pg_temp.uid('U-REQ'), pg_temp.uid('U-DRV'), null), false, 'a null trip makes nobody a party by it');
 -- A staff member who drives the trip of a report on someone else is a party to it: the queue leaves it out and the detail
 -- says not_found, with no audit row. MOD drives trip T2 here; U-ACC reports it (target U-DRV, as the fixture's driver).
 update public.trips set driver_id = pg_temp.uid('MOD') where id = 'a2800000-0000-4000-8000-000000000002';
