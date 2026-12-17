@@ -877,7 +877,7 @@ Every bucket is **private** (`public = false`). Access goes through RLS on `stor
 | `scripts/restore.sh <snapshot> [--target <compose project>]` | Restores into a **new** compose project (never over the running one without `--force-in-place`, which asks twice), replays erasures, runs `smoke.sh` |
 | `scripts/restore-drill.sh` | Monthly on staging, and weekly in CI's `compose-smoke`: restore the latest snapshot into a throwaway project → pgTAP subset + row-count checks against the dump's manifest → tear down → record the duration (the RTO evidence) |
 
-- *As built, Thu 17 Dec 2026 (B17 part 1, ADR 0021):* `backup.sh [--pre-deploy]` exists; `restore.sh` and `restore-drill.sh` follow in part 2, which also records how they differ from this table. Not built yet: `ops-health`'s read of `backup_ok`, the replay of account deletions.
+- *As built, Thu 17 Dec 2026 (B17 part 1, ADR 0021):* `backup.sh` (no `--pre-deploy` yet) exists; `restore.sh` and `restore-drill.sh` follow in part 2, which also records how they differ from this table. 3 monthly snapshots keep a deleted account about 90 days, not the 30 above (staging holds fictitious data only; production's retention is settled with USJ's legal service). Not built yet: `ops-health`'s read of `backup_ok`, the replay of account deletions.
 
 ### 13.3 Targets
 | | staging | production |

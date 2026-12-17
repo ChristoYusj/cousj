@@ -79,7 +79,7 @@
 ## When it fails
 
 - **See why:** `journalctl -u cousj-backup --since yesterday`. Each message names what failed; none holds a secret.
-- **"restic cannot open the repository":** a wrong password or SAS, an expired SAS, or no network. Fix the value in
+- **"restic cannot open the repository":** a wrong password or SAS, an expired SAS, or no network. Also check the container name in `RESTIC_REPOSITORY` (`cousj-backups`). Fix the value in
   `/opt/cousj/.env` and run step 6 again.
 
 ## Rollback

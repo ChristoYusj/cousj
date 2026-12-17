@@ -21,7 +21,7 @@ const SCRIPTS = join(repoRoot, 'infra/scripts');
 // Fictitious, and low in entropy on purpose (gitleaks); the shapes are those the scripts accept.
 const PASSWORD = 'fictitious-restic-password-0123456789abcdef';
 const KEY = `${'k'.repeat(86)}==`;
-const SAS = `sv=2022-11-02&sp=racwdl&se=2027-03-01T00%3A00%3A00Z&spr=https&sig=${'s'.repeat(43)}`;
+const SAS = `sv=2022-11-02&sr=c&sp=racwdl&se=2027-03-01T00%3A00%3A00Z&spr=https&sig=${'s'.repeat(43)}`;
 const VALUES = {
   APP_ENV: 'staging',
   RESTIC_REPOSITORY: 'azure:cousj-backups:/staging',
@@ -122,11 +122,11 @@ describe('backup.sh (01 §13.2)', () => {
 
   it('records the range of a row count that changed while the dump ran, and a table seen on one side', () => {
     const h = host();
-    writeFileSync(join(h.root, 'counts-after'), 'public.trips|14\nsvc.jobs|2\nsvc.late|3\n');
+    writeFileSync(join(h.root, 'counts-after'), 'public.trips|14\nsvc.jobs|1\nsvc.late|3\n');
     expect(h.run('backup.sh').status).toBe(0);
     const manifest = readFileSync(join(h.root, 'backups/staging/manifest.txt'), 'utf8');
     expect(manifest).toContain('rows|public.trips|10|14');
-    expect(manifest).toContain('rows|svc.jobs|2|2');
+    expect(manifest).toContain('rows|svc.jobs|1|2');
     expect(manifest).toContain('rows|svc.late|0|3');
   });
 
@@ -145,6 +145,7 @@ describe('backup.sh (01 §13.2)', () => {
       expect(seen).toContain(name);
     expect(seen).not.toContain('AZURE_ACCOUNT_KEY'); // the SAS wins: restic would prefer a key
     expect(h.calls()).toContain('-e RESTIC_PASSWORD ');
+    expect(h.calls()).not.toContain('-e AZURE_ACCOUNT_KEY');
   });
 
   it('falls back to the account key, and refuses a file that holds neither, or a bad SAS', () => {
@@ -157,11 +158,12 @@ describe('backup.sh (01 §13.2)', () => {
     expect(refused.status).toBe(1);
     expect(refused.out).toContain('AZURE_ACCOUNT_SAS');
     expect(refused.out).toContain('AZURE_ACCOUNT_KEY');
-    expect(
-      host({ AZURE_ACCOUNT_SAS: 'sp=racwdl&se=2027&no-signature-here-0123456789012345' }).run(
-        'backup.sh',
-      ).status,
-    ).toBe(1);
+    for (const sas of [
+      'sr=c&sp=racwdl&se=2027&no-signature-here-0123456789012345',
+      SAS.replace('sr=c', 'srt=sco'), // an account SAS reaches more than the one container
+    ]) {
+      expect(host({ AZURE_ACCOUNT_SAS: sas }).run('backup.sh').status, sas).toBe(1);
+    }
   });
 
   it('pins the restic image by digest, from images.lock, with no extra privilege', () => {
@@ -219,14 +221,16 @@ describe('backup.sh (01 §13.2)', () => {
   });
 
   it('stops before restic, and writes no backup_ok, when the dump fails, does not verify or is empty', () => {
-    for (const marker of ['dump-fails', 'list-fails', 'empty-toc']) {
+    for (const [name, file, content] of [
+      ['the dump fails', 'dump-fails', ''],
+      ['the list fails', 'list-fails', ''],
+      ['only comments', 'toc', '; only comments\n'],
+      ['nothing at all', 'toc', ''],
+    ] as const) {
       const h = host();
-      writeFileSync(
-        join(h.root, marker === 'empty-toc' ? 'toc' : marker),
-        marker === 'empty-toc' ? '; only comments\n' : '',
-      );
+      writeFileSync(join(h.root, file), content);
       const { status } = h.run('backup.sh');
-      expect(status, marker).not.toBe(0);
+      expect(status, name).not.toBe(0);
       expect(h.calls()).not.toContain(' backup ');
       expect(stampOf(h)).toBeUndefined();
     }

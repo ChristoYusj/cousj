@@ -14,7 +14,7 @@ STAGE_DIR="$COUSJ_ROOT/backups/staging" # the dumps restic pushes off the host (
 # The credential is the container-scoped SAS when AZURE_ACCOUNT_SAS is set (the account key is then never
 # handed to restic, which would prefer it), else the account key. Neither needs an Entra object.
 backup_config() {
-  if declare -F env_lint >/dev/null; then env_lint; fi
+  if declare -F env_lint >/dev/null; then env_lint; fi # the strict .env check of the host scripts, once it exists
   local app_env
   app_env="$(env_get APP_ENV)"
   [[ "$app_env" == staging || "$app_env" == production ]] || die 'APP_ENV must be staging or production'
@@ -30,8 +30,8 @@ backup_config() {
     die 'RESTIC_PASSWORD must be 20 or more letters, digits or ._~+/=-'
   [[ "$B_ACCOUNT" =~ ^[a-z0-9]{3,24}$ ]] || die 'AZURE_ACCOUNT_NAME must be 3 to 24 lower-case letters or digits'
   if [[ -n "$B_SAS" ]]; then
-    [[ "$B_SAS" =~ ^\??[A-Za-z0-9=\&%:._~+/-]{40,}$ && "$B_SAS" == *sig=* ]] ||
-      die 'AZURE_ACCOUNT_SAS must be the SAS token of the container (sp=...&sig=...)'
+    [[ "$B_SAS" =~ ^\??[A-Za-z0-9=\&%:._~+/-]{40,}$ && "$B_SAS" == *sig=* && "$B_SAS" =~ (^|[?\&])sr=c(\&|$) ]] ||
+      die 'AZURE_ACCOUNT_SAS must be the SAS token of the container (sr=c&...&sig=...), not an account SAS'
     B_AUTH_NAME=AZURE_ACCOUNT_SAS
     B_AUTH_VALUE="$B_SAS"
   else

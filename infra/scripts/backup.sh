@@ -34,7 +34,7 @@ counts_before="$(row_counts postgres)"
 db pg_dump -U supabase_admin -d postgres -Fc --create >"$STAGE_DIR/postgres.dump.partial"
 db pg_dumpall -U supabase_admin --globals-only >"$STAGE_DIR/globals.sql.partial"
 toc="$(db pg_restore --list <"$STAGE_DIR/postgres.dump.partial")" || die 'the new dump does not verify'
-grep -qv '^;' <<<"$toc" || die 'the new dump is empty'
+grep -qE '^[0-9]+;' <<<"$toc" || die 'the new dump is empty'
 counts_after="$(row_counts postgres)"
 {
   echo '# cousj backup manifest (design 01 §13.2): table|lowest|highest row count seen while dumping'
