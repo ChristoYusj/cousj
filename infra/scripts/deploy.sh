@@ -86,7 +86,7 @@ console_scan() {
   listing="$(tar -tvf "$tarfile" --quoting-style=escape)" || die 'the console archive could not be read'
   while IFS= read -r line; do
     # mode, owner/group, size, date, time, then the name exactly as listed (nothing trimmed: a space at either end is refused below)
-    [[ "$line" =~ ^([^\ ]+)\ +[^\ ]+\ +([0-9]+)\ +[^\ ]+\ +[^\ ]+\ (.*)$ ]] ||
+    [[ "$line" =~ ^([^\ ]+)\ +[^\ ]+\ +([0-9]{1,15})\ +[^\ ]+\ +[^\ ]+\ (.*)$ ]] ||
       die 'the console archive listing is not readable'
     mode="${BASH_REMATCH[1]}"
     bytes="${BASH_REMATCH[2]}"
@@ -94,8 +94,10 @@ console_scan() {
     [[ "$mode" =~ ^[-d] ]] || die "the console archive holds a member that is not a file or a folder: $name"
     count=$((count + 1))
     ((count <= CONSOLE_MAX_FILES)) || die "the console archive holds more than $CONSOLE_MAX_FILES members"
+    # Checked before the addition, and the size has at most 15 digits, so the sum can never wrap.
+    ((bytes <= CONSOLE_MAX_UNPACKED - total)) ||
+      die "the console archive unpacks to more than $CONSOLE_MAX_UNPACKED bytes"
     total=$((total + bytes))
-    ((total <= CONSOLE_MAX_UNPACKED)) || die "the console archive unpacks to more than $CONSOLE_MAX_UNPACKED bytes"
     [[ "$name" == ./ ]] && continue
     name="${name#./}"
     [[ "$name" =~ ^[A-Za-z0-9._@+=,-]+(/[A-Za-z0-9._@+=,-]+)*/?$ ]] ||
@@ -118,9 +120,12 @@ console_swap() {
   if [[ -f "$live/config.js" ]]; then cp -f "$live/config.js" "$src/config.js"; fi
   if ! { find "$live" -mindepth 1 -delete && cp -a "$src/." "$live/"; }; then
     find "$live" -mindepth 1 -delete || true
-    cp -a "$prev.new/." "$live/" || log 'the previous console could not be put back: install it again'
-    rm -rf "$prev.new"
-    die 'the console could not be installed; the previous one is back'
+    if cp -a "$prev.new/." "$live/"; then
+      rm -rf "$prev.new"
+      die 'the console could not be installed; the previous one is back'
+    fi
+    # The saved copy stays in console-previous.new for a hand copy.
+    die "the console could not be installed and the previous one could not be put back: copy $prev.new/. to $live/ by hand"
   fi
   rm -rf "$prev"
   mv -T "$prev.new" "$prev"

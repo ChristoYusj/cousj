@@ -1441,6 +1441,56 @@ describe(
       expect(ok.status).toBe(0);
     });
 
+    it('refuses a member size that could wrap the running total', () => {
+      const { h, env, live, commit } = consoleHost();
+      // A fake `tar` that lists members of 9223372036854775800 and 300 bytes, as the listing of a sparse archive.
+      const tar = makeTar(goodConsole('1'));
+      writeFileSync(
+        join(h.bin, 'tar'),
+        [
+          '#!/usr/bin/env bash',
+          'if [[ "$1" == -tvf ]]; then',
+          "  printf '%s\\n' '-rw-r--r-- 0/0 1 2026-12-17 19:00 ./index.html' \\",
+          "    '-rw-r--r-- 0/0 9223372036854775800 2026-12-17 19:00 ./big.bin' \\",
+          "    '-rw-r--r-- 0/0 300 2026-12-17 19:00 ./more.bin'",
+          '  exit 0',
+          'fi',
+          'exec /usr/bin/env -i PATH=/usr/bin:/bin tar "$@"',
+        ].join('\n'),
+      );
+      chmodSync(join(h.bin, 'tar'), 0o755);
+      const run = h.run('deploy.sh', [`console ${commit}`], env, tar);
+      expect(run.status).toBe(1);
+      expect(run.out).toContain('error:');
+      expect(files(live)).toEqual([]);
+    });
+
+    it('keeps the saved copy and says so when the restore fails too', () => {
+      const { h, env, live, commit } = consoleHost();
+      expect(h.run('deploy.sh', [`console ${commit}`], env, makeTar(goodConsole('1'))).status).toBe(
+        0,
+      );
+      const stub = join(h.bin, 'cp');
+      writeFileSync(
+        stub,
+        [
+          '#!/usr/bin/env bash',
+          'last="${*: -1}"',
+          'if [[ "$last" == */data/console/ ]]; then exit 1; fi',
+          'exec /bin/cp "$@"',
+        ].join('\n'),
+      );
+      chmodSync(stub, 0o755);
+      const run = h.run('deploy.sh', [`console ${commit}`], env, makeTar(goodConsole('2')));
+      expect(run.status).toBe(1);
+      expect(run.out).not.toContain('the previous one is back');
+      expect(run.out).toContain('by hand');
+      expect(readFileSync(join(h.root, 'console-previous.new', 'index.html'), 'utf8')).toBe(
+        '<html>1</html>',
+      );
+      expect(existsSync(live)).toBe(true);
+    });
+
     it("keeps the host's config.js over the build's stub, whichever came first", () => {
       const { h, env, live, commit } = consoleHost();
       mkdirSync(live, { recursive: true });

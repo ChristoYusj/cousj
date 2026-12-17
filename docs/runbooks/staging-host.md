@@ -94,7 +94,9 @@ console <sha>` refuses a commit that is not on main, an archive over 50 MB, one 
     `index.html`; it unpacks into a fresh folder and replaces the contents of `/opt/cousj/data/console` (the folder
     Caddy serves; the folder itself is never renamed) after saving them in `/opt/cousj/console-previous`.
     `ssh deploy@<host> console-rollback` swaps the two back (again to go forward). The host's `config.js` is kept
-    over the build's stub. The subcommand exists from the _next_ deploy after the commit that adds it (step 13).
+    over the build's stub. A crash between the two renames that end an install can lose the rollback copy (the live console is fine); a
+    failed install that could not restore the old console leaves it in `/opt/cousj/console-previous.new` for a hand
+    copy. The subcommand exists from the _next_ deploy after the commit that adds it (step 13).
 
 ## Verification
 
