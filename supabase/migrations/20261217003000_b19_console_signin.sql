@@ -163,6 +163,11 @@ begin
 end;
 $$;
 
+revoke all on function public.admin_grant_role(uuid, public.staff_role, text) from public, anon, service_role;
+grant execute on function public.admin_grant_role(uuid, public.staff_role, text) to authenticated;
+comment on function public.admin_grant_role(uuid, public.staff_role, text) is
+  'Grants moderator or admin (03 §4.9, 06 §5.3): admin in good standing with MFA (private.require_staff) and a step-up SSO, a 10-500 character reason, never self, active targets only; audited as role.grant.';
+
 create or replace function public.admin_revoke_role(p_user_id uuid, p_role public.staff_role, p_reason text) returns jsonb
 language plpgsql security definer set search_path = ''
 as $$
@@ -206,3 +211,7 @@ begin
   return jsonb_build_object('user_id', p_user_id, 'role', p_role);
 end;
 $$;
+revoke all on function public.admin_revoke_role(uuid, public.staff_role, text) from public, anon, service_role;
+grant execute on function public.admin_revoke_role(uuid, public.staff_role, text) to authenticated;
+comment on function public.admin_revoke_role(uuid, public.staff_role, text) is
+  'Revokes moderator or admin (03 §4.9, 06 §5.3): admin in good standing with MFA (private.require_staff) and a step-up SSO, a reason, never self, never the last active admin; audited as role.revoke.';
