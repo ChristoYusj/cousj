@@ -1,9 +1,8 @@
 // The report categories (05 M62; 02 §4 `report_category`; copy-notes §M62): the code the server stores, the
-// key of the English label, and the rows the sheet lists, in order. "Didn't respect the charter" has no enum
-// value of its own, so its row is filed as `other`: a report is kept under legal hold and read by a
-// moderator, so it must never record an allegation the member did not make (such as `discrimination`). The
-// row keeps its own label on step 2. `discrimination`, `spam` and `low_rating_followup` are never picked
-// here, but My reports still has to name them.
+// key of the English label, and the rows the sheet lists, in order. "Didn't respect the charter" is filed as
+// `charter` (02 §4; added by #358), so a moderator reads exactly what the member picked and nothing they did not
+// say (such as `discrimination`). `discrimination`, `spam` and `low_rating_followup` are never picked here, but
+// My reports still has to name them.
 import { tk } from '@cousj/i18n';
 import type { ReportCategory } from './types';
 
@@ -15,6 +14,7 @@ export const CATEGORY_LABEL = {
   discrimination: tk('report.category.discrimination'),
   fake_identity: tk('report.category.fakeProfile'),
   payment: tk('report.category.payment'),
+  charter: tk('report.category.charter'),
   other: tk('report.category.other'),
   spam: tk('report.category.spam'),
   low_rating_followup: tk('report.category.lowRatingFollowup'),
@@ -37,7 +37,7 @@ export const PICKABLE_ROWS: readonly ReportCategoryRow[] = [
   row('harassment'),
   row('inappropriate_message'),
   row('asked_for_cash_or_fare'),
-  { key: 'charter', category: 'other', label: tk('report.category.charter') },
+  row('charter'),
   row('fake_identity'),
   row('other'),
 ];
