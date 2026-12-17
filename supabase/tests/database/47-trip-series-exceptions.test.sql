@@ -121,14 +121,14 @@ select is((select t.series_id from public.trips as t where t.id = 'a2800000-0000
 -- occurrence is not recreated; one-off trips are outside the key.
 update public.trips set series_id = 'a2900000-0000-4000-8000-000000000001' where id = 'a2800000-0000-4000-8000-000000000001';
 select is(pg_temp.state_of($$insert into public.trips (occurrence_date, driver_id, campus_id, direction, home_pin,
-    home_label, departure_at, latest_arrival_at, window_end_at, seats_total, status, series_id)
+    home_label, departure_at, latest_arrival_at, window_end_at, seats_total, status, cancelled_at, series_id)
   select occurrence_date, driver_id, campus_id, direction, home_pin, home_label, departure_at, latest_arrival_at,
-    window_end_at, seats_total, 'cancelled', series_id from public.trips where id = 'a2800000-0000-4000-8000-000000000001'$$),
+    window_end_at, seats_total, 'cancelled', now(), series_id from public.trips where id = 'a2800000-0000-4000-8000-000000000001'$$),
   '23505', 'a second occurrence of the series on that date is refused, even a cancelled one');
 select is(pg_temp.state_of($$insert into public.trips (occurrence_date, driver_id, campus_id, direction, home_pin,
-    home_label, departure_at, latest_arrival_at, window_end_at, seats_total, status)
+    home_label, departure_at, latest_arrival_at, window_end_at, seats_total, status, cancelled_at)
   select occurrence_date, driver_id, campus_id, direction, home_pin, home_label, departure_at, latest_arrival_at,
-    window_end_at, seats_total, 'cancelled' from public.trips where id = 'a2800000-0000-4000-8000-000000000001'$$),
+    window_end_at, seats_total, 'cancelled', now() from public.trips where id = 'a2800000-0000-4000-8000-000000000001'$$),
   'ok', 'one-off trips are outside the key');
 select is(pg_temp.state_of($$insert into public.trips (occurrence_date, driver_id, campus_id, direction, home_pin,
     home_label, departure_at, latest_arrival_at, window_end_at, seats_total, status, series_id)

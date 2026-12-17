@@ -4,7 +4,7 @@
 
 > Source: the local database's `information_schema` (the foreign keys from `pg_catalog.pg_constraint`, which also sees the ones into `auth`), after `pnpm db:reset`. Regenerate it with `node tools/docs/erd.ts`; the `db` job and `pnpm verify` run it with `--check` and fail on any difference (design 09 §9.3, §9.4).
 
-37 tables in the schemas `public`, `private`, `svc` and `wallet`, 68 foreign keys. A table outside them (`auth.users`) appears only as the end of a foreign key.
+38 tables in the schemas `public`, `private`, `svc` and `wallet`, 71 foreign keys. A table outside them (`auth.users`) appears only as the end of a foreign key.
 
 ```mermaid
 erDiagram
@@ -477,6 +477,14 @@ erDiagram
     timestamptz updated_at
     timestamptz ended_at "nullable"
   }
+  public_trip_series_exceptions {
+    uuid id PK
+    uuid series_id FK, UK
+    date local_date UK
+    series_exception_kind kind UK
+    uuid created_by FK "nullable"
+    timestamptz created_at
+  }
   public_trip_stops {
     uuid id PK
     uuid trip_id FK
@@ -533,6 +541,8 @@ erDiagram
     cancel_reason cancel_reason_code "nullable"
     text cancel_reason_text "nullable"
     bool late_cancel "nullable"
+    uuid series_id FK "nullable"
+    bool detached
   }
   public_user_roles {
     uuid user_id PK, FK
@@ -602,11 +612,14 @@ erDiagram
   public_trips ||--o{ public_trip_changes : "trip_changes_trip_id_fkey"
   public_campuses ||--o{ public_trip_series : "trip_series_campus_id_fkey"
   public_profiles ||--o{ public_trip_series : "trip_series_driver_id_fkey"
+  public_profiles |o--o{ public_trip_series_exceptions : "trip_series_exceptions_created_by_fkey"
+  public_trip_series ||--o{ public_trip_series_exceptions : "trip_series_exceptions_series_id_fkey"
   public_bookings |o--o| public_trip_stops : "trip_stops_booking_id_fkey"
   public_profiles |o--o{ public_trip_stops : "trip_stops_owner_id_fkey"
   public_trips ||--o{ public_trip_stops : "trip_stops_trip_id_fkey"
   public_campuses ||--o{ public_trips : "trips_campus_id_fkey"
   public_profiles |o--o{ public_trips : "trips_driver_id_fkey"
+  public_trip_series |o--o{ public_trips : "trips_series_id_fkey"
   public_profiles |o--o{ public_user_roles : "user_roles_granted_by_fkey"
   public_profiles ||--o{ public_user_roles : "user_roles_user_id_fkey"
 ```
