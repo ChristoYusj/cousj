@@ -71,6 +71,15 @@ const isTime = (v: unknown): v is string =>
   typeof v === 'string' && /[Zz]$|[+-]\d{2}(:?\d{2})?$/.test(v) && !Number.isNaN(Date.parse(v));
 const isCount = (v: unknown): v is number =>
   typeof v === 'number' && Number.isInteger(v) && v >= 0 && v < 1e9;
+const isFiniteSize = (v: unknown): boolean => typeof v === 'number' && Number.isFinite(v) && v >= 0;
+/** The settings the insert computation reads as numbers (the publish mode's QuoteContext settings). */
+const SETTING_COUNTS = [
+  'slice_s',
+  'dwell_s',
+  'max_snap_m',
+  'min_distance_m',
+  'simplify_tolerance_m',
+] as const;
 const orNull = <T>(v: unknown, ok: (x: unknown) => x is T): v is T | null => v === null || ok(v);
 
 /**
@@ -99,15 +108,37 @@ export function readInsertContext(raw: unknown): InsertContext {
   )
     broken('request');
   const campus = c.campus as Record<string, unknown> | null | undefined;
-  if (typeof campus !== 'object' || campus === null || !isLngLat(campus.point)) broken('campus');
-  if (typeof c.settings !== 'object' || c.settings === null) broken('settings');
+  if (
+    typeof campus !== 'object' ||
+    campus === null ||
+    !isLngLat(campus.point) ||
+    typeof campus.label !== 'string'
+  )
+    broken('campus');
+  const settings = c.settings as Record<string, unknown> | null | undefined;
+  if (
+    typeof settings !== 'object' ||
+    settings === null ||
+    typeof settings.tod_factors !== 'object' ||
+    settings.tod_factors === null ||
+    typeof settings.dataset_version !== 'string' ||
+    !SETTING_COUNTS.every((k) => isFiniteSize(settings[k]))
+  )
+    broken('settings');
   if (!Array.isArray(c.holidays) || !c.holidays.every((d) => typeof d === 'string'))
     broken('holidays');
   const stops = c.stops;
   if (!Array.isArray(stops) || stops.length < 2 || stops.length > 5) broken('stops');
   const passenger = c.direction === 'to_campus' ? 'pickup' : 'dropoff';
+  const ids = new Set<string>();
+  let lastSeq = -1;
   stops.forEach((x: unknown, i) => {
     const s = x as Record<string, unknown> | null;
+    // The computation keeps the stops in the order given and names them by id: seq must grow, ids must differ.
+    if (typeof s !== 'object' || s === null || !isCount(s.seq) || s.seq <= lastSeq) broken('stop');
+    if (typeof s.id !== 'string' || ids.has(s.id)) broken('stop');
+    lastSeq = s.seq;
+    ids.add(s.id);
     const kind = i === 0 ? 'origin' : i === stops.length - 1 ? 'destination' : passenger;
     if (
       typeof s !== 'object' ||

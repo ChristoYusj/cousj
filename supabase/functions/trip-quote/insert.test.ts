@@ -91,9 +91,11 @@ Deno.test('readInsertContext refuses a shape the computation cannot trust', () =
     [
       'six stops already',
       (c) => {
-        // Every kind in its place, so only the count refuses it: origin, four pick-ups, the campus.
-        const [o, b1, b2, d] = c.stops as unknown[];
-        c.stops = [o, b1, b2, b1, b2, d];
+        // Every kind in its place, ids unique, seqs growing, so only the count refuses it.
+        type S = { id: string; seq: number };
+        const [o, b1, b2, d] = c.stops as S[];
+        const more = (s: S, n: number): S => ({ ...s, id: s.id.replace(/.$/, String(n)), seq: n });
+        c.stops = [o, b1, b2, more(b1!, 3), more(b2!, 4), { ...d!, seq: 5 }];
       },
     ],
     ['one stop only', (c) => (c.stops = (c.stops as unknown[]).slice(0, 1))],
@@ -112,6 +114,18 @@ Deno.test('readInsertContext refuses a shape the computation cannot trust', () =
       (c) => ((c.stops as { promised_at: unknown }[])[0]!.promised_at = '2026-10-06T04:00:00Z'),
     ],
     ['a bad stop id', (c) => ((c.stops as { id: unknown }[])[2]!.id = 'x')],
+    // Critique round 1 (B15 part 5b, G1): the stop ids, the seq order and the settings the computation reads.
+    ['two stops with one id', (c) => ((c.stops as { id: unknown }[])[2]!.id = S_B1)],
+    ['a seq that is not a count', (c) => ((c.stops as { seq: unknown }[])[1]!.seq = 'x')],
+    ['seqs out of order', (c) => ((c.stops as { seq: unknown }[])[2]!.seq = 1)],
+    ['no campus label', (c) => (c.campus = { point: PT.C })],
+    ['a setting missing', (c) => (c.settings = { ...(c.settings as object), slice_s: undefined })],
+    ['a negative setting', (c) => (c.settings = { ...(c.settings as object), dwell_s: -1 })],
+    ['no dataset version', (c) => (c.settings = { ...(c.settings as object), dataset_version: 7 })],
+    [
+      'no time-of-day factors',
+      (c) => (c.settings = { ...(c.settings as object), tod_factors: null }),
+    ],
   ];
   for (const [name, edit] of broken) {
     const c = JSON.parse(JSON.stringify(twoRiders())) as Record<string, unknown>;
