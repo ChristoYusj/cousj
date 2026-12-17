@@ -18,6 +18,7 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
+import vm from 'node:vm';
 import { describe, expect, it } from 'vitest';
 import { parseEnvNames } from './env-check.ts';
 import { read, repoRoot } from './lib/repo.ts';
@@ -31,6 +32,8 @@ const DOMAIN = 'cousj-staging.duckdns.org';
 const TENANT = '00000000-0000-4000-8000-000000000001';
 // Fictitious values, 32+ characters where the script asks for it; never real secrets.
 const SECRET = 'fictitious-test-value-0123456789abcdef';
+// The one key the console may carry (06 R-1): a publishable key, public by design.
+const PUBLISHABLE = 'sb_publishable_0000000000000000';
 
 function bash(): string {
   const git = join(process.env['ProgramFiles'] ?? 'C:\\Program Files', 'Git', 'bin', 'bash.exe');
@@ -53,6 +56,7 @@ function stagingEnv(overrides: Record<string, string> = {}): Record<string, stri
     COUSJ_DATA_DIR: '/opt/cousj/data',
     ACME_EMAIL: 'ops@example.test',
     DASHBOARD_USERNAME: 'admin',
+    SUPABASE_PUBLISHABLE_KEY: PUBLISHABLE,
     SUPABASE_PUBLIC_URL: `https://api.${DOMAIN}`,
     API_EXTERNAL_URL: `https://api.${DOMAIN}/auth/v1`,
     SITE_URL: `https://www.${DOMAIN}`,
@@ -1615,13 +1619,105 @@ describe(
       expect(c.calls()).not.toContain('pg_dump');
     });
 
-    it("keeps the host's config.js over the build's stub", () => {
+    /** Runs the file the way a browser does and returns what it set on window. */
+    function configOf(file: string): unknown {
+      const window: Record<string, unknown> = {};
+      vm.runInNewContext(readFileSync(file, 'utf8'), { window }, { timeout: 1000 });
+      return window['__COUSJ_CONFIG__'];
+    }
+
+    it("replaces the build's stub with a config.js written from the host file's public names, and nothing else of it (06 §7.2)", () => {
+      const c = consoleHost();
+      const a = c.repo.commit('A');
+      const file = join(c.live, 'config.js');
+      // A first deploy: no live config.js to keep, so the stub must not be what goes live.
+      expect(c.deploy(a).status).toBe(0);
+      expect(configOf(file)).toEqual({
+        apiUrl: `https://api.${DOMAIN}`,
+        publishableKey: PUBLISHABLE,
+        appEnv: 'staging',
+        idpEndSessionUrls: {
+          keycloak: `https://idp.${DOMAIN}/realms/usj-dev/protocol/openid-connect/logout`,
+        },
+      });
+      // Every other value of the host file is fictitious but secret-shaped: none may reach a file Caddy serves.
+      expect(readFileSync(file, 'utf8')).not.toContain('fictitious-test-value');
+      expect(statSync(file).mode & 0o777).toBe(0o644);
+      expect(files(c.live).filter((name) => name.includes('config.js'))).toEqual(['config.js']);
+    });
+
+    it('writes a new config.js at each deploy, over the live one, and a rollback keeps the live one', () => {
       const c = consoleHost();
       const a = c.repo.commit('A');
       mkdirSync(c.live, { recursive: true });
-      writeFileSync(join(c.live, 'config.js'), 'window.__COUSJ_CONFIG__ = {host: true};\n');
+      writeFileSync(join(c.live, 'config.js'), 'window.__COUSJ_CONFIG__ = {old: true};\n');
       expect(c.deploy(a).status).toBe(0);
+      expect(configOf(join(c.live, 'config.js'))).toMatchObject({
+        apiUrl: `https://api.${DOMAIN}`,
+      });
+      const b = c.repo.commit('B');
+      expect(c.deploy(b).status).toBe(0);
+      writeFileSync(join(c.live, 'config.js'), 'window.__COUSJ_CONFIG__ = {host: true};\n');
+      expect(c.h.run('deploy.sh', ['console-rollback']).status).toBe(0);
       expect(readFileSync(join(c.live, 'config.js'), 'utf8')).toContain('host: true');
+    });
+
+    it('refuses a value that does not fit, before the database or the live console is touched, and names the variable only', () => {
+      const c = consoleHost();
+      const a = c.repo.commit('A');
+      expect(c.deploy(a).status).toBe(0);
+      const file = join(c.live, 'config.js');
+      const before = readFileSync(file, 'utf8');
+      const b = c.repo.commit('B');
+      const set = (name: string, value: string): void => {
+        writeFileSync(
+          join(c.h.root, '.env'),
+          readFileSync(join(c.h.root, '.env'), 'utf8').replace(
+            new RegExp(`^${name}=.*$`, 'm'),
+            `${name}=${value}`,
+          ),
+        );
+      };
+      const good: Record<string, string> = {
+        SUPABASE_PUBLISHABLE_KEY: PUBLISHABLE,
+        PUBLIC_BASE_DOMAIN: DOMAIN,
+        KEYCLOAK_ISSUER_URL: `https://idp.${DOMAIN}/realms/usj-dev`,
+      };
+      for (const [name, value] of [
+        ['SUPABASE_PUBLISHABLE_KEY', 'sb_secret_0000000000000000'],
+        ['SUPABASE_PUBLISHABLE_KEY', 'a-legacy-anon-key-0000'],
+        ['PUBLIC_BASE_DOMAIN', 'cousj.test"};alert(1);//'],
+        ['KEYCLOAK_ISSUER_URL', 'https://idp.other.test/realms/usj-dev'],
+        ['PUBLIC_BASE_DOMAIN', 'a..b'],
+      ] as const) {
+        set(name, value);
+        writeFileSync(c.h.log, '');
+        const run = c.deploy(b);
+        expect(run.status).toBe(1);
+        expect(run.out).toContain(name);
+        expect(run.out).not.toContain(value);
+        expect(c.calls()).not.toContain('pg_dump');
+        expect(readFileSync(file, 'utf8')).toBe(before);
+        set(name, good[name] ?? '');
+      }
+      expect(c.deploy(b).status).toBe(0);
+    });
+
+    it('omits the end-session URL when Keycloak is off', () => {
+      const c = consoleHost();
+      writeFileSync(
+        join(c.h.root, '.env'),
+        readFileSync(join(c.h.root, '.env'), 'utf8').replace(
+          /^KEYCLOAK_ENABLED=.*$/m,
+          'KEYCLOAK_ENABLED=false',
+        ),
+      );
+      const a = c.repo.commit('A');
+      expect(c.deploy(a).status).toBe(0);
+      expect(configOf(join(c.live, 'config.js'))).toMatchObject({
+        apiUrl: `https://api.${DOMAIN}`,
+        idpEndSessionUrls: {},
+      });
     });
 
     it('puts the previous release and console back when the console cannot be put in place', () => {

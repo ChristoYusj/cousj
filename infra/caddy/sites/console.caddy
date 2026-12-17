@@ -28,6 +28,9 @@ header {
 	}
 }
 @html path /index.html
+# /config.js is the host's public values, rewritten by every deploy (B18c): never cached.
+@config path /config.js
+header @config Cache-Control "no-store"
 header /assets/* Cache-Control "public, max-age=31536000, immutable"
 try_files {path} /index.html
 templates @html

@@ -68,16 +68,17 @@ app_env="$(env_get APP_ENV)"
 #     limit), run as an ordinary user with every capability dropped, no new privileges and a read-only root, and see a
 #     copy of the release plus (for the install) the package store. They get none of the host's environment file and
 #     no Docker socket. The build needs no value of ours: the console reads its public values at run time from
-#     config.js (write_console_config, #494), so nothing from the host file is baked in. A container that outlives
-#     its time limit is removed by name, before and after every run;
+#     config.js (write_console_config, #494), so nothing from the host file is baked in. That file is written into
+#     the finished build, right after it (a refused value stops the deploy with nothing changed), and goes live with it;
+#     a container that outlives its time limit is removed by name, before and after every run;
 #   - the result is checked (a plain folder tree under the literal dist path, with an index.html, no link, device
 #     or pipe) and held in $COUSJ_ROOT/console-incoming without setuid, setgid or sticky bits; it goes live only
 #     after the smoke test, just before the `current` link, and a failure after that puts the previous console back
 #     with the previous release.
 # Caddy mounts $COUSJ_DATA_DIR/console itself, so that folder is never renamed (a rename would leave Caddy on the
 # old inode): its contents are saved in $COUSJ_ROOT/console-previous, then emptied and refilled in place, and a
-# failed copy puts the saved contents back. The host's own config.js stays over the build's stub, so a deploy and
-# a later console-rollback keep the host's values.
+# failed copy puts the saved contents back. A deploy's config.js is the one written from the host file; a later
+# console-rollback keeps the live one over the older console's.
 CONSOLE_BUILD_MEMORY="${COUSJ_CONSOLE_BUILD_MEMORY:-2560m}"
 CONSOLE_BUILD_HEAP_MB="${COUSJ_CONSOLE_BUILD_HEAP_MB:-1536}"
 CONSOLE_BUILD_SECONDS="${COUSJ_CONSOLE_BUILD_SECONDS:-1200}"
@@ -147,14 +148,16 @@ console_fill() {
   find "$2" -mindepth 1 -delete && cp -a "$1/." "$2/"
 }
 
-# console_swap SOURCE: the live folder's contents go to console-previous, SOURCE's contents take their place.
+# console_swap SOURCE [new]: the live folder's contents go to console-previous, SOURCE's contents take their place.
+# The host's live config.js stays over a SOURCE that is an older console (a rollback); with `new`, SOURCE holds the
+# config.js written for this deploy (write_console_config), which replaces the live one.
 console_swap() {
-  local src="$1" live="$data_dir/console" prev="$COUSJ_ROOT/console-previous"
+  local src="$1" keep="${2:-}" live="$data_dir/console" prev="$COUSJ_ROOT/console-previous"
   mkdir -p "$live"
   rm -rf "$prev.new"
   mkdir -p "$prev.new"
   cp -a "$live/." "$prev.new/" || die 'the live console could not be saved: nothing was changed'
-  if [[ -f "$live/config.js" ]]; then cp -f "$live/config.js" "$src/config.js"; fi
+  if [[ "$keep" != new && -f "$live/config.js" ]]; then cp -f "$live/config.js" "$src/config.js"; fi
   if ! console_fill "$src" "$live"; then
     find "$live" -mindepth 1 -delete || true
     if cp -a "$prev.new/." "$live/"; then
@@ -223,8 +226,49 @@ data_dir="$(env_get COUSJ_DATA_DIR)"
 mkdir -p "$data_dir"/{db,storage,functions,snippets,caddy,caddy-config,console,tiles,www} \
   "$COUSJ_ROOT/backups/pre-deploy"
 
+# write_console_config: the console's public values, one file the console loads before it starts (design 06
+# §7.2; B18c): config.js sets window.__COUSJ_CONFIG__. Only four public names of the host file
+# go in (PUBLIC_BASE_DOMAIN, SUPABASE_PUBLISHABLE_KEY, APP_ENV, KEYCLOAK_ISSUER_URL), each checked for its
+# shape first, so no secret and no free text can reach a file Caddy serves; a refusal names the variable and
+# leaves the live file in place. The file is written whole beside the old one and moved with one `mv -T`.
+# It writes into the folder it is given (the console build waiting in console-incoming, replacing the build's
+# stub), before the database is touched, so a refused value stops the deploy with nothing to roll back; the file
+# goes live with the console, after the smoke test. It is not rolled back separately: every value comes from the
+# one host file the previous release reads too.
+write_console_config() {
+  local dir="$1" domain key env_name issuer='' file tmp
+  file="$dir/config.js"
+  domain="$(env_get PUBLIC_BASE_DOMAIN)"
+  key="$(env_get SUPABASE_PUBLISHABLE_KEY)"
+  env_name="$app_env" # staging or production: checked at the top
+  [[ "$domain" =~ ^[a-z0-9-]+(\.[a-z0-9-]+)+$ ]] || die 'PUBLIC_BASE_DOMAIN is not a plain host name: no console config'
+  [[ "$key" =~ ^sb_publishable_[A-Za-z0-9_-]+$ ]] ||
+    die 'SUPABASE_PUBLISHABLE_KEY must be a publishable key (sb_publishable_...): no console config'
+  if [[ "$(env_get KEYCLOAK_ENABLED)" == true ]]; then
+    # Keycloak's end-session endpoint, on the host's own IdP name (preflight pins the issuer to it).
+    [[ "$(env_get KEYCLOAK_ISSUER_URL)" == "https://idp.$domain/realms/usj-dev" ]] ||
+      die 'KEYCLOAK_ISSUER_URL must be https://idp.<PUBLIC_BASE_DOMAIN>/realms/usj-dev: no console config'
+    issuer="https://idp.$domain/realms/usj-dev/protocol/openid-connect/logout"
+  fi
+  tmp="$(mktemp "$dir/.config.js.XXXXXX")"
+  # The values travel in the environment of one python3 (a public key, but nothing goes on a command line).
+  CFG_API="https://api.$domain" CFG_KEY="$key" CFG_ENV="$env_name" CFG_KEYCLOAK="$issuer" python3 -I -c '
+import json, os
+urls = {"keycloak": os.environ["CFG_KEYCLOAK"]} if os.environ["CFG_KEYCLOAK"] else {}
+config = {"apiUrl": os.environ["CFG_API"], "publishableKey": os.environ["CFG_KEY"],
+          "appEnv": os.environ["CFG_ENV"], "idpEndSessionUrls": urls}
+print("window.__COUSJ_CONFIG__ = Object.freeze(" + json.dumps(config, sort_keys=True) + ");")
+' >"$tmp" || {
+    rm -f "$tmp"
+    die 'the console config could not be written'
+  }
+  chmod 644 "$tmp"
+  mv -T "$tmp" "$file"
+}
+
 # The console is built now, before anything changes and before the stack restarts; it goes live after the smoke test.
 build_console "$release"
+write_console_config "$COUSJ_ROOT/console-incoming"
 
 # psql inside the database container, as the given role; extra arguments are psql's (-v name=value...).
 psql_as() {
@@ -449,7 +493,7 @@ compose "$release" up -d --wait
 # --- 6. The smoke test, then the switch (a failure rolls back through the EXIT trap) ---
 "$release/infra/scripts/smoke.sh" || die "the smoke test failed for $sha"
 host_install
-console_swap "$COUSJ_ROOT/console-incoming"
+console_swap "$COUSJ_ROOT/console-incoming" new
 console_installed=1
 ln -sfn "$release" "$COUSJ_ROOT/current.next"
 mv -T "$COUSJ_ROOT/current.next" "$COUSJ_ROOT/current"
