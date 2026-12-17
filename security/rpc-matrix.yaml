@@ -1687,6 +1687,9 @@ private:
     - private.open_dispute(uuid, dispute_subject, uuid, dispute_opener, uuid, text, text, bigint, timestamp with time zone)
     - private.conflicting_claim(uuid, text, uuid, uuid, timestamp with time zone)
     - private.job_close_contest_windows(timestamp with time zone)
+    # B42 follow-up, 03 §3.12 (drafted by Claude from 02 §5.1's internal-helper family): ends a contest's hold on the
+    # conversation unless a report still names it.
+    - private.release_dispute_hold(uuid)
     # B38 part 2c, 03 §3.1 TR-6, TR-8, §3.5 BK-6, §6 auto-close and trip-tick (drafted by Claude from 02 §5.1's
     # internal-helper family): a booking's completion, a trip's arrival, and the two jobs.
     - private.complete_booking(uuid, arrival_source, timestamp with time zone)
