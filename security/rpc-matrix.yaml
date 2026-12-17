@@ -219,7 +219,7 @@ rpcs:
       U-SUS: forbidden
       MOD: forbidden # reopening is an admin's (06 §9.3)
       ADM: invalid_state
-      MOD_aal1: mfa_required
+      MOD_aal1: forbidden # a moderator is refused before MFA is looked at (private.has_role first)
       ADM_aal1: mfa_required
       svc: '42501'
     others: forbidden
