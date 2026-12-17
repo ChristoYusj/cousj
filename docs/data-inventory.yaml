@@ -2588,6 +2588,28 @@ entries:
     retention_job: none
     on_account_deletion: 'kept (future trips cancelled first, 03 §3.18; past ones pseudonymised, 08 §20.4)'
     tag: Core
+  - table: public.trips
+    column: late_status
+    purpose: "how the arrival measured against the driver's promise: on_time, half, full or not_measured; to_campus trips only (B38c, 03 §3.10)"
+    sensitivity: M
+    source: system
+    visible_to: [self (the driver), 'linked members (B31, B33)']
+    legal_basis: membership
+    retention: 'with the trip; the row stays for Impact USJ after the 12-month pseudonymisation (02 §6.3.3)'
+    retention_job: none
+    on_account_deletion: 'kept (future trips cancelled first, 03 §3.18; past ones pseudonymised, 08 §20.4)'
+    tag: Core
+  - table: public.trips
+    column: late_by_s
+    purpose: "seconds the arrival was after the driver's promise, floored at 0; null while not measured (B38c, 03 §3.10)"
+    sensitivity: M
+    source: system
+    visible_to: [self (the driver), 'linked members (B31, B33)']
+    legal_basis: membership
+    retention: 'with the trip; the row stays for Impact USJ after the 12-month pseudonymisation (02 §6.3.3)'
+    retention_job: none
+    on_account_deletion: 'kept (future trips cancelled first, 03 §3.18; past ones pseudonymised, 08 §20.4)'
+    tag: Core
   - table: public.trip_stops
     column: id
     purpose: the stop id (02 §6.3.4)
@@ -3879,6 +3901,17 @@ entries:
   - table: public.bookings
     column: arrival_source
     purpose: 'who or what marked this booking arrived: driver_tap, passenger_tap or cron (B38)'
+    sensitivity: M
+    source: system
+    visible_to: [self (the passenger), the trip's driver]
+    legal_basis: membership
+    retention: 'kept; after 12 months passenger_id and driver_id are set null (02 §6.4.5)'
+    retention_job: 'private.job_privacy_retention, its pseudonymisation sub-step (08 §20.7; B43)'
+    on_account_deletion: "kept; the deleting member's id (passenger_id or driver_id) is set null, future bookings cancelled first (03 §3.18, 08 §20.11)"
+    tag: Core
+  - table: public.bookings
+    column: late_by_s
+    purpose: "seconds the arrival that completed this seat was after the driver's promise (B38c, 03 §3.10); null when not measured"
     sensitivity: M
     source: system
     visible_to: [self (the passenger), the trip's driver]

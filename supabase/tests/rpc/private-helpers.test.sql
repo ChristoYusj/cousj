@@ -3,7 +3,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(515);
+select plan(518);
 
 select ok(not has_function_privilege('anon', 'private.is_active_member(uuid)', 'execute'), 'anon may not execute private.is_active_member(uuid)');
 select ok(not has_function_privilege('authenticated', 'private.is_active_member(uuid)', 'execute'), 'authenticated may not execute private.is_active_member(uuid)');
@@ -377,6 +377,9 @@ select ok(not has_function_privilege('service_role', 'private.mark_verified_all(
 select ok(not has_function_privilege('anon', 'private.arrive_trip(uuid, arrival_source, timestamp with time zone)', 'execute'), 'anon may not execute private.arrive_trip(uuid, arrival_source, timestamp with time zone)');
 select ok(not has_function_privilege('authenticated', 'private.arrive_trip(uuid, arrival_source, timestamp with time zone)', 'execute'), 'authenticated may not execute private.arrive_trip(uuid, arrival_source, timestamp with time zone)');
 select ok(not has_function_privilege('service_role', 'private.arrive_trip(uuid, arrival_source, timestamp with time zone)', 'execute'), 'service_role may not execute private.arrive_trip(uuid, arrival_source, timestamp with time zone)');
+select ok(not has_function_privilege('anon', 'private.evaluate_late(uuid, timestamp with time zone)', 'execute'), 'anon may not execute private.evaluate_late(uuid, timestamp with time zone)');
+select ok(not has_function_privilege('authenticated', 'private.evaluate_late(uuid, timestamp with time zone)', 'execute'), 'authenticated may not execute private.evaluate_late(uuid, timestamp with time zone)');
+select ok(not has_function_privilege('service_role', 'private.evaluate_late(uuid, timestamp with time zone)', 'execute'), 'service_role may not execute private.evaluate_late(uuid, timestamp with time zone)');
 select ok(not has_function_privilege('anon', 'private.job_auto_close(timestamp with time zone)', 'execute'), 'anon may not execute private.job_auto_close(timestamp with time zone)');
 select ok(not has_function_privilege('authenticated', 'private.job_auto_close(timestamp with time zone)', 'execute'), 'authenticated may not execute private.job_auto_close(timestamp with time zone)');
 select ok(not has_function_privilege('service_role', 'private.job_auto_close(timestamp with time zone)', 'execute'), 'service_role may not execute private.job_auto_close(timestamp with time zone)');

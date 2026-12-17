@@ -206,6 +206,7 @@ erDiagram
     int4 cancel_lead_s "nullable"
     bool late_cancel "nullable"
     timestamptz pickup_code_at "nullable"
+    int4 late_by_s "nullable"
   }
   public_campuses {
     uuid id PK
@@ -580,6 +581,8 @@ erDiagram
     uuid series_id FK "nullable"
     bool detached
     timestamptz driver_started_at "nullable"
+    late_status late_status "nullable"
+    int4 late_by_s "nullable"
   }
   public_user_roles {
     uuid user_id PK, FK

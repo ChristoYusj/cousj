@@ -19,8 +19,8 @@ language sql stable as $$
 $$;
 
 -- 1. The enum (02 §4): driver_tap, passenger_tap, cron; B38c adds geofence before passenger_tap.
-select enum_has_labels('public', 'arrival_source', array['driver_tap', 'passenger_tap', 'cron'],
-  'arrival_source: driver_tap, passenger_tap, cron (geofence comes with B38c)');
+select enum_has_labels('public', 'arrival_source', array['driver_tap', 'geofence', 'passenger_tap', 'cron'],
+  'arrival_source: driver_tap, geofence (B38c), passenger_tap, cron');
 
 -- 2. The trip's state timestamps and its arrival source (02 §6.3.3): nullable, no default.
 select has_column('public', 'trips', c, 'trips.' || c) from unnest(array['boarding_at', 'started_at', 'arrived_at',
