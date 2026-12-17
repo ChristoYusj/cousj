@@ -180,6 +180,8 @@ describe('FindRoute: the direction of the session (demo gap 9, DS-03 and DS-06)'
 
   beforeEach(() => {
     mockParams = { campus: CXA };
+    mockPickup = null;
+    forgetFind();
     // Only the date is faked: the render and its promises keep running.
     jest.useFakeTimers({
       now: AFTERNOON,
@@ -252,6 +254,13 @@ describe('FindRoute: the direction of the session (demo gap 9, DS-03 and DS-06)'
 // row for it yet), so the newest recent point is the pickup: DS-03 and DS-06 start from Maya's "Kaslik exit".
 describe('FindRoute: the pre-filled pickup (demo gap 9)', () => {
   const KASLIK = { label: 'Kaslik exit', lat: 33.9795, lng: 35.6191 };
+  beforeEach(() => {
+    mockParams = {};
+    mockPickup = null;
+    forgetFind();
+    takePinResult('pickup');
+    takePinResult('dropoff');
+  });
 
   it('shows the newest recent point as the point row, and Search runs with it once the time is set', async () => {
     mockParams = { campus: CXA };
