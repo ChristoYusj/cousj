@@ -123,15 +123,17 @@ select is(
 
 -- 4. The nearby places. The pin is 7 km north of CST; the fixture Kaslik corner is farther than 1.5 km.
 create temporary table pin_at on commit drop as select pg_temp.at(pg_temp.campus_at('CST'), 7000) as g;
-select pg_temp.place('One', 'landmark', pg_temp.at((select g from pin_at), 310, 90));
-select pg_temp.place('Two', 'meeting_point', pg_temp.at((select g from pin_at), 520, 180));
-select pg_temp.place('Three', 'highway_exit', pg_temp.at((select g from pin_at), 1010, 270));
+-- Inserted farthest first, so only the order by distance puts them nearest first; One at 330 m shows the rounding
+-- is to the nearest 50 m (350), not down.
 select pg_temp.place('Four', 'landmark', pg_temp.at((select g from pin_at), 1200, 0));
+select pg_temp.place('Three', 'highway_exit', pg_temp.at((select g from pin_at), 1010, 270));
+select pg_temp.place('Two', 'meeting_point', pg_temp.at((select g from pin_at), 520, 180));
+select pg_temp.place('One', 'landmark', pg_temp.at((select g from pin_at), 330, 90));
 select pg_temp.place('Far', 'landmark', pg_temp.at((select g from pin_at), 1600, 0));
 select pg_temp.place('Closed', 'landmark', pg_temp.at((select g from pin_at), 100, 0), false);
 select pg_temp.place('Gate', 'campus_gate', pg_temp.at((select g from pin_at), 50, 0), true, pg_temp.cid('CST'));
 
-select is(pg_temp.names(pg_temp.ctx(pg_temp.cid('CST'), (select g from pin_at))), 'One@300, Two@500, Three@1000',
+select is(pg_temp.names(pg_temp.ctx(pg_temp.cid('CST'), (select g from pin_at))), 'One@350, Two@500, Three@1000',
   'at most three, nearest first, the distance rounded to 50 m; no gate, no closed place, none past the radius');
 select is(
   (select jsonb_object_agg(k, jsonb_typeof(pg_temp.ctx(pg_temp.cid('CST'), (select g from pin_at)) #> array['ok', 'places', '0', k]))
@@ -147,7 +149,7 @@ select is(
    from public.places as pl where pl.name = 'One'),
   'a place''s point is [lng, lat], as the campus end');
 update public.app_settings set value = '600' where key = 'pin.nearby_places_radius_m';
-select is(pg_temp.names(pg_temp.ctx(pg_temp.cid('CST'), (select g from pin_at))), 'One@300, Two@500',
+select is(pg_temp.names(pg_temp.ctx(pg_temp.cid('CST'), (select g from pin_at))), 'One@350, Two@500',
   'the radius is pin.nearby_places_radius_m, read on every call');
 update public.app_settings set value = '1500' where key = 'pin.nearby_places_radius_m';
 
