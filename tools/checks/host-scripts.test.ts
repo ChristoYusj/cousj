@@ -755,6 +755,10 @@ describe('bootstrap-host.sh (01 §5.4; runbook steps 1 to 3, 5)', { timeout: RUN
       `ID=ubuntu\nVERSION_ID="24.04"\nVERSION_CODENAME=noble\n`,
     );
     writeFileSync(
+      join(prefix, 'etc/fstab'),
+      'LABEL=cloudimg-rootfs / ext4 defaults 0 1\nproc /proc proc defaults 0 0\n',
+    );
+    writeFileSync(
       join(prefix, 'home/ubuntu/.ssh/authorized_keys'),
       options.adminKeys ?? `${KEY} ubuntu@laptop\n`,
     );
@@ -777,6 +781,7 @@ if [ "$1" = -nG ]; then echo "\${FAKE_GROUPS:-deploy}"; exit 0; fi
       gpg: `echo "pub:-:4096:1:8D81803C0EBFCD88:::"; echo "fpr:::::::::\${FAKE_FPR:-${FINGERPRINT}}:"; [ -z "\${FAKE_EXTRA_KEY:-}" ] || echo "pub:-:4096:1:AAAAAAAAAAAAAAAA:::"`,
       docker: `echo "docker $*" >> "${log}"; echo "\${FAKE_COMPOSE:-2.29.7}"`,
       systemctl: `echo "systemctl $*" >> "${log}"`,
+      mount: `echo "mount $*" >> "${log}"`,
       sshd: `echo "sshd $*" >> "${log}"; [ -z "\${FAKE_SSHD_FAIL:-}" ]`,
       visudo: `echo "visudo $*" >> "${log}"`,
       ...stubs,
@@ -890,6 +895,17 @@ if [ "$1" = -nG ]; then echo "\${FAKE_GROUPS:-deploy}"; exit 0; fi
     expect(readFileSync(join(b.root, '.env'), 'utf8')).toBe(`DUCKDNS_TOKEN=${SENTINEL}\n`);
     expect(out).not.toContain(SENTINEL);
     expect(out).not.toContain(KEY.split(' ')[1]);
+  });
+
+  it('mounts /proc with hidepid=2 in /etc/fstab, once, keeping the other lines, and remounts it now', () => {
+    const b = boot();
+    expect(b.run(good(b)).status).toBe(0);
+    const fstab =
+      'LABEL=cloudimg-rootfs / ext4 defaults 0 1\nproc /proc proc defaults,hidepid=2 0 0\n';
+    expect(b.read('etc/fstab')).toBe(fstab);
+    expect(b.calls()).toContain('mount -o remount,hidepid=2 /proc');
+    expect(b.run(good(b)).status).toBe(0);
+    expect(b.read('etc/fstab')).toBe(fstab);
   });
 
   it('installs the DuckDNS timer: every 5 minutes, root, a oneshot with no token anywhere in it', () => {

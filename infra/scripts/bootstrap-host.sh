@@ -3,7 +3,7 @@
 # bare Ubuntu 24.04 VM into the staging host, in one idempotent run as root:
 #   sudo infra/scripts/bootstrap-host.sh --deploy-key-file PATH [--admin-key-file PATH]
 # Order: checks (nothing changes before they pass) → packages and Docker's repository (its key must have Docker's
-# published fingerprint) → the accounts `admin` (sudo, key only) and `deploy` (no privileged group) → the layout and
+# published fingerprint) → `/proc` mounted with hidepid=2 in /etc/fstab → the accounts `admin` (sudo, key only) and `deploy` (no privileged group) → the layout and
 # root-owned scripts → the deploy key (forced-command line, one sudoers entry) → the DuckDNS timer → SSH settings,
 # tested with `sshd -t` before the reload. The host is ADR 0017's Google Cloud VM (Ubuntu 24.04, x86_64), whose own
 # firewall opens 22, 80 and 443: the host needs no iptables rule.
@@ -118,6 +118,14 @@ compose_version="${compose_version#v}"
 if [[ "$(printf '%s\n%s\n' "$COMPOSE_MIN" "$compose_version" | sort -V | head -n 1)" != "$COMPOSE_MIN" ]]; then
   die "Docker Compose $COMPOSE_MIN or later is needed (the host has $compose_version); deploy.sh would refuse it"
 fi
+
+# /proc hides other users' processes (hidepid=2), so a secret briefly on a command line (upstream's key scripts) is
+# not readable by another account. In /etc/fstab, so it survives a reboot, and applied now.
+fstab="$ETC/fstab"
+touch "$fstab"
+{ grep -Ev '^proc[[:space:]]+/proc[[:space:]]' "$fstab" || true; printf 'proc /proc proc defaults,hidepid=2 0 0\n'; } |
+  write_file 644 "$fstab"
+mount -o remount,hidepid=2 /proc
 
 # --- 2. The two accounts ---
 log 'step 2: accounts'

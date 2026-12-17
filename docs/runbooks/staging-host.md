@@ -40,6 +40,8 @@ unattended-upgrades`, then Docker Engine and the Compose plugin from Docker's ow
    (docs.docker.com, "Install Docker Engine on Ubuntu"). `docker compose version` must be 2.24.4 or later
    (`include:` with a list of paths, the `!override` and `!reset` tags); the script and `deploy.sh` refuse an older
    one (that floor is UNVERIFIED).
+   The script also mounts `/proc` with `hidepid=2` (a line in `/etc/fstab`, applied at once), so other accounts cannot
+   read a secret that is briefly on a command line.
 2. **Users** (done by the script). One administrator account (`admin`, in the `sudo` group, key only, `sudo`
    without a password since it has none) and one deploy account (`adduser --disabled-password --gecos '' deploy`).
    `deploy` joins no privileged group: not `sudo`, not `docker`; the script stops if it finds one (Ubuntu's own
