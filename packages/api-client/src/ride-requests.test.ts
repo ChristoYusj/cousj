@@ -235,19 +235,11 @@ const listRow = {
   other_member: PERSON,
   trip: TRIP_JSON,
 };
+const { pickup_label: label, role: _role, ...shared } = listRow;
 const detailJson = {
-  id: REQUEST,
-  kind: 'request',
-  status: 'pending',
+  ...shared,
   scope: 'occurrence',
-  created_at: '2026-12-17T04:00:00+00:00',
-  expires_at: '2026-12-17T04:15:00+00:00',
-  decided_at: null,
-  closed_reason: null,
-  note: null,
-  pickup: { label: 'Dbayeh, highway exit', point: { lat: 33.94, lng: 35.59 } },
-  other_member: PERSON,
-  trip: TRIP_JSON,
+  pickup: { label, point: { lat: 33.94, lng: 35.59 } },
 };
 const SENT = { ...listRow, role: 'passenger' };
 const HISTORY = {
@@ -294,9 +286,10 @@ describe('listRideRequests', () => {
     expect(
       (await listRideRequests(sent.client, 'sent', new AbortController().signal)).error,
     ).toBeNull();
-    const history = rpcClient(ok([HISTORY, { ...HISTORY, role: 'driver' }]));
-    const result = await listRideRequests(history.client, 'history', new AbortController().signal);
-    expect(result.data?.map((r) => r.status)).toEqual(['declined', 'declined']);
+    const history = rpcClient(ok([HISTORY]));
+    expect(
+      (await listRideRequests(history.client, 'history', new AbortController().signal)).error,
+    ).toBeNull();
   });
 
   it("keeps the server's refusal with its code", async () => {

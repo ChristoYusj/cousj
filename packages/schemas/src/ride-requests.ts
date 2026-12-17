@@ -1,16 +1,13 @@
-// B31's request reads (03 §4.5; 02 §7.1; 05 M13, M29): list_ride_requests(box) for the Requests tab and
-// get_ride_request(id) for M29, as 20261128220000_b31_request_reads.sql builds them. The parsed values keep only the
-// keys the screens use: an unknown key (a role, a faculty, an e-mail, a passenger or driver id, a price) is dropped.
-// Another member is the full name and the boolean `verified`, or null when the server hides them (a block, a
-// sanction, a closed request older than the history's 168 h). A malformed answer, or one that breaks the table's own
-// checks (a pending row already decided, a closed row with no decision time, a promise on a trip from a campus),
-// is null.
+// B31's request reads (03 §4.5; 02 §7.1; 05 M13, M29): list_ride_requests(box) and get_ride_request(id), as
+// 20261128220000_b31_request_reads.sql builds them. The parsed values keep only the keys the screens use (no role,
+// faculty, e-mail, passenger or driver id, price). Another member is the full name and `verified`, or null when
+// the server hides them. A malformed answer, or one that breaks the table's own checks, is null.
 import { z } from 'zod';
 import { TRIP_DIRECTIONS, type LatLng, type TripDirection } from './search.ts';
 import { TRIP_STATUSES, type TripStatus } from './trip.ts';
 
 export const RIDE_REQUEST_BOXES = ['to_answer', 'sent', 'history'] as const;
-/** The three boxes of M13 (05): requests on my trips, requests I sent, closed ones of the last 7 days. */
+/** M13's three boxes (05): requests on my trips, requests I sent, closed ones of the last 7 days. */
 export type RideRequestBox = (typeof RIDE_REQUEST_BOXES)[number];
 
 export const RIDE_REQUEST_KINDS = ['request', 'invite'] as const;
@@ -26,7 +23,7 @@ export const RIDE_REQUEST_STATUSES = [
 ] as const;
 export type RideRequestStatus = (typeof RIDE_REQUEST_STATUSES)[number];
 
-/** Another member as a ride context shows them (02 §7.1): the full name and the mark, never a role or an e-mail. */
+/** Another member as a ride context shows them (02 §7.1): the full name and the mark. */
 export interface RideRequestMember {
   id: string;
   firstName: string;
@@ -53,17 +50,14 @@ export interface RideRequestRow {
   id: string;
   kind: RideRequestKind;
   status: RideRequestStatus;
-  /** The caller's side: the driver whose trip it is, or the passenger who asked. */
   role: 'driver' | 'passenger';
   createdAt: string;
   expiresAt: string;
-  /** Null while pending; set once closed. */
   decidedAt: string | null;
-  /** Why a closed request closed (`expiry`, `sibling_accepted`, `blocked`, …); null for an answer by a member. */
+  /** Why it closed (`expiry`, `sibling_accepted`, `blocked`, …); null for a member's own answer. */
   closedReason: string | null;
   note: string | null;
   pickupLabel: string;
-  /** The other member; null when the server hides them. */
   otherMember: RideRequestMember | null;
   trip: RideRequestTrip;
 }
@@ -79,7 +73,6 @@ export interface RideRequestDetail {
   decidedAt: string | null;
   closedReason: string | null;
   note: string | null;
-  /** The passenger's pickup: its label, and its point when one is stored. */
   pickup: { label: string; point: LatLng | null };
   otherMember: RideRequestMember | null;
   trip: RideRequestTrip;

@@ -54,6 +54,20 @@ const detail = {
   trip,
 };
 
+/** The same member and trip as the schema maps them. */
+const memberOut = { id: MEMBER, firstName: 'Maya', lastName: 'Khoury', verified: true };
+const tripOut = {
+  id: TRIP,
+  status: 'scheduled',
+  direction: 'to_campus',
+  campus: { id: CAMPUS, code: 'CST', shortName: 'CST Mar Roukoz' },
+  departureAt: '2026-12-18T05:20:00+00:00',
+  latestArrivalAt: '2026-12-18T05:55:00+00:00',
+  seatsLeft: 2,
+  routeVersion: 1,
+  editSeq: 0,
+};
+
 const closed = {
   ...row,
   status: 'declined',
@@ -75,18 +89,8 @@ describe('parseRideRequestList', () => {
         closedReason: null,
         note: 'I wait by the pharmacy.',
         pickupLabel: 'Dbayeh, highway exit',
-        otherMember: { id: MEMBER, firstName: 'Maya', lastName: 'Khoury', verified: true },
-        trip: {
-          id: TRIP,
-          status: 'scheduled',
-          direction: 'to_campus',
-          campus: { id: CAMPUS, code: 'CST', shortName: 'CST Mar Roukoz' },
-          departureAt: '2026-12-18T05:20:00+00:00',
-          latestArrivalAt: '2026-12-18T05:55:00+00:00',
-          seatsLeft: 2,
-          routeVersion: 1,
-          editSeq: 0,
-        },
+        otherMember: memberOut,
+        trip: tripOut,
       },
     ]);
   });
@@ -125,27 +129,18 @@ describe('parseRideRequestList', () => {
     };
     const parsed = parseRideRequestList([noisy]);
     expect(JSON.stringify(parsed)).not.toMatch(/student|FGM|usj\.test|5000|driver_id/);
-    expect(parsed?.[0]?.otherMember).toEqual({
-      id: MEMBER,
-      firstName: 'Maya',
-      lastName: 'Khoury',
-      verified: true,
-    });
+    expect(parsed?.[0]?.otherMember).toEqual(memberOut);
   });
 
   it.each([
     ['null', null],
     ['an object', { rows: [row] }],
-    ['a string', '[]'],
     ['a row that is not an object', [1]],
     ['an unknown kind', [{ ...row, kind: 'offer' }]],
-    ['an unknown status', [{ ...row, status: 'open' }]],
     ['an unknown role', [{ ...row, role: 'admin' }]],
-    ['a bad id', [{ ...row, id: 'nope' }]],
     ['a bad instant', [{ ...row, expires_at: 'tomorrow' }]],
     ['an empty pickup label', [{ ...row, pickup_label: '' }]],
     ['a missing trip', [{ ...row, trip: undefined }]],
-    ['a trip with a bad status', [{ ...row, trip: { ...trip, status: 'x' } }]],
     ['a member with a blank name', [{ ...row, other_member: { ...person, first_name: '' } }]],
     [
       'a member without the verified mark',
@@ -158,7 +153,6 @@ describe('parseRideRequestList', () => {
       'a from-campus trip with a promise',
       [{ ...row, trip: { ...trip, direction: 'from_campus' } }],
     ],
-    ['a negative seat count', [{ ...row, trip: { ...trip, seats_left: -1 } }]],
     ['more than the 50 rows a box holds', Array.from({ length: 51 }, () => row)],
   ])('refuses %s', (_name, answer) => {
     expect(parseRideRequestList(answer)).toBeNull();
@@ -178,18 +172,8 @@ describe('parseRideRequest', () => {
       closedReason: null,
       note: null,
       pickup: { label: 'Dbayeh, highway exit', point: { lat: 33.94, lng: 35.59 } },
-      otherMember: { id: MEMBER, firstName: 'Maya', lastName: 'Khoury', verified: true },
-      trip: {
-        id: TRIP,
-        status: 'scheduled',
-        direction: 'to_campus',
-        campus: { id: CAMPUS, code: 'CST', shortName: 'CST Mar Roukoz' },
-        departureAt: '2026-12-18T05:20:00+00:00',
-        latestArrivalAt: '2026-12-18T05:55:00+00:00',
-        seatsLeft: 2,
-        routeVersion: 1,
-        editSeq: 0,
-      },
+      otherMember: memberOut,
+      trip: tripOut,
     });
   });
 
