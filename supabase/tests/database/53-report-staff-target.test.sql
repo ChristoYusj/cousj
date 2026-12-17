@@ -6,7 +6,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(32);
+select plan(33);
 set local search_path = "$user", public, extensions;
 
 create function pg_temp.uid(p_code text) returns uuid
@@ -140,6 +140,10 @@ select is(pg_temp.assign('U-PIN', 'a3900000-0000-4000-8000-000000000207', pg_tem
   'an admin assigns a report about an admin to a moderator');
 select is(pg_temp.assign('MOD', 'a3900000-0000-4000-8000-000000000207') ->> 'status', 'open',
   'who can release it again: only the take is refused');
+-- The refusal comes before the state is read: a report held by someone else answers forbidden, not invalid_state.
+select pg_temp.rep(11, 'in_review', 'U-PAST', 'U-REQ', 'ADM');
+select is(pg_temp.assign('MOD', 'a3900000-0000-4000-8000-000000000211', pg_temp.uid('MOD')::text) ->> 'message', 'forbidden',
+  'a held report about an admin answers forbidden to a moderator, not invalid_state');
 -- The party checks come first.
 select pg_temp.rep(8, 'open', null, 'U-REQ', 'MOD');
 select is(pg_temp.assign('MOD', 'a3900000-0000-4000-8000-000000000208', pg_temp.uid('MOD')::text) ->> 'message', 'self_action_forbidden',
