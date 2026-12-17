@@ -235,11 +235,12 @@ const listRow = {
   other_member: PERSON,
   trip: TRIP_JSON,
 };
-const { pickup_label: label, role: _role, ...shared } = listRow;
 const detailJson = {
-  ...shared,
+  ...listRow,
+  role: undefined,
+  pickup_label: undefined,
   scope: 'occurrence',
-  pickup: { label, point: { lat: 33.94, lng: 35.59 } },
+  pickup: { label: 'Dbayeh, highway exit', point: { lat: 33.94, lng: 35.59 } },
 };
 const SENT = { ...listRow, role: 'passenger' };
 const HISTORY = {
