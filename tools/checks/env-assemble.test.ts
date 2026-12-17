@@ -113,6 +113,14 @@ function assemble(
   return { status: result.status, out: `${result.stdout}${result.stderr}`, envFile, log, home };
 }
 
+// One real assembly shared by the tests that only read its result: each run starts openssl and node several times,
+// and the unit job runs this file beside the others on one small runner (a slow neighbour timed out in CI).
+let shared: Run | undefined;
+function good(): Run {
+  shared ??= assemble();
+  return shared;
+}
+
 function parse(path: string): Map<string, string> {
   const map = new Map<string, string>();
   for (const line of readFileSync(path, 'utf8').split('\n')) {
@@ -161,7 +169,7 @@ describe('staging.plain.env: the one source of the plain staging values', () => 
 
 describe('env-assemble.sh', () => {
   it('fills every name of .env.example, leaves only the typed ones blank, and says which', () => {
-    const run = assemble();
+    const run = good();
     expect(run.status, run.out).toBe(0);
     const names = parseEnvNames(read('infra/compose/.env.example'));
     const file = parse(run.envFile);
@@ -192,7 +200,7 @@ describe('env-assemble.sh', () => {
   });
 
   it('writes a file preflight accepts once the typed names are in', () => {
-    const run = assemble();
+    const run = good();
     expect(run.status, run.out).toBe(0);
     const typed = readFileSync(run.envFile, 'utf8')
       .replace('ACME_EMAIL=', 'ACME_EMAIL=ops@example.test')
@@ -208,7 +216,7 @@ describe('env-assemble.sh', () => {
   });
 
   it('writes the strict subset of env_lint, with JSON and spaces in single quotes, so nothing is wrapped by hand', () => {
-    const run = assemble();
+    const run = good();
     expect(run.status, run.out).toBe(0);
     const lint = spawnSync(
       'bash',
@@ -232,7 +240,7 @@ describe('env-assemble.sh', () => {
   });
 
   it('prints no value, only names and counts', () => {
-    const run = assemble();
+    const run = good();
     expect(run.status, run.out).toBe(0);
     const plain = parse(join(repoRoot, 'infra/compose/staging.plain.env'));
     for (const [name, value] of parse(run.envFile)) {
@@ -244,7 +252,7 @@ describe('env-assemble.sh', () => {
   });
 
   it('makes each secret fresh: two runs share none', () => {
-    const first = parse(assemble().envFile);
+    const first = parse(good().envFile);
     const second = parse(assemble().envFile);
     for (const name of ['POSTGRES_PASSWORD', 'JWT_JWKS', 'SECRET_KEY_BASE', 'KEYCLOAK_SECRET']) {
       expect(first.get(name)).not.toBe(second.get(name));
@@ -252,7 +260,7 @@ describe('env-assemble.sh', () => {
   });
 
   it('writes the file with mode 0600', () => {
-    const run = assemble();
+    const run = good();
     // Windows has no POSIX modes: there the expectation is vacuous, never skipped (09 §3.2 C3).
     expect(POSIX ? statSync(run.envFile).mode & 0o777 : 0o600).toBe(0o600);
   });
@@ -280,7 +288,7 @@ describe('env-assemble.sh', () => {
   });
 
   it('runs the key script in a container with no network, from the pinned image, then deletes its folder', () => {
-    const run = assemble();
+    const run = good();
     expect(run.status, run.out).toBe(0);
     const calls = readFileSync(run.log, 'utf8')
       .split('\n')
@@ -343,7 +351,7 @@ describe('env-assemble.sh', () => {
   });
 });
 
-describe('docs/runbooks/staging-host.md step 7', () => {
+describe('docs/runbooks/staging-host.md step 11', () => {
   it('runs env-assemble.sh, types the blank names, then runs preflight', () => {
     const runbook = read('docs/runbooks/staging-host.md');
     expect(runbook).toContain('infra/scripts/env-assemble.sh');
