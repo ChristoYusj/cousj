@@ -2193,6 +2193,7 @@ export type Database = {
         | 'spam'
         | 'low_rating_followup'
         | 'payment'
+        | 'charter'
         | 'other';
       report_source: 'profile' | 'chat' | 'trip' | 'rating' | 'urgence';
       report_status: 'open' | 'in_review' | 'escalated' | 'actioned' | 'dismissed';
@@ -2405,6 +2406,7 @@ export const Constants = {
         'spam',
         'low_rating_followup',
         'payment',
+        'charter',
         'other',
       ],
       report_source: ['profile', 'chat', 'trip', 'rating', 'urgence'],
