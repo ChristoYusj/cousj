@@ -158,23 +158,32 @@ export {
   type TripClient,
 } from './src/trip.ts';
 // B31: the requester's trip page (through getTrip) and the request writes.
+// B33 part 2: the request reads for M13 and M29.
 export type {
   MyRideRequest,
   RequesterTrip,
   RequesterTripEnd,
   RideRequestAccepted,
+  RideRequestBox,
   RideRequestCreated,
   RideRequestDeclined,
+  RideRequestDetail,
+  RideRequestMember,
+  RideRequestRow,
+  RideRequestTrip,
   RideRequestWithdrawn,
 } from '@cousj/schemas';
 export {
   acceptRideRequest,
   createRideRequest,
   declineRideRequest,
+  getRideRequest,
+  listRideRequests,
   withdrawRideRequest,
   type AcceptRideRequestInput,
   type CreateRideRequestInput,
   type RideRequestClient,
+  type RideRequestReadsClient,
 } from './src/ride-requests.ts';
 export type { PinQuotePlace } from '@cousj/schemas';
 export {

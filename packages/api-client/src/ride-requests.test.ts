@@ -8,10 +8,13 @@ import {
   acceptRideRequest,
   createRideRequest,
   declineRideRequest,
+  getRideRequest,
   getTrip,
+  listRideRequests,
   withdrawRideRequest,
   type CreateRideRequestInput,
   type RideRequestClient,
+  type RideRequestReadsClient,
   type TripClient,
 } from '../index.ts';
 
@@ -63,7 +66,7 @@ const input: CreateRideRequestInput = {
 
 function rpcClient(answer: Answer) {
   const sent: { name: string; args: unknown; signal: AbortSignal }[] = [];
-  const client: RideRequestClient & TripClient = {
+  const client: RideRequestClient & RideRequestReadsClient & TripClient = {
     rpc: (name: string, args?: unknown) => ({
       abortSignal: (signal: AbortSignal) => {
         sent.push({ name, args, signal });
@@ -202,6 +205,158 @@ describe('withdrawRideRequest', () => {
       new AbortController().signal,
     );
     expect(result.error).toMatchObject({ code: 'invalid_state' });
+  });
+});
+
+// B33 part 2's reads (05 M13, M29): the boxes of the Requests tab and one request. Each is one call under the
+// caller's abort signal; the answer is parsed with @cousj/schemas, and a row that cannot belong to what was asked
+// (another box's, another request) is refused as a malformed answer.
+const PERSON = { id: DRIVER, first_name: 'Maya', last_name: 'Khoury', verified: true };
+const TRIP_JSON = {
+  id: TRIP,
+  status: 'scheduled',
+  direction: 'to_campus',
+  campus: { id: CAMPUS, code: 'CST', short_name: 'CST Mar Roukoz' },
+  departure_at: '2026-12-18T05:20:00+00:00',
+  latest_arrival_at: '2026-12-18T05:55:00+00:00',
+  seats_left: 2,
+  route_version: 1,
+  edit_seq: 0,
+};
+const listRow = {
+  id: REQUEST,
+  kind: 'request',
+  status: 'pending',
+  role: 'driver',
+  created_at: '2026-12-17T04:00:00+00:00',
+  expires_at: '2026-12-17T04:15:00+00:00',
+  decided_at: null,
+  closed_reason: null,
+  note: null,
+  pickup_label: 'Dbayeh, highway exit',
+  other_member: PERSON,
+  trip: TRIP_JSON,
+};
+const detailJson = {
+  ...listRow,
+  role: undefined,
+  pickup_label: undefined,
+  scope: 'occurrence',
+  pickup: { label: 'Dbayeh, highway exit', point: { lat: 33.94, lng: 35.59 } },
+};
+const SENT = { ...listRow, role: 'passenger' };
+const HISTORY = {
+  ...listRow,
+  status: 'declined',
+  decided_at: '2026-12-17T04:05:00+00:00',
+  role: 'passenger',
+};
+const UNKNOWN = { data: null, error: { code: 'unknown', params: {}, hint: null } };
+
+describe('listRideRequests', () => {
+  it('sends the box and nothing else, and reads the rows', async () => {
+    const { client, sent } = rpcClient(ok([listRow]));
+    const signal = new AbortController().signal;
+    const result = await listRideRequests(client, 'to_answer', signal);
+    expect(sent).toEqual([{ name: 'list_ride_requests', args: { p_box: 'to_answer' }, signal }]);
+    expect(result.error).toBeNull();
+    expect(result.data?.map((r) => r.id)).toEqual([REQUEST]);
+    expect(result.data?.[0]?.otherMember?.firstName).toBe('Maya');
+  });
+
+  it('reads an empty box', async () => {
+    const { client } = rpcClient(ok([]));
+    expect(await listRideRequests(client, 'sent', new AbortController().signal)).toEqual({
+      data: [],
+      error: null,
+    });
+  });
+
+  it.each([
+    ['to_answer', [SENT]],
+    ['to_answer', [{ ...listRow, status: 'expired', decided_at: '2026-12-17T04:15:00+00:00' }]],
+    ['to_answer', [{ ...listRow, kind: 'invite' }]],
+    ['sent', [listRow]],
+    ['sent', [{ ...SENT, kind: 'invite' }]],
+    ['sent', [{ ...HISTORY, role: 'passenger' }]],
+    ['history', [SENT]],
+  ] as const)('refuses a row that is not of the %s box', async (box, rows) => {
+    const { client } = rpcClient(ok(rows));
+    expect(await listRideRequests(client, box, new AbortController().signal)).toEqual(UNKNOWN);
+  });
+
+  it('reads a sent request and a closed one in their own boxes', async () => {
+    const sent = rpcClient(ok([SENT]));
+    expect(
+      (await listRideRequests(sent.client, 'sent', new AbortController().signal)).error,
+    ).toBeNull();
+    const history = rpcClient(ok([HISTORY]));
+    expect(
+      (await listRideRequests(history.client, 'history', new AbortController().signal)).error,
+    ).toBeNull();
+  });
+
+  it("keeps the server's refusal with its code", async () => {
+    const { client } = rpcClient(refused('account_inactive', 403, { field: 'account' }));
+    const result = await listRideRequests(client, 'sent', new AbortController().signal);
+    expect(result.data).toBeNull();
+    expect(result.error).toMatchObject({ code: 'account_inactive' });
+  });
+
+  it('reads an abort as a timeout, never as an empty box', async () => {
+    const controller = new AbortController();
+    const { client } = rpcClient(() => {
+      controller.abort();
+      return Promise.resolve({
+        data: null,
+        error: { message: 'AbortError', details: '', hint: '', code: '' },
+        status: 0,
+      });
+    });
+    const result = await listRideRequests(client, 'sent', controller.signal);
+    expect(result.data).toBeNull();
+    expect(result.error).toMatchObject({ code: 'timeout' });
+  });
+
+  it('reads a malformed answer as unknown', async () => {
+    const { client } = rpcClient(ok({ rows: [] }));
+    expect(await listRideRequests(client, 'sent', new AbortController().signal)).toEqual(UNKNOWN);
+  });
+});
+
+describe('getRideRequest', () => {
+  it('sends the request id and nothing else, and reads the request', async () => {
+    const { client, sent } = rpcClient(ok(detailJson));
+    const signal = new AbortController().signal;
+    const result = await getRideRequest(client, REQUEST, signal);
+    expect(sent).toEqual([{ name: 'get_ride_request', args: { p_request_id: REQUEST }, signal }]);
+    expect(result.error).toBeNull();
+    expect(result.data?.pickup.label).toBe('Dbayeh, highway exit');
+    expect(result.data?.otherMember?.lastName).toBe('Khoury');
+  });
+
+  it('refuses the answer for another request, in any letter case', async () => {
+    const other = { ...detailJson, id: '1b2c3d4e-5f6a-4b7c-8d9e-0f1a2b3c4d5e' };
+    expect(
+      await getRideRequest(rpcClient(ok(other)).client, REQUEST, new AbortController().signal),
+    ).toEqual(UNKNOWN);
+    const upper = { ...detailJson, id: REQUEST.toUpperCase() };
+    expect(
+      (await getRideRequest(rpcClient(ok(upper)).client, REQUEST, new AbortController().signal))
+        .error,
+    ).toBeNull();
+  });
+
+  it('keeps not_found, which hides a block as well as a stranger', async () => {
+    const { client } = rpcClient(refused('not_found', 404, { field: 'request_id' }));
+    const result = await getRideRequest(client, REQUEST, new AbortController().signal);
+    expect(result.data).toBeNull();
+    expect(result.error).toMatchObject({ code: 'not_found' });
+  });
+
+  it('reads a malformed answer as unknown', async () => {
+    const { client } = rpcClient(ok({ id: REQUEST }));
+    expect(await getRideRequest(client, REQUEST, new AbortController().signal)).toEqual(UNKNOWN);
   });
 });
 
