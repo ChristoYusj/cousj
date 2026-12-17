@@ -1784,6 +1784,7 @@ export type Database = {
         };
         Returns: Json;
       };
+      cancel_passenger_request: { Args: { p_passenger_request_id: string }; Returns: Json };
       cancel_trip: {
         Args: {
           p_ack_late?: boolean;
@@ -1842,6 +1843,7 @@ export type Database = {
       get_my_profile: { Args: Record<PropertyKey, never>; Returns: Json };
       get_my_recent_campuses: { Args: Record<PropertyKey, never>; Returns: Json };
       get_my_recent_pins: { Args: Record<PropertyKey, never>; Returns: Json };
+      get_passenger_request: { Args: { p_passenger_request_id: string }; Returns: Json };
       get_person_card: { Args: { p_user_id: string }; Returns: Json };
       get_pickup_code: { Args: { p_booking_id: string }; Returns: Json };
       get_public_config: { Args: Record<PropertyKey, never>; Returns: Json };
@@ -1859,6 +1861,7 @@ export type Database = {
         Args: { p_after?: number; p_before?: number; p_conversation_id: string; p_limit?: number };
         Returns: Json;
       };
+      list_my_passenger_requests: { Args: Record<PropertyKey, never>; Returns: Json };
       list_my_reports: { Args: Record<PropertyKey, never>; Returns: Json };
       list_my_trips: { Args: { p_from: string; p_role?: string; p_to: string }; Returns: Json };
       list_notifications: {

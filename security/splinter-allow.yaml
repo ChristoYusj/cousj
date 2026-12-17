@@ -196,3 +196,12 @@ allow:
   - name: authenticated_security_definer_function_executable
     cache_key: authenticated_security_definer_function_executable_public_unblock_user_p_user_id uuid
     reason: by design (03 §4.9; 02 DM-1), the blocker deletes only its own blocks row (blocker_id = auth.uid(), a not-deleted caller) since blocks has no client write; nothing else changes and no row is no error, proved by 40-block and the generated matrix (B39)
+  - name: authenticated_security_definer_function_executable
+    cache_key: authenticated_security_definer_function_executable_public_cancel_passenger_request_p_passenger_request_id uuid
+    reason: by design (03 PR-3; 02 DM-1), the owner removes its own open pin through this SECURITY DEFINER RPC; anyone else gets not_found, proved by 40-passenger-pin-reads and the generated matrix (B32 part 1b, A)
+  - name: authenticated_security_definer_function_executable
+    cache_key: authenticated_security_definer_function_executable_public_get_passenger_request_p_passenger_request_id uuid
+    reason: by design (05 M13; 02 §6.4.1), the owner reads one of its own pins, its point and label included, through this SECURITY DEFINER read; anyone else gets not_found, proved by 40-passenger-pin-reads and the generated matrix (B32 part 1b, A)
+  - name: authenticated_security_definer_function_executable
+    cache_key: authenticated_security_definer_function_executable_public_list_my_passenger_requests_
+    reason: by design (05 M13's Sent box; 02 §6.4.1), the caller's own open pins only, an active caller, through this SECURITY DEFINER read, proved by 40-passenger-pin-reads and the generated matrix (B32 part 1b, A)

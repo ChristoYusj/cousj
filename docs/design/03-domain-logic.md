@@ -415,6 +415,8 @@ end loop;
 | PR-3 | `open` → `cancelled` | `cancel_passenger_request` (passenger) · suspension, ban, deletion, a block with the inviting driver (system) | Pending invites linked to it → `cancelled` |
 | PR-4 | `open` → `expired` | `private.job_expire_requests` | `now ≥ expires_at`; linked pending invites expire on their own clock |
 
+*As built Thu 17 Dec 2026 (B32 part 1b, A; decisions log):* a pin's owner reads it directly (RLS) and through `list_my_passenger_requests()` (its open pins not yet past `expires_at`, the soonest first) and `get_passenger_request(id)` (any state); both answer the pin as the owner typed it, the point included. `cancel_passenger_request` (PR-3) takes the caller's lock, is `not_found` to anyone but the owner (a missing pin alike, so it never reveals one) and `invalid_state` with `detail.status` on a closed pin. PR-3's invite effects and the system cancel on a suspension, ban, deletion or block join with part 3 and their own steps.
+
 `time_kind` is `arrive_by` for `to_campus` and `depart_at` for `from_campus`. Drivers see open pins only through `search_passenger_requests` for one of their own scheduled trips (§4.4), and only pins of that trip's campus and direction (DL-18). A pin is never sent to drivers as a job: it waits for a driver who already makes that trip (S0-33).
 
 ### 3.4 Ride request (`ride_requests`, kind `request` or `invite`)
