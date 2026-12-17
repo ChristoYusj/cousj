@@ -8,8 +8,8 @@ B42 part 4c: three lows from the reviews of the Decide panel (#434). No migratio
 
 - B42 (part 4c): after the server refuses a decision because the contest changed (`invalid_state` or `invalid_input`)
   the contest is read again, so a retry no longer repeats the refusal from stale marks; a failed re-read keeps the
-  open dialog and its text; the reference shown with an unknown error is the start of the request id, so support can
-  find the server's row.
+  open dialog and its text; the reference shown with an unknown error is the start of the request id the console
+  sent, as design 06's error message names it.
 
 ## AI-USAGE
 

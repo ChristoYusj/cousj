@@ -58,7 +58,7 @@ export function DecidePanel({ d }: { d: DisputeDetail }) {
   const [done, setDone] = useState(false);
   // True from the click to the answer: the mutation's own pending flag reaches the screen a tick later.
   const inFlight = useRef(false);
-  // The reference of an unknown error is the start of the request id, so support can find the server's row.
+  // The reference of an unknown error is the start of the request id the console sent (design 06 ErrorMessage row).
   const [reference, setReference] = useState('');
 
   const decisions = decisionsFor(d.subject);
