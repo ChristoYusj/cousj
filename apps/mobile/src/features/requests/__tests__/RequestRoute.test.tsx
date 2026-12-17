@@ -249,18 +249,23 @@ describe('RequestRoute (M29)', () => {
     expect(rendered.getPathname()).toBe(`/request/${REQUEST_ID}`);
   });
 
-  it('a decline and an accept pressed together send only the first', async () => {
+  it.each([
+    ['Decline', 'Accept', 'decline_ride_request', 'accept_ride_request'],
+    ['Accept', 'Decline', 'accept_ride_request', 'decline_ride_request'],
+  ])('%s and %s pressed together send only the first', async (first, second, sent, held) => {
     mockRespond = reads(DETAIL, () => new Promise<Answer>(() => undefined));
     await Promise.resolve(renderRequest());
-    const accept = await readyAccept();
+    await readyAccept();
+    const one = screen.getByRole('button', { name: first });
+    const two = screen.getByRole('button', { name: second });
     // Both presses before React renders the first one's busy state.
-    const decline = screen.getByRole('button', { name: 'Decline' });
     await act(async () => {
-      void fireEvent.press(decline);
-      void fireEvent.press(accept);
+      void fireEvent.press(one);
+      void fireEvent.press(two);
+      await Promise.resolve();
     });
-    expect(answered('decline_ride_request')).toHaveLength(1);
-    expect(answered('accept_ride_request')).toHaveLength(0);
+    expect(answered(sent)).toHaveLength(1);
+    expect(answered(held)).toHaveLength(0);
   });
 
   it('a refused decline shows its error and stays; a new accept clears it', async () => {
