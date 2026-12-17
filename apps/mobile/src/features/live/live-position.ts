@@ -1,0 +1,159 @@
+// B38a client part 1 (04 §5.4; 08 L-1): what the driver's task puts on the live: topic, and when. Pure functions:
+// no native module, no storage, no log. A coordinate lives in these objects only as long as one call.
+
+/** The part of an expo-location fix the rules read. */
+export interface Fix {
+  latitude: number;
+  longitude: number;
+  /** Radius of uncertainty in metres; null when the platform gave none. */
+  accuracy: number | null;
+  /** Degrees clockwise from north; null or negative when the platform has none. */
+  heading: number | null;
+  /** Milliseconds since the epoch. */
+  timestamp: number;
+}
+
+export interface LiveEta {
+  /** Every remaining passenger stop in route order (at most 4), each with its ETA in seconds. */
+  stops: Array<{ seq: number; s: number }>;
+  campus_s?: number;
+  src: 'model' | 'pace' | 'traffic';
+}
+
+/** The `pos` payload, v 2 (S0-58). `lat`, `lng`, `acc` and `hdg` are absent while `starting`. */
+export interface LivePos {
+  v: 2;
+  seq: number;
+  ts: number;
+  status: 'starting' | 'moving' | 'arrived';
+  lat?: number;
+  lng?: number;
+  acc?: number;
+  hdg?: number;
+  eta: LiveEta;
+}
+
+/** What the throttle decided to send: the position fields only. */
+export interface PosFields {
+  status: 'starting' | 'moving';
+  lat?: number;
+  lng?: number;
+  acc?: number;
+  hdg?: number;
+}
+
+/** A fix less accurate than this is not broadcast (04 §5.4). */
+export const MAX_BROADCAST_ACCURACY_M = 100;
+/** The least time between two sends. */
+export const MIN_GAP_MS = 5000;
+/** The least move that earns a send once MIN_GAP_MS has passed. */
+export const MIN_MOVE_M = 20;
+/** The longest silence while the app runs: a heartbeat goes out after it. */
+export const HEARTBEAT_MS = 30_000;
+/** `live.start_mask_m` (04 §9): no coordinate inside this radius of where sharing began. */
+export const DEFAULT_START_MASK_M = 250;
+
+interface Point {
+  latitude: number;
+  longitude: number;
+}
+
+const EARTH_RADIUS_M = 6_371_000;
+
+/** The great-circle distance in metres (haversine). */
+export function distanceM(a: Point, b: Point): number {
+  const rad = Math.PI / 180;
+  const dLat = (b.latitude - a.latitude) * rad;
+  const dLng = (b.longitude - a.longitude) * rad;
+  const h =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(a.latitude * rad) * Math.cos(b.latitude * rad) * Math.sin(dLng / 2) ** 2;
+  return 2 * EARTH_RADIUS_M * Math.asin(Math.min(1, Math.sqrt(h)));
+}
+
+/** Up to the next 10 m, so a payload never claims a better fix than the phone had. */
+export function roundAccuracy(metres: number): number {
+  return Math.ceil(metres / 10) * 10;
+}
+
+/** To the nearest 15°, in 0 to 345. */
+export function roundHeading(degrees: number): number {
+  return (Math.round(degrees / 15) * 15) % 360;
+}
+
+const round4 = (degrees: number): number => Math.round(degrees * 10_000) / 10_000;
+
+/** The message of 04 §5.4: coordinates to 4 decimals (about 11 m), and no speed, altitude or mock flag. */
+export function buildPos(input: {
+  seq: number;
+  ts: number;
+  fields: PosFields;
+  eta: LiveEta;
+}): LivePos {
+  const { fields } = input;
+  const pos: LivePos = {
+    v: 2,
+    seq: input.seq,
+    ts: input.ts,
+    status: fields.status,
+    eta: input.eta,
+  };
+  if (fields.status === 'moving') {
+    if (fields.lat !== undefined) pos.lat = round4(fields.lat);
+    if (fields.lng !== undefined) pos.lng = round4(fields.lng);
+    if (fields.acc !== undefined) pos.acc = fields.acc;
+    if (fields.hdg !== undefined) pos.hdg = fields.hdg;
+  }
+  return pos;
+}
+
+export interface Throttle {
+  /**
+   * The fields to send for this fix, or null to send nothing. A fix the throttle lets through counts as sent:
+   * a failed send is made up by the next fix that is due, at most a heartbeat later.
+   */
+  consider(fix: Fix, nowMs: number): PosFields | null;
+}
+
+/**
+ * The send rules of 04 §5.4: a fix over 100 m of accuracy is dropped; the first usable fix is where sharing
+ * began; while the car is within the start-zone radius of it the message is `starting` with no coordinates, and
+ * the zone is lifted for good once the car has left it; after that a message goes out when 5 s have passed since
+ * the last one and the car moved 20 m from the last position sent, or 30 s have passed (the heartbeat).
+ */
+export function createThrottle(options: { startMaskM?: number }): Throttle {
+  const maskM = options.startMaskM ?? DEFAULT_START_MASK_M;
+  let origin: Point | undefined;
+  let left = false;
+  let lastSentAt: number | undefined;
+  let lastSentPoint: Point | undefined;
+
+  return {
+    consider(fix, nowMs) {
+      if (fix.accuracy === null || fix.accuracy > MAX_BROADCAST_ACCURACY_M) return null;
+      const here = { latitude: fix.latitude, longitude: fix.longitude };
+      origin ??= here;
+      if (!left && distanceM(origin, here) > maskM) left = true;
+      const gap = lastSentAt === undefined ? Infinity : nowMs - lastSentAt;
+
+      if (!left) {
+        // inside the start zone: only the first message and the heartbeat, never a coordinate
+        if (lastSentAt !== undefined && gap < HEARTBEAT_MS) return null;
+        lastSentAt = nowMs;
+        return { status: 'starting' };
+      }
+      const moved = lastSentPoint === undefined ? Infinity : distanceM(lastSentPoint, here);
+      if (gap < MIN_GAP_MS || (moved < MIN_MOVE_M && gap < HEARTBEAT_MS)) return null;
+      lastSentAt = nowMs;
+      lastSentPoint = here;
+      const fields: PosFields = {
+        status: 'moving',
+        lat: fix.latitude,
+        lng: fix.longitude,
+        acc: roundAccuracy(fix.accuracy),
+      };
+      if (fix.heading !== null && fix.heading >= 0) fields.hdg = roundHeading(fix.heading);
+      return fields;
+    },
+  };
+}
