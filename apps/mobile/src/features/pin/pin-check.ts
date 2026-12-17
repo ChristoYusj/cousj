@@ -34,9 +34,17 @@ const IDLE: PinCheckState = { status: 'idle' };
 const CHECKING: PinCheckState = { status: 'checking' };
 const UNKNOWN: AppError = { code: 'unknown', params: {} };
 
-/** A failure worth asking again (the network, the limit, a throw): never a refusal of the point itself. */
+const RETRYABLE: readonly AppError['code'][] = [
+  'network',
+  'timeout',
+  'unknown',
+  'edge_blocked',
+  'rate_limited',
+];
+
+/** A failure worth asking again (the network, the limit, a throw, a blocked edge): never a refusal of the point itself. */
 export function isRetryable(error: AppError): boolean {
-  return error.code === 'network' || error.code === 'timeout' || error.code === 'unknown';
+  return RETRYABLE.includes(error.code);
 }
 
 // The server's own precision (about 1 m).

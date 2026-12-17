@@ -25,6 +25,10 @@ describe('safeReturnTo', () => {
     '/x/../y',
     '/pin',
     '/pin?purpose=departure',
+    '/(app)/pin',
+    '/(app)/pin?x=1',
+    '/./pin',
+    '/(app)/(x)/pin/extra',
     `/${'a'.repeat(300)}`,
   ])('refuses %j and falls back to going back', (value) => {
     expect(safeReturnTo(value)).toBeNull();

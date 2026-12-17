@@ -140,6 +140,8 @@ describe('a failed check, asked again', () => {
     expect(isRetryable({ code: 'network', params: {} })).toBe(true);
     expect(isRetryable({ code: 'timeout', params: {} })).toBe(true);
     expect(isRetryable({ code: 'unknown', params: {} })).toBe(true);
+    expect(isRetryable({ code: 'edge_blocked', params: {} })).toBe(true);
+    expect(isRetryable({ code: 'rate_limited', params: {} })).toBe(true);
     expect(isRetryable({ code: 'pin_off_road', params: {} })).toBe(false);
     expect(isRetryable({ code: 'pin_out_of_area', params: {} })).toBe(false);
     expect(isRetryable({ code: 'invalid_input', params: {} })).toBe(false);
