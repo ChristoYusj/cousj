@@ -1,0 +1,301 @@
+// M36 Trip day, the booked passenger's view (B38 JC1; 05 M36 "Passenger actions"): the route keeps a booked passenger
+// on the trip day, the peek shows the pickup and the promise, the ride status and the driver; I'm on board, Driver
+// didn't come and I've arrived each send one fresh event id; the quick replies go to the trip's conversation.
+// get_trip is read through useTrip (a fake here; its page goes through the real parsePassengerTrip); every other
+// call goes to a fake Supabase client.
+import { parsePassengerTrip } from '@cousj/schemas';
+import { fireEvent, screen, waitFor } from '@testing-library/react-native';
+import { renderWithI18n } from '../../../test/render';
+import { TripDayRoute } from '../screens/TripDayRoute';
+
+type Answer = { data: unknown; error: unknown; status: number };
+type Call = { name: string; args: Record<string, unknown> };
+
+const mockCalls: Call[] = [];
+let mockRespond: (call: Call) => Promise<Answer>;
+const mockPush = jest.fn<undefined, [unknown]>();
+const mockRefetch = jest.fn();
+let mockKeys = 0;
+let mockNow = new Date('2026-12-18T07:00:00+02:00');
+let mockTrip: unknown;
+
+jest.mock('expo-crypto', () => ({
+  randomUUID: () => {
+    mockKeys += 1;
+    return `0000000${String(mockKeys)}-0000-4000-8000-000000000000`;
+  },
+}));
+jest.mock('../useNow', () => ({ useNow: () => mockNow }));
+jest.mock('../useTrip', () => ({
+  useTrip: () => ({ query: { status: 'ready', trip: mockTrip }, refetch: mockRefetch }),
+}));
+jest.mock('../../../map', () => {
+  const { View } = jest.requireActual<typeof import('react-native')>('react-native');
+  return { RouteMap: () => <View testID="route-map" /> };
+});
+jest.mock('../../../lib/supabase', () => ({
+  getSupabase: () => ({
+    rpc: (name: string, args: Record<string, unknown>) => ({
+      abortSignal: () => {
+        const call = { name, args };
+        mockCalls.push(call);
+        return mockRespond(call);
+      },
+    }),
+  }),
+}));
+jest.mock('expo-router', () => ({
+  ...jest.requireActual<object>('expo-router'),
+  useRouter: () => ({ push: mockPush, back: jest.fn(), canGoBack: () => true }),
+  useLocalSearchParams: () => ({ tripId: TRIP }),
+}));
+
+const TRIP = '6f1c2d3e-4b5a-4c6d-8e7f-9a0b1c2d3e4f';
+const CAMPUS = '0b5a3c1e-7d2f-4e8a-9c6b-1f2e3d4c5b6a';
+const BOOKING = '9f8e7d6c-5b4a-4f3e-8d2c-1b0a9f8e7d6c';
+const DRIVER = '3c4d5e6f-7a8b-4c9d-8e1f-2a3b4c5d6e7f';
+const CONVERSATION = '7a7a7a7a-1111-4222-8333-444444444444';
+const T = (hhmm: string) => `2026-12-18T${hhmm}:00+02:00`;
+const at = (hhmm: string) => new Date(T(hhmm));
+
+/** get_trip's passenger page as the server sends it, through the real parser (the route test fakes only the read). */
+function page(over: { status?: string } = {}, seat: { status?: string; boardedAt?: string } = {}) {
+  const parsed = parsePassengerTrip({
+    relation: 'passenger',
+    id: TRIP,
+    status: over.status ?? 'boarding',
+    is_full: false,
+    direction: 'to_campus',
+    campus: { id: CAMPUS, code: 'CST', short_name: 'CST Mar Roukoz' },
+    departure_at: T('07:25'),
+    latest_arrival_at: T('08:30'),
+    seats_left: 1,
+    edit_seq: 0,
+    route_version: 1,
+    notes: null,
+    route: '_p~iF~ps|U_ulLnnqC',
+    driver: { id: DRIVER, first_name: 'Maya', last_name: 'Khoury', verified: true },
+    stops: [
+      {
+        seq: 0,
+        kind: 'origin',
+        label: 'Kaslik',
+        point: { lat: 33.9, lng: 35.5 },
+        eta_at: null,
+        promised_at: null,
+        status: 'pending',
+        rider: null,
+      },
+      {
+        seq: 1,
+        kind: 'pickup',
+        label: 'Jdeideh bridge',
+        point: { lat: 33.91, lng: 35.56 },
+        eta_at: T('07:41'),
+        promised_at: T('07:41'),
+        status: 'pending',
+        rider: null,
+      },
+      {
+        seq: 2,
+        kind: 'destination',
+        label: 'CST Mar Roukoz',
+        point: { lat: 33.95, lng: 35.6 },
+        eta_at: null,
+        promised_at: null,
+        status: 'pending',
+        rider: null,
+      },
+    ],
+    co_riders: [],
+    my_booking: {
+      id: BOOKING,
+      status: seat.status ?? 'confirmed',
+      pickup_label: 'Jdeideh bridge',
+      planned_eta_at: T('07:41'),
+      promised_at: T('07:41'),
+      changed: false,
+      at_pickup_at: null,
+      boarded_at: seat.boardedAt ?? null,
+      driver_report_opens_at: T('07:56'),
+    },
+  });
+  if (parsed === null) throw new Error('the passenger page fixture no longer parses');
+  return parsed;
+}
+
+const conversation = {
+  id: CONVERSATION,
+  role: 'passenger',
+  other_member: { id: DRIVER, first_name: 'Maya', last_name: 'Khoury', verified: true },
+  trip: {
+    id: TRIP,
+    status: 'boarding',
+    direction: 'to_campus',
+    campus: { id: CAMPUS, code: 'CST', short_name: 'CST Mar Roukoz' },
+    departure_at: T('07:25'),
+  },
+  last_message: null,
+  unread_count: 0,
+  state: 'open',
+  opened_at: T('06:00'),
+  read_only_at: T('09:00'),
+  purge_after: '2027-01-16T08:00:00+00:00',
+  other_read_at: null,
+};
+
+const ok = (data: unknown): Answer => ({ data, error: null, status: 200 });
+const calls = (name: string) => mockCalls.filter((c) => c.name === name);
+
+function serve(answers: Record<string, () => Answer> = {}) {
+  mockRespond = (call) =>
+    Promise.resolve(
+      (
+        answers[call.name] ??
+        (call.name === 'list_conversations' ? () => ok([conversation]) : () => ok(null))
+      )(),
+    );
+}
+
+beforeEach(() => {
+  mockCalls.length = 0;
+  mockPush.mockClear();
+  mockRefetch.mockClear();
+  mockKeys = 0;
+  mockNow = at('07:00');
+  mockTrip = page();
+  serve();
+});
+
+describe('TripDayRoute for a booked passenger', () => {
+  it('stays on the trip day: the pickup and the promise, the driver, the ride status, Message the driver', async () => {
+    await renderWithI18n(<TripDayRoute />);
+    expect(await screen.findByText('Pickup')).toBeOnTheScreen();
+    expect(screen.getByText('07:39\u2009\u2060–\u2009\u206007:43')).toBeOnTheScreen();
+    expect(screen.getByText('08:30')).toBeOnTheScreen();
+    expect(screen.getByText("Ride hasn't started yet")).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: /^Maya Khoury/ })).toBeOnTheScreen();
+    const message = await screen.findByRole('button', { name: 'Message Maya Khoury' });
+    await waitFor(() => expect(message).toBeEnabled());
+    await fireEvent.press(message);
+    expect(mockPush).toHaveBeenCalledWith({
+      pathname: '/chat/[conversationId]',
+      params: { conversationId: CONVERSATION },
+    });
+  });
+
+  it('shows "On the way · live" once the trip is under way, and no pickup range after my pickup', async () => {
+    mockNow = at('07:50');
+    mockTrip = page({ status: 'in_progress' }, { status: 'boarded', boardedAt: T('07:44') });
+    await renderWithI18n(<TripDayRoute />);
+    expect(await screen.findByText('On the way · live')).toBeOnTheScreen();
+    expect(screen.getByText('by 08:30')).toBeOnTheScreen();
+    expect(screen.queryByText('Pickup')).not.toBeOnTheScreen();
+  });
+
+  it("« I'm on board » sends one fresh event id and reads the trip again", async () => {
+    mockNow = at('07:30');
+    serve({
+      mark_boarded: () => ok({ booking_id: BOOKING, status: 'boarded', boarded_at: T('07:30') }),
+    });
+    await renderWithI18n(<TripDayRoute />);
+    await fireEvent.press(await screen.findByRole('button', { name: "I'm on board" }));
+    await waitFor(() => expect(calls('mark_boarded')).toHaveLength(1));
+    expect(calls('mark_boarded')[0]?.args).toEqual({
+      p_booking_id: BOOKING,
+      p_client_event_id: '00000001-0000-4000-8000-000000000000',
+    });
+    await waitFor(() => expect(mockRefetch).toHaveBeenCalledTimes(1));
+  });
+
+  it("« Driver didn't come » is greyed with the server's time until it opens", async () => {
+    mockNow = at('07:50');
+    mockTrip = page({ status: 'in_progress' });
+    await renderWithI18n(<TripDayRoute />);
+    expect(
+      await screen.findByRole('button', { name: "Driver didn't come · 07:56" }),
+    ).toBeDisabled();
+  });
+
+  it("« Driver didn't come » sends one fresh event id once it is open", async () => {
+    mockNow = at('07:57');
+    mockTrip = page({ status: 'in_progress' });
+    serve({
+      report_driver_no_show: () =>
+        ok({ booking_id: BOOKING, status: 'driver_no_show', outcome: 'driver_no_show' }),
+    });
+    await renderWithI18n(<TripDayRoute />);
+    await fireEvent.press(await screen.findByRole('button', { name: "Driver didn't come" }));
+    await waitFor(() => expect(calls('report_driver_no_show')).toHaveLength(1));
+    expect(calls('report_driver_no_show')[0]?.args).toEqual({
+      p_booking_id: BOOKING,
+      p_client_event_id: '00000001-0000-4000-8000-000000000000',
+    });
+  });
+
+  it("shows the server's time when « Driver didn't come » is refused as too early", async () => {
+    mockNow = at('07:57');
+    mockTrip = page({ status: 'in_progress' });
+    serve({
+      report_driver_no_show: () => ({
+        data: null,
+        error: {
+          code: 'PT409',
+          message: 'too_early',
+          details: JSON.stringify({ opens_at: T('08:00') }),
+        },
+        status: 409,
+      }),
+    });
+    await renderWithI18n(<TripDayRoute />);
+    await fireEvent.press(await screen.findByRole('button', { name: "Driver didn't come" }));
+    expect(await screen.findByText('This opens at 08:00.')).toBeOnTheScreen();
+  });
+
+  it("« I've arrived » opens from the departure and sends the booking, an event id and the device time", async () => {
+    mockNow = at('07:40');
+    mockTrip = page({ status: 'in_progress' }, { status: 'boarded', boardedAt: T('07:38') });
+    serve({
+      confirm_arrival: () =>
+        ok({ booking_id: BOOKING, status: 'completed', trip_status: 'arrived', release_at: null }),
+    });
+    await renderWithI18n(<TripDayRoute />);
+    await fireEvent.press(await screen.findByRole('button', { name: "I've arrived" }));
+    await waitFor(() => expect(calls('confirm_arrival')).toHaveLength(1));
+    expect(calls('confirm_arrival')[0]?.args).toMatchObject({
+      p_booking_id: BOOKING,
+      p_client_event_id: '00000001-0000-4000-8000-000000000000',
+    });
+    expect(typeof calls('confirm_arrival')[0]?.args['p_client_ts']).toBe('string');
+  });
+
+  it('shows no quick reply before T−60', async () => {
+    mockNow = at('06:00');
+    await renderWithI18n(<TripDayRoute />);
+    await screen.findByRole('button', { name: 'Message Maya Khoury' });
+    expect(screen.queryByRole('button', { name: '5 min late' })).not.toBeOnTheScreen();
+  });
+
+  it('sends a quick reply to the trip conversation from T−60', async () => {
+    mockNow = at('07:00');
+    serve({ send_message: () => ok({ message_id: 1, created_at: T('07:00') }) });
+    await renderWithI18n(<TripDayRoute />);
+    await fireEvent.press(await screen.findByRole('button', { name: '5 min late' }));
+    await waitFor(() => expect(calls('send_message')).toHaveLength(1));
+    expect(calls('send_message')[0]?.args).toMatchObject({
+      p_conversation_id: CONVERSATION,
+      p_quick_reply: 'running_5_late',
+    });
+  });
+
+  it('opens the driver person card from the driver row', async () => {
+    mockNow = at('07:50');
+    mockTrip = page({ status: 'in_progress' }, { status: 'boarded', boardedAt: T('07:44') });
+    await renderWithI18n(<TripDayRoute />);
+    await fireEvent.press(await screen.findByRole('button', { name: /^Maya Khoury/ }));
+    expect(mockPush).toHaveBeenCalledWith({
+      pathname: '/person/[userId]',
+      params: { userId: DRIVER },
+    });
+  });
+});
