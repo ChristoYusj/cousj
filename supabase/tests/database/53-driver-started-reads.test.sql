@@ -7,7 +7,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(15);
+select plan(16);
 set local search_path = "$user", public, extensions;
 -- The fixtures are moved by hand below (as the owner), past the transition triggers; the reads need none of them.
 set local session_replication_role = replica;
@@ -109,6 +109,8 @@ update public.trips set driver_started_at = now() - interval '1 minute' where id
 select is((select jsonb_path_query_array(pg_temp.t1('U-ACC'), '$.**.driver_started_at')), (
     select jsonb_build_array(to_jsonb(ds.at)) from ds),
   'U-ACC''s page holds exactly one driver_started_at: T1''s');
+select is((select (pg_temp.next_occ('U-ACC') ->> 'driver_started_at')::timestamptz = ds.at from ds), true,
+  'Home still returns T1''s value for the passenger while another trip has its own');
 
 -- 7. The guards are unchanged: a block between passenger and driver is not_found, as before.
 insert into public.blocks (blocker_id, blocked_id)
