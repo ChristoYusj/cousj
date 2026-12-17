@@ -16,8 +16,7 @@
 // the clean critique of that head (the FIRST SHA of the line is the head it reviewed; a line that tells of a carry-over
 // does not count). A critique of an older head counts only through its own owner comment line `carry-over: <merge of
 // main | rename | comment-only> diff since <the reviewed SHA>` (kinds joinable with " + "), and only when this script
-// has checked that diff with GitHub's compare API (`verifyCarryOver`, part 2: until it is built nothing is checked and no
-// carry-over counts); any other change since the reviewed head needs a new critique. An owner Critique line on that head that does not say clean refuses it. With
+// has checked that diff with GitHub's compare API (`verifyCarryOver`); any other change since the reviewed head needs a new critique. An owner Critique line on that head that does not say clean refuses it. With
 // `security-critical`, the description or an owner comment also has a `Round 2` line and a `/security-review` line
 // (the review record). Text inside <!-- --> (the template's guidance) is never a record. Otherwise it comments the
 // reasons and nothing is merged. The ruleset on main still
@@ -238,7 +237,12 @@ function critiqueReasons(sha: string, facts: Facts): string[] {
     fields(rest).some((field) => /^clean\b/i.test(field)) &&
     !fields(rest).some((field) => negated.test(field) || hedged.test(field));
   // Any line that names the landed head, first or later (a targeted check written as a range), must say clean.
-  if (critiques.some((line) => line.shas.includes(sha) && !clean(line.rest))) {
+  // A short or upper-case id of the head names it too: a not-clean line that does so refuses the head.
+  const names = (line: { shas: string[] }, head: string): boolean =>
+    line.shas.some((id) => id.length <= 40 && head.startsWith(id.toLowerCase()));
+  if (
+    critiques.some((line) => (line.shas.includes(sha) || names(line, sha)) && !clean(line.rest))
+  ) {
     reasons.push(
       `an owner Critique line on ${sha} does not say clean: land only a head with no open high or medium finding`,
     );
@@ -254,11 +258,17 @@ function critiqueReasons(sha: string, facts: Facts): string[] {
   const carried = critiques.filter((line) =>
     carries.some((carry) => carry.check?.ok === true && carry.since === line.shas[0]),
   );
-  // The carried head's own critique lines are held to the same verdict: one that is not clean refuses the carry-over.
+  // The carried head is held to the same verdict as the landed one: any line that names it (first or later, short or
+  // upper-case id) and is not clean refuses the carry-over.
   for (const since of new Set(carried.map((line) => line.shas[0]))) {
-    if (carried.some((line) => line.shas[0] === since && !clean(line.rest))) {
+    if (
+      since !== undefined &&
+      critiques.some(
+        (line) => (line.shas.includes(since) || names(line, since)) && !clean(line.rest),
+      )
+    ) {
       reasons.push(
-        `an owner Critique line on ${since ?? ''} (carried over) does not say clean: land only a head with no open high or medium finding`,
+        `an owner Critique line on ${since} (carried over) does not say clean: land only a head with no open high or medium finding`,
       );
     }
   }
@@ -433,6 +443,174 @@ interface ApiCheckRun {
   app: { slug: string } | null;
 }
 
+interface ApiFile {
+  filename: string;
+  previous_filename?: string;
+  status: string;
+  additions: number;
+  deletions: number;
+  changes: number;
+  patch?: string;
+}
+
+interface Comparison {
+  status: string;
+  commits: { sha: string; parents: { sha: string }[] }[];
+  files: ApiFile[];
+  /** More than the pages hold (GitHub lists at most 300 files and 250 commits): nothing can be said of the range. */
+  truncated: boolean;
+}
+
+/**
+ * The commits and files from `base` to `head` (GitHub's compare API, up to four pages of 100). GitHub lists at most
+ * 300 files for a comparison and may repeat the file list on every page, so files are read once by name, a page that
+ * adds nothing ends the read, and 300 files or fewer commits than `total_commits` count as truncated.
+ */
+async function compare(api: Api, repo: string, base: string, head: string): Promise<Comparison> {
+  const commits = new Map<string, Comparison['commits'][number]>();
+  const files = new Map<string, ApiFile>();
+  let status = '';
+  let total = 0;
+  for (let page = 1; page <= 4; page += 1) {
+    const got = (await api(
+      'GET',
+      `/repos/${repo}/compare/${base}...${head}?per_page=100&page=${String(page)}`,
+    )) as { status: string; total_commits: number } & Partial<
+      Pick<Comparison, 'commits' | 'files'>
+    >;
+    // An answer without the file list or the commit count is not a diff we can read: it must not pass as an empty one.
+    if (
+      typeof got.total_commits !== 'number' ||
+      (page === 1 && got.status !== 'identical' && !Array.isArray(got.files))
+    ) {
+      throw new Error('GitHub answered a comparison without its files or its commit count');
+    }
+    status = got.status;
+    total = got.total_commits;
+    const before = commits.size + files.size;
+    for (const commit of got.commits ?? []) commits.set(commit.sha, commit);
+    for (const file of got.files ?? []) files.set(file.filename, file);
+    const full = (got.commits ?? []).length >= 100 || (got.files ?? []).length >= 100;
+    if (!full || commits.size + files.size === before || files.size >= 300) break;
+  }
+  return {
+    status,
+    commits: [...commits.values()],
+    files: [...files.values()],
+    truncated: files.size >= 300 || commits.size < total,
+  };
+}
+
+/** A file name as the refusal comment may repeat it: no markup, no line break. */
+const plainName = (name: string): string => `\`${name.replace(/[^\w./-]/g, '?').slice(0, 120)}\``;
+
+// A rule file or a place that changes what a check or a hook does is always critical: never carried over.
+const RULE_PATHS = [
+  /^CLAUDE\.md$/i,
+  /^CONTRIBUTING\.md$/i,
+  /^docs\/(?:design|concept|presentation|runbooks)\//i,
+  /^\.(?:github|claude|githooks|husky)\//i,
+];
+// The Markdown of design 09's "small" review tier: the root README and CHANGELOG, `evidence/` and `docs/`. A README in
+// a security-critical folder, SECURITY.md, the demo script (the student's acceptance spec) and the runbooks (commands
+// run on the staging host) are not in it.
+const SMALL_DOCS = /^(?:README\.md|CHANGELOG\.md|evidence\/.+\.md|docs\/.+\.md)$/;
+
+/**
+ * Whether a changed file is a Markdown file that is not a rule file: its text changes nothing a check or the app reads
+ * (any change of a rule file, a workflow or a hook is critical whatever it says). Comment lines of code (TypeScript,
+ * JavaScript, SQL) are NOT read as comment-only: whether a whole-line comment is one depends on the whole file (a
+ * template literal, a block comment, JSX text, an escaped string, a dollar-quoted body), and four review rounds found
+ * a way past each reading short of a real parser. A change of code comments gets its own critique, a small one.
+ */
+function commentOnly(file: ApiFile): boolean {
+  if (file.status !== 'modified') return false;
+  if (RULE_PATHS.some((rule) => rule.test(file.filename))) return false;
+  return SMALL_DOCS.test(file.filename);
+}
+
+const MIGRATION = /^supabase\/migrations\/\d{14}_([\w.-]+\.sql)$/;
+
+/**
+ * The migrations of a commit in the order `supabase` runs them, each as its name without the version and its blob id:
+ * two migrations of one slug can swap places, and a file Git treats as binary reports 0 changes whatever it says.
+ */
+async function migrationOrder(api: Api, repo: string, ref: string): Promise<string[] | undefined> {
+  const listed = (await api('GET', `/repos/${repo}/contents/supabase/migrations?ref=${ref}`)) as {
+    name: string;
+    sha: string;
+  }[];
+  if (!Array.isArray(listed) || listed.length >= 1000) return undefined;
+  return listed
+    .filter((entry) => /^\d{14}_.+\.sql$/.test(entry.name))
+    .sort((a, b) => (a.name < b.name ? -1 : 1))
+    .map((entry) => `${entry.name.slice(15)}:${entry.sha}`);
+}
+
+/** A migration renamed to another version with the file unchanged (git's 100% similarity). */
+function migrationRename(file: ApiFile): boolean {
+  if (file.status !== 'renamed' || file.previous_filename === undefined) return false;
+  if (file.changes !== 0 || file.additions !== 0 || file.deletions !== 0) return false;
+  const to = MIGRATION.exec(file.filename)?.[1];
+  return to !== undefined && to === MIGRATION.exec(file.previous_filename)?.[1];
+}
+
+/**
+ * Whether the diff from the head a critique reviewed (`since`) to the landed head is only what a carry-over line says
+ * (`CARRY_KINDS`), by GitHub's compare API. Every changed file must be one of the listed kinds:
+ * - comment-only: a Markdown file that is not a rule file (`commentOnly`);
+ * - rename: a migration renamed to another version, file unchanged, the order the migrations run in unchanged;
+ * - merge of main: not checked yet (part 2b): refused.
+ * A range with a merge commit is refused.
+ * A range it cannot read in full (over 300 files) or a reviewed head that is no ancestor is refused.
+ */
+export async function verifyCarryOver(
+  api: Api,
+  repo: string,
+  since: string,
+  head: string,
+  kinds: readonly CarryKind[],
+): Promise<{ ok: boolean; why?: string }> {
+  const range = await compare(api, repo, since, head);
+  if (range.status === 'identical') return { ok: true };
+  if (range.status !== 'ahead') {
+    return { ok: false, why: 'the reviewed head is not an ancestor of the landed head' };
+  }
+  if (range.truncated) return { ok: false, why: 'the diff is too large to check' };
+
+  // A merge commit changes what lands without showing in the file list (`-s ours` keeps one side's tree), so no kind
+  // below may carry one. `merge of main` has its own check (part 2b of the audit fix): until it lands, none counts.
+  if (kinds.includes('merge of main')) {
+    return { ok: false, why: 'a carry-over of a merge of main is not checked yet' };
+  }
+  if (range.commits.some((commit) => commit.parents.length > 1)) {
+    return { ok: false, why: 'the range holds a merge commit: only a merge of main may carry one' };
+  }
+
+  let renamed = false;
+  for (const file of range.files) {
+    if (kinds.includes('comment-only') && commentOnly(file)) continue;
+    if (kinds.includes('rename') && migrationRename(file)) {
+      renamed = true;
+      continue;
+    }
+    const what = kinds.length === 1 && kinds[0] === 'comment-only' ? 'comments' : 'what it says';
+    return { ok: false, why: `${plainName(file.filename)} changes more than ${what}` };
+  }
+  if (renamed) {
+    // `supabase` runs migrations in version order: a rename that moves one past another changes what the database ends
+    // up as, with every file unchanged. The order of the names must be the same before and after.
+    const [before, after] = [
+      await migrationOrder(api, repo, since),
+      await migrationOrder(api, repo, head),
+    ];
+    if (before === undefined || after === undefined || before.join('\n') !== after.join('\n')) {
+      return { ok: false, why: 'a migration rename changes the order the migrations run in' };
+    }
+  }
+  return { ok: true };
+}
+
 /** Everything the guards read, from the REST API (GraphQL is refused from the cloud sessions). */
 async function gather(api: Api, repo: string, number: number, sha: string): Promise<Facts> {
   // This pull request's runs of one workflow on the SHA (a fork's runs name no pull request: none count).
@@ -508,8 +686,19 @@ async function gather(api: Api, repo: string, number: number, sha: string): Prom
     if (batch.length < 100) break;
   }
 
-  // Part 2 (the compare API check, `verifyCarryOver`) is not built yet: no carry-over line is verified, so none counts.
+  // Each carry-over line of the lander's comments, checked against the landed head (a few at most).
   const carryOvers: CarryCheck[] = [];
+  const lines = comments.filter(isLander).flatMap((comment) => recordLines(comment.body));
+  for (const carry of parseCarryOvers(lines)
+    .filter((item) => item.since !== sha)
+    .slice(-4)) {
+    // A commit GitHub does not know (a typo, a force-pushed head) refuses that carry-over, not the whole run.
+    const checked = await verifyCarryOver(api, repo, carry.since, sha, carry.kinds).catch(() => ({
+      ok: false,
+      why: 'GitHub could not compare the two heads',
+    }));
+    carryOvers.push({ since: carry.since, kinds: carry.kinds, ...checked });
+  }
 
   return {
     number,
