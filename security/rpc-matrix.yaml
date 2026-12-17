@@ -62,7 +62,7 @@ rpcs:
   # rows (cells that follow the design are Claude's, the hand-over of Tue 15 Dec 2026).
   admin_whoami: # 06 §4.2 step 4: who the caller is, so the console can route; before MFA, about no one else
     call: 'public.admin_whoami()'
-    allow: [members] # any signed-in member, before MFA too (34-console-staff.test.sql); a member is audited as console.access_denied
+    allow: [members] # any signed-in member, before MFA too (46-console-staff.test.sql); a member is audited as console.access_denied
     deny:
       anon: '42501'
       svc: '42501' # 03 §1.1: service_role calls svc.* only

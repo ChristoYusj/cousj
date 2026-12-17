@@ -40,7 +40,7 @@ $$;
 
 -- Acts as a signed-in member with the given session (the claims PostgREST sets from the JWT). The session has
 -- passed MFA (aal2): since B19 the role RPCs check it through private.require_staff, and
--- 34-console-staff.test.sql proves the aal1 refusal.
+-- 46-console-staff.test.sql proves the aal1 refusal.
 create function pg_temp.as_member(p_id uuid, p_session uuid default null) returns void
 language sql
 as $$
