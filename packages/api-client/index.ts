@@ -301,3 +301,21 @@ export {
   type ReportArrivalInput,
   type TripArrivalClient,
 } from './src/trip-arrival.ts';
+// B38: the trip-day reads.
+export type {
+  ArrivalSource,
+  NavigationStop,
+  NavigationStops,
+  NoShowRole,
+  NoShowStatus,
+  TripWrapUp,
+  WrapUpNoShow,
+  WrapUpRider,
+  WrapUpSeat,
+  WrapUpTripStatus,
+} from '@cousj/schemas';
+export {
+  getNavigationStops,
+  getTripWrapUp,
+  type TripDayReadsClient,
+} from './src/trip-day-reads.ts';
