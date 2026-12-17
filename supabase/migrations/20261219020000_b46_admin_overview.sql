@@ -16,7 +16,7 @@
 -- moderation.first_action_target_h (default 48); a contest is overdue when open and older than
 -- moderation.contest_target_h (default 120). Neither setting is registered yet, so both default as the contests read does.
 -- 06 R-11, §5.3: a report the caller is a party to (private.is_report_party) is never counted, as the queue leaves it
--- out, so a count never says that such a report exists.
+-- out, so a count never says that such a report exists; the same for a contest (private.is_dispute_party).
 
 create function public.admin_overview(p_campus_id uuid default null) returns jsonb
 language plpgsql stable security definer set search_path = ''
@@ -59,7 +59,8 @@ begin
   into v_contests
   from public.disputes as d
   join public.trips as t on t.id = d.trip_id
-  where d.status = 'open' and (p_campus_id is null or t.campus_id = p_campus_id);
+  where d.status = 'open' and (p_campus_id is null or t.campus_id = p_campus_id)
+    and not private.is_dispute_party(v_actor, d.opened_by, d.against_user_id, d.trip_id); -- 06 R-11, as the queue
 
   -- 06 §9.2 Campuses: every active campus (one only under a filter), with 0 where nothing is planned, never hidden.
   select coalesce(jsonb_agg(jsonb_build_object(

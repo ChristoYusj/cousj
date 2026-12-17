@@ -5,7 +5,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(34);
+select plan(36);
 set local search_path = "$user", public, extensions;
 -- The fixtures below are written by hand as the owner, past the triggers; the reads run with them on again.
 set local session_replication_role = replica;
@@ -102,7 +102,7 @@ from (values
 ) as v (id, reporter, target, trip, category, source, note, status, assignee, age)
 join tests.personas as rp on rp.code = v.reporter
 join tests.personas as tg on tg.code = v.target;
--- Contests: D2 open for 130 hours on T2 (CSM, overdue after 120), D3 withdrawn on T1, D4 open on T6 (FXTC).
+-- Contests: D2 open for 130 hours on T2 (CSM, overdue after 120), D3 withdrawn on T1, D4 open on T6 (FXTC), D5 open on T2 and opened by ADM.
 insert into public.disputes (id, subject, trip_id, opened_role, window_ends_at, status, opened_at)
 values ('b4400000-0000-4000-8000-0000000000d2', 'passenger_no_show', 'a2800000-0000-4000-8000-000000000002', 'passenger',
     now() + interval '1 day', 'open', now() - interval '130 hours'),
@@ -110,6 +110,10 @@ values ('b4400000-0000-4000-8000-0000000000d2', 'passenger_no_show', 'a2800000-0
     now(), 'withdrawn', now() - interval '300 hours'),
   ('b4400000-0000-4000-8000-0000000000d4', 'passenger_no_show', 'b4400000-0000-4000-8000-000000000006', 'passenger',
     now() + interval '1 day', 'open', now() - interval '1 hour');
+-- D5 on T2 (CSM), opened by ADM as a passenger: ADM is a party, so ADM never counts it (06 R-11).
+insert into public.disputes (id, subject, trip_id, opened_by, opened_role, window_ends_at, status, opened_at)
+values ('b4400000-0000-4000-8000-0000000000d5', 'driver_no_show', 'a2800000-0000-4000-8000-000000000002',
+    pg_temp.uid('ADM'), 'passenger', now() + interval '1 day', 'open', now() - interval '1 hour');
 select count(*) as audit_before from private.audit_log \gset
 
 -- 1. A moderator, all campuses (06 §9.2: null counts every campus)
@@ -121,8 +125,8 @@ select is((select dto -> 'reports' from mod_all) - 'oldest_open_at',
 select is((select (dto #>> '{reports,oldest_open_at}')::timestamptz from mod_all),
   (select r.created_at from public.reports as r where r.id = 'a3900000-0000-4000-8000-000000000003'),
   'the oldest open report is R3, not the dismissed R4');
-select is((select dto -> 'contests' from mod_all), '{"open": 3, "overdue": 1}'::jsonb,
-  'contests: DP1, D2 and D4 are open, D2 is overdue (130 h), the withdrawn D3 is not counted');
+select is((select dto -> 'contests' from mod_all), '{"open": 4, "overdue": 1}'::jsonb,
+  'contests: DP1, D2, D4 and D5 are open, D2 is overdue (130 h), the withdrawn D3 is not counted');
 select is((select jsonb_array_length(dto -> 'campuses') from mod_all), 9, 'every active campus is listed, the closed fixture campus is not');
 select is(pg_temp.row((select dto from mod_all), 'CST'),
   jsonb_build_object('campus_id', pg_temp.campus('CST'), 'code', 'CST', 'short_name',
@@ -152,7 +156,7 @@ select is(pg_temp.overview('MOD', 'CST') ->> 'campus_id', pg_temp.campus('CST'):
 select is(jsonb_array_length(pg_temp.overview('MOD', 'CST') -> 'campuses'), 1, 'a campus filter lists that campus only');
 select is((pg_temp.overview('MOD', 'CSM') -> 'reports') - 'oldest_open_at',
   '{"open_unassigned": 1, "assigned_to_me": 0, "escalated": 0, "overdue": 0, "queue_total": 1}'::jsonb, 'CSM reports: R5');
-select is(pg_temp.overview('MOD', 'CSM') -> 'contests', '{"open": 1, "overdue": 1}'::jsonb, 'CSM contests: D2, overdue');
+select is(pg_temp.overview('MOD', 'CSM') -> 'contests', '{"open": 2, "overdue": 1}'::jsonb, 'CSM contests: D2 (overdue) and D5');
 select is((pg_temp.overview('MOD', 'FXTC') -> 'reports') - 'oldest_open_at',
   '{"open_unassigned": 1, "assigned_to_me": 0, "escalated": 0, "overdue": 0, "queue_total": 1}'::jsonb,
   'a closed campus still counts its report R8 (the filter takes any campus, only the tile lists active ones)');
@@ -164,7 +168,7 @@ select is((pg_temp.overview('MOD') #>> '{reports,queue_total}')::int,
 select is((pg_temp.overview('ADM') #>> '{reports,queue_total}')::int,
   jsonb_array_length(pg_temp.run_as('ADM', $q$select public.admin_list_reports('{}'::jsonb, null, 100)$q$) -> 'rows'),
   'and for ADM, who is a party to R6 (left out of both)');
-select is((select sum(((pg_temp.overview('MOD', c.code) -> 'contests') ->> 'open')::int) from public.campuses as c ), 3::bigint,
+select is((select sum(((pg_temp.overview('MOD', c.code) -> 'contests') ->> 'open')::int) from public.campuses as c ), 4::bigint,
   'the per-campus contests add up to the all-campus count (every contest has a trip)');
 
 -- 3. Role and party (06 §5.3, R-11: a staff member never counts a report they are a party to)
@@ -172,7 +176,15 @@ create temp table adm_all as select pg_temp.overview('ADM') as dto;
 select is((select dto -> 'reports' from adm_all) - 'oldest_open_at',
   '{"open_unassigned": 3, "assigned_to_me": 1, "escalated": 1, "overdue": 1, "queue_total": 6}'::jsonb,
   'ADM: R6 (filed by ADM) is not counted; R7 is assigned to ADM; RP1 is not');
-select is((select dto -> 'contests' from adm_all), '{"open": 3, "overdue": 1}'::jsonb, 'ADM sees the same contests');
+select is((select dto -> 'contests' from adm_all), '{"open": 3, "overdue": 1}'::jsonb, 'ADM, a party to D5, counts every other contest but not D5'
+);
+select is((pg_temp.overview('ADM') #>> '{contests,open}')::int,
+  jsonb_array_length(pg_temp.run_as('ADM', $q$select public.admin_list_disputes('{}'::jsonb, null, 50)$q$) -> 'rows'),
+  'the contests count is the size of the contests queue for ADM'
+);
+select is((pg_temp.overview('MOD') #>> '{contests,open}')::int,
+  jsonb_array_length(pg_temp.run_as('MOD', $q$select public.admin_list_disputes('{}'::jsonb, null, 50)$q$) -> 'rows'),
+  'and for MOD');
 select is((select array_agg(k order by k) from adm_all, jsonb_object_keys(dto) as k),
   array['campus_id', 'campuses', 'contests', 'reports'], 'only the Core tiles: no fuel, vehicle, traffic or wallet tile yet');
 select is((select array_agg(k order by k) from mod_all, jsonb_object_keys(dto) as k),
