@@ -291,7 +291,7 @@ describe('preflight.sh (01 §5.4.4)', () => {
 });
 
 describe('preflight.sh: the Entra test directory (AT-1; 01 §8.3, §8.5)', () => {
-  const ENTRA_TID = '11111111-2222-4333-8444-555555555555';
+  const ENTRA_TID = '1a1a1a1a-2b2b-4c3c-8d4d-5e5e5e5e5e5e';
   const ENTRA_APP = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee';
   /** Staging with Keycloak as the default login and the test directory switched on, as the runbook fills it. */
   function azureEnv(overrides: Record<string, string> = {}): Record<string, string> {
@@ -389,7 +389,7 @@ describe('preflight.sh: the Entra test directory (AT-1; 01 §8.3, §8.5)', () =>
   it('refuses a tenant that AUTH_ALLOWED_TIDS does not list, or lists only as a part of another', () => {
     for (const tids of [
       TENANT,
-      `${TENANT},${ENTRA_TID.replace('1111', '9999')}`,
+      `${TENANT},${ENTRA_TID.replace('1a1a', '9f9f')}`,
       `${ENTRA_TID}0`,
     ]) {
       const { status, out } = run(azureEnv({ AUTH_ALLOWED_TIDS: tids }));

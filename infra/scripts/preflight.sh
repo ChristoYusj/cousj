@@ -7,7 +7,9 @@
 #   default value (compared by SHA-256, so no default secret is written here);
 # - SUPABASE_PUBLIC_URL, API_EXTERNAL_URL or SITE_URL is not https://, or the hostnames do not follow
 #   PUBLIC_BASE_DOMAIN (01 §7.1), or TRUSTED_PROXY_CIDRS trusts everyone (01 §7.2);
-# - the AI assistant of Studio has a key (01 §5.4.3).
+# - the AI assistant of Studio has a key (01 §5.4.3);
+# - AZURE_ENABLED=true without a usable Entra registration: client id, secret value (not its ID), a tenant URL
+#   of the one tenant that AUTH_ALLOWED_TIDS lists (01 §8.3), and azure in AUTH_ALLOWED_PROVIDERS.
 # The last-backup age check arrives with the backups (B17). No value is ever printed.
 set -uo pipefail
 
@@ -58,7 +60,13 @@ on pooler && required+=(POOLER_PROXY_PORT_TRANSACTION POOLER_TENANT_ID POOLER_DE
   POOLER_MAX_CLIENT_CONN POOLER_DB_POOL_SIZE)
 on idp-dev && required+=(KEYCLOAK_CLIENT_ID KEYCLOAK_SECRET KEYCLOAK_ISSUER_URL KC_DB_URL KC_DB_USERNAME
   KC_DB_PASSWORD KC_BOOTSTRAP_ADMIN_USERNAME KC_BOOTSTRAP_ADMIN_PASSWORD)
-[[ "$(env_get AUTH_PROVIDER)" == azure ]] && required+=(AZURE_CLIENT_ID AZURE_SECRET AZURE_TENANT_URL)
+# GoTrue's Azure provider is on exactly when AZURE_ENABLED=true; signing in with it is AUTH_PROVIDER=azure (01 §8.5).
+azure_enabled="$(env_get AZURE_ENABLED)"
+[[ -z "$azure_enabled" || "$azure_enabled" == true || "$azure_enabled" == false ]] ||
+  refuse 'AZURE_ENABLED must be true or false'
+[[ "$(env_get AUTH_PROVIDER)" == azure && "$azure_enabled" != true ]] &&
+  refuse 'AUTH_PROVIDER=azure needs AZURE_ENABLED=true'
+[[ "$azure_enabled" == true ]] && required+=(AZURE_CLIENT_ID AZURE_SECRET AZURE_TENANT_URL)
 for name in "${required[@]}"; do
   [[ -n "$(env_get "$name")" ]] || refuse "$name is empty"
 done
@@ -86,7 +94,7 @@ secret_names=(POSTGRES_PASSWORD JWT_SECRET ANON_KEY SERVICE_ROLE_KEY SUPABASE_PU
   DASHBOARD_PASSWORD SECRET_KEY_BASE REALTIME_DB_ENC_KEY VAULT_ENC_KEY PG_META_CRYPTO_KEY
   LOGFLARE_PUBLIC_ACCESS_TOKEN LOGFLARE_PRIVATE_ACCESS_TOKEN S3_PROTOCOL_ACCESS_KEY_ID
   S3_PROTOCOL_ACCESS_KEY_SECRET MINIO_ROOT_PASSWORD POOLER_TENANT_ID KEYCLOAK_SECRET KC_DB_PASSWORD
-  KC_BOOTSTRAP_ADMIN_PASSWORD INTERNAL_FUNCTIONS_SECRET BAN_HASH_KEY OPS_HEALTH_TOKEN)
+  KC_BOOTSTRAP_ADMIN_PASSWORD INTERNAL_FUNCTIONS_SECRET BAN_HASH_KEY OPS_HEALTH_TOKEN AZURE_SECRET)
 for name in "${secret_names[@]}"; do
   value="$(env_get "$name")"
   [[ -z "$value" ]] && continue
@@ -106,6 +114,36 @@ for name in KC_DB_PASSWORD INTERNAL_FUNCTIONS_SECRET BAN_HASH_KEY; do
 done
 kc_user="$(env_get KC_DB_USERNAME)"
 [[ -z "$kc_user" || "$kc_user" =~ ^[a-z_][a-z0-9_]{0,62}$ ]] || refuse 'KC_DB_USERNAME must be a plain lower-case name'
+
+# The Entra test directory (01 §8.3, §8.5; AT-1), or USJ's tenant in production: checked only while the provider is
+# on. The names only are printed, never a value.
+if [[ "$azure_enabled" == true ]]; then
+  guid='[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}'
+  client_id="$(env_get AZURE_CLIENT_ID)"
+  [[ -z "$client_id" || "$client_id" =~ ^$guid$ ]] ||
+    refuse 'AZURE_CLIENT_ID must be the application (client) ID, a GUID'
+  # The portal lists a secret's ID (a GUID) beside its value; the ID is the usual wrong paste.
+  azure_secret="$(env_get AZURE_SECRET)"
+  [[ "$azure_secret" =~ ^$guid$ ]] && refuse 'AZURE_SECRET looks like the secret ID, not the secret value'
+  # GoTrue adds "/oauth2/v2.0/authorize" and "/v2.0" itself (the pinned auth image), so the URL ends at the
+  # tenant id: a "/v2.0" suffix sends the sign-in to a page that does not exist. One directory only: never
+  # "common" or "organizations".
+  tenant_url="$(env_get AZURE_TENANT_URL)"
+  tenant_re='^https://login[.]microsoftonline[.]com/([0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12})$'
+  if [[ -n "$tenant_url" ]]; then
+    if [[ "$tenant_url" =~ $tenant_re ]]; then
+      tid="${BASH_REMATCH[1]}"
+      [[ ",$(env_get AUTH_ALLOWED_TIDS)," == *",$tid,"* ]] ||
+        refuse "AZURE_TENANT_URL's tenant is not in AUTH_ALLOWED_TIDS"
+    elif [[ "$tenant_url" =~ ^https://login[.]microsoftonline[.]com/[0-9a-f-]{36}/v2[.]0/?$ ]]; then
+      refuse 'AZURE_TENANT_URL must be https://login.microsoftonline.com/<tenant-id>, without /v2.0'
+    else
+      refuse 'AZURE_TENANT_URL must be https://login.microsoftonline.com/<tenant-id> (lower-case GUID, no trailing slash)'
+    fi
+  fi
+  [[ ",$(env_get AUTH_ALLOWED_PROVIDERS)," == *",azure,"* ]] ||
+    refuse 'AUTH_ALLOWED_PROVIDERS must include azure while AZURE_ENABLED=true'
+fi
 
 # TLS everywhere, on the names PUBLIC_BASE_DOMAIN gives (01 §7.1).
 [[ "$(env_get SUPABASE_PUBLIC_URL)" == "https://api.$domain" ]] || refuse "SUPABASE_PUBLIC_URL must be https://api.<PUBLIC_BASE_DOMAIN>"
