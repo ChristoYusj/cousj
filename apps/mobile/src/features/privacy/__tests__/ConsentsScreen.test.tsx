@@ -66,6 +66,31 @@ describe('ConsentsScreen (M59)', () => {
     ]);
   });
 
+  it('a live-location grant of an older text says a newer version is asked at Start trip', async () => {
+    await renderWithI18n(
+      <ConsentsScreen
+        {...props({
+          state: {
+            status: 'ready',
+            consents: [
+              entry({
+                purpose: 'live_location',
+                version: 'live_location@v1',
+                currentVersion: 'live_location@v2',
+                upToDate: false,
+              }),
+            ],
+          },
+        })}
+      />,
+    );
+    expect(
+      button(
+        'Live location sharing, Needed to offer rides · v1 given Mon 12 Oct · v2 is asked at Start trip',
+      ),
+    ).toBeOnTheScreen();
+  });
+
   it('a consent never given reads "Not given"; live location says it is asked when you offer a ride', async () => {
     await renderWithI18n(
       <ConsentsScreen

@@ -106,6 +106,14 @@ export function ConsentsScreen({
           ? t('privacy.consents.read', { version, date })
           : t('privacy.consents.notRead');
       case 'live_location':
+        if (c.state === 'granted' && !c.upToDate && c.currentVersion !== null) {
+          // A newer text is published: the grant stands, and Start trip asks again (05 M21).
+          return t('privacy.consents.live.newer', {
+            version,
+            date,
+            current: shortVersion(c.currentVersion),
+          });
+        }
         if (c.state === 'granted') return t('privacy.consents.live.given', { date });
         if (c.state === 'withdrawn') return t('privacy.consents.live.withdrawn', { date });
         return t('privacy.consents.live.notGiven');
