@@ -44,6 +44,8 @@ export interface PosFields {
 
 /** A fix less accurate than this is not broadcast (04 §5.4). */
 export const MAX_BROADCAST_ACCURACY_M = 100;
+/** Where sharing began is taken only from a fix this accurate (04 §5.4's limit for arrival detection). */
+export const MAX_ORIGIN_ACCURACY_M = 50;
 /** The least time between two sends. */
 export const MIN_GAP_MS = 5000;
 /** The least move that earns a send once MIN_GAP_MS has passed. */
@@ -110,15 +112,18 @@ export function buildPos(input: {
 export interface Throttle {
   /**
    * The fields to send for this fix, or null to send nothing. A fix the throttle lets through counts as sent:
-   * a failed send is made up by the next fix that is due, at most a heartbeat later.
+   * a failed send is made up by the next fix that is due, at most a heartbeat later. The fields still hold the
+   * raw position: only `buildPos`'s output, rounded, may go on the wire.
    */
   consider(fix: Fix, nowMs: number): PosFields | null;
 }
 
 /**
  * The send rules of 04 §5.4: a fix over 100 m of accuracy is dropped; the first usable fix is where sharing
- * began; while the car is within the start-zone radius of it the message is `starting` with no coordinates, and
- * the zone is lifted for good once the car has left it; after that a message goes out when 5 s have passed since
+ * began (and only a fix accurate to 50 m can be that, so a coarse fix cannot move the zone); while the car may be
+ * within the start-zone radius of it the message is `starting` with no coordinates, and the zone is lifted for good
+ * once the car has certainly left it, that is when the fix's distance from the start exceeds the radius by more
+ * than the fix's own uncertainty; after that a message goes out when 5 s have passed since
  * the last one and the car moved 20 m from the last position sent, or 30 s have passed (the heartbeat).
  */
 export function createThrottle(options: { startMaskM?: number }): Throttle {
@@ -130,11 +135,24 @@ export function createThrottle(options: { startMaskM?: number }): Throttle {
 
   return {
     consider(fix, nowMs) {
-      if (fix.accuracy === null || fix.accuracy > MAX_BROADCAST_ACCURACY_M) return null;
+      if (
+        fix.accuracy === null ||
+        !Number.isFinite(fix.accuracy) ||
+        fix.accuracy < 0 ||
+        fix.accuracy > MAX_BROADCAST_ACCURACY_M ||
+        !Number.isFinite(fix.latitude) ||
+        !Number.isFinite(fix.longitude) ||
+        !Number.isFinite(nowMs)
+      ) {
+        return null;
+      }
       const here = { latitude: fix.latitude, longitude: fix.longitude };
-      origin ??= here;
-      if (!left && distanceM(origin, here) > maskM) left = true;
-      const gap = lastSentAt === undefined ? Infinity : nowMs - lastSentAt;
+      if (origin === undefined && fix.accuracy <= MAX_ORIGIN_ACCURACY_M) origin = here;
+      if (!left && origin !== undefined && distanceM(origin, here) - fix.accuracy > maskM) {
+        left = true;
+      }
+      // a clock that went back (or a stamp from the future) makes the next fix due, never silences sharing
+      const gap = lastSentAt === undefined || nowMs < lastSentAt ? Infinity : nowMs - lastSentAt;
 
       if (!left) {
         // inside the start zone: only the first message and the heartbeat, never a coordinate
