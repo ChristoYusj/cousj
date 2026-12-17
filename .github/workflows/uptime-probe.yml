@@ -41,7 +41,7 @@ jobs:
           node-version-file: .nvmrc
 
       # The only step that holds the token. STAGING_PROBES names the optional monitors once they exist
-      # (console, tiles, www, ops-health); an unknown name fails the run.
+      # (console, tiles, www, ops-health, idle-margin); an unknown name fails the run.
       - name: Probe every public staging host
         env:
           STAGING_PUBLIC_DOMAIN: ${{ vars.STAGING_PUBLIC_DOMAIN }}

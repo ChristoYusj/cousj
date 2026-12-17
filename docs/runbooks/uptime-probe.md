@@ -38,7 +38,7 @@
    owner (GitHub Docs, "Notifications for workflow runs": read on 17 Dec 2026, UNVERIFIED for this
    repository). The change may have landed through the lander App, so do this once after the first merge:
    Actions, uptime-probe, "..." menu, Disable workflow, then Enable workflow, from your own account. Then
-   prove it once: set `STAGING_PROBES` to a bad name (for example `x`), wait for the next even hour (UTC)
+   prove it once: set `STAGING_PROBES` to a bad name (for example `x`), wait for the next scheduled run
    and check that the failed-run e-mail arrives; then put the variable back and run it by hand.
 
 ## What a run says
