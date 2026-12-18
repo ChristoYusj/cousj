@@ -16,6 +16,8 @@ const mockPinsRefetch = jest.fn();
 const mockPinsRead = jest.fn<undefined, [string]>();
 const mockHref = jest.fn<undefined, [unknown]>();
 const mockBack = jest.fn();
+const mockReplace = jest.fn();
+let mockCanGoBack = true;
 
 jest.mock('../useTrip', () => ({ useTrip: () => ({ query: mockTrip, refetch: mockTripRefetch }) }));
 jest.mock('../usePassengerPins', () => ({
@@ -37,7 +39,12 @@ jest.mock('../../../map', () => {
 });
 jest.mock('expo-router', () => ({
   ...jest.requireActual<object>('expo-router'),
-  useRouter: () => ({ push: jest.fn(), back: mockBack }),
+  useRouter: () => ({
+    push: jest.fn(),
+    back: mockBack,
+    canGoBack: () => mockCanGoBack,
+    replace: mockReplace,
+  }),
   useLocalSearchParams: () => ({ tripId: TRIP }),
   Redirect: ({ href }: { href: unknown }) => {
     mockHref(href);
@@ -47,6 +54,7 @@ jest.mock('expo-router', () => ({
 
 const driver = {
   relation: 'driver',
+  status: 'scheduled',
   id: TRIP,
   direction: 'to_campus',
   campus: { id: 'c', code: 'CST', shortName: 'CST Mar Roukoz' },
@@ -55,6 +63,7 @@ const driver = {
 
 beforeEach(() => {
   jest.clearAllMocks();
+  mockCanGoBack = true;
   mockTrip = { status: 'ready', trip: driver };
   mockPins = { status: 'ready', pins: [] };
 });
@@ -104,5 +113,21 @@ describe('FindPassengersRoute', () => {
     await renderWithI18n(<FindPassengersRoute />);
     await fireEvent.press(screen.getByRole('button', { name: 'Back to my trip' }));
     expect(mockBack).toHaveBeenCalledTimes(1);
+    expect(mockReplace).not.toHaveBeenCalled();
+  });
+
+  it('opens the trip page when there is nothing to go back to (a deep link)', async () => {
+    mockCanGoBack = false;
+    await renderWithI18n(<FindPassengersRoute />);
+    await fireEvent.press(screen.getByRole('button', { name: 'Back to my trip' }));
+    expect(mockBack).not.toHaveBeenCalled();
+    expect(mockReplace).toHaveBeenCalledWith(`/trip/${TRIP}`);
+  });
+
+  it('starts no pin search for a trip that is no longer scheduled', async () => {
+    mockTrip = { status: 'ready', trip: { ...driver, status: 'cancelled' } as never };
+    await renderWithI18n(<FindPassengersRoute />);
+    expect(mockPinsRead).not.toHaveBeenCalled();
+    expect(mockHref).toHaveBeenCalledWith(`/trip/${TRIP}`);
   });
 });

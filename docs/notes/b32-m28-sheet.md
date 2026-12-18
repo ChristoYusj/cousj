@@ -2,7 +2,7 @@
 
 B32 / M28 part P3: the driver's Find passengers screen, read only.
 
-As built: The map draws the badge as a circle with the time only in the sheet row, until B14b's chip module lands (see `b32-m28-map`); the route passes one memoized `requestAreas` array. A row's a11y label reads name, "Verified", area and time, detour and "Invited" in one sentence; the first row is selected by default and again when the chosen pin disappears after a read. A failed pin read keeps the sheet's own Try again (one more read, rate-limited); it never reads again on focus.
+As built: The map draws the badge as a circle with the time only in the sheet row, until B14b's chip module lands (see `b32-m28-map`); the route passes one memoized `requestAreas` array. A row's a11y label reads name, "Verified", area and time, detour and "Invited" in one sentence; the first row is selected by default and again when the chosen pin disappears after a read. The peek shows the summary and the best match only; the trip line of 05 M28 is not drawn yet (the trip is already on the map and the page behind it). A trip no longer scheduled goes back to the trip page, and Back opens the trip page when there is no history. A failed pin read keeps the sheet's own Try again (one more read, rate-limited); it never reads again on focus.
 
 ## CHANGELOG
 

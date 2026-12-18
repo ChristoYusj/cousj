@@ -1,9 +1,11 @@
 // M28 wired (05 M28, §3.2 `(app)/trip/[tripId]/passengers.tsx`; B32 part M28-P3): the trip is read first and the
 // pin search (rate-limited, 08 §14.2) starts only for the trip's own driver, so nobody else spends the limit.
-// A trip that is not the caller's, another relation, or a pin search that says not_found goes to the trip page,
+// A trip that is not the caller's, another relation, a trip no longer scheduled (the pin search would refuse it
+// with invalid_state), or a pin search that says not_found goes to the trip page,
 // which says what that trip is for the caller ("no longer available" for a trip no read knows). A failed trip
 // read is an ErrorState with Try again that reads the trip; a failed pin read is the sheet's own, whose Try
-// again reads the pins once more. The pins are never read again on focus.
+// again reads the pins once more. The pins are never read again on focus. Back goes to the trip page when there
+// is no history (a notification or deep link).
 import type { DriverTrip } from '@cousj/api-client';
 import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
 import { View } from 'react-native';
@@ -64,13 +66,17 @@ export function FindPassengersRoute() {
       </View>
     );
   }
-  if (query.status === 'notFound' || query.trip.relation !== 'driver') {
+  if (
+    query.status === 'notFound' ||
+    query.trip.relation !== 'driver' ||
+    query.trip.status !== 'scheduled'
+  ) {
     return <Redirect href={`/trip/${tripId}`} />;
   }
   return (
     <DriverPins
       trip={query.trip}
-      onBack={() => router.back()}
+      onBack={() => (router.canGoBack() ? router.back() : router.replace(`/trip/${tripId}`))}
       onHelp={() => router.push('/help')}
     />
   );
