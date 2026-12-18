@@ -5,7 +5,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(33);
+select plan(35);
 set local search_path = "$user", public, extensions;
 
 create function pg_temp.uid(p_code text) returns uuid
@@ -45,6 +45,9 @@ create function pg_temp.notes(p_user text, p_type text) returns bigint language 
 create function pg_temp.acct(p_user text) returns jsonb language sql as $$
   select jsonb_build_object('status', pp.account_status, 'until', pp.suspended_until is not null)
   from public.profile_private as pp where pp.user_id = pg_temp.uid(p_user) $$;
+create function pg_temp.pushes(p_user text, p_status text) returns bigint language sql as $$
+  select count(*) from realtime.messages as r where r.topic = 'user:' || pg_temp.uid(p_user)::text and r.event = 'account.changed'
+    and r.payload ->> 'status' = p_status $$;
 create function pg_temp.hashes(p_action uuid) returns bigint language sql as $$
   select count(*) from private.banned_subjects as b where b.action_id = p_action $$;
 -- Fires the deferred live-end triggers as the commit would.
@@ -76,6 +79,8 @@ select is(pg_temp.hashes(pg_temp.banrow('U-DRV')), 1::bigint, 'the hash is still
 -- ================================================================================================================
 -- 2. The lift
 -- ================================================================================================================
+create temp table before_push as select pg_temp.pushes('U-DRV', 'active') as n;
+grant select on before_push to public;
 create temp table before_lift as select
   (select count(*) from public.trips as t where t.driver_id = pg_temp.uid('U-DRV') and t.status = 'cancelled') as cancelled,
   (select count(*) from public.trip_series as s where s.driver_id = pg_temp.uid('U-DRV') and s.status = 'ended') as ended;
@@ -83,6 +88,7 @@ grant select on before_lift to public;
 select is(pg_temp.lift('ADM', pg_temp.banrow('U-DRV'), false, 'a4400000-0000-4000-8000-0000000000a1') ->> 'status', 'active',
   'an admin lifts the ban, and the account is active');
 select is(pg_temp.acct('U-DRV'), jsonb_build_object('status', 'active', 'until', false), 'with no end date');
+select is(pg_temp.pushes('U-DRV', 'active') - (select b.n from before_push as b), 1::bigint, 'the member''s client is told over the user topic');
 select is(pg_temp.hashes(pg_temp.banrow('U-DRV')), 0::bigint, 'the identity''s hash is deleted at once');
 select is((select count(*) from public.moderation_actions as m where m.action = 'lift' and m.target_user_id = pg_temp.uid('U-DRV')
     and m.lifts_action_id = pg_temp.banrow('U-DRV') and m.moderator_id = pg_temp.uid('ADM')), 1::bigint, 'a lift row names the ban');
@@ -98,6 +104,8 @@ select is((select count(*) from public.trip_series as s where s.driver_id = pg_t
 select is(pg_temp.lift('ADM', pg_temp.banrow('U-DRV')) ->> 'message', 'invalid_state', 'a ban cannot be lifted twice');
 select is(pg_temp.lift('ADM', pg_temp.banrow('U-DRV'), false, 'a4400000-0000-4000-8000-0000000000a1') ->> 'status', 'active',
   'a retry with the same key gets the same answer');
+select is(pg_temp.lift('ADM', pg_temp.banrow('U-DRV'), true, 'a4400000-0000-4000-8000-0000000000a1') ->> 'message', 'reauth_required',
+  'a retry after the sign-in has gone stale is refused, whatever the key');
 select is(pg_temp.notes('U-DRV', 'moderation.lifted'), 1::bigint, 'and the member is not told twice');
 select is(pg_temp.ban('U-DRV') ->> 'status', 'banned', 'a lifted member can be banned again');
 
