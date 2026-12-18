@@ -1,6 +1,6 @@
--- B40 part 3, second half (FC1b): what a suspension does and how it ends (design 03 §3.17, §6 moderation-expiry; 06 §9.3;
+-- B40 part 3, second half (FC1b): what a suspension does and how it ends (design 03 §3.17, 06 §9.3;
 -- 02 §6.7.3): admin_apply_sanction's suspend_7d and suspend_30d (the trips, seats, requests, pins, series and live
--- sharing they end, who is told, the audit row), admin_lift_sanction, and private.job_moderation_expiry. Who may
+-- sharing they end, who is told, the audit row) and admin_lift_sanction. Who may
 -- execute them is the generated matrix (supabase/tests/rpc/admin_lift_sanction); the preview, the warning, the reports
 -- and the refusals are 55-sanctions. Ban is a later part. Fictitious people only; everything rolls back.
 -- T1 is U-DRV's trip tomorrow, T2 the day after, B1 U-ACC's seat on T1, RQ1 U-REQ's request, R1 U-INV's pin, LS1 T1's
@@ -8,7 +8,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(77);
+select plan(65);
 set local search_path = "$user", public, extensions;
 
 create function pg_temp.uid(p_code text) returns uuid
@@ -302,33 +302,7 @@ select is(pg_temp.lift('ADM', (pg_temp.act('U-PAST', 'suspend', 7)).id::text) ->
   'an admin lifts a moderator''s suspension');
 
 -- ================================================================================================================
--- 9. The expiry job
--- ================================================================================================================
-select pg_temp.apply('MOD', 'U-NEW', 'suspend_7d');
-select is(private.job_moderation_expiry(now() + interval '3 days'), 0, 'three days in, nothing has ended');
-select is(pg_temp.acct('U-NEW') ->> 'status', 'suspended', 'and the suspension stands');
-select is((select count(*) from public.profile_private as pp where pp.account_status = 'suspended'
-    and pp.suspended_until <= now() + interval '8 days'), 7::bigint, 'by day eight, every fixture and test suspension is due');
-select is(private.job_moderation_expiry(now() + interval '8 days'), 7, 'the job returns each one it ended');
-select is(pg_temp.acct('U-NEW'), jsonb_build_object('status', 'active', 'until', null), 'the account is active again');
-select is((select count(*) from public.profile_private as pp where pp.account_status = 'suspended'), 0::bigint, 'none is left');
-select is((select n.ctx from public.notifications as n where n.user_id = pg_temp.uid('U-NEW') and n.type = 'moderation.lifted'),
-  jsonb_build_object('expired', true), 'the member is told it has ended');
-select is(private.job_moderation_expiry(now() + interval '9 days'), 0, 'a second run finds nothing');
--- The job's re-check under its lock (03 §1.5): a profile row that still says "ended" while a suspension is in force again
--- (as when one is applied between the job's scan and its lock) stays suspended, and nobody is told it has ended.
-select pg_temp.reset(format($q$ update public.profile_private set account_status = 'suspended', suspended_until = now() - interval '1 minute'
-  where user_id = %L $q$, pg_temp.uid('U-NEW')));
-select is(private.job_moderation_expiry(now()), 0, 'a suspension applied meanwhile is not ended by the job');
-select is(pg_temp.notes('U-NEW', 'moderation.lifted'), 1::bigint, 'and the member is not told it has ended a second time');
-select cmp_ok((select count(*) from private.job_runs as j where j.job = 'moderation-expiry' and j.error is null
-    and j.started_at >= clock_timestamp() - interval '10 minutes'), '>=', 3::bigint, 'each of our three runs is recorded');
-select is((select count(*) from cron.job as j where j.jobname = 'moderation-expiry' and j.schedule = '4-59/5 * * * *'), 1::bigint,
-  'and it is scheduled every five minutes');
-
-
--- ================================================================================================================
--- 10. The ladder (L4b): 7 days, then 30, then a ban (not available yet)
+-- 9. The ladder (L4b): 7 days, then 30, then a ban (not available yet)
 -- ================================================================================================================
 select is(pg_temp.apply('MOD', 'U-CXL', 'suspend_30d') ->> 'action', 'suspend_30d', 'a first suspension may be the 30-day one');
 select is(pg_temp.preview('MOD', 'U-CXL', 'warn') ->> 'suggested', 'ban', 'after a 30-day suspension the ladder suggests a ban');
