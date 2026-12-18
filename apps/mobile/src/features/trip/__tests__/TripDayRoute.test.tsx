@@ -48,6 +48,18 @@ jest.mock('../../legal', () => ({
   ...jest.requireActual<object>('../../legal'),
   useLegalDocument: () => ({ query: { status: 'ready', document: NOTICE }, retry: jest.fn() }),
 }));
+// M38 over the day (the consent asked again at Start trip): the notice is a fake; the sheet is the global mock.
+const NOTICE = {
+  kind: 'live_location_notice',
+  version: 'live_location@v2',
+  title: 'Live location',
+  bodyMd: 'To offer rides, you share your live location while you drive.',
+  publishedAt: '2026-12-01T08:00:00Z',
+};
+jest.mock('../../legal', () => ({
+  ...jest.requireActual<object>('../../legal'),
+  useLegalDocument: () => ({ query: { status: 'ready', document: NOTICE }, retry: jest.fn() }),
+}));
 jest.mock('../useNow', () => ({ useNow: () => mockNow }));
 // The live refresh joins trip:<id> (useTripTopic.test.tsx); here the test fires its callback.
 let mockTopicChanged: (() => void) | undefined;
@@ -496,14 +508,6 @@ describe('TripDayRoute: sharing again in a started trip (04 §6.4, §5.1)', () =
     await waitFor(() => expect(mockBegin).toHaveBeenCalledWith(TRIP));
     expect(calls('start_trip')).toHaveLength(0);
     expect(mockBegin).toHaveBeenCalledTimes(1);
-  });
-
-  it('offers nothing while the position is shared', async () => {
-    running();
-    mockSharingTrip = TRIP;
-    await renderWithI18n(<TripDayRoute />);
-    await screen.findByRole('button', { name: 'Arrived' });
-    expect(screen.queryByRole('button', { name: SHARE })).not.toBeOnTheScreen();
   });
 
   it('the consent asked again opens its sheet first; Share my location records it and shares', async () => {

@@ -34,6 +34,9 @@ const detail = z.object({
   faculty: z.string().nullable(),
   account_status: z.string(),
   suspended_until: z.iso.datetime({ offset: true }).nullable(),
+  // The moderation action that stands against the member now (06 §10): the Decide panel's lift needs it. A missing key
+  // reads as none.
+  active_action_id: z.uuid().nullable().default(null),
   member_since: day,
   last_sign_in: day.nullable(),
   verified: z.boolean(),

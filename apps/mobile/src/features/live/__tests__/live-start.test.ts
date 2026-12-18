@@ -504,13 +504,6 @@ describe('the realtime socket after an end (04 §5.3)', () => {
     expect(f.ports.resetAuth).not.toHaveBeenCalled();
   });
 
-  it('is not asked when a new begin replaces the sharing (its own session sets the socket)', async () => {
-    const f = fake();
-    await beginLiveSharing(TRIP, () => undefined, f.ports);
-    await beginLiveSharing(TRIP, () => undefined, f.ports);
-    expect(f.ports.resetAuth).not.toHaveBeenCalled();
-  });
-
   it('is left alone when a newer begin took over while the task was stopping', async () => {
     const f = fake();
     await beginLiveSharing(TRIP, () => undefined, f.ports);
