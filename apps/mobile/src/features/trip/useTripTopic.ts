@@ -8,10 +8,10 @@
 // requester, 05 §8): the server lets only those two into trip:<id> (08 §6.8), so a refused join would only be
 // tried again by realtime-js. With `join` false nothing is joined, and the page still reads again on coming back
 // into view. `join` turning true after the first read (the read says who the viewer is) joins without a read of
-// its own: the join reads.
+// its own: the join reads; nor does a new trip id (useTrip reads it).
 import { subscribeTrip } from '@cousj/api-client';
 import { useFocusEffect } from 'expo-router';
-import { useCallback, useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { getSupabase } from '../../lib/supabase';
 
 export function useTripTopic(tripId: string, onChanged: () => void, join = true): void {
@@ -20,24 +20,29 @@ export function useTripTopic(tripId: string, onChanged: () => void, join = true)
   useEffect(() => {
     latest.current = onChanged;
   }, [onChanged]);
-  const seen = useRef(false);
-  const joined = useRef(join);
 
+  // In view or not, and the read on coming back into view: this effect depends on nothing that changes while the
+  // screen stays, so a new trip id or a `join` that turns on or off is never taken for a return into view, and a
+  // return into view always reads, whatever `join` became while away.
+  const [inView, setInView] = useState(false);
+  const seen = useRef(false);
   useFocusEffect(
     useCallback(() => {
-      // A change of `join` runs this again without the screen having been away: not a return into view.
-      const turned = joined.current !== join;
-      joined.current = join;
-      if (seen.current && !turned) latest.current();
+      if (seen.current) latest.current();
       seen.current = true;
-      if (!join) return undefined;
-      const topic = subscribeTrip(getSupabase(), tripId, {
-        onUpdated: () => latest.current(),
-        onStatus: (status) => {
-          if (status === 'joined') latest.current();
-        },
-      });
-      return () => topic?.unsubscribe();
-    }, [tripId, join]),
+      setInView(true);
+      return () => setInView(false);
+    }, []),
   );
+
+  useEffect(() => {
+    if (!inView || !join) return undefined;
+    const topic = subscribeTrip(getSupabase(), tripId, {
+      onUpdated: () => latest.current(),
+      onStatus: (status) => {
+        if (status === 'joined') latest.current();
+      },
+    });
+    return () => topic?.unsubscribe();
+  }, [inView, join, tripId]);
 }
