@@ -1,6 +1,6 @@
 # b106-annex-i-waf
 
-B106: Annex I of the security dossier, drawn from DG chapter 14 and checked against `main`; and the design 01 §7.4 correction for `ops-health`.
+B106: Annex I of the security dossier (the step stays `planned` until B108's final pass, so there is no status fragment), drawn from DG chapter 14 and checked against `main`; and the design 01 §7.4 correction for `ops-health`.
 
 ## CHANGELOG
 
@@ -20,6 +20,6 @@ B106: Annex I of the security dossier, drawn from DG chapter 14 and checked agai
 
 ## decisions-log
 
-| Date            | Id   | Decision                                                                                                                                                                                                                                               | Recorded in full                           |
-| --------------- | ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------ |
-| Fri 18 Dec 2026 | B106 | Decided by Claude: design 01 §7.4's "Paths on `api.*`" row now says `ops-health` answers `GET` and `HEAD` only (code: `health.ts`, 405 otherwise). The other design mismatches DG 14 lists (`errors.*`, `trusted_proxies`) stay for a separate change. | docs/sd/annex-i-waf-integration-summary.md |
+| Date            | Id   | Decision                                                                                                                                                                                                                                               | Recorded in full                    |
+| --------------- | ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------- |
+| Fri 18 Dec 2026 | B106 | Decided by Claude: design 01 §7.4's "Paths on `api.*`" row now says `ops-health` answers `GET` and `HEAD` only (code: `health.ts`, 405 otherwise). The other design mismatches DG 14 lists (`errors.*`, `trusted_proxies`) stay for a separate change. | docs/design/01-architecture.md §7.4 |
