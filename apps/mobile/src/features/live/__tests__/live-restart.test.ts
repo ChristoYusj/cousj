@@ -102,6 +102,29 @@ describe('createLiveRestart', () => {
     await expect(createLiveRestart(f.ports)({ sessionId: S1 })).resolves.toBeUndefined();
   });
 
+  it('does not move or stop a task that started on another trip while the start was running', async () => {
+    const f = fake();
+    f.next.push(started(S2));
+    (f.ports.start as jest.Mock).mockImplementationOnce(() => {
+      f.calls.push('start');
+      f.state.current = S3; // sharing on trip A ended and trip B began meanwhile
+      return Promise.resolve(started(S2));
+    });
+    await createLiveRestart(f.ports)({ sessionId: S1 });
+    expect(f.calls).toEqual(['start']);
+  });
+
+  it('does not stop a task that started on another trip when the start failed', async () => {
+    const f = fake();
+    (f.ports.start as jest.Mock).mockImplementationOnce(() => {
+      f.calls.push('start');
+      f.state.current = S3;
+      return Promise.resolve(null);
+    });
+    await createLiveRestart(f.ports)({ sessionId: S1 });
+    expect(f.calls).toEqual(['start']);
+  });
+
   it('runs two restarts one after the other, the second for the session the first started', async () => {
     const f = fake();
     f.next.push(started(S2), started(S3));
@@ -150,28 +173,8 @@ describe('watchLiveRestart', () => {
     expect(w.f.calls).toEqual(['start', `switch:${S2}`]);
   });
 
-  it('checks its session when the topic is joined: an event sent before the join is never replayed', async () => {
+  it('never starts a session when the topic is joined: start_live_session would make one after a cap', async () => {
     const w = watching();
-    w.f.next.push(started(S2)); // the session moved on while the topic was not joined
-    watchLiveRestart(UID, TRIP, { subscribe: w.subscribe, ports: w.f.ports });
-    w.joined();
-    await flush();
-    expect(w.f.calls).toEqual(['start', `switch:${S2}`]);
-  });
-
-  it('a check that finds the same session in use changes nothing', async () => {
-    const w = watching();
-    w.f.next.push(started(S1));
-    watchLiveRestart(UID, TRIP, { subscribe: w.subscribe, ports: w.f.ports });
-    w.joined();
-    await flush();
-    expect(w.f.ports.stop).not.toHaveBeenCalled();
-    expect(w.f.state.current).toBe(S1);
-  });
-
-  it('checks nothing when no sharing runs', async () => {
-    const w = watching();
-    w.f.state.current = undefined;
     watchLiveRestart(UID, TRIP, { subscribe: w.subscribe, ports: w.f.ports });
     w.joined();
     await flush();
@@ -184,7 +187,6 @@ describe('watchLiveRestart', () => {
     watch.stop();
     watch.stop();
     w.restart(S1);
-    w.joined();
     await flush();
     expect(w.unsubscribe).toHaveBeenCalledTimes(1);
     expect(w.f.calls).toEqual([]);

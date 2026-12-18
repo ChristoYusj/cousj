@@ -33,6 +33,11 @@ export interface LiveRestartPorts {
   stop: () => Promise<void>;
 }
 
+/** True while the task still shares on the session the restart names (ids are lowercase UUIDs on both sides). */
+function isCurrent(ports: LiveRestartPorts, restart: LiveRestart): boolean {
+  return ports.currentSessionId()?.toLowerCase() === restart.sessionId.toLowerCase();
+}
+
 /**
  * Returns the handler of one live.restart. Restarts run one after the other, each judged when its turn comes: a
  * second event for the session the first one just started (a roster change right after another) is then not taken
@@ -44,11 +49,13 @@ export function createLiveRestart(
   let queue: Promise<void> = Promise.resolve();
 
   async function run(restart: LiveRestart): Promise<void> {
-    const current = ports.currentSessionId();
     // nothing shared, or the task is already on a newer session: the event is old
-    if (current === undefined || current.toLowerCase() !== restart.sessionId.toLowerCase()) return;
+    if (!isCurrent(ports, restart)) return;
     try {
       const next = await ports.start();
+      // The start can take seconds. If sharing moved on meanwhile (stopped, or started on another trip), this
+      // restart is no longer the task's own: it must neither move the new task nor stop it.
+      if (!isCurrent(ports, restart)) return;
       if (next === null) throw new Error('live_start_failed');
       await ports.switchTopic({ sessionId: next.sessionId, topic: next.topic });
     } catch {
@@ -92,9 +99,13 @@ function defaultDeps(tripId: string): LiveRestartDeps {
 
 /**
  * Listens for the driver's live.restart while the app shares on `tripId`: call it after `startLiveSharing`, and
- * `stop()` it when sharing ends. The topic is joined once, and each time it is joined again the session is checked
- * (an event sent while it was not joined is never replayed): start_live_session returns the session in use, so a
- * check that finds nothing new changes nothing. Joins nothing for an id that is not a UUID.
+ * `stop()` it when sharing ends. Joins nothing for an id that is not a UUID. A restart that is already running when
+ * `stop()` is called finishes (it still moves or stops the task, so no ended session stays open).
+ *
+ * Not here, on purpose: a check of the session each time the topic is joined again. An event sent while the topic
+ * was not joined is never replayed, but start_live_session MAKES a session when the trip's last one has ended
+ * (a cap, a last drop-off), so a check through it could begin sharing without the driver's tap (08 L-1, L-5). That
+ * check needs a read that never creates one; it is owed with the stop at `expires_at`.
  */
 export function watchLiveRestart(
   userId: string,
@@ -107,10 +118,7 @@ export function watchLiveRestart(
     onRestart: (restart) => {
       if (listening) void onRestart(restart);
     },
-    onJoined: () => {
-      const current = deps.ports.currentSessionId();
-      if (listening && current !== undefined) void onRestart({ sessionId: current });
-    },
+    onJoined: () => undefined,
   });
   return {
     stop() {
