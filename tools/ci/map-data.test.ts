@@ -13,6 +13,7 @@ import {
   mkdtempSync,
   readdirSync,
   readFileSync,
+  rmSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -224,7 +225,7 @@ describe('the pack step (run for real, with GNU tar)', () => {
   it('writes one tar of the archive, fonts and sprites, never sources/ or tmp/, and reports date and digest', () => {
     const dir = mkdtempSync(join(tmpdir(), 'cousj-map-pack-'));
     fakeTiles(dir);
-    const { status, out, outputs } = pack(dir);
+    const { status, outputs } = pack(dir);
     expect(status).toBe(0);
     const tarBytes = readFileSync(join(dir, 'tiles.tar'));
     expect(outputs).toBe(`date=${DATE}\nsha256=${sha256(tarBytes)}\n`);
@@ -238,7 +239,8 @@ describe('the pack step (run for real, with GNU tar)', () => {
     const ownership = spawnSync('tar', ['-tvf', join(dir, 'tiles.tar')], {
       encoding: 'utf8',
     }).stdout;
-    expect(ownership).not.toMatch(/runner|ubuntu/);
+    expect(ownership).toMatch(/ 0\/0 /);
+    expect(ownership).not.toMatch(/runner|ubuntu|root/);
   });
 
   it('is accepted by the real deploy.sh mapdata (the host reads exactly what the workflow writes)', () => {
@@ -279,12 +281,24 @@ describe('the pack step (run for real, with GNU tar)', () => {
   });
 
   it.each([
-    ['no archive', (t: string) => spawnSync('rm', [join(t, `lebanon-${DATE}.pmtiles`)])],
+    [
+      'no archive',
+      (t: string) => {
+        rmSync(join(t, `lebanon-${DATE}.pmtiles`));
+      },
+    ],
     [
       'two archives',
-      (t: string) => writeFileSync(join(t, 'lebanon-20261101.pmtiles'), 'PMTiles\x03'),
+      (t: string) => {
+        writeFileSync(join(t, 'lebanon-20261101.pmtiles'), 'PMTiles\x03');
+      },
     ],
-    ['an archive with a bad name', (t: string) => writeFileSync(join(t, 'lebanon-1.pmtiles'), 'x')],
+    [
+      'an archive with a bad name',
+      (t: string) => {
+        writeFileSync(join(t, 'lebanon-1.pmtiles'), 'x');
+      },
+    ],
   ])('refuses %s before it writes a tar', (_name, change) => {
     const dir = mkdtempSync(join(tmpdir(), 'cousj-map-bad-'));
     fakeTiles(dir, change);
