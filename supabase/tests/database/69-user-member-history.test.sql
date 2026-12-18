@@ -9,7 +9,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(41);
+select plan(46);
 set local search_path = "$user", public, extensions;
 
 create function pg_temp.uid(p_code text) returns uuid
@@ -121,6 +121,19 @@ select is(pg_temp.detail('MOD', 'U-REQ') #> '{sanctions,0,reason}', 'null'::json
 select is(pg_temp.detail('ADM', 'U-REQ') #>> '{sanctions,0,reason}', 'Fictitious, closes the report MOD filed.', 'and shown to a caller who is not');
 select is(pg_temp.detail('MOD', 'U-REQ') #> '{sanctions,0,actor}', 'null'::jsonb, 'nor does the party learn who decided it (the actor is null too)');
 select is(pg_temp.detail('ADM', 'U-REQ') #>> '{sanctions,0,actor,display_name}', 'Joseph Chahine', 'while a caller who is not a party reads the actor');
+
+-- A lift row carries no report_ids of its own: it takes those of the row it lifts. ADM lifts the warn that closed MOD's report on U-REQ;
+-- MOD still reads neither the lift's reason nor its actor, ADM reads both.
+insert into public.moderation_actions (id, target_user_id, moderator_id, action, lifts_action_id, starts_at, created_at, reason)
+select 'a4000000-0000-4000-8000-0000000000b2', t.user_id, m.user_id, 'lift', 'a4000000-0000-4000-8000-0000000000b1', now(),
+  now() + interval '2 minutes', 'Lifted: the cash report was mistaken.'
+from tests.personas as t, tests.personas as m where t.code = 'U-REQ' and m.code = 'ADM';
+select is(pg_temp.detail('MOD', 'U-REQ') #>> '{sanctions,0,action}', 'lift', 'the lift row is listed for the party');
+select is(pg_temp.detail('MOD', 'U-REQ') #> '{sanctions,0,reason}', 'null'::jsonb, 'with no reason (the report of the row it lifts)');
+select is(pg_temp.detail('MOD', 'U-REQ') #> '{sanctions,0,actor}', 'null'::jsonb, 'and no actor');
+select is(pg_temp.detail('ADM', 'U-REQ') #>> '{sanctions,0,reason}', 'Lifted: the cash report was mistaken.', 'an admin who is not a party reads the lift reason');
+-- Accepted residual (decisions log): the null reason on another member's page tells a party that a decision closed a report of theirs.
+select is(pg_temp.detail('MOD', 'U-REQ') #>> '{sanctions,1,lifted}', 'true', 'and the warn it lifts reads lifted (the action and its dates are not masked)');
 
 -- A staff member on their own page: ADM warns MOD from the member page (no report). The row is there, the reason and the
 -- actor are not (a member never reads the internal reason or the moderator, 02 §6.7.3); ADM still reads both.
