@@ -243,4 +243,20 @@ describe('usePassengerPins', () => {
     });
     expect(loading.result.current.query).toEqual({ status: 'loading' });
   });
+
+  it('pins the read time limit at 10 s (05 §4.4)', () => {
+    expect(PASSENGER_PINS_TIMEOUT_MS).toBe(10_000);
+  });
+
+  it('keeps the shown rows while refetch reads again', async () => {
+    mockSearch.mockResolvedValueOnce(ok([pin(A)]));
+    const { result } = await renderHook(() => usePassengerPins(TRIP));
+    await waitFor(() => expect(result.current.query.status).toBe('ready'));
+    mockSearch.mockImplementationOnce(() => new Promise(() => undefined));
+    await act(() => {
+      result.current.refetch();
+      return Promise.resolve();
+    });
+    expect(result.current.query).toMatchObject({ status: 'ready', pins: [{ id: A }] });
+  });
 });

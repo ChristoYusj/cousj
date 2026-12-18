@@ -73,6 +73,18 @@ describe('parsePassengerPins', () => {
     ['an answer that is not a list', { rows: [] }],
     ['null', null],
     [
+      'an area radius just under the 500 m floor',
+      [row({ area: { centre: { lat: 1, lng: 1 }, radius_m: 499, locality: null } })],
+    ],
+    [
+      'a latitude below -90',
+      [row({ area: { centre: { lat: -91, lng: 1 }, radius_m: 500, locality: null } })],
+    ],
+    [
+      'a row with no note key',
+      [Object.fromEntries(Object.entries(row()).filter(([k]) => k !== 'note'))],
+    ],
+    [
       'more than the 20 rows the server caps at',
       Array.from({ length: 21 }, (_, i) =>
         row({ passenger_request_id: `00000000-0000-4000-8000-${String(i).padStart(12, '0')}` }),
