@@ -77,6 +77,16 @@ describe('parseAdminUserDetail', () => {
     expect(parsed?.email).toBeUndefined();
   });
 
+  it('keeps the standing action id for the Decide panel, reads a missing key as none, and refuses text', () => {
+    expect(parseAdminUserDetail(detail)?.active_action_id).toBe(
+      '00000000-0000-4000-8000-0000000000c3',
+    );
+    const older: Record<string, unknown> = { ...detail };
+    delete older['active_action_id'];
+    expect(parseAdminUserDetail(older)?.active_action_id).toBeNull();
+    expect(parseAdminUserDetail({ ...detail, active_action_id: 'abc' })).toBeNull();
+  });
+
   it('keeps the admin read’s e-mail, and drops a key it does not name', () => {
     const parsed = parseAdminUserDetail({
       ...detail,

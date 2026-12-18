@@ -64,7 +64,7 @@ const arrival = ok({
 const setup = async () => {
   const onChanged = jest.fn();
   const hook = await renderHook(() => useTripDayActions(TRIP, onChanged));
-  return { onChanged, result: hook.result };
+  return { onChanged, result: hook.result, unmount: hook.unmount };
 };
 
 beforeEach(() => {
@@ -83,7 +83,9 @@ describe('useTripDayActions', () => {
       result.current.start();
     });
     await waitFor(() => expect(onChanged).toHaveBeenCalledTimes(1));
-    expect(mockCalls).toEqual([{ name: 'start_trip', args: { p_trip_id: TRIP } }]);
+    expect(mockCalls.filter((call) => call.name === 'start_trip')).toEqual([
+      { name: 'start_trip', args: { p_trip_id: TRIP } },
+    ]);
   });
 
   it('too_early comes back with the time it opens, and reads nothing again', async () => {
@@ -191,7 +193,6 @@ describe('useTripDayActions', () => {
       ['services_off', 'live.notShared.services_off'],
       ['permission_denied', 'live.notShared.permission_denied'],
       ['precise_required', 'live.notShared.precise_required'],
-      ['consent_required', 'live.notShared.consent_required'],
       ['unavailable', 'live.notShared.unavailable'],
     ])(
       'tells the driver when sharing did not start (%s), and the trip still started',
@@ -224,6 +225,335 @@ describe('useTripDayActions', () => {
         mockBegun[0]?.onStopped(reason);
       });
       expect(result.current.notice).toEqual({ kind: 'error', key, params: {} });
+    });
+
+    describe('the consent asked again at Start trip (04 §5.1, 05 M38)', () => {
+      const names = () => mockCalls.map((call) => call.name);
+      const granted = ok({ purpose: 'live_location', action: 'grant', recorded: true });
+      const answerStart = (call: Call) => (call.name === 'record_consent' ? granted : started);
+      const consentNeeded = { kind: 'not_shared', reason: 'consent_required' } as const;
+      const startNeedingConsent = async () => {
+        mockRespond = answerStart;
+        mockOutcome = consentNeeded;
+        const hook = await setup();
+        await act(() => {
+          hook.result.current.start();
+        });
+        await waitFor(() => expect(hook.result.current.consent).not.toBeNull());
+        return hook;
+      };
+
+      it('opens the consent sheet instead of a sentence when the server needs the consent', async () => {
+        const { onChanged, result } = await startNeedingConsent();
+        expect(result.current.consent).toEqual({ recording: false });
+        expect(result.current.notice).toBeNull();
+        expect(onChanged).toHaveBeenCalledTimes(1);
+        expect(mockBegun).toHaveLength(1);
+      });
+
+      it('shares nothing while the sheet is open, and records nothing until the driver agrees', async () => {
+        const { result } = await startNeedingConsent();
+        expect(mockBegun).toHaveLength(1);
+        expect(names()).toEqual(['start_trip', 'list_my_consents']);
+        expect(result.current.busy).toBe(false);
+      });
+
+      it('Share my location records the version shown, then asks to share again', async () => {
+        const { result } = await startNeedingConsent();
+        mockOutcome = { kind: 'sharing' };
+        await act(() => {
+          result.current.acceptConsent('live_location@v2');
+        });
+        await waitFor(() => expect(mockBegun).toHaveLength(2));
+        expect(mockCalls[2]).toEqual({
+          name: 'record_consent',
+          args: {
+            p_purpose: 'live_location',
+            p_text_version: 'live_location@v2',
+            p_action: 'grant',
+          },
+        });
+        expect(mockBegun[1]?.tripId).toBe(TRIP);
+        expect(result.current.consent).toBeNull();
+        expect(result.current.notice).toBeNull();
+      });
+
+      it('a grant that fails keeps the sheet open with its error and starts nothing', async () => {
+        const { result } = await startNeedingConsent();
+        mockRespond = (call) => (call.name === 'record_consent' ? offline : started);
+        await act(() => {
+          result.current.acceptConsent('live_location@v2');
+        });
+        await waitFor(() =>
+          expect(result.current.consent).toEqual({
+            recording: false,
+            error: expect.objectContaining({ code: 'network' }) as unknown,
+          }),
+        );
+        expect(mockBegun).toHaveLength(1);
+        expect(result.current.notice).toBeNull();
+      });
+
+      it('a grant that throws keeps the sheet open too', async () => {
+        const { result } = await startNeedingConsent();
+        mockRespond = () => {
+          throw new Error('boom');
+        };
+        await act(() => {
+          result.current.acceptConsent('live_location@v2');
+        });
+        await waitFor(() => expect(result.current.consent?.error).toBeDefined());
+        expect(mockBegun).toHaveLength(1);
+      });
+
+      it('Try again after a failed grant records the grant once more and shares', async () => {
+        const { result } = await startNeedingConsent();
+        mockRespond = (call) => (call.name === 'record_consent' ? offline : started);
+        await act(() => {
+          result.current.acceptConsent('live_location@v2');
+        });
+        await waitFor(() => expect(result.current.consent?.error).toBeDefined());
+        mockRespond = answerStart;
+        mockOutcome = { kind: 'sharing' };
+        await act(() => {
+          result.current.acceptConsent('live_location@v2');
+        });
+        await waitFor(() => expect(mockBegun).toHaveLength(2));
+        expect(result.current.consent).toBeNull();
+      });
+
+      it('Not now starts nothing: the trip runs and the driver reads that the consent is needed', async () => {
+        const { result } = await startNeedingConsent();
+        await act(() => {
+          result.current.declineConsent();
+        });
+        expect(result.current.consent).toBeNull();
+        expect(result.current.notice).toEqual({
+          kind: 'error',
+          key: 'live.notShared.consent_required',
+          params: {},
+        });
+        expect(mockBegun).toHaveLength(1);
+        expect(names()).toEqual(['start_trip', 'list_my_consents']);
+      });
+
+      it('asks only once: a second refusal for the consent is a sentence, never a second sheet', async () => {
+        const { result } = await startNeedingConsent();
+        await act(() => {
+          result.current.acceptConsent('live_location@v2');
+        });
+        await waitFor(() => expect(mockBegun).toHaveLength(2));
+        await waitFor(() => expect(result.current.notice).not.toBeNull());
+        expect(result.current.consent).toBeNull();
+        expect(result.current.notice).toEqual({
+          kind: 'error',
+          key: 'live.notShared.consent_required',
+          params: {},
+        });
+      });
+
+      it('after the grant, another reason sharing did not start is told as it is', async () => {
+        const { result } = await startNeedingConsent();
+        mockOutcome = { kind: 'not_shared', reason: 'permission_denied' };
+        await act(() => {
+          result.current.acceptConsent('live_location@v2');
+        });
+        await waitFor(() =>
+          expect(result.current.notice).toEqual({
+            kind: 'error',
+            key: 'live.notShared.permission_denied',
+            params: {},
+          }),
+        );
+        expect(result.current.consent).toBeNull();
+      });
+
+      it('a stop by itself after the second begin is told like the first', async () => {
+        const { result } = await startNeedingConsent();
+        mockOutcome = { kind: 'sharing' };
+        await act(() => {
+          result.current.acceptConsent('live_location@v2');
+        });
+        await waitFor(() => expect(mockBegun).toHaveLength(2));
+        await act(() => {
+          mockBegun[1]?.onStopped('expired');
+        });
+        expect(result.current.notice).toEqual({ kind: 'error', key: 'live.ended.cap', params: {} });
+      });
+
+      it('a second Share my location tap while the grant runs records once', async () => {
+        const { result } = await startNeedingConsent();
+        mockOutcome = { kind: 'sharing' };
+        await act(() => {
+          result.current.acceptConsent('live_location@v2');
+          result.current.acceptConsent('live_location@v2');
+        });
+        await waitFor(() => expect(mockBegun).toHaveLength(2));
+        expect(mockCalls.filter((call) => call.name === 'record_consent')).toHaveLength(1);
+      });
+
+      it('Not now while the grant runs does nothing', async () => {
+        const { result } = await startNeedingConsent();
+        mockOutcome = { kind: 'sharing' };
+        await act(() => {
+          result.current.acceptConsent('live_location@v2');
+          result.current.declineConsent();
+        });
+        await waitFor(() => expect(mockBegun).toHaveLength(2));
+        expect(result.current.notice).toBeNull();
+      });
+
+      describe('asked before the phone is asked for its location (05 M38, §10.4)', () => {
+        const consentRow = (state: 'granted' | 'withdrawn', upToDate: boolean) => [
+          {
+            purpose: 'live_location',
+            state,
+            version: state === 'granted' && upToDate ? 'live_location@v2' : 'live_location@v1',
+            at: '2026-10-12T09:00:00+03:00',
+            current_version: 'live_location@v2',
+            up_to_date: upToDate && state === 'granted',
+          },
+        ];
+        const answerWith = (list: Answer) => (call: Call) =>
+          call.name === 'list_my_consents'
+            ? list
+            : call.name === 'record_consent'
+              ? granted
+              : started;
+
+        it('a consent that is not up to date opens the sheet before sharing is tried at all', async () => {
+          mockRespond = answerWith(ok(consentRow('withdrawn', false)));
+          const { result } = await setup();
+          await act(() => {
+            result.current.start();
+          });
+          await waitFor(() => expect(result.current.consent).toEqual({ recording: false }));
+          expect(mockBegun).toEqual([]);
+          expect(names()).toEqual(['start_trip', 'list_my_consents']);
+          expect(result.current.notice).toBeNull();
+        });
+
+        it('Share my location then records the version and shares once, without reading the consents again', async () => {
+          mockRespond = answerWith(ok(consentRow('withdrawn', false)));
+          const { result } = await setup();
+          await act(() => {
+            result.current.start();
+          });
+          await waitFor(() => expect(result.current.consent).not.toBeNull());
+          await act(() => {
+            result.current.acceptConsent('live_location@v2');
+          });
+          await waitFor(() => expect(mockBegun).toHaveLength(1));
+          expect(names()).toEqual(['start_trip', 'list_my_consents', 'record_consent']);
+          expect(result.current.consent).toBeNull();
+        });
+
+        it('Not now shares nothing and says so', async () => {
+          mockRespond = answerWith(ok(consentRow('withdrawn', false)));
+          const { result } = await setup();
+          await act(() => {
+            result.current.start();
+          });
+          await waitFor(() => expect(result.current.consent).not.toBeNull());
+          await act(() => {
+            result.current.declineConsent();
+          });
+          expect(mockBegun).toEqual([]);
+          expect(result.current.notice).toEqual({
+            kind: 'error',
+            key: 'live.notShared.consent_required',
+            params: {},
+          });
+        });
+
+        it('a consent that is up to date goes straight to sharing, with no sheet', async () => {
+          mockRespond = answerWith(ok(consentRow('granted', true)));
+          const { result } = await setup();
+          await act(() => {
+            result.current.start();
+          });
+          await waitFor(() => expect(mockBegun).toHaveLength(1));
+          expect(result.current.consent).toBeNull();
+        });
+
+        it.each([
+          ['a read that fails', offline],
+          ['an answer that does not parse', ok({ nonsense: true })],
+        ])('%s leaves the decision to the server: sharing is tried', async (_name, list) => {
+          mockRespond = answerWith(list);
+          const { result } = await setup();
+          await act(() => {
+            result.current.start();
+          });
+          await waitFor(() => expect(mockBegun).toHaveLength(1));
+          expect(result.current.consent).toBeNull();
+        });
+
+        it('a read that throws leaves the decision to the server too', async () => {
+          mockRespond = (call) => {
+            if (call.name === 'list_my_consents') throw new Error('boom');
+            return started;
+          };
+          const { result } = await setup();
+          await act(() => {
+            result.current.start();
+          });
+          await waitFor(() => expect(mockBegun).toHaveLength(1));
+        });
+
+        it('a driver who leaves while the consents are being read gets no sheet and no location prompt', async () => {
+          let release: (value: Answer) => void = () => undefined;
+          mockRespond = (call) =>
+            call.name === 'list_my_consents'
+              ? (new Promise<Answer>((resolve) => {
+                  release = resolve;
+                }) as unknown as Answer)
+              : started;
+          const { result, unmount } = await setup();
+          await act(() => {
+            result.current.start();
+          });
+          await waitFor(() => expect(names()).toContain('list_my_consents'));
+          await unmount();
+          release(ok(consentRow('granted', true)));
+          await act(() => Promise.resolve());
+          expect(mockBegun).toEqual([]);
+        });
+
+        it('Not now, then Share my location in the same moment records nothing and shares nothing', async () => {
+          mockRespond = answerWith(ok(consentRow('withdrawn', false)));
+          const { result } = await setup();
+          await act(() => {
+            result.current.start();
+          });
+          await waitFor(() => expect(result.current.consent).not.toBeNull());
+          await act(() => {
+            result.current.declineConsent();
+            result.current.acceptConsent('live_location@v2');
+          });
+          expect(names()).not.toContain('record_consent');
+          expect(mockBegun).toEqual([]);
+        });
+      });
+
+      it('a driver who leaves while the grant is on its way shares nothing', async () => {
+        const { result, unmount } = await startNeedingConsent();
+        let release: (value: Answer) => void = () => undefined;
+        mockRespond = (call) =>
+          call.name === 'record_consent'
+            ? (new Promise<Answer>((resolve) => {
+                release = resolve;
+              }) as unknown as Answer)
+            : started;
+        await act(() => {
+          result.current.acceptConsent('live_location@v2');
+        });
+        expect(result.current.consent).toEqual({ recording: true });
+        await unmount();
+        release(granted);
+        await act(() => Promise.resolve());
+        expect(mockBegun).toHaveLength(1);
+      });
     });
   });
 });
