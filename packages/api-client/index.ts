@@ -452,6 +452,30 @@ export {
   type DisputeResolutionInput,
   type DisputeResolveClient,
 } from './src/admin-disputes.ts';
+// B40: the console's sanction calls (member search, preview, warn or suspend, lift).
+export type {
+  SanctionAction,
+  SanctionApplied,
+  SanctionHit,
+  SanctionLifted,
+  SanctionMember,
+  SanctionPreview,
+  SanctionSearch,
+} from '@cousj/schemas';
+export { SANCTION_ACTIONS } from '@cousj/schemas';
+export {
+  adminApplySanction,
+  adminGetMember,
+  adminLiftSanction,
+  adminPreviewSanction,
+  adminSearchMembers,
+  type ApplySanctionClient,
+  type GetMemberClient,
+  type LiftSanctionClient,
+  type PreviewSanctionClient,
+  type SanctionInput,
+  type SearchMembersClient,
+} from './src/admin-sanctions.ts';
 // B46: the console's Overview counts.
 export type { AdminOverview, OverviewCampus } from '@cousj/schemas';
 export { adminOverview, type OverviewClient } from './src/admin-overview.ts';
