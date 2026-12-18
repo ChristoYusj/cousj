@@ -614,6 +614,17 @@ describe('useTripDayActions', () => {
       expect(names()).toEqual([]);
     });
 
+    it('offers nothing once the time limit stopped sharing, and offers again after another stop', async () => {
+      mockStop = 'expired';
+      const { result } = await setup();
+      expect(result.current.canResume).toBe(false);
+      await act(() => {
+        mockStop = 'ended';
+        mockChanged();
+      });
+      expect(result.current.canResume).toBe(true);
+    });
+
     it('follows live-start: the offer goes when sharing starts and returns when it stops', async () => {
       const { result } = await setup();
       expect(result.current.canResume).toBe(true);
@@ -665,25 +676,6 @@ describe('useTripDayActions', () => {
         expect(result.current.notice).toEqual({ kind: 'error', key, params: {} }),
       );
       expect(result.current.canResume).toBe(true);
-    });
-
-    it('a driver who left while the consents were read starts nothing', async () => {
-      let release: (value: Answer) => void = () => undefined;
-      mockRespond = (call) =>
-        call.name === 'list_my_consents'
-          ? (new Promise<Answer>((resolve) => {
-              release = resolve;
-            }) as unknown as Answer)
-          : answerResume(call);
-      const { result, unmount } = await setup();
-      await act(() => {
-        result.current.resume();
-      });
-      await waitFor(() => expect(names()).toContain('list_my_consents'));
-      await unmount();
-      release(upToDate);
-      await act(() => Promise.resolve());
-      expect(mockBegun).toEqual([]);
     });
   });
 

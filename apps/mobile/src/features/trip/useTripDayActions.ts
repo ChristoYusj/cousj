@@ -275,7 +275,8 @@ export function useTripDayActions(tripId: string, onChanged: () => void): TripDa
     busy: submitting,
     notice: notice ?? stopped,
     sharing: live.sharing,
-    canResume: !live.sharing && !sharingBusy && consent === null,
+    // the time limit was just used up: no second window (04 §5.2, the consent text says 2 hours at most)
+    canResume: !live.sharing && !sharingBusy && consent === null && live.stopReason !== 'expired',
     resume,
     consent,
     acceptConsent,

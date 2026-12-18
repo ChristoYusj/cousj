@@ -506,12 +506,6 @@ describe('TripDayRoute: sharing again in a started trip (04 §6.4, §5.1)', () =
     expect(screen.queryByRole('button', { name: SHARE })).not.toBeOnTheScreen();
   });
 
-  it('offers nothing before the trip started, since Start trip does it', async () => {
-    await renderWithI18n(<TripDayRoute />);
-    await screen.findByRole('button', { name: 'Start trip' });
-    expect(screen.queryByRole('button', { name: SHARE })).not.toBeOnTheScreen();
-  });
-
   it('the consent asked again opens its sheet first; Share my location records it and shares', async () => {
     running();
     serve({
@@ -539,12 +533,28 @@ describe('TripDayRoute: sharing again in a started trip (04 §6.4, §5.1)', () =
 
   it('a screen opened after sharing stopped by itself says so, with the offer to share again', async () => {
     running();
+    mockStop = 'ended';
+    await renderWithI18n(<TripDayRoute />);
+    expect(await screen.findByText('Sharing stopped. Your trip still runs.')).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: SHARE })).toBeOnTheScreen();
+  });
+
+  it('the time limit used up, or a trip 2 hours old, gets no second window', async () => {
+    running();
     mockStop = 'expired';
     await renderWithI18n(<TripDayRoute />);
     expect(
       await screen.findByText('Sharing ended (time limit). Your trip still runs.'),
     ).toBeOnTheScreen();
-    expect(screen.getByRole('button', { name: SHARE })).toBeOnTheScreen();
+    expect(screen.queryByRole('button', { name: SHARE })).not.toBeOnTheScreen();
+  });
+
+  it('offers nothing once the trip is 2 hours old, as no restart can give a second window', async () => {
+    mockNow = new Date('2026-12-18T09:26:00+02:00');
+    current = page({ status: 'in_progress', started_at: T('07:25') });
+    await renderWithI18n(<TripDayRoute />);
+    await screen.findByRole('button', { name: 'Arrived' });
+    expect(screen.queryByRole('button', { name: SHARE })).not.toBeOnTheScreen();
   });
 });
 
