@@ -1,6 +1,7 @@
 // The member of the sanctions page: the account (name, state, end of a suspension), the ladder hint, the step with what
 // it would do (admin_preview_sanction: nothing is written), and the two writes: apply the step (admin_apply_sanction)
-// and lift the suspension that stands (admin_lift_sanction, the id from the member read). Both go through the console's
+// and lift the suspension or the ban that stands (admin_lift_sanction, the id from the member read). A ban and the lift
+// of a ban are shown to an admin only (06 §9.3; the server refuses anyone else) and ask for a typed word. Both go through the console's
 // ReasonDialog: one request id for its whole life (a retry replays the request, 03 §1.4), and a refused call keeps the
 // dialog and its text. The server decides who may act and checks every rule again (R-3, R-15). Account states and steps
 // the server may add later read as a generic label, never as the raw value.
@@ -9,6 +10,7 @@ import {
   adminGetMember,
   adminLiftSanction,
   adminPreviewSanction,
+  adminWhoami,
   SANCTION_ACTIONS,
   type SanctionAction,
   type SanctionApplied,
@@ -24,14 +26,16 @@ import { ReasonDialog, type ReasonResult } from '../../components/ReasonDialog';
 import { Button } from '../../components/ui/Button';
 import { statusLabel, stepLabel } from './labels';
 
-// What a staff member may sanction from here: ban, deleting and unknown states are refused by the server too.
+// What a staff member may sanction from here: banned, deleting and unknown states are refused by the server too.
 const SANCTIONABLE = ['active', 'suspended'];
 // Long enough for a slow link, short enough that a stuck call frees the dialog; the request id makes a retry safe.
 const CALL_LIMIT_MS = 20_000;
 
 class CallFailed extends Error {}
 
-type Outcome = { kind: 'applied'; data: SanctionApplied } | { kind: 'lifted'; status: string };
+type Dialog = 'apply' | 'lift';
+type Outcome =
+  { kind: 'applied'; data: SanctionApplied } | { kind: 'lifted'; status: string; ban: boolean };
 
 export function MemberPanel({
   userId,
@@ -47,8 +51,8 @@ export function MemberPanel({
 }) {
   const { t } = useTranslation();
   const client = useConsoleClient();
-  const [action, setAction] = useState<SanctionAction>('warn');
-  const [dialog, setDialog] = useState<'apply' | 'lift' | null>(null);
+  const [picked, setPicked] = useState<SanctionAction>('warn');
+  const [dialog, setDialog] = useState<Dialog | null>(null);
   const [outcome, setOutcome] = useState<Outcome | null>(null);
   const [reference, setReference] = useState(() => crypto.randomUUID().slice(0, 8));
   const queryClient = useQueryClient();
@@ -66,6 +70,18 @@ export function MemberPanel({
   });
   const sanctionable =
     member.data !== undefined && SANCTIONABLE.includes(member.data.account_status);
+  // Whether the caller holds the admin role: it only shows or hides the ban controls, and the server decides (R-3).
+  // The same read as the report page's, shared through its key; asked once the member is known.
+  const whoami = useQuery({
+    queryKey: ['whoami'],
+    staleTime: 5 * 60_000,
+    enabled: member.data !== undefined,
+    queryFn: async ({ signal }) => unwrap(await adminWhoami(client, signal)),
+  });
+  const admin = whoami.data?.roles.includes('admin') === true;
+  const steps = SANCTION_ACTIONS.filter((value) => value !== 'ban' || admin);
+  // A step the caller may no longer take (the caller's role read again) falls back to the warning.
+  const action = steps.includes(picked) ? picked : 'warn';
   const preview = useQuery({
     queryKey: ['sanction', 'preview', userId, action],
     enabled: sanctionable,
@@ -103,6 +119,10 @@ export function MemberPanel({
     },
   });
   const standingId = member.data?.active_action_id ?? null;
+  // What stands: a ban lifts only by an admin (a fresh sign-in is the server's rule, shown as it answers).
+  const banStands = member.data?.account_status === 'banned';
+  const canLift =
+    standingId !== null && (member.data?.account_status === 'suspended' || (banStands && admin));
   const lift = useMutation({
     onMutate: (result: ReasonResult) => setReference(result.clientRequestId.slice(0, 8)),
     mutationFn: async (result: ReasonResult) => {
@@ -120,7 +140,7 @@ export function MemberPanel({
       return answer.data;
     },
     onSuccess: async (data) => {
-      setOutcome({ kind: 'lifted', status: data.status });
+      setOutcome({ kind: 'lifted', status: data.status, ban: banStands });
       setDialog(null);
       await refresh();
     },
@@ -159,7 +179,12 @@ export function MemberPanel({
   const step = t(`console.sanctions.button.${action}`);
   const impact =
     preview.data === undefined ? null : (
-      <Impact suspension={suspension} counts={preview.data} reports={reportIds.length} />
+      <Impact
+        suspension={suspension}
+        ban={action === 'ban'}
+        counts={preview.data}
+        reports={reportIds.length}
+      />
     );
   return (
     <div className="grid gap-4">
@@ -180,7 +205,7 @@ export function MemberPanel({
           <Button variant="outline" onClick={onChange}>
             {t('console.sanctions.member.change')}
           </Button>
-          {member.data.account_status === 'suspended' && standingId !== null ? (
+          {canLift ? (
             <Button
               variant="outline"
               onClick={() => {
@@ -188,7 +213,9 @@ export function MemberPanel({
                 setDialog('lift');
               }}
             >
-              {t('console.sanctions.lift.button')}
+              {banStands
+                ? t('console.sanctions.lift.ban.button')
+                : t('console.sanctions.lift.button')}
             </Button>
           ) : null}
         </div>
@@ -198,16 +225,23 @@ export function MemberPanel({
         <section className="grid gap-1 rounded-md border border-border p-4">
           <div role="status" className="grid gap-1">
             {outcome.kind === 'lifted' ? (
-              <p>{t('console.sanctions.lift.done', { status: statusLabel(t, outcome.status) })}</p>
+              <p>
+                {outcome.ban
+                  ? t('console.sanctions.lift.ban.done', { status: statusLabel(t, outcome.status) })
+                  : t('console.sanctions.lift.done', { status: statusLabel(t, outcome.status) })}
+              </p>
             ) : (
               <>
                 <p>
                   {outcome.data.action === 'warn'
                     ? t('console.sanctions.done.warn')
-                    : t('console.sanctions.done.suspend')}
+                    : outcome.data.action === 'ban'
+                      ? t('console.sanctions.done.ban')
+                      : t('console.sanctions.done.suspend')}
                 </p>
                 <Impact
                   suspension={outcome.data.action !== 'warn'}
+                  ban={outcome.data.action === 'ban'}
                   counts={outcome.data}
                   reports={outcome.data.reports_actioned}
                 />
@@ -223,14 +257,14 @@ export function MemberPanel({
         <section aria-label={t('console.sanctions.step.legend')} className="grid gap-3">
           <fieldset className="grid gap-1">
             <legend className="font-medium">{t('console.sanctions.step.legend')}</legend>
-            {SANCTION_ACTIONS.map((value) => (
+            {steps.map((value) => (
               <label key={value} className="flex min-h-12 items-center gap-3">
                 <input
                   type="radio"
                   name="sanction-step"
                   value={value}
                   checked={action === value}
-                  onChange={() => setAction(value)}
+                  onChange={() => setPicked(value)}
                 />
                 {stepLabel(t, value)}
               </label>
@@ -270,8 +304,13 @@ export function MemberPanel({
         onOpenChange={(open) => setDialog(open ? 'apply' : null)}
         title={step}
         confirmLabel={
-          suspension ? t('console.sanctions.confirm.suspend') : t('console.sanctions.confirm.warn')
+          action === 'ban'
+            ? t('console.sanctions.confirm.ban')
+            : suspension
+              ? t('console.sanctions.confirm.suspend')
+              : t('console.sanctions.confirm.warn')
         }
+        confirmWord={action === 'ban' ? t('console.sanctions.ban.word') : undefined}
         allowUserMessage
         pending={apply.isPending}
         consequence={
@@ -289,13 +328,22 @@ export function MemberPanel({
       <ReasonDialog
         open={dialog === 'lift'}
         onOpenChange={(open) => setDialog(open ? 'lift' : null)}
-        title={t('console.sanctions.lift.title')}
-        confirmLabel={t('console.sanctions.lift.confirm')}
+        title={
+          banStands ? t('console.sanctions.lift.ban.title') : t('console.sanctions.lift.title')
+        }
+        confirmLabel={
+          banStands ? t('console.sanctions.lift.ban.confirm') : t('console.sanctions.lift.confirm')
+        }
+        confirmWord={banStands ? t('console.sanctions.lift.ban.word') : undefined}
         pending={lift.isPending}
         consequence={
           <div className="grid gap-1">
             <p>{t('console.sanctions.dialog.target', { name: member.data.display_name })}</p>
-            <p>{t('console.sanctions.lift.summary')}</p>
+            <p>
+              {banStands
+                ? t('console.sanctions.lift.ban.summary')
+                : t('console.sanctions.lift.summary')}
+            </p>
             {lift.error === null ? null : (
               <ErrorMessage code={failure(lift.error)} reference={reference} />
             )}
@@ -310,10 +358,12 @@ export function MemberPanel({
 /** What a step does: the counts of a suspension (or the line for a warning) and the reports it closes. */
 function Impact({
   suspension,
+  ban = false,
   counts,
   reports,
 }: {
   suspension: boolean;
+  ban?: boolean;
   counts: {
     trips_cancelled: number;
     bookings_cancelled: number;
@@ -337,6 +387,7 @@ function Impact({
           {counts.series_affected === undefined ? null : (
             <li>{t('console.sanctions.impact.series', { count: counts.series_affected })}</li>
           )}
+          {ban ? <li>{t('console.sanctions.impact.ban')}</li> : null}
         </>
       ) : (
         <li>{t('console.sanctions.impact.warn')}</li>

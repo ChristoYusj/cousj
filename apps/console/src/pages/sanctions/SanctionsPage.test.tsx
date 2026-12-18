@@ -39,6 +39,8 @@ const whoami = (roles: string[]) => ({
   aal: 'aal2',
   mfa: { required: true, enrolled: true },
   environment: null,
+  wallet_provider: null,
+  flags: {},
 });
 function setup(answers: Record<string, (call: Call) => Answer>, path: string) {
   const { client, calls } = fakeClient((call) => {

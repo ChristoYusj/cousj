@@ -54,8 +54,8 @@ const lifted = z.object({
 });
 export type SanctionLifted = z.infer<typeof lifted>;
 
-/** The steps the console offers; `ban` is the next part's (06 §9.3). */
-export const SANCTION_ACTIONS = ['warn', 'suspend_7d', 'suspend_30d'] as const;
+/** The steps the console offers (06 §9.3); `ban` is an admin's, and the console shows it to admins only. */
+export const SANCTION_ACTIONS = ['warn', 'suspend_7d', 'suspend_30d', 'ban'] as const;
 export type SanctionAction = (typeof SANCTION_ACTIONS)[number];
 
 function parser<T>(schema: z.ZodType<T>) {
