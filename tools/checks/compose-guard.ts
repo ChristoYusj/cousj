@@ -48,6 +48,8 @@ export interface Service {
   command: string[];
   /** false when the service writes a `command` that is not a plain list (a shell string, `!reset`). */
   commandReadable: boolean;
+  /** true when the service sets an `entrypoint`, which would take the words of `command` as its own arguments. */
+  entrypoint: boolean;
 }
 
 const HOST_NAMESPACES = ['network_mode', 'pid', 'ipc', 'userns_mode'];
@@ -95,6 +97,7 @@ export function services(text: string): Map<string, Service> {
       capAdd: strings(map.get('cap_add', true)),
       command: strings(map.get('command', true)),
       commandReadable: commandReadable(map.get('command', true)),
+      entrypoint: map.has('entrypoint'),
     });
   }
   return out;
@@ -218,8 +221,18 @@ export function checkStack(
           `${name}: the command in ${OVERRIDE} is not a plain list of words, so its settings cannot be read (01 §14.1, AR-7)`,
         );
       }
+      // An entrypoint, or a command that does not start with `postgres`, would wrap the words below and could
+      // drop them: neither is allowed on the database (the image's own entrypoint runs `postgres` directly).
+      if (up?.entrypoint === true || ours.entrypoint) {
+        findings.push(`${name}: an entrypoint on the database could drop the command's settings`);
+      }
       const base = up?.command ?? [];
       const effective = ours.command.length > 0 ? ours.command : base;
+      if (effective.length > 0 && effective[0] !== 'postgres') {
+        findings.push(
+          `${name}: the command must start with postgres (not ${String(effective[0])})`,
+        );
+      }
       for (const word of unreadableWords(effective)) {
         findings.push(`${name}: command word ${word} cannot be read (use -c NAME=VALUE)`);
       }

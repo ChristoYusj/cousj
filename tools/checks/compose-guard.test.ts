@@ -55,6 +55,7 @@ services:
       capAdd: [],
       command: [],
       commandReadable: true,
+      entrypoint: false,
     });
   });
 
@@ -202,6 +203,13 @@ services:
     expect(run(`command: ['postgres', ${flags}, '-Fc', 'log_parameter_max_length=-1']`)).toEqual([
       'db: command word -Fc cannot be read (use -c NAME=VALUE)',
     ]);
+    // A wrapper: an entrypoint, or a command that starts with something other than postgres.
+    expect(run(`command: ['postgres', ${flags}]\n    entrypoint: ['sh', '-c', 'exec x']`)).toEqual([
+      "db: an entrypoint on the database could drop the command's settings",
+    ]);
+    expect(
+      run(`command: ['sh', '-c', 'exec postgres -c log_parameter_max_length=-1 #', ${flags}]`),
+    ).toEqual(['db: the command must start with postgres (not sh)']);
     // An upstream flag the override leaves out (a vendored bump) is a finding; one kept is not.
     expect(
       run(
