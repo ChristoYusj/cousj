@@ -5,7 +5,9 @@
 // keep their dot for this visit. markAllSeen marks every unread row read (`mark_notifications_read('all')`),
 // once per visit and best effort, never before the newest page has answered. useBellCount reads
 // get_unread_counts for Home's bell. The calls and their parsing are @cousj/api-client's; a client that
-// throws reads as the `unknown` error.
+// throws reads as the `unknown` error. Both read again when the shell hears a notification.created, or joins the
+// user: topic (lib/notification-signal, useNotificationTopic): the inbox open on the screen takes the new rows in
+// front of the ones it holds, and marks them read as it did the rest, since the member sees them.
 import {
   getUnreadCounts,
   listNotifications,
@@ -19,6 +21,7 @@ import {
 } from '@cousj/api-client';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { AppError } from '../../lib/errors';
+import { useNotificationTick } from '../../lib/notification-signal';
 
 /** 05 §6.1's limit: a call that has not answered in 10 s is aborted and reads as `timeout`. */
 export const INBOX_TIMEOUT_MS = 10_000;
@@ -135,14 +138,43 @@ export function useInbox(client: InboxClient): InboxQuery {
     setState(next);
   }, []);
 
+  // The newest page again, its rows not yet held put in front of the held ones (a notification came in while the
+  // inbox is open); older pages already loaded stay as they are. A failed read changes nothing: the next signal,
+  // or the next visit, reads again. Rows that came in are marked read, as the visit's first mark did for the rest.
+  const refresh = useCallback(
+    (run: Life) => {
+      void timed((signal) => listNotifications(client, {}, signal), run).then(({ data }) => {
+        const held = current.current;
+        if (data === null || held.kind !== 'ready') return;
+        const known = new Set(held.notifications.map((notification) => notification.id));
+        const fresh = data.notifications.filter((notification) => !known.has(notification.id));
+        if (fresh.length === 0) return;
+        put(run, { ...held, notifications: [...fresh, ...held.notifications] });
+        if (!run.ended && marked.current) {
+          marked.current = false;
+          mark();
+        }
+      });
+    },
+    [client, mark, put],
+  );
+  // A signal that came while the newest page was still loading: the page may have missed that row.
+  const stale = useRef(false);
+
   // Puts the newest page's state. The mark waits for a ready page: sent while the page loads, it could reach
   // the server first and the page would come back with every row read, so no dot would show.
   const shown = useCallback(
     (run: Life, next: InboxQueryState) => {
       put(run, next);
-      if (!run.ended && next.kind === 'ready') mark();
+      if (!run.ended && next.kind === 'ready') {
+        mark();
+        if (stale.current) {
+          stale.current = false;
+          refresh(run);
+        }
+      }
     },
-    [mark, put],
+    [mark, put, refresh],
   );
 
   // The newest page's state; the caller puts it, from the answer's callback.
@@ -172,6 +204,17 @@ export function useInbox(client: InboxClient): InboxQuery {
   useEffect(() => {
     markOnClose.current = mark;
   }, [mark]);
+
+  // A new notification came in (or the user: topic joined again): read the newest page again once the held one
+  // is shown. While the page loads, or after it failed, the signal is kept for the page that is shown next.
+  const tick = useNotificationTick();
+  const seenTick = useRef(tick);
+  useEffect(() => {
+    if (seenTick.current === tick) return;
+    seenTick.current = tick;
+    if (current.current.kind === 'ready') refresh(life.current);
+    else stale.current = true;
+  }, [tick, refresh]);
 
   // Only when the inbox closes (a new client starts a new page instead): a mark still waiting goes now, as
   // the page in flight has just been aborted.
@@ -245,6 +288,15 @@ export function useBellCount(client: UnreadCountsClient): BellCount {
     read(run);
     return () => end(run);
   }, [read]);
+
+  // A new notification came in (or the user: topic joined again): the count is read again.
+  const tick = useNotificationTick();
+  const seenTick = useRef(tick);
+  useEffect(() => {
+    if (seenTick.current === tick) return;
+    seenTick.current = tick;
+    read(life.current);
+  }, [tick, read]);
 
   const refetch = useCallback(() => {
     read(life.current);
