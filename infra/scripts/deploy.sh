@@ -59,6 +59,7 @@ mapdata_main() {
   [[ "$data_dir" == /* ]] || die 'COUSJ_DATA_DIR must be an absolute path'
   domain="$(env_get PUBLIC_BASE_DOMAIN)"
   [[ "$domain" =~ ^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$ ]] || die 'PUBLIC_BASE_DOMAIN must be a plain lower-case host name'
+  [[ "$MAPDATA_MAX_BYTES" =~ ^[0-9]{1,12}$ ]] || die 'COUSJ_MAPDATA_MAX_BYTES must be a plain number'
   umask 022
   # A date already installed is never replaced by other bytes (the archive name is meant to be immutable: 01 §9.3).
   if [[ -f "$COUSJ_ROOT/mapdata.log" ]] &&
@@ -68,7 +69,7 @@ mapdata_main() {
   fi
   previous=''
   [[ ! -f "$COUSJ_ROOT/mapdata.log" ]] ||
-    previous="$(awk '$2 == "tiles" { d = $3 } END { print d }' "$COUSJ_ROOT/mapdata.log")"
+    previous="$(awk -v d="$date" '$2 == "tiles" && $3 != d { p = $3 } END { print p }' "$COUSJ_ROOT/mapdata.log")"
   tiles="$data_dir/tiles"
   mkdir -p "$tiles"
   MAPDATA_WORK="$(mktemp -d "$data_dir/.mapdata.XXXXXX")"
@@ -134,6 +135,14 @@ print("mapdata: %d files, %d bytes checked" % (len(regular), total), file=sys.st
 PY
     die 'the archive was refused: nothing was changed'
 
+  # An archive of this date already on disk (a run that died before its log line, or a lost log) is never replaced by
+  # other bytes either: the name is served as immutable (01 §9.3).
+  if [[ -e "$tiles/lebanon-$date.pmtiles" ]] &&
+    ! cmp -s "$MAPDATA_WORK/set/lebanon-$date.pmtiles" "$tiles/lebanon-$date.pmtiles"; then
+    die "lebanon-$date.pmtiles is already served with other bytes: send a new date (nothing was changed)"
+  fi
+  # Glyphs and sprites do not depend on the date: a failure between the two renames below leaves new fonts with the
+  # old sprites until the next run, which is harmless for the style (it names both, and they change rarely).
   for part in fonts sprites; do
     new="$MAPDATA_WORK/set/$part"
     old="$tiles/$part.old"
@@ -146,11 +155,12 @@ PY
     rm -rf "$old"
   done
   mv -T "$MAPDATA_WORK/set/lebanon-$date.pmtiles" "$tiles/lebanon-$date.pmtiles"
+  # The log line comes before the retention step, so a failure after the archive is in place never leaves it unlogged.
+  printf '%s tiles %s %s %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$date" "$want" "$size" >>"$COUSJ_ROOT/mapdata.log"
   # Keep this archive and the one the previous run installed (the setting may still name it); drop the rest.
   mapfile -t others < <(find "$tiles" -maxdepth 1 -type f -name 'lebanon-????????.pmtiles' \
     ! -name "lebanon-$date.pmtiles" ! -name "lebanon-$previous.pmtiles" -printf '%f\n')
   for keep in "${others[@]}"; do rm -f "$tiles/$keep"; done
-  printf '%s tiles %s %s %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$date" "$want" "$size" >>"$COUSJ_ROOT/mapdata.log"
   log "tiles $date installed (lebanon-$date.pmtiles, glyphs, sprites)"
   log "the app reads it once the setting map.tiles_url is pmtiles://https://tiles.$domain/lebanon-$date.pmtiles"
 }

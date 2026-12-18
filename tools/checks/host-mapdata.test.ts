@@ -13,6 +13,7 @@ import {
   mkdtempSync,
   readdirSync,
   readFileSync,
+  rmSync,
   statSync,
   writeFileSync,
 } from 'node:fs';
@@ -237,6 +238,49 @@ describe('deploy.sh mapdata: a good tiles set', () => {
         .filter((name) => name.endsWith('.pmtiles'))
         .sort(),
     ).toEqual(['lebanon-20261015.pmtiles', 'lebanon-20261201.pmtiles']);
+  });
+
+  it('keeps the previous archive when the date just installed is sent again with the same bytes', () => {
+    const h = host();
+    for (const date of ['20261101', '20261201']) {
+      const archive = tar(goodEntries(date, date));
+      expect(h.run(ask(date, sha256(archive)), archive).status).toBe(0);
+    }
+    // The setting may still name 20261101: a re-run of 20261201 (a flaky workflow step) must not delete it.
+    const again = tar(goodEntries('20261201', '20261201'));
+    expect(h.run(ask('20261201', sha256(again)), again).status).toBe(0);
+    expect(
+      readdirSync(h.tiles)
+        .filter((name) => name.endsWith('.pmtiles'))
+        .sort(),
+    ).toEqual(['lebanon-20261101.pmtiles', 'lebanon-20261201.pmtiles']);
+  });
+
+  it('refuses a date whose archive is already on disk with other bytes, even with no log line', () => {
+    const h = host();
+    const first = tar(goodEntries('20261201', 'first'));
+    expect(h.run(ask('20261201', sha256(first)), first).status).toBe(0);
+    rmSync(join(h.root, 'mapdata.log'));
+    const other = tar(goodEntries('20261201', 'other'));
+    const before = tree(h.tiles);
+    const { status, out } = h.run(ask('20261201', sha256(other)), other);
+    expect(status).toBe(1);
+    expect(out).toContain('other bytes');
+    expect(tree(h.tiles)).toEqual(before);
+    expect(readFileSync(join(h.tiles, 'fonts/Noto Sans Bold/0-255.pbf'), 'utf8')).toBe(
+      'first:Noto Sans Bold:0-255',
+    );
+  });
+
+  it('refuses a size cap that is not a plain number', () => {
+    const h = host();
+    const archive = tar(goodEntries());
+    const { status, out } = h.run(ask(DATE, sha256(archive)), archive, {
+      COUSJ_MAPDATA_MAX_BYTES: 'a[$(touch pwned)]',
+    });
+    expect(status).toBe(1);
+    expect(out).toContain('plain number');
+    expect(existsSync(join(h.tiles, `lebanon-${DATE}.pmtiles`))).toBe(false);
   });
 
   it('runs again for the same date with the same bytes, and refuses the same date with other bytes', () => {
