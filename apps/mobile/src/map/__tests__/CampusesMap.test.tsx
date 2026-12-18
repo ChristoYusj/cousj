@@ -29,6 +29,20 @@ jest.mock('@maplibre/maplibre-react-native', () => {
     LocationManager: { requestPermissions: jest.fn() },
   };
 });
+// The config read is the real one unless a test gives its answer: `mockNoConfig` makes it answer "none usable".
+let mockNoConfig = false;
+jest.mock('../map-config', () => {
+  const { useEffect } = jest.requireActual<typeof import('react')>('react');
+  return {
+    ...jest.requireActual<object>('../map-config'),
+    useMapUrls: (_enabled: boolean, onNone?: () => void) => {
+      useEffect(() => {
+        if (mockNoConfig) onNone?.();
+      }, [onNone]);
+      return null;
+    },
+  };
+});
 jest.mock('../../lib/supabase', () => ({
   getSupabase: () => ({ rpc: () => ({ abortSignal: () => new Promise(() => undefined) }) }),
 }));
@@ -137,6 +151,18 @@ describe('CampusesMap', () => {
       urls: { ...URLS, tilesUrl: 'ftp://tiles.example.test' },
     });
     expect(unusable.mock.calls).toEqual([['failed']]);
+  });
+
+  it('tells when the map config could not be read, which draws no map at all', async () => {
+    mockNoConfig = true;
+    try {
+      const onLoadState = jest.fn();
+      await render({ onLoadState, urls: undefined });
+      expect(onLoadState.mock.calls[0]).toEqual(['failed']);
+      expect(screen.queryByTestId('maplibre-map', HIDDEN)).toBeNull();
+    } finally {
+      mockNoConfig = false;
+    }
   });
 
   it('is hidden from screen readers', async () => {

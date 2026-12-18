@@ -123,7 +123,8 @@ export function CousjMap({
   testID = 'cousj-map',
 }: CousjMapProps) {
   const theme = useAppTheme();
-  const configured = useMapUrls(given === undefined);
+  const loadStateRef = useRef(onLoadState);
+  const configured = useMapUrls(given === undefined, () => loadStateRef.current?.('failed'));
   const urls = given ?? configured;
   const mapStyle = useMemo(
     () => safeStyle(urls),
@@ -137,7 +138,6 @@ export function CousjMap({
   // The explainer's answer, while it is on screen
   const [explainer, setExplainer] = useState<((go: boolean) => void) | null>(null);
   const grantedRef = useRef(onLocationGranted);
-  const loadStateRef = useRef(onLoadState);
   useEffect(() => {
     grantedRef.current = onLocationGranted;
     loadStateRef.current = onLoadState;

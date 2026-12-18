@@ -40,7 +40,7 @@ const ATTENTION_HREF = {
 // eslint-disable-next-line no-restricted-syntax
 const MAP_PADDING = { top: 96, bottom: 320, left: 48, right: 48 } as const;
 
-// The credit sits 8 dp above the card and is 24 dp high; the buttons sit 8 dp above it (05 §4.9, S0-66).
+// The credit sits 8 dp above the card and is 24 dp high; the buttons sit 16 dp above that, clear of its touch slop (05 §4.9, S0-66).
 const ABOVE_CREDIT = tokens.space['2'] + tokens.space['2'] + tokens.space['6'] + tokens.space['2'];
 
 export interface HomeScreenProps {
@@ -87,7 +87,7 @@ export function HomeScreen({ now: fixed }: HomeScreenProps = {}) {
             onSelect={(campus) => router.push({ pathname: '/find', params: { campus } })}
           />
         ) : null}
-        {missing || styleFailed ? <MapUnavailable bottomInset={cardHeight} /> : null}
+        {missing || (drawn && styleFailed) ? <MapUnavailable bottomInset={cardHeight} /> : null}
         {drawn && !styleFailed ? (
           <View
             pointerEvents="box-none"
