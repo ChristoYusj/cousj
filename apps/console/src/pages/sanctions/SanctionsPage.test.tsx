@@ -1,7 +1,7 @@
 // The sanctions page, read side (design 06 §9.3, DS-08): find a member, read the account, preview a step. Queried by role
 // and name (09 §4.10); the page shows only a name, an account state and counts, never an e-mail.
 import { focusManager } from '@tanstack/react-query';
-import { act, cleanup, fireEvent, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { consoleI18n } from '../../i18n';
 import { fakeClient, ok, refused, renderPage, type Answer, type Call } from '../reports/testing';
@@ -9,6 +9,8 @@ import { SanctionsPage } from './SanctionsPage';
 
 const t = (key: string, options?: Record<string, unknown>) => consoleI18n.t(key, options);
 const USER = '3c4d5e6f-7a8b-4c9d-8e1f-2a3b4c5d6e7f';
+const ACTION = '9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d';
+const REASON = 'Asked a rider for cash twice.';
 const REPORT = '7a1d0c3e-5b2f-4c1a-9e8d-1f2a3b4c5d6e';
 const routes = [{ path: '/sanctions', Component: SanctionsPage }];
 
@@ -201,5 +203,273 @@ describe('the report links', () => {
     expect(
       await screen.findByText(t('console.sanctions.impact.reports', { count: 20 })),
     ).toBeTruthy();
+  });
+});
+
+const applied = (over: Record<string, unknown> = {}) => ({
+  action_id: ACTION,
+  action: 'warn',
+  ends_at: null,
+  status: 'active',
+  trips_cancelled: 0,
+  bookings_cancelled: 0,
+  reports_actioned: 1,
+  ...over,
+});
+const dialog = (name: string) => screen.getByRole('dialog', { name });
+const reasonBox = () => screen.getByRole('textbox', { name: t('console.reason.label') });
+const confirmIn = (title: string, label: string) =>
+  within(dialog(title)).getByRole('button', { name: t(label) });
+const button = (key: string) => screen.getByRole('button', { name: t(key) });
+
+async function openStep(key: string) {
+  await screen.findByText('Maya Khoury');
+  await waitFor(() => expect(button(key)).toHaveProperty('disabled', false));
+  fireEvent.click(button(key));
+}
+
+describe('warning', () => {
+  it('sends the reason, the optional message, the reports and one request id, then says what was done', async () => {
+    const { named } = setup({ ...base, admin_apply_sanction: () => ok(applied()) }, memberPath);
+    await openStep('console.sanctions.button.warn');
+    const title = t('console.sanctions.button.warn');
+    expect(
+      within(dialog(title)).getByText(t('console.sanctions.impact.reports', { count: 1 })),
+    ).toBeTruthy();
+    fireEvent.change(reasonBox(), { target: { value: REASON } });
+    fireEvent.change(screen.getByRole('textbox', { name: t('console.reason.userMessage') }), {
+      target: { value: 'Please keep it civil.' },
+    });
+    fireEvent.click(confirmIn(title, 'console.sanctions.confirm.warn'));
+    const status = await screen.findByRole('status');
+    expect(status.textContent).toContain(t('console.sanctions.done.warn'));
+    expect(status.textContent).toContain(t('console.sanctions.impact.reports', { count: 1 }));
+    const args = named('admin_apply_sanction')[0]?.args as Record<string, unknown>;
+    expect(args).toMatchObject({
+      p_user_id: USER,
+      p_action: 'warn',
+      p_reason: REASON,
+      p_user_message: 'Please keep it civil.',
+      p_report_ids: [REPORT],
+    });
+    expect(args['p_client_request_id']).toMatch(/^[0-9a-f-]{36}$/);
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('keeps the dialog and its text when the server refuses, and replays the same request id', async () => {
+    let attempts = 0;
+    const { named } = setup(
+      {
+        ...base,
+        admin_apply_sanction: () =>
+          ++attempts === 1 ? refused('involved_party', 403) : ok(applied()),
+      },
+      memberPath,
+    );
+    await openStep('console.sanctions.button.warn');
+    fireEvent.change(reasonBox(), { target: { value: REASON } });
+    const title = t('console.sanctions.button.warn');
+    fireEvent.click(confirmIn(title, 'console.sanctions.confirm.warn'));
+    await screen.findByText(t('errors.involved_party'));
+    expect((reasonBox() as HTMLTextAreaElement).value).toBe(REASON);
+    fireEvent.click(confirmIn(title, 'console.sanctions.confirm.warn'));
+    await screen.findByText(t('console.sanctions.done.warn'));
+    const ids = named('admin_apply_sanction').map(
+      (c) => (c.args as Record<string, unknown>)['p_client_request_id'],
+    );
+    expect(ids).toHaveLength(2);
+    expect(ids[0]).toBe(ids[1]);
+  });
+
+  it('does not let a short reason through', async () => {
+    const { named } = setup({ ...base, admin_apply_sanction: () => ok(applied()) }, memberPath);
+    await openStep('console.sanctions.button.warn');
+    fireEvent.change(reasonBox(), { target: { value: 'too short' } });
+    expect(
+      confirmIn(t('console.sanctions.button.warn'), 'console.sanctions.confirm.warn'),
+    ).toHaveProperty('disabled', true);
+    expect(named('admin_apply_sanction')).toHaveLength(0);
+  });
+});
+
+describe('suspending and lifting', () => {
+  const suspendedAnswer = applied({
+    action: 'suspend_7d',
+    ends_at: '2026-12-25T10:00:00+00:00',
+    status: 'suspended',
+    trips_cancelled: 2,
+    bookings_cancelled: 3,
+  });
+  const standing = (id: string | null) =>
+    member({
+      account_status: 'suspended',
+      suspended_until: '2026-12-25T10:00:00+00:00',
+      active_action_id: id,
+    });
+
+  it('suspends for 7 days, reads the member again, then lifts the standing suspension', async () => {
+    let account: Record<string, unknown> = member();
+    const { named } = setup(
+      {
+        ...base,
+        admin_get_user: () => ok(account),
+        admin_apply_sanction: () => {
+          account = standing(ACTION);
+          return ok(suspendedAnswer);
+        },
+        admin_lift_sanction: () => {
+          account = member();
+          return ok({
+            action_id: REPORT,
+            lifts_action_id: ACTION,
+            status: 'active',
+            suspended_until: null,
+          });
+        },
+      },
+      `/sanctions?user=${USER}`,
+    );
+    await screen.findByText('Maya Khoury');
+    expect(screen.queryByRole('button', { name: t('console.sanctions.lift.button') })).toBeNull();
+    fireEvent.click(radio('console.sanctions.step.suspend_7d'));
+    await screen.findByText(t('console.sanctions.impact.trips', { count: 2 }));
+    fireEvent.click(button('console.sanctions.button.suspend_7d'));
+    fireEvent.change(reasonBox(), { target: { value: REASON } });
+    fireEvent.click(
+      confirmIn(t('console.sanctions.button.suspend_7d'), 'console.sanctions.confirm.suspend'),
+    );
+    const status = await screen.findByRole('status');
+    expect(status.textContent).toContain(t('console.sanctions.done.suspend'));
+    expect(status.textContent).toContain(t('console.sanctions.impact.trips', { count: 2 }));
+    expect(named('admin_apply_sanction')[0]?.args).toMatchObject({
+      p_action: 'suspend_7d',
+      p_report_ids: [],
+    });
+
+    fireEvent.click(
+      await screen.findByRole('button', { name: t('console.sanctions.lift.button') }),
+    );
+    fireEvent.change(reasonBox(), { target: { value: 'Mistaken identity, confirmed.' } });
+    fireEvent.click(confirmIn(t('console.sanctions.lift.title'), 'console.sanctions.lift.confirm'));
+    await waitFor(() =>
+      expect(screen.getByRole('status').textContent).toContain(
+        t('console.sanctions.lift.done', { status: t('console.sanctions.status.active') }),
+      ),
+    );
+    expect(named('admin_lift_sanction')[0]?.args).toMatchObject({
+      p_moderation_action_id: ACTION,
+      p_reason: 'Mistaken identity, confirmed.',
+    });
+    await waitFor(() =>
+      expect(screen.queryByRole('button', { name: t('console.sanctions.lift.button') })).toBeNull(),
+    );
+  });
+
+  it('lifts a suspension an earlier action set, and shows a refusal in the dialog', async () => {
+    let attempts = 0;
+    const { named } = setup(
+      {
+        ...base,
+        admin_get_user: () => ok(standing(ACTION)),
+        admin_lift_sanction: () =>
+          ++attempts === 1
+            ? refused('invalid_state', 409)
+            : ok({
+                action_id: REPORT,
+                lifts_action_id: ACTION,
+                status: 'active',
+                suspended_until: null,
+              }),
+      },
+      `/sanctions?user=${USER}`,
+    );
+    await screen.findByText('Maya Khoury');
+    fireEvent.click(button('console.sanctions.lift.button'));
+    fireEvent.change(reasonBox(), { target: { value: 'Mistaken identity, confirmed.' } });
+    const lift = () =>
+      confirmIn(t('console.sanctions.lift.title'), 'console.sanctions.lift.confirm');
+    fireEvent.click(lift());
+    await screen.findByText(t('errors.invalid_state'));
+    fireEvent.click(lift());
+    await screen.findByText(
+      t('console.sanctions.lift.done', { status: t('console.sanctions.status.active') }),
+    );
+    const ids = named('admin_lift_sanction').map(
+      (c) => (c.args as Record<string, unknown>)['p_client_request_id'],
+    );
+    expect(ids[0]).toBe(ids[1]);
+  });
+
+  it('offers no lift without a standing sanction, or for an account that is not suspended', async () => {
+    setup({ ...base, admin_get_user: () => ok(standing(null)) }, `/sanctions?user=${USER}`);
+    await screen.findByText('Maya Khoury');
+    expect(screen.queryByRole('button', { name: t('console.sanctions.lift.button') })).toBeNull();
+    cleanup();
+    setup(
+      { ...base, admin_get_user: () => ok(member({ active_action_id: ACTION })) },
+      `/sanctions?user=${USER}`,
+    );
+    await screen.findByText('Maya Khoury');
+    expect(screen.queryByRole('button', { name: t('console.sanctions.lift.button') })).toBeNull();
+  });
+});
+
+describe('one step after another', () => {
+  it('names the member in the dialog, and sends the closed reports only once, with a new request id', async () => {
+    const { named, router } = setup(
+      { ...base, admin_apply_sanction: () => ok(applied()) },
+      memberPath,
+    );
+    await openStep('console.sanctions.button.warn');
+    const title = t('console.sanctions.button.warn');
+    expect(
+      within(dialog(title)).getByText(
+        t('console.sanctions.dialog.target', { name: 'Maya Khoury' }),
+      ),
+    ).toBeTruthy();
+    fireEvent.change(reasonBox(), { target: { value: REASON } });
+    fireEvent.click(confirmIn(title, 'console.sanctions.confirm.warn'));
+    await screen.findByRole('status');
+    await waitFor(() => expect(router.state.location.search).toBe(`?user=${USER}`));
+
+    fireEvent.click(radio('console.sanctions.step.suspend_7d'));
+    await waitFor(() =>
+      expect(button('console.sanctions.button.suspend_7d')).toHaveProperty('disabled', false),
+    );
+    fireEvent.click(button('console.sanctions.button.suspend_7d'));
+    expect(
+      within(dialog(t('console.sanctions.button.suspend_7d'))).queryByText(
+        t('console.sanctions.impact.reports', { count: 1 }),
+      ),
+    ).toBeNull();
+    fireEvent.change(reasonBox(), { target: { value: REASON } });
+    fireEvent.click(
+      confirmIn(t('console.sanctions.button.suspend_7d'), 'console.sanctions.confirm.suspend'),
+    );
+    await waitFor(() => expect(named('admin_apply_sanction')).toHaveLength(2));
+    const [first, second] = named('admin_apply_sanction').map(
+      (c) => c.args as Record<string, unknown>,
+    );
+    expect(first?.['p_report_ids']).toEqual([REPORT]);
+    expect(second?.['p_report_ids']).toEqual([]);
+    expect(second?.['p_client_request_id']).not.toBe(first?.['p_client_request_id']);
+  });
+
+  it('sends one request however fast Confirm is pressed twice', async () => {
+    const { named } = setup({ ...base, admin_apply_sanction: () => ok(applied()) }, memberPath);
+    await openStep('console.sanctions.button.warn');
+    fireEvent.change(reasonBox(), { target: { value: REASON } });
+    const confirm = confirmIn(t('console.sanctions.button.warn'), 'console.sanctions.confirm.warn');
+    fireEvent.click(confirm);
+    fireEvent.click(confirm);
+    await screen.findByRole('status');
+    expect(named('admin_apply_sanction')).toHaveLength(1);
+  });
+
+  it('drops the reports when another member is chosen', async () => {
+    const { router } = setup(base, memberPath);
+    await screen.findByText('Maya Khoury');
+    fireEvent.click(button('console.sanctions.member.change'));
+    expect(router.state.location.search).toBe('');
   });
 });
