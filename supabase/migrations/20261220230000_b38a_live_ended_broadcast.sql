@@ -7,10 +7,10 @@
 -- stop at expires_at, setAuth after an end) is the client part.
 --
 -- What a watcher learns: the session id (its own topic) and the word 'ended'. Never why: a block, the kill switch and
--- the cap look the same, and the roster_changed hint goes to the driver only, on his own user: topic, with the session
+-- the cap look the same, and the roster_changed hint goes to the driver only, on their own user: topic, with the session
 -- id and nothing else. No coordinate, no trip, no name. Nothing is stored beyond Realtime's own row for the message.
--- start_live_session's stale-session end (cap) is left alone: the minute job ends a session past its expires_at, and
--- it broadcasts now.
+-- stop_live_session (last_dropoff) and start_live_session's stale-session end (cap) are left alone: there the driver's
+-- own app is the one that stops or restarts sharing, and the minute job broadcasts the cap's own ends.
 
 -- 02 §7.2, 05 §8: private.broadcast learns the live: topic family with live.ended {session_id, reason} and, on user:,
 -- live.restart {session_id}. Re-created from 20261220220000_b38_roster_changed.sql (the roster.changed lines of #543 are kept) with the live
@@ -147,7 +147,7 @@ as $$
 begin
   perform private.broadcast('live:' || p_session_id::text, 'live.ended',
     jsonb_build_object('session_id', p_session_id, 'reason', 'ended'));
-  -- A null driver (his account gone) has no app to restart; the watchers' live.ended above is all there is to send.
+  -- A null driver (their account gone) has no app to restart; the watchers' live.ended above is all there is to send.
   if p_reason = 'roster_changed' and p_driver_id is not null then
     perform private.broadcast('user:' || p_driver_id::text, 'live.restart',
       jsonb_build_object('session_id', p_session_id));

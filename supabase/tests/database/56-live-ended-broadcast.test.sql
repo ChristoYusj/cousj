@@ -1,7 +1,7 @@
 -- B38a security fix M1 (re-review of the live code, 17 Dec 2026; design 08 §23 threat row "authorization cached for the
 -- connection's life", 08 L-5, L-6, AC-09, AC-10; 03 §3.16): every end of a live session broadcasts live.ended on the
 -- session's own topic, generic (the session id and the word 'ended', never a coordinate or a reason a watcher could
--- read a block from); a roster_changed end also sends the driver, on his own user: topic, live.restart with the session
+-- read a block from); a roster_changed end also sends the driver, on their own user: topic, live.restart with the session
 -- id. Each path of 52-live-ends is run again here and the messages Realtime would deliver are counted
 -- (realtime.messages, where realtime.send writes them). LS1 is T1's active session (fixture); U-DRV drives T1,
 -- U-ACC (booking B1) holds a confirmed seat. Fictitious people only; everything rolls back.
@@ -133,7 +133,7 @@ select is(pg_temp.msgs(pg_temp.live_topic(), 'live.ended'), 1, 'M1: one live.end
 select is((select m.payload - 'id' from realtime.messages as m where m.topic = pg_temp.live_topic() and m.event = 'live.ended'),
   '{"session_id": "a3a00000-0000-4000-8000-000000000001", "reason": "ended"}'::jsonb,
   'carrying the session id and the word ended, nothing else');
-select is(pg_temp.msgs(pg_temp.drv_topic(), 'live.restart'), 1, 'the driver gets live.restart on his own user: topic');
+select is(pg_temp.msgs(pg_temp.drv_topic(), 'live.restart'), 1, 'the driver gets live.restart on their own user: topic');
 select is((select m.payload - 'id' from realtime.messages as m where m.topic = pg_temp.drv_topic() and m.event = 'live.restart'),
   '{"session_id": "a3a00000-0000-4000-8000-000000000001"}'::jsonb, 'with the session id only');
 select is((select count(*)::int from realtime.messages as m where m.event in ('live.ended', 'live.restart')
