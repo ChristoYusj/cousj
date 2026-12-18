@@ -1,7 +1,8 @@
 // The Decide controls of one member (design 06 §9.3 and §9.5): the step (warn, 7 or 30 days of suspension) with what it
 // would do (admin_preview_sanction: nothing is written), and the two writes: apply the step (admin_apply_sanction) and
-// lift the suspension that stands (admin_lift_sanction, the id from the member read). The sanctions page and the member
-// page each read the member once and pass what the controls need. Both writes go through the console's ReasonDialog:
+// lift the suspension or the ban that stands (admin_lift_sanction, the id from the member read; BanControl is the ban's
+// button and dialog). The sanctions page and the member page each read the member once and pass what the controls
+// need. Every write goes through the console's ReasonDialog:
 // one request id for its whole life (a retry replays the request, 03 §1.4), and a refused call keeps the dialog and its
 // text. The server decides who may act and checks every rule again (R-3, R-15). Account states and steps the server may
 // add later read as a generic label, never as the raw value.
@@ -14,6 +15,7 @@ import {
   type SanctionApplied,
 } from '@cousj/api-client';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import type { TFunction } from 'i18next';
 import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useConsoleClient } from '../../api/client-context';
@@ -21,24 +23,21 @@ import { ReadFailure, unwrap } from '../../api/read-failure';
 import { ErrorMessage } from '../../components/ErrorMessage';
 import { ReasonDialog, type ReasonResult } from '../../components/ReasonDialog';
 import { Button } from '../../components/ui/Button';
+import { BanControl } from './BanControl';
+import { CALL_LIMIT_MS, CallFailed, Impact, type DecideMember } from './decide-shared';
+
+export type { DecideMember };
 import { statusLabel, stepLabel } from './labels';
 
 // What a staff member may sanction from here: ban, deleting and unknown states are refused by the server too.
 const SANCTIONABLE = ['active', 'suspended'];
-// Long enough for a slow link, short enough that a stuck call frees the dialog; the request id makes a retry safe.
-const CALL_LIMIT_MS = 20_000;
 
-class CallFailed extends Error {}
-
-type Outcome = { kind: 'applied'; data: SanctionApplied } | { kind: 'lifted'; status: string };
-
-export interface DecideMember {
-  userId: string;
-  displayName: string;
-  accountStatus: string;
-  /** The moderation action that stands against the member now (06 §10), or null. */
-  activeActionId: string | null;
+function appliedLine(t: TFunction, action: string): string {
+  if (action === 'warn') return t('console.sanctions.done.warn');
+  return action === 'ban' ? t('console.sanctions.ban.done') : t('console.sanctions.done.suspend');
 }
+type Outcome =
+  { kind: 'applied'; data: SanctionApplied } | { kind: 'lifted'; status: string; ban: boolean };
 
 export function DecideControls({
   member,
@@ -108,6 +107,7 @@ export function DecideControls({
     },
   });
   const standingId = member.activeActionId;
+  const isBan = member.accountStatus === 'banned';
   const lift = useMutation({
     onMutate: (result: ReasonResult) => setReference(result.clientRequestId.slice(0, 8)),
     mutationFn: async (result: ReasonResult) => {
@@ -125,7 +125,7 @@ export function DecideControls({
       return answer.data;
     },
     onSuccess: async (data) => {
-      setOutcome({ kind: 'lifted', status: data.status });
+      setOutcome({ kind: 'lifted', status: data.status, ban: isBan });
       setDialog(null);
       await refresh();
     },
@@ -149,7 +149,7 @@ export function DecideControls({
     );
   return (
     <div className="grid gap-4">
-      {member.accountStatus === 'suspended' && standingId !== null ? (
+      {(member.accountStatus === 'suspended' || isBan) && standingId !== null ? (
         <div>
           <Button
             variant="outline"
@@ -158,7 +158,7 @@ export function DecideControls({
               setDialog('lift');
             }}
           >
-            {t('console.sanctions.lift.button')}
+            {isBan ? t('console.sanctions.ban.lift.button') : t('console.sanctions.lift.button')}
           </Button>
         </div>
       ) : null}
@@ -167,14 +167,14 @@ export function DecideControls({
         <section className="grid gap-1 rounded-md border border-border p-4">
           <div role="status" className="grid gap-1">
             {outcome.kind === 'lifted' ? (
-              <p>{t('console.sanctions.lift.done', { status: statusLabel(t, outcome.status) })}</p>
+              <p>
+                {outcome.ban
+                  ? t('console.sanctions.ban.lift.done', { status: statusLabel(t, outcome.status) })
+                  : t('console.sanctions.lift.done', { status: statusLabel(t, outcome.status) })}
+              </p>
             ) : (
               <>
-                <p>
-                  {outcome.data.action === 'warn'
-                    ? t('console.sanctions.done.warn')
-                    : t('console.sanctions.done.suspend')}
-                </p>
+                <p>{appliedLine(t, outcome.data.action)}</p>
                 <Impact
                   suspension={outcome.data.action !== 'warn'}
                   counts={outcome.data}
@@ -234,6 +234,17 @@ export function DecideControls({
         </section>
       )}
 
+      {sanctionable ? (
+        <BanControl
+          member={member}
+          reportIds={reportIds}
+          onDone={(data) => {
+            setOutcome({ kind: 'applied', data });
+            onApplied?.();
+          }}
+        />
+      ) : null}
+
       <ReasonDialog
         open={dialog === 'apply'}
         onOpenChange={(open) => setDialog(open ? 'apply' : null)}
@@ -258,13 +269,19 @@ export function DecideControls({
       <ReasonDialog
         open={dialog === 'lift'}
         onOpenChange={(open) => setDialog(open ? 'lift' : null)}
-        title={t('console.sanctions.lift.title')}
-        confirmLabel={t('console.sanctions.lift.confirm')}
+        title={isBan ? t('console.sanctions.ban.lift.title') : t('console.sanctions.lift.title')}
+        confirmLabel={
+          isBan ? t('console.sanctions.ban.lift.confirm') : t('console.sanctions.lift.confirm')
+        }
         pending={lift.isPending}
         consequence={
           <div className="grid gap-1">
             <p>{t('console.sanctions.dialog.target', { name: displayName })}</p>
-            <p>{t('console.sanctions.lift.summary')}</p>
+            <p>
+              {isBan
+                ? t('console.sanctions.ban.lift.summary')
+                : t('console.sanctions.lift.summary')}
+            </p>
             {lift.error === null ? null : (
               <ErrorMessage code={failure(lift.error)} reference={reference} />
             )}
@@ -273,44 +290,5 @@ export function DecideControls({
         onConfirm={run(lift)}
       />
     </div>
-  );
-}
-
-/** What a step does: the counts of a suspension (or the line for a warning) and the reports it closes. */
-function Impact({
-  suspension,
-  counts,
-  reports,
-}: {
-  suspension: boolean;
-  counts: {
-    trips_cancelled: number;
-    bookings_cancelled: number;
-    passengers_affected?: number;
-    series_affected?: number;
-  };
-  reports: number;
-}) {
-  const { t } = useTranslation();
-  return (
-    <ul className="grid gap-1">
-      {suspension ? (
-        <>
-          <li>{t('console.sanctions.impact.trips', { count: counts.trips_cancelled })}</li>
-          <li>{t('console.sanctions.impact.bookings', { count: counts.bookings_cancelled })}</li>
-          {counts.passengers_affected === undefined ? null : (
-            <li>
-              {t('console.sanctions.impact.passengers', { count: counts.passengers_affected })}
-            </li>
-          )}
-          {counts.series_affected === undefined ? null : (
-            <li>{t('console.sanctions.impact.series', { count: counts.series_affected })}</li>
-          )}
-        </>
-      ) : (
-        <li>{t('console.sanctions.impact.warn')}</li>
-      )}
-      {reports > 0 ? <li>{t('console.sanctions.impact.reports', { count: reports })}</li> : null}
-    </ul>
   );
 }

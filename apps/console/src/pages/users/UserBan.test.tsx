@@ -1,7 +1,7 @@
 // The ban and the lift of a ban on the member page (design 06 §9.3, §9.5; B40 ban #517, lift #526): an admin's step,
 // behind the typed word BAN and the server's fresh-sign-in rule (`reauth_required`, 08 §5.9). The page never decides who
 // may ban: the server refuses a moderator (`forbidden`), and its sentence is shown. Queried by role and name.
-import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { consoleI18n } from '../../i18n';
 import { fakeClient, ok, refused, renderPage, type Answer, type Call } from '../reports/testing';
@@ -184,8 +184,11 @@ describe('banning a member', () => {
     fireEvent.change(reasonBox(), { target: { value: REASON } });
     fireEvent.change(wordBox(), { target: { value: 'BAN' } });
     const go = confirm(banTitle(), 'console.sanctions.ban.confirm');
-    fireEvent.click(go);
-    fireEvent.click(go);
+    // Both clicks land before the page draws again, so the button is not yet disabled for the second.
+    act(() => {
+      go.click();
+      go.click();
+    });
     await screen.findByText(t('console.sanctions.ban.done'));
     expect(named('admin_apply_sanction')).toHaveLength(1);
   });
