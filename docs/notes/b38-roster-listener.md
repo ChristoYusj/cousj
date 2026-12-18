@@ -1,6 +1,6 @@
 # b38-roster-listener
 
-B38 part 1f: the app listens for roster.changed on the trip topic (05 §8, 02 §7.2).
+B38 part 1e, the app half: the app listens for roster.changed on the trip topic (05 §8, 02 §7.2).
 
 Notes as built: `parseRosterChanged` (schemas) accepts `{trip_id}` and Realtime's own optional `id`, and refuses any other field. `subscribeTrip` takes an optional `onRosterChanged`; `useTripTopic` passes one that reads the trip again, as for trip.updated. The int test on the real stack shows the handler is called for a plain booking insert, and that the delivered payload carries `id`.
 
