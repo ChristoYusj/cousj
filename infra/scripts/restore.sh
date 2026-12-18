@@ -73,6 +73,7 @@ stamp="$(date -u +%Y%m%d%H%M%S)"
 if ((storage)); then # the files are moved, not copied: the work folder is on the filesystem of the storage folder
   data_dir="$(env_get COUSJ_DATA_DIR)"
   [[ "$data_dir" == /* && -d "$data_dir/storage" ]] || die 'COUSJ_DATA_DIR must be an absolute path with a storage folder'
+  ((!live)) || command -v mountpoint >/dev/null || die 'mountpoint is not installed: cannot tell whether data/storage is a mount point (nothing was changed)'
   ((!live)) || ! mountpoint -q "$data_dir/storage" || die 'data/storage is a mount point: --storage --live cannot swap it (nothing was changed)'
   restore_dir="$(mktemp -d "$data_dir/.restore-storage.XXXXXX")"
 else
@@ -84,10 +85,12 @@ swapped=0 # storage: the live folder was moved aside
 cleanup() {
   local status=$?
   trap - EXIT
-  rm -rf "$restore_dir"
+  trap '' HUP INT TERM # a second stop must not cut the messages below short
   if ((status != 0)) && [[ -n "$SCRATCH_CREATED" ]]; then drop_scratch "$SCRATCH_CREATED"; fi
   if ((status != 0 && swapped && storage)) && [[ ! -d "$data_dir/storage" ]]; then
     printf '%s error: data/storage is MISSING and the services are stopped. The live files are in data/storage.pre-restore-%s: move them back (mv -T) BEFORE running deploy.sh, which would create an empty storage folder\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$stamp" >&2
+  elif ((status != 0 && swapped && storage)) && [[ ! -d "$STORAGE_RESTORED" ]]; then # the second move is done (a stop arrived after it)
+    printf '%s error: the live storage WAS replaced by the snapshot; the old one is data/storage.pre-restore-%s; the services are stopped: run deploy.sh with the current release to start them\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$stamp" >&2
   elif ((status != 0 && stopped && storage)); then
     printf '%s error: the live storage is untouched (or was put back); the services are stopped: run deploy.sh with the current release to start them\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" >&2
   elif ((status != 0 && stopped && !dropped)); then
@@ -96,6 +99,7 @@ cleanup() {
   if ((status != 0 && dropped)); then
     printf '%s error: the live database is gone or only partly restored; the services are stopped. The copy from before is backups/pre-restore/%s.dump: see the Restoring section of docs/runbooks/backups.md\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$stamp" >&2
   fi
+  rm -rf "$restore_dir"
   exit "$status"
 }
 trap cleanup EXIT

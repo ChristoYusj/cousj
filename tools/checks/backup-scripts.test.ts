@@ -646,6 +646,52 @@ describe('restore.sh --storage: failures say what state they left', () => {
       ).toBe(true);
     }
   });
+
+  it('a stop that arrives after the swap says the live storage WAS replaced', () => {
+    const h = withStorage();
+    // The stub does the real move, and sends the signal only on the second one (restored folder into place).
+    writeFileSync(
+      join(h.root, 'bin/mv'),
+      `#!/usr/bin/env bash\n/usr/bin/mv "$@" || exit 1\n[[ "$*" != *"pre-restore-"* ]] && kill -TERM $PPID\nexit 0\n`,
+    );
+    chmodSync(join(h.root, 'bin/mv'), 0o755);
+    const { status, out } = h.run('restore.sh', ['abcd1234', '--storage', '--live'], phrase);
+    expect(status, out).toBeGreaterThan(128);
+    expect(out).toContain('the live storage WAS replaced');
+    expect(out).toContain('data/storage.pre-restore-');
+    expect(out).not.toContain('untouched');
+  });
+
+  it('a second stop during the cleanup does not cut the MISSING message short', () => {
+    const h = withStorage();
+    writeFileSync(
+      join(h.root, 'bin/mv'),
+      `#!/usr/bin/env bash\n/usr/bin/mv "$@" || exit 1\n[[ "$*" == *"pre-restore-"* ]] && kill -INT $PPID\nexit 0\n`,
+    );
+    // The cleanup removes the work folder: a second stop arrives then.
+    writeFileSync(
+      join(h.root, 'bin/rm'),
+      `#!/usr/bin/env bash\nkill -INT $PPID\nexec /usr/bin/rm "$@"\n`,
+    );
+    chmodSync(join(h.root, 'bin/mv'), 0o755);
+    chmodSync(join(h.root, 'bin/rm'), 0o755);
+    const { status, out } = h.run('restore.sh', ['abcd1234', '--storage', '--live'], phrase);
+    expect(status, out).toBeGreaterThan(128);
+    expect(out).toContain('data/storage is MISSING');
+  });
+
+  it('refuses --storage --live when mountpoint is not installed, before anything is stopped', () => {
+    const h = withStorage();
+    const wrapper = join(h.root, 'no-mountpoint.sh');
+    writeFileSync(
+      wrapper,
+      `command() { if [[ "$1" == -v && "$2" == mountpoint ]]; then return 1; fi; builtin command "$@"; }\nexport -f command\nexec bash "${join(SCRIPTS, 'restore.sh')}" "$@"\n`,
+    );
+    const { status, out } = h.run(wrapper, ['abcd1234', '--storage', '--live'], phrase);
+    expect(status).toBe(1);
+    expect(out).toContain('mountpoint is not installed');
+    expect(h.calls()).not.toMatch(/ stop /);
+  });
 });
 
 describe('restore-drill.sh (01 §13.2, §13.3)', () => {
