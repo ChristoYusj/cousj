@@ -1444,10 +1444,12 @@ export type Database = {
           driver_id: string | null;
           expires_at: string;
           id: string;
+          invite_quote_id: string | null;
           kind: Database['public']['Enums']['ride_request_kind'];
           latest_quote_id: string | null;
           note: string | null;
           passenger_id: string | null;
+          passenger_request_id: string | null;
           pickup_eta_at: string | null;
           pickup_label: string;
           pickup_point: unknown;
@@ -1469,10 +1471,12 @@ export type Database = {
           driver_id?: string | null;
           expires_at: string;
           id?: string;
+          invite_quote_id?: string | null;
           kind: Database['public']['Enums']['ride_request_kind'];
           latest_quote_id?: string | null;
           note?: string | null;
           passenger_id?: string | null;
+          passenger_request_id?: string | null;
           pickup_eta_at?: string | null;
           pickup_label: string;
           pickup_point?: unknown;
@@ -1493,10 +1497,12 @@ export type Database = {
           driver_id?: string | null;
           expires_at?: string;
           id?: string;
+          invite_quote_id?: string | null;
           kind?: Database['public']['Enums']['ride_request_kind'];
           latest_quote_id?: string | null;
           note?: string | null;
           passenger_id?: string | null;
+          passenger_request_id?: string | null;
           pickup_eta_at?: string | null;
           pickup_label?: string;
           pickup_point?: unknown;
@@ -1525,6 +1531,13 @@ export type Database = {
             columns: ['passenger_id'];
             isOneToOne: false;
             referencedRelation: 'profiles';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'ride_requests_passenger_request_id_fkey';
+            columns: ['passenger_request_id'];
+            isOneToOne: false;
+            referencedRelation: 'passenger_requests';
             referencedColumns: ['id'];
           },
           {

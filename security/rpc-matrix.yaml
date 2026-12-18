@@ -1867,6 +1867,7 @@ private:
     # only until B31 (pending requests and invites) and B33 (bookings) re-create them (BUILD-STEPS §0).
     - private.rls_trip_driver(uuid)
     - private.rls_trip_participant(uuid)
+    - private.rls_pin_inviter(uuid) # B32 part 3a, 02 §6.4.1's second branch: the caller sent a live invite from the pin
     - private.rls_trip_linked(uuid)
     # B31 part 1a, 02 §5.3 (drafted by Claude): a pending request or invite of the caller on the trip, its driver not
     # in the caller's block set (DM-7).
