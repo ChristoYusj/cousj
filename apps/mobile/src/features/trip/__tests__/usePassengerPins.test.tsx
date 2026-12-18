@@ -4,6 +4,7 @@
 // itself is tested in @cousj/api-client; here it is replaced by one the test drives.
 import type { PassengerPin } from '@cousj/schemas';
 import { act, renderHook, waitFor } from '@testing-library/react-native';
+import { PASSENGER_PINS_TIMEOUT_MS } from '../usePassengerPins';
 import { usePassengerPins } from '../usePassengerPins';
 
 const TRIP = '6f1c2d3e-4b5a-4c6d-8e7f-9a0b1c2d3e4f';
@@ -167,5 +168,79 @@ describe('usePassengerPins', () => {
       return Promise.resolve();
     });
     expect(result.current.query).toMatchObject({ pins: [{ id: A, invited: true }, { id: B }] });
+  });
+
+  it('aborts a read that hangs for 10 s (05 §4.4) and shows the timeout as an error', async () => {
+    jest.useFakeTimers();
+    try {
+      let signal: AbortSignal | undefined;
+      mockSearch.mockImplementation(
+        (_c, _id, s) =>
+          new Promise((resolve) => {
+            signal = s;
+            s.addEventListener('abort', () =>
+              resolve({ data: null, error: { code: 'timeout', params: {} } }),
+            );
+          }),
+      );
+      const { result } = await renderHook(() => usePassengerPins(TRIP));
+      expect(signal?.aborted).toBe(false);
+      await act(async () => {
+        await jest.advanceTimersByTimeAsync(PASSENGER_PINS_TIMEOUT_MS - 1);
+      });
+      expect(signal?.aborted).toBe(false);
+      await act(async () => {
+        await jest.advanceTimersByTimeAsync(1);
+      });
+      expect(signal?.aborted).toBe(true);
+      expect(result.current.query).toMatchObject({ status: 'error', error: { code: 'timeout' } });
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('drops the answer of a read that refetch left behind, even when it settles last', async () => {
+    const answers: ((r: Result) => void)[] = [];
+    mockSearch.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          answers.push(resolve);
+        }),
+    );
+    const { result } = await renderHook(() => usePassengerPins(TRIP));
+    await act(() => {
+      result.current.refetch();
+      return Promise.resolve();
+    });
+    expect(answers).toHaveLength(2);
+    await act(async () => {
+      answers[1]?.(ok([pin(A)]));
+      await Promise.resolve();
+    });
+    await act(async () => {
+      // The first read was aborted: its answer is the timeout the signal's abort turns into.
+      answers[0]?.({ data: null, error: { code: 'timeout', params: {} } });
+      await Promise.resolve();
+    });
+    expect(result.current.query).toMatchObject({ status: 'ready', pins: [{ id: A }] });
+  });
+
+  it('changes nothing with markInvited while loading, after an error or when notFound', async () => {
+    mockSearch.mockResolvedValue({ data: null, error: { code: 'rate_limited', params: {} } });
+    const failed = await renderHook(() => usePassengerPins(TRIP));
+    await waitFor(() => expect(failed.result.current.query.status).toBe('error'));
+    const before = failed.result.current.query;
+    await act(() => {
+      failed.result.current.markInvited(A);
+      return Promise.resolve();
+    });
+    expect(failed.result.current.query).toBe(before);
+    mockSearch.mockImplementation(() => new Promise(() => undefined));
+    const loading = await renderHook(() => usePassengerPins(OTHER));
+    await act(() => {
+      loading.result.current.markInvited(A);
+      return Promise.resolve();
+    });
+    expect(loading.result.current.query).toEqual({ status: 'loading' });
   });
 });

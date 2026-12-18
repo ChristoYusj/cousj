@@ -94,11 +94,27 @@ describe('parsePassengerPins', () => {
     ['a missing verified flag', [row({ passenger: { first_name: 'Maya', last_name: 'K' } })]],
     [
       'an area radius of zero',
-      [row({ area: { centre: { lat: 1, lng: 1 }, radius_m: 0, locality: null } })],
+      [row({ area: { centre: { lat: 1, lng: 1 }, radius_m: 50, locality: null } })],
     ],
     [
       'a centre off the globe',
       [row({ area: { centre: { lat: 91, lng: 1 }, radius_m: 500, locality: null } })],
+    ],
+    [
+      'a longitude off the globe',
+      [row({ area: { centre: { lat: 1, lng: 181 }, radius_m: 500, locality: null } })],
+    ],
+    [
+      'an empty last name',
+      [row({ passenger: { first_name: 'Maya', last_name: '', verified: true } })],
+    ],
+    [
+      'an empty locality',
+      [row({ area: { centre: { lat: 1, lng: 1 }, radius_m: 500, locality: '' } })],
+    ],
+    [
+      'the same pin twice in different letter case',
+      [row({ passenger_request_id: PIN.toUpperCase() }), row()],
     ],
     ['a negative detour', [row({ est_detour_s: -1 })]],
     ['a fractional time delta', [row({ time_delta_s: 1.5 })]],

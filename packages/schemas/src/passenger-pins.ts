@@ -40,7 +40,8 @@ const row = z.object({
   passenger: z.object({ first_name: text, last_name: text, verified: z.boolean() }),
   area: z.object({
     centre: z.object({ lat: z.number().min(-90).max(90), lng: z.number().min(-180).max(180) }),
-    radius_m: z.int().positive(),
+    // The server only sends 500 or 1000; anything near a point fails closed.
+    radius_m: z.int().min(500),
     locality: text.nullable(),
   }),
   time_kind: z.enum(PASSENGER_PIN_TIME_KINDS),
