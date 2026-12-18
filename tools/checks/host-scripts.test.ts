@@ -1565,6 +1565,9 @@ if [ "$1" = -nG ]; then echo "\${FAKE_GROUPS:-deploy}"; exit 0; fi
   it('refuses an unknown option, a missing key file and a bad deploy key, writing nothing', () => {
     const b = boot();
     expect(b.run([...good(b), '--provider', 'oracle']).out).toContain('usage: bootstrap-host.sh');
+    // An option with no value is a usage error, never a silent exit (set -e on a failed shift).
+    expect(b.run(['--deploy-key-file']).out).toContain('usage: bootstrap-host.sh');
+    expect(b.run([...good(b), '--admin-key-file']).out).toContain('usage: bootstrap-host.sh');
     expect(b.run([]).out).toContain('--deploy-key-file');
     expect(b.run(['--deploy-key-file', '/nonexistent']).out).toContain(
       'cannot read the deploy key file',
@@ -1719,7 +1722,26 @@ if [ "$1" = -nG ]; then echo "\${FAKE_GROUPS:-deploy}"; exit 0; fi
     expect(result.status).toBe(1);
     expect(result.out).toContain('no usable public key for the admin account');
     expect(existsSync(join(none.prefix, 'etc/ssh/sshd_config.d/10-cousj.conf'))).toBe(false);
-    expect(none.calls().filter((c) => c.startsWith('systemctl reload'))).toEqual([]);
+    // The lock-out check runs before any change: not one command was called, nothing was created.
+    expect(none.calls()).toEqual([]);
+    expect(existsSync(join(none.root, 'bin'))).toBe(false);
+    expect(existsSync(join(none.prefix, 'home/deploy'))).toBe(false);
+    expect(readdirSync(join(none.prefix, 'etc/sudoers.d'))).toEqual([]);
+  });
+
+  it('changes SSH last: sshd -t and the reload come after the keys, sudoers and the timer', () => {
+    const b = boot();
+    expect(b.run(good(b)).status).toBe(0);
+    const calls = b.calls();
+    const last = (prefix: string): number =>
+      calls.map((c) => c.startsWith(prefix)).lastIndexOf(true);
+    const test = calls.indexOf('sshd -t');
+    expect(test).toBeGreaterThan(-1);
+    for (const earlier of ['chown', 'visudo', 'systemctl enable --now cousj-dns-update.timer']) {
+      expect(last(earlier), earlier).toBeGreaterThan(-1);
+      expect(last(earlier), earlier).toBeLessThan(test);
+    }
+    expect(calls.findIndex((c) => c.startsWith('systemctl reload'))).toBeGreaterThan(test);
   });
 
   it('puts the old SSH settings back, and does not reload, when sshd refuses the new ones', () => {

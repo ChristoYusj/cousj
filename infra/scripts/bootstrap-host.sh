@@ -34,8 +34,8 @@ usage='usage: bootstrap-host.sh --deploy-key-file PATH [--admin-key-file PATH]'
 deploy_key_file='' admin_key_file=''
 while [[ $# -gt 0 ]]; do
   case "$1" in
-    --deploy-key-file) deploy_key_file="${2:-}" && shift 2 ;;
-    --admin-key-file) admin_key_file="${2:-}" && shift 2 ;;
+    --deploy-key-file) [[ $# -ge 2 ]] || die "$usage"; deploy_key_file="$2"; shift 2 ;;
+    --admin-key-file) [[ $# -ge 2 ]] || die "$usage"; admin_key_file="$2"; shift 2 ;;
     *) die "$usage" ;;
   esac
 done
