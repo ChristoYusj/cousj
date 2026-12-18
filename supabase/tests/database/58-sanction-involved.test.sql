@@ -6,7 +6,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(19);
+select plan(20);
 set local search_path = "$user", public, extensions;
 
 create function pg_temp.uid(p_code text) returns uuid
@@ -119,6 +119,12 @@ select pg_temp.reset(format($q$ update public.trips set driver_id = %L where id 
 select is(pg_temp.msg(pg_temp.preview('MOD', 'U-ACC', 'warn')), 'involved_party', 'the driver is a party to a passenger of the trip');
 select pg_temp.old_report(2, 'MOD', 'U-NEW', 10);
 select is(pg_temp.msg(pg_temp.preview('MOD', 'U-DRV', 'warn')), null, 'a report about another member makes the moderator no party to this one');
+-- The order (06 §5.3): the party check comes before the staff-target rule, so a moderator who is a party to another staff
+-- member hears involved_party, not forbidden.
+insert into public.user_roles (user_id, role, granted_by, reason)
+values (pg_temp.uid('U-ACC'), 'moderator', pg_temp.uid('ADM'), 'a second moderator, the target of a report by MOD');
+select pg_temp.old_report(3, 'MOD', 'U-ACC', 10);
+select is(pg_temp.msg(pg_temp.preview('MOD', 'U-ACC', 'warn')), 'involved_party', 'a party to a moderator hears involved_party before forbidden');
 
 select * from finish();
 rollback;

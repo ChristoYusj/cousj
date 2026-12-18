@@ -8,9 +8,9 @@
 -- `not_found`; the staff-target rule (#458) follows. Both windows are settings, not literals.
 
 insert into public.app_settings (key, value, value_schema, visibility, editable, setting_group, phase, description_key)
-values ('moderation.involved_report_days', '90', '{"type":"integer","minimum":1,"maximum":3650}', 'staff', true, 'moderation', 'Core',
+values ('moderation.involved_report_days', '90', '{"type":"integer","unit":"days","minimum":1,"maximum":3650}', 'staff', true, 'moderation', 'Core',
     'settings.moderation.involved_report_days.help'),
-  ('moderation.involved_ride_days', '30', '{"type":"integer","minimum":1,"maximum":3650}', 'staff', true, 'moderation', 'Core',
+  ('moderation.involved_ride_days', '30', '{"type":"integer","unit":"days","minimum":1,"maximum":3650}', 'staff', true, 'moderation', 'Core',
     'settings.moderation.involved_ride_days.help');
 
 create function private.sanction_involved(p_actor uuid, p_target uuid, p_now timestamptz) returns boolean
