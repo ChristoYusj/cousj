@@ -18,6 +18,8 @@ Yes, from the trip's page. Cancelling your seat less than 2 hours before departu
 **What if my driver doesn't come?**
 From 15 minutes after your pickup time, tell CoUSJ from the trip's page that the driver didn't come. It is recorded on the driver's reliability, and the driver can contest it within 24 hours.
 
+> **Not built yet:** the in-app contest of a mark is not connected (chapter 04).
+
 **Why was my request declined?**
 A driver can decline any request and doesn't give a reason. Ask for a seat on another trip: several requests can be open at once.
 
@@ -54,4 +56,4 @@ Both are in **Profile**, **Privacy centre**, and are not built yet. The Privacy 
 **Profile**, then **Help and contact**, then **Contact support** (or **Report a problem with the app**). It opens your mail app with the support address, the app version and a support code, and nothing about you.
 
 **Can I use CoUSJ in French or Arabic?**
-Not yet. The app is in English; **Settings** shows "English · More languages later". The French quick-start of this guide is [synthese.fr.md](synthese.fr.md).
+Not yet. The app is in English; **Settings** shows "English" with "More languages later" under it. The French quick-start of this guide is [synthese.fr.md](synthese.fr.md).

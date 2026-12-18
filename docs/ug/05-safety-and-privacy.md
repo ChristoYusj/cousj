@@ -4,7 +4,7 @@
 
 This chapter says what CoUSJ does with your information, what you can control, and what to do when something goes wrong. It starts with what the app shows today and says, section by section, what is not connected yet.
 
-> **Status.** Read in the code on `main`, not run on a phone. **Built:** the Privacy centre, its "What CoUSJ keeps about you" list and the Consents page (with the two withdrawals), the Profile rows, Settings, Help and contact, and the suspended or closed account page. **Not built yet:** Block and Report (the sheets exist but are not connected, so the buttons end on a "not found" page), the lists "Blocked members" and "My reports", **Download my data**, **Delete my account**, and the Emergency screen. Each is marked where it comes up. This chapter is checked again against the app at B109.
+> **Status.** Read in the code on `main`, not run on a phone. **Built:** the Privacy centre, its "What CoUSJ keeps about you" list and the Consents page (with the two withdrawals), the Profile rows, Settings, Help and contact, and the suspended or closed account page. **Not built yet:** Block and Report (the sheets exist but are not connected, so the buttons end on a "not found" page), the lists "Blocked members" and "My reports" (their two rows are on Profile but end on the same "not found" page), **Download my data**, **Delete my account**, and the Emergency screen. Each is marked where it comes up. This chapter is checked again against the app at B109.
 
 ## 5.1 What others see about you
 
@@ -66,8 +66,6 @@ Open **Profile**, then **Privacy centre**. The rows are:
 5. **Contact the data-protection contact.** Opens your mail app with the support address. The row shows only when the app has an address to show.
 6. **Delete my account**, in red, apart from the others. Not built yet (below).
 
-A suspended or closed member can open the Privacy centre too.
-
 ### Download my data
 
 Not built yet. The design: you ask once, the app says "Preparing your file", and a notification tells you when it is ready. You then save or share it (a JSON file with a short readme). One export is allowed per 24 hours, and the app keeps no copy of the file. On a suspended or closed account the same row is on the account page (5.6).
@@ -95,13 +93,13 @@ What the design says you will be able to do:
 1. "What happened?" Pick one: _Unsafe driving_, _Harassment or threats_, _Inappropriate messages_, _Asked for cash or more money_, _Didn't respect the charter_, _Fake or impersonated profile_ or _Other_. (A _Payment problem_ row is added when the wallet is on.)
 2. Add details if you like (up to 1,000 characters), choose **Also block** if you want to, and tap **Send report**.
 
-The sheet reminds you: "A moderator reviews every report. The member isn't told who reported." There is a daily limit; past it, the app says "You've sent too many reports today. Try again tomorrow." Under **Profile**, then **My reports**, each report shows only its status: _Received_, _Under review_ or _Closed_. You are not told what the moderator decided about the other member. A moderator can warn, suspend or close an account.
+The sheet reminds you: "A moderator reviews every report. <name> isn't told who reported." There is a daily limit; past it, the app says "You've sent too many reports today. Try again tomorrow." Under **Profile**, then **My reports**, each report shows only its status: _Received_, _Under review_ or _Closed_. You are not told what the moderator decided about the other member. A moderator can warn, suspend or close an account.
 
 ## 5.5 In danger
 
 CoUSJ does not monitor trips and has no panic button that calls anyone. If you feel unsafe, **call the emergency services: 112 (police), 140 (Red Cross) or 125 (Civil Defence)**. Then, once you are safe, report the member.
 
-> **Not built yet:** the **Emergency** screen (extra 5): three large call buttons that work with no connection, and a **Share trip details** button that gives your driver's name, the car and the pickup in the phone's share sheet. It will be reachable from the trip pages and from Settings. It is off in this draft. It will say "CoUSJ does not monitor trips. In danger, call 112."
+> **Not built yet:** the **Emergency** screen (extra 5): three large call buttons that work with no connection, and a **Share trip details** button that gives your driver's name, the car and the pickup in the phone's share sheet. It will be reachable from the trip pages and from Settings. It is not built. It will say "CoUSJ does not monitor trips. In danger, call 112."
 
 ## 5.6 If your account is suspended or closed
 
@@ -109,7 +107,7 @@ Instead of the app you see **Account suspended** with the end date and the reaso
 
 ## 5.7 Settings, help and contact
 
-- **Settings** (Profile, then Settings): **Notifications** and **Location** show the phone's state and open the phone's settings; **Navigation app** remembers your choice (chapter 03); **Language** reads "English · More languages later"; **Privacy notice**; **About** (version, build, licences and the map credits).
+- **Settings** (Profile, then Settings): **Notifications** and **Location** show the phone's state and open the phone's settings; **Navigation app** remembers your choice (chapter 03); **Language** reads "English" with "More languages later" under it; **Privacy notice**; **About** (version, build, commit and environment; the licences and map credits are not added yet).
 - **Help and contact** (Profile; the welcome page shows a **Get help** link when sign-in fails): the questions first, each opening in place (chapter 09 has the same answers), then **Contact support** and **Report a problem with the app**. Both open your mail app with the support address. The message holds your app version and a support code (such as `staging-android-abc1234`) and nothing about you: no name, e-mail, id or trip.
 - The **Community charter** is on Profile, and you accept it on your first run.
 
