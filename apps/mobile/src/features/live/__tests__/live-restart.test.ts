@@ -156,6 +156,43 @@ describe('createLiveRestart', () => {
   });
 });
 
+describe('createLiveRestart, what the caller hears', () => {
+  it('tells the caller the new session after the switch worked, and not before', async () => {
+    const f = fake();
+    f.next.push(started(S2));
+    const heard: string[] = [];
+    f.ports.switched = (session) => heard.push(`${f.calls.join('>')}|${session.expiresAt}`);
+    await createLiveRestart(f.ports)({ sessionId: S1 });
+    expect(heard).toEqual([`start>switch:${S2}|2026-12-19T09:30:00+00:00`]);
+  });
+
+  it('tells the caller after a stop, once, and nothing when the restart was stale', async () => {
+    const f = fake();
+    f.next.push(null);
+    let stopped = 0;
+    f.ports.stopped = () => (stopped += 1);
+    const restart = createLiveRestart(f.ports);
+    await restart({ sessionId: S1 });
+    await restart({ sessionId: S1 }); // sharing is gone: the second event is old
+    expect(f.calls).toEqual(['start', 'stop']);
+    expect(stopped).toBe(1);
+  });
+
+  it('says nothing for a switch that failed while sharing moved to another trip', async () => {
+    const f = fake();
+    f.next.push(started(S2));
+    f.state.switchError = new Error('join');
+    f.ports.switchTopic = jest.fn(() => {
+      f.state.current = S3;
+      return Promise.reject(new Error('join'));
+    });
+    let stopped = 0;
+    f.ports.stopped = () => (stopped += 1);
+    await createLiveRestart(f.ports)({ sessionId: S1 });
+    expect(stopped).toBe(0);
+  });
+});
+
 describe('watchLiveRestart', () => {
   type Handlers = { onRestart(restart: { sessionId: string }): void; onJoined(): void };
   function watching() {
@@ -202,6 +239,26 @@ describe('watchLiveRestart', () => {
     await flush();
     expect(w.unsubscribe).toHaveBeenCalledTimes(1);
     expect(w.f.calls).toEqual([]);
+  });
+
+  it('hands the switch and the stop to the hooks it is given', async () => {
+    const w = watching();
+    const heard: string[] = [];
+    w.f.next.push(started(S2), null);
+    watchLiveRestart(
+      UID,
+      TRIP,
+      { subscribe: w.subscribe, ports: w.f.ports },
+      {
+        switched: (session) => heard.push(`switched:${session.sessionId}`),
+        stopped: () => heard.push('stopped'),
+      },
+    );
+    w.restart(S1);
+    await flush();
+    w.restart(S2);
+    await flush();
+    expect(heard).toEqual([`switched:${S2}`, 'stopped']);
   });
 
   it('does nothing and does not throw when the topic cannot be joined', () => {
