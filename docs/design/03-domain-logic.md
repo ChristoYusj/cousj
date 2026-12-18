@@ -194,6 +194,9 @@ Suspended or banned members may still call: the privacy-centre reads, `get_delet
 | `request.max_created_per_day` | 20 | — | create request |
 | `request.note_max_chars` | 200 | — | request, invite |
 | `invite.max_pending_per_trip` | 8 | — | create invite |
+| `invite.max_created_per_day` | 20 | — | create invite (new, B32 part 3a) |
+| `invite.max_pending_per_passenger` | 5 | — | create invite (new, B32 part 3a: Claude's call, 18 Dec 2026) |
+| `request.decline_cooldown_days` | 7 | — | create request, create invite (new, B32 part 3a; 08 §9.2) |
 | `invite.max_detour_growth_s` | 300 | — | DL-13 |
 | `match.time_window_min` | 30 | — | search |
 | `match.corridor_radius_m` | 3000 | — | search prefilter |
@@ -1055,6 +1058,7 @@ Format of each entry: **inputs** (PostgREST JSON body; coordinates always as `la
 - **Validation:** the trip `scheduled` with a free seat; the pin `open`, with the trip's campus, direction and local date (DL-18) and a time fit of ±30 min; not blocked; the passenger active; no pending link with this trip; ≤ 8 pending invites per trip and ≤ 20 per day; the quote valid for this trip, pin and `route_version`; `breaks_promise` → `p_ack_late_risk`; `expires_at = least(departure − 15 min, now + 12 h, pin.expires_at) > now` (DL-11).
 - **Effects:** `ride_requests` (`kind = 'invite'`, `pending`, `price_seen_minor = seat_price(seats_booked + 1)`, `invite_quote_id`).
 - **Notifications:** `invite.created` (push to the passenger).
+- *As built Fri 18 Dec 2026 (B32 part 3a; decisions log):* no `price_seen_minor` until X3 (`null` in the answer); the row's `pickup_point` is null and its `pickup_label` the pin's area locality until the passenger accepts (S0-96); `invite.max_created_per_day` (20, new) caps the driver per day beside `invite.max_pending_per_trip`, and `invite.max_pending_per_passenger` (5, new) the unexpired pending invites one passenger holds (`rate_limited`, `detail = {"limit", "max"}`); an invitee with a live seat for the same need (the direction on the same Beirut date, or a window meeting the trip's, 03 §4.5 step 8) is `not_found` with no detail, so the driver learns nothing of where else the member rides; the 7-day decline cool-down (`request.decline_cooldown_days`, 08 §9.2) counts a decline in either direction, a request's or an invite's, and `create_ride_request` takes it in part 3b. Order of the first failure: the caller's trip, the pin (`not_found` for an unknown, closed, own, blocked or non-accepting one), the trip's state, `no_match`, `too_late`, `trip_full`, `duplicate_request`, the invitee's live seat (`not_found`, no detail), the cool-down, the three caps (the trip's pending invites, the invitee's, the driver's day), the quote (`no_match` past `match.max_detour_s`), the late risk. The trip's cap also counts a pending invite past its expiry that the tick has not yet closed, the invitee's does not (it fails closed for under a minute). The pin's removal cancels its pending invites (`closed_reason = 'pin_cancelled'`, PR-3).
 
 #### `accept_ride_request` (client RPC, the core transaction)
 - **Inputs:** `p_request_id uuid`; `p_route_quote_id uuid` (a fresh `insert` quote, or `invite` for an invite); `p_ack_late_risk boolean default false`; `p_client_request_id uuid`.
