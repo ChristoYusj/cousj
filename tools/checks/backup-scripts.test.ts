@@ -715,11 +715,12 @@ describe('restore.sh --storage: the free space (a snapshot must fit beside the l
     writeFileSync(join(h.root, 'df-avail'), String(bytes));
     writeFileSync(join(h.root, 'df-iavail'), String(inodes));
   };
-  const stubSize = (h: Host, bytes: number, files = 9): void =>
+  const stubSize = (h: Host, bytes: number, files = 9): void => {
     writeFileSync(
       join(h.root, 'stats.json'),
       `{"total_size":${String(bytes)},"total_file_count":${String(files)},"snapshots_count":1}`,
     );
+  };
   // What the check asks for: the size, a tenth more, and one GiB for the database to grow.
   const need = (size: number, files = 9): number =>
     size + Math.floor(size / 10) + files * 4096 + GIB;
