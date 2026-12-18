@@ -1,6 +1,6 @@
 // C05 Users, search (design 06 §9.5, AC-16): find a member by name (three characters or more, refused here before any
 // call) or by a whole e-mail address through admin_search_users (a moderator or an admin with MFA; the server rate
-// limits it and audits it as user.search). A hit is a link to the member's page with the account state, the staff
+// limits it and audits it as user.search). A hit is a UserChip linking to the member's page with the account state, the staff
 // roles and the month the member joined: never an e-mail, a member role or a place. No empty listing, no wildcard, no
 // export, and the query stays in this page's state, never in the address (R-5). One search per submit: it is not
 // repeated by a refocus, since the server counts every call.
@@ -8,10 +8,10 @@ import { adminSearchUsers } from '@cousj/api-client';
 import { useQuery } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link } from 'react-router';
 import { useConsoleClient } from '../../api/client-context';
 import { ReadFailure, unwrap } from '../../api/read-failure';
 import { ErrorMessage } from '../../components/ErrorMessage';
+import { UserChip } from '../../components/UserChip';
 import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Field';
 import { statusLabel } from '../sanctions/labels';
@@ -34,6 +34,10 @@ export function UsersPage() {
     enabled: submitted !== null,
     staleTime: Infinity,
     retry: false,
+    // An errored search has no data, so it counts as stale: without these two it would be sent again on every
+    // refocus or reconnect, and the server counts and audits each call.
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
     queryFn: async ({ signal }) =>
       unwrap(await adminSearchUsers(client, submitted as NonNullable<typeof submitted>, signal)),
   });
@@ -44,7 +48,8 @@ export function UsersPage() {
     if (query === '') return;
     const refused = mode === 'name' && query.length < MIN_NAME;
     setTooShort(refused);
-    if (!refused) setSubmitted({ mode, query });
+    // A refused query drops the earlier answer from view, so the alert is not read beside stale hits.
+    setSubmitted(refused ? null : { mode, query });
   };
 
   return (
@@ -91,12 +96,7 @@ export function UsersPage() {
           <ul aria-label={t('console.users.search.results')} className="grid gap-3">
             {found.data.rows.map((hit) => (
               <li key={hit.user_id} className="grid gap-1">
-                <Link
-                  to={`/users/${hit.user_id}`}
-                  className="min-h-12 w-fit font-medium underline focus-visible:outline-2 focus-visible:outline-ring"
-                >
-                  {hit.display_name}
-                </Link>
+                <UserChip member={{ id: hit.user_id, displayName: hit.display_name }} canOpen />
                 <span className="text-muted-foreground">{statusLabel(t, hit.account_status)}</span>
                 {hit.staff_roles.length === 0 ? null : (
                   <span className="text-muted-foreground">

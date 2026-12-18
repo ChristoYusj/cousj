@@ -1,7 +1,8 @@
 // C05 Users, search (design 06 §9.5): by name (three characters or more, refused on the page first) or by a whole
 // e-mail address; each hit links to the member's page with the account state, the staff roles and the month and year
 // the member joined. The query stays out of the address (R-5). Queried by role and name (09 §4.10).
-import { cleanup, fireEvent, screen, within } from '@testing-library/react';
+import { focusManager } from '@tanstack/react-query';
+import { act, cleanup, fireEvent, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { fakeClient, ok, refused, renderPage, type Answer, type Call } from '../reports/testing';
 import { UsersPage } from './UsersPage';
@@ -102,7 +103,30 @@ describe('UsersPage', () => {
   it('shows the console sentence when the search is refused, and no list', async () => {
     setup(() => refused('rate_limited', 429));
     search('Rita');
-    expect(await screen.findByRole('alert')).toBeTruthy();
+    expect((await screen.findByRole('alert')).textContent).toContain(
+      'Too many actions in a short time',
+    );
+    expect(screen.queryByRole('list', { name: 'Search results' })).toBeNull();
+  });
+
+  it('does not send a refused search again when the window is focused again', async () => {
+    const { calls } = setup(() => refused('rate_limited', 429));
+    search('Rita');
+    await screen.findByRole('alert');
+    act(() => {
+      focusManager.setFocused(false);
+      focusManager.setFocused(true);
+    });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(calls).toHaveLength(1);
+  });
+
+  it('drops the earlier hits from view when the next query is refused', async () => {
+    setup();
+    search('Rita');
+    await screen.findByRole('list', { name: 'Search results' });
+    search(' Ri ');
+    expect(await screen.findByText('Type at least 3 characters.')).toBeTruthy();
     expect(screen.queryByRole('list', { name: 'Search results' })).toBeNull();
   });
 
