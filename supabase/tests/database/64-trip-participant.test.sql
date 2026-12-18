@@ -155,8 +155,8 @@ rollback to savepoint topic_blocked;
 -- 5. The reads that follow the helper: the trips row (rls_trip_linked), the trip's stops, a trip-level dispute.
 select is(pg_temp.n('U-ACC', $q$select count(*)::text from public.trips where id = 'a2800000-0000-4000-8000-000000000001'$q$), '1',
   'U-ACC reads the T1 row');
-select is(pg_temp.n('U-CXL', $q$select count(*)::text from public.trips where id = 'a2800000-0000-4000-8000-000000000001'$q$), '0',
-  'U-CXL still does not (the 24 h branch of rls_trip_linked is not built here)');
+select is(pg_temp.n('U-CXL', $q$select count(*)::text from public.trips where id = 'a2800000-0000-4000-8000-000000000001'$q$), '1',
+  'U-CXL, cancelled 1 h ago, reads the T1 row through the 24 h branch of rls_trip_linked (67 holds the rest)');
 insert into public.disputes (id, subject, trip_id, booking_id, opened_role, window_ends_at)
 values ('a3800000-0000-4000-8000-0000000000d2', 'interrupted_trip', 'a2800000-0000-4000-8000-000000000001', null,
   'system', now() + interval '1 day');

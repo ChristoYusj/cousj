@@ -496,3 +496,6 @@ export {
 // B46: the console's Overview counts.
 export type { AdminOverview, OverviewCampus } from '@cousj/schemas';
 export { adminOverview, type OverviewClient } from './src/admin-overview.ts';
+// B41: the console's Staff list.
+export type { StaffMember } from '@cousj/schemas';
+export { adminListStaff, type ListStaffClient } from './src/admin-staff.ts';
