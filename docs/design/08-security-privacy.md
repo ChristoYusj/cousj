@@ -1449,7 +1449,7 @@ The law has no breach-notification duty, no DPO duty and no explicit transfer ru
 | `blocks` | who blocked whom | Safety | the blocker | until unblocked | deleted |
 | `ratings` (X4) | stars, tags | Trust | rater; revealed to ratee; aggregate | account lifetime | rater link removed; aggregate kept |
 | `reliability_events` (X4 counts) | late cancellations, no-shows, late arrivals | Reliability counts (no input to the Verified mark since S0-38) | the subject; counts on ride cards | 12 months rolling | deleted |
-| `live_sessions` (core since S0-58) | start/stop times, reason (no positions) | Live map, evidence | driver, accepted passengers | trip + 30 days unless a dispute holds it | pseudonymised |
+| `live_sessions` (core since S0-58) | start/stop times, reason (no positions) | Live map, evidence | the driver; accepted passengers, unless a block separates them from the driver in either direction (§6.3, §8.2) | trip + 30 days unless a dispute holds it | pseudonymised |
 | `arrival_events` | event kind, times, evidence buckets (no coordinates) | Arrival, penalties, release | the two parties; moderator in a dispute | trip + 30 days unless a dispute holds it; the money outcome stays on the ledger | pseudonymised |
 | `disputes` | claim, note, decision | Contests | parties; moderators | decision + 12 months | pseudonymised |
 | `notifications` | in-app inbox texts | Inbox | recipient | 90 days | deleted |
