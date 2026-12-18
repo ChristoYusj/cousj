@@ -21,6 +21,15 @@ jest.mock('expo-crypto', () => ({
   },
 }));
 jest.mock('../useNow', () => ({ useNow: () => mockNow }));
+// The live refresh joins trip:<id> (useTripTopic.test.tsx); here the test fires its callback.
+let mockTopicChanged: (() => void) | undefined;
+const mockTopicTrip = jest.fn<undefined, [string]>();
+jest.mock('../useTripTopic', () => ({
+  useTripTopic: (tripId: string, onChanged: () => void) => {
+    mockTopicTrip(tripId);
+    mockTopicChanged = onChanged;
+  },
+}));
 const mockMapStops = jest.fn<undefined, [number]>();
 jest.mock('../../../map', () => {
   const { View } = jest.requireActual<typeof import('react-native')>('react-native');
@@ -148,6 +157,8 @@ function serve(answers: Record<string, () => Answer> = {}) {
 
 beforeEach(() => {
   mockCalls.length = 0;
+  mockTopicChanged = undefined;
+  mockTopicTrip.mockClear();
   mockPush.mockClear();
   mockBack.mockClear();
   mockKeys = 0;
@@ -287,6 +298,18 @@ describe('TripDayRoute', () => {
     await renderWithI18n(<TripDayRoute />);
     await fireEvent.press(await screen.findByRole('button', { name: "I'm here" }));
     expect(await screen.findByText('This opens at 07:31.')).toBeOnTheScreen();
+  });
+});
+
+describe('TripDayRoute: live refresh', () => {
+  it("joins the trip's topic and reads the trip again when it says the trip changed", async () => {
+    await renderWithI18n(<TripDayRoute />);
+    await screen.findByText('Next stop · 07:46');
+    expect(mockTopicTrip).toHaveBeenCalledWith(TRIP);
+    expect(calls('get_trip')).toHaveLength(1);
+    current = page({ pending_requests_count: 0, seats_left: 0, is_full: true });
+    await act(() => mockTopicChanged?.());
+    await waitFor(() => expect(calls('get_trip')).toHaveLength(2));
   });
 });
 

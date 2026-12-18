@@ -59,7 +59,7 @@ its dependency.
 ## Amendment, Thu 17 Dec 2026 (B15, RD): how the files reach a host
 
 The build runs in Actions (or on the PC), never on the host (01 §9.1, §5.6.3). The files reach the host as one tar sent
-over the deploy SSH key to `deploy.sh mapdata tiles <yyyymmdd> <sha256>` (runbook step 15), not through a registry.
+over the deploy SSH key to `deploy.sh mapdata tiles <yyyymmdd> <sha256>` (runbook step 16), not through a registry.
 Options weighed: (a) a ghcr.io image by digest (`cousj-data`): a public package needs the student's click in the package
 settings, `docker pull` needs a registry-capable host, and the digest would be a new pin PR every month; (b) a GitHub
 Release asset: only the student makes releases; (c) the SSH stream: no new account step, no credential or download

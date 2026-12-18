@@ -23,7 +23,7 @@
 4. **Make two key pairs on the student's PC.** One for `deploy` (GitHub Actions) and one for `admin` (you):
    in Git Bash or WSL: `ssh-keygen -t ed25519 -N '' -f cousj-deploy -C cousj-deploy` and `ssh-keygen -t ed25519 -f cousj-admin -C cousj-admin`
    (a passphrase for this one). Upload only the two public files, `cousj-deploy.pub` and `cousj-admin.pub`, with the SSH
-   window's "Upload file" button. The deploy private file goes into GitHub later (the GitHub secrets part of your Friday list) and is
+   window's "Upload file" button. The deploy private file goes into GitHub later (step 13) and is
    then deleted from the PC; never add either key through `gcloud compute ssh` or the instance's SSH-key metadata
    (Google's guest agent would add an unrestricted key and extra groups to `deploy` or `admin`).
 5. **Run the bootstrap** (steps 5 to 9 in one run, as root; it can be run again and changes nothing already right):
@@ -62,8 +62,7 @@ unattended-upgrades`, then Docker Engine and the Compose plugin from Docker's ow
    `deploy`, mode 0600), its comment dropped:
    `command="sudo -n /opt/cousj/bin/deploy.sh \"$SSH_ORIGINAL_COMMAND\"",no-port-forwarding,no-agent-forwarding,no-X11-forwarding,no-pty ssh-ed25519 <public key>`
    and one sudoers file, `/etc/sudoers.d/cousj-deploy` (checked with `visudo -cf`):
-   `deploy ALL=(root) NOPASSWD: /opt/cousj/bin/deploy.sh`. The private part goes only into GitHub (the GitHub secrets part of
-   your Friday list), then is deleted from the PC.
+   `deploy ALL=(root) NOPASSWD: /opt/cousj/bin/deploy.sh`. The private part goes only into GitHub (step 13), then is deleted from the PC.
 10. **The DuckDNS name.** The student makes a new DuckDNS token (the old one was shown once) and points
     `cousj-staging` at the VM's external IP on duckdns.org.
 11. **The values.** First `sudo mount -o remount,hidepid=2 /proc` (skip it if the bootstrap script already did):
@@ -94,7 +93,13 @@ AZURE_ACCOUNT_NAME AZURE_ACCOUNT_SAS AZURE_ACCOUNT_KEY`. It refuses to overwrite
     file holds `DUCKDNS_TOKEN` the runs fail and are only noise in the journal. Run `sudo infra/scripts/dns-update.sh`
     once by hand after the token is in the file, to see its answer; `journalctl -u cousj-dns-update` shows the last timer
     run.
-13. **The host keeps its own scripts current.** After a release's smoke test passes, `deploy.sh` copies the release's
+13. **GitHub (B16b, ADR 0020).** In the repository's `staging` environment, three secrets: `STAGING_SSH_KEY`
+    (the private file `cousj-deploy` of step 4, not `cousj-admin`), `STAGING_HOST` (the host's bare name) and `STAGING_KNOWN_HOSTS` (the line
+    `ssh-keyscan -t ed25519 <host>` prints, checked against the VM's console). Under the environment's
+    deployment branches, choose selected branches and allow `main` only: a workflow edited on another branch
+    then never receives these secrets. That rule stays when the required reviewer is removed after B16c.
+    Then the repository variable `STAGING_DEPLOY=on` turns the automatic deploys on (B16c).
+14. **The host keeps its own scripts current.** After a release's smoke test passes, `deploy.sh` copies the release's
     host scripts (`deploy.sh`, `lib/`, `dns-update.sh`, `backup.sh`, `restore.sh`, `restore-drill.sh`,
     `demo-reset.sh`, and nothing else) into a new folder `/opt/cousj/bin-releases/<sha>` and makes `/opt/cousj/bin` a
     link to it with one rename; the `bin` folder the bootstrap script made (step 5) is kept as `bin-releases/initial`, and the five
@@ -108,7 +113,7 @@ AZURE_ACCOUNT_NAME AZURE_ACCOUNT_SAS AZURE_ACCOUNT_KEY`. It refuses to overwrite
     a later one. A commit from before this change (no `lib/host-install.sh`) can no longer be deployed. If a bad
     `deploy.sh` ever blocks every deploy, run `sudo rm /opt/cousj/bin` (it is only a link) and run the bootstrap script (step 5) again from a
     good commit.
-14. **The console is built on the host, by the deploy.** The host has no Node, so after its preflight and before it
+15. **The console is built on the host, by the deploy.** The host has no Node, so after its preflight and before it
     touches the database or the stack, `deploy.sh` copies the release to `/opt/cousj/console-build` and builds the
     console in two `docker run` containers of the node image pinned in the release's `infra/compose/images.lock`
     (ADR 0023): an install (network, the package store `/opt/cousj/cache/pnpm-store`, no dependency script) and a
@@ -126,8 +131,8 @@ console-rollback` swaps the live and previous console (again to go forward). The
     `/opt/cousj/console-previous.new` for a hand copy, to be done before any further deploy or `console-rollback`.
     The host needs `registry-1.docker.io` (the node image, once) and `registry.npmjs.org` (the packages, by the
     lockfile's hashes) and some 1 GB of disk for the store and the build. The first deploy after a change to this step
-    runs the previous `deploy.sh` (step 13); the console is built from the deploy after it.
-15. **Map data (B15, RD).** The monthly map files (the tiles archive, glyphs and sprite) reach the host over the deploy
+    runs the previous `deploy.sh` (step 14); the console is built from the deploy after it.
+16. **Map data (B15, RD).** The monthly map files (the tiles archive, glyphs and sprite) reach the host over the deploy
     key, as one tar on standard input, so the host needs no registry, token or download tool. The build workflow
     sends it with `ssh ... "mapdata tiles <yyyymmdd> <sha256 of the tar>" < tiles.tar`; `deploy.sh` accepts only that
     request and only a tar that holds exactly the files `pnpm tiles:build` writes for that date (the glyph ranges of
@@ -138,7 +143,7 @@ console-rollback` swaps the live and previous console (again to go forward). The
     run); the setting is changed in the console, not here. `/opt/cousj/mapdata.log` lists every run. By hand (an
     administrator on the host, with the tar from `tar -cf tiles.tar -C .tiles lebanon-<date>.pmtiles fonts sprites`):
     `sudo /opt/cousj/bin/deploy.sh "mapdata tiles <date> $(sha256sum tiles.tar | cut -d' ' -f1)" < tiles.tar`.
-    The sub-command exists from the first deploy of a commit that has it (step 13).
+    The sub-command exists from the first deploy of a commit that has it (step 14).
 
 ## Verification
 
@@ -151,7 +156,7 @@ console-rollback` swaps the live and previous console (again to go forward). The
 - After the first deploy of a commit with `infra/scripts/lib/host-install.sh`: `ls -l /opt/cousj/bin` shows a link
   into `bin-releases/`, and `systemctl list-timers 'cousj-*'` lists the DNS timer (the backup and drill timers once
   their scripts exist).
-- After the first map data run (step 15): `/opt/cousj/mapdata.log` has a line for it, and
+- After the first map data run (step 16): `/opt/cousj/mapdata.log` has a line for it, and
   `curl -sI https://tiles.<domain>/lebanon-<date>.pmtiles` answers 200 with `accept-ranges: bytes`.
 
 ## Rollback

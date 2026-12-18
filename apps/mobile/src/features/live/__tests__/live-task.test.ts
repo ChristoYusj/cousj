@@ -4,7 +4,13 @@ import type { LiveChannel } from '@cousj/api-client';
 import * as Location from 'expo-location';
 import * as TaskManager from 'expo-task-manager';
 import { Platform } from 'react-native';
-import { LIVE_TASK, startLiveSharing, stopLiveSharing, type LiveTaskPorts } from '../live-task';
+import {
+  LIVE_TASK,
+  startLiveSharing,
+  stopLiveSharing,
+  switchLiveTopic,
+  type LiveTaskPorts,
+} from '../live-task';
 
 jest.mock('expo-task-manager', () => ({ defineTask: jest.fn() }));
 jest.mock('expo-location', () => ({
@@ -305,6 +311,89 @@ describe('races and failures', () => {
     expect(sent).toEqual([]);
   });
 
+  it('a send that fails after a switch closes its own channel, not the new one', async () => {
+    const p = ports();
+    await startLiveSharing(session(), p);
+    const first = nth(0).channel;
+    const g = gate();
+    first.send = async () => {
+      await g.wait;
+      throw new Error('live_send_failed');
+    };
+    const pending = deliver(fixAt(33.9));
+    await new Promise((resolve) => setImmediate(resolve));
+    await switchLiveTopic(session(SESSION_2));
+    g.open();
+    await pending;
+    expect(nth(1).channel.closed).toBe(false);
+    now = 31_000;
+    await deliver(fixAt(33.91, 10, now)); // goes out on the new channel, with no third join
+    expect(p.openChannel).toHaveBeenCalledTimes(2);
+    expect(sent).toHaveLength(1);
+  });
+
+  it('a stop while a switch joins closes the switch channel: nothing stays joined', async () => {
+    const p = ports();
+    await startLiveSharing(session(), p);
+    const g = gate();
+    holdNextJoin(p, g);
+    const switching = switchLiveTopic(session(SESSION_2));
+    await new Promise((resolve) => setImmediate(resolve));
+    await stopLiveSharing();
+    g.open();
+    await switching;
+    expect(nth(1).channel.closed).toBe(true);
+  });
+
+  it('of two overlapping switches the last call wins, whichever join ends first', async () => {
+    const SESSION_3 = 'a3a00000-0000-4000-8000-000000000003';
+    const p = ports();
+    await startLiveSharing(session(), p);
+    const slow = gate();
+    holdNextJoin(p, slow);
+    const first = switchLiveTopic(session(SESSION_2)); // slow
+    await new Promise((resolve) => setImmediate(resolve));
+    await switchLiveTopic(session(SESSION_3)); // fast, called last
+    slow.open();
+    await first;
+    const open = opened.filter((o) => !o.channel.closed).map((o) => o.topic);
+    expect(open).toEqual([`live:${SESSION_3}`]);
+    await deliver(fixAt(33.9));
+    expect(sent).toHaveLength(1); // goes out on the surviving channel
+  });
+
+  it('a rejoin that ends after a switch closes itself and leaves the new channel in place', async () => {
+    const p = ports();
+    await startLiveSharing(session(), p);
+    nth(0).channel.failing = true;
+    await deliver(fixAt(33.9)); // the send fails: that channel is dropped
+    const g = gate();
+    holdNextJoin(p, g);
+    now = 31_000;
+    const pending = deliver(fixAt(33.91, 10, now)); // rejoins on the old topic, slowly
+    await new Promise((resolve) => setImmediate(resolve));
+    await switchLiveTopic(session(SESSION_2));
+    g.open();
+    await pending;
+    expect(nth(2).channel.closed).toBe(true);
+    expect(nth(1).channel.closed).toBe(false);
+    expect(sent).toEqual([]); // nothing went out on the old topic
+  });
+
+  it('a start that fails after a switch leaves the switched channel too', async () => {
+    const g = gate();
+    loc.startLocationUpdatesAsync.mockImplementationOnce(async () => {
+      await g.wait;
+      throw new Error('start_failed');
+    });
+    const starting = startLiveSharing(session(), ports());
+    await new Promise((resolve) => setImmediate(resolve));
+    await switchLiveTopic(session(SESSION_2));
+    g.open();
+    await expect(starting).rejects.toThrow('start_failed');
+    expect(opened.map((o) => o.channel.closed)).toEqual([true, true]);
+  });
+
   it('a throwing eta loses one message, not the rest of the session', async () => {
     const p = ports();
     p.eta = jest.fn(() => {
@@ -399,7 +488,7 @@ describe('races and failures', () => {
   });
 });
 
-describe('stop', () => {
+describe('stop and switch', () => {
   it('stop ends the updates and leaves the channel, and is safe to call twice', async () => {
     loc.hasStartedLocationUpdatesAsync.mockResolvedValue(true);
     await startLiveSharing(session(), ports());
@@ -409,5 +498,67 @@ describe('stop', () => {
     expect(nth(0).channel.closed).toBe(true);
     await deliver(fixAt(33.9));
     expect(sent).toEqual([]);
+  });
+
+  it('switchLiveTopic moves to the new topic and keeps the task and its start zone (roster_changed)', async () => {
+    await startLiveSharing(session(), ports());
+    await deliver(fixAt(33.9));
+    await switchLiveTopic(session(SESSION_2));
+    expect(opened).toHaveLength(2);
+    expect(nth(1).topic).toBe(`live:${SESSION_2}`);
+    expect(nth(0).channel.closed).toBe(true);
+    expect(loc.startLocationUpdatesAsync).toHaveBeenCalledTimes(1);
+    now = 31_000;
+    await deliver(fixAt(33.9002, 10, now)); // still inside the zone of the first start
+    expect(sent.at(-1)).toMatchObject({ status: 'starting', seq: 2 });
+  });
+
+  it('a switch to the session already in use does nothing and does not hang', async () => {
+    const p = ports();
+    await startLiveSharing(session(), p);
+    await switchLiveTopic(session(SESSION));
+    expect(opened).toHaveLength(1);
+    expect(nth(0).channel.closed).toBe(false);
+    await deliver(fixAt(33.9));
+    expect(sent).toHaveLength(1);
+  });
+
+  it('switchLiveTopic with nothing shared rejects and opens nothing', async () => {
+    await expect(switchLiveTopic(session(SESSION_2))).rejects.toThrow('live_not_active');
+    expect(opened).toHaveLength(0);
+  });
+
+  it('switchLiveTopic refuses a bad session and keeps the current channel', async () => {
+    await startLiveSharing(session(), ports());
+    await expect(
+      switchLiveTopic({ sessionId: SESSION_2, topic: `live:${SESSION}` }),
+    ).rejects.toThrow('live_topic_invalid');
+    await expect(switchLiveTopic({ sessionId: 'x', topic: 'live:x' })).rejects.toThrow(
+      'live_topic_invalid',
+    );
+    expect(opened).toHaveLength(1);
+    expect(nth(0).channel.closed).toBe(false);
+  });
+
+  it('a switch whose join fails rejects and keeps sending on the current channel', async () => {
+    const p = ports();
+    await startLiveSharing(session(), p);
+    (p.openChannel as jest.Mock).mockRejectedValueOnce(new Error('live_join_failed'));
+    await expect(switchLiveTopic(session(SESSION_2))).rejects.toThrow('live_join_failed');
+    expect(nth(0).channel.closed).toBe(false);
+    await deliver(fixAt(33.9));
+    expect(sent).toHaveLength(1);
+  });
+
+  it('keeps the topic it checked, whatever the caller does to its object later', async () => {
+    await startLiveSharing(session(), ports());
+    const next = session(SESSION_2);
+    await switchLiveTopic(next);
+    nth(1).channel.failing = true;
+    await deliver(fixAt(33.9)); // the send fails: the next fix rejoins on the switched topic
+    next.topic = `live:${SESSION}`;
+    now = 31_000;
+    await deliver(fixAt(33.91, 10, now));
+    expect(nth(2).topic).toBe(`live:${SESSION_2}`);
   });
 });

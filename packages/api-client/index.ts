@@ -95,6 +95,13 @@ export {
   type MessagePageQuery,
   type SendMessageClient,
 } from './src/chat.ts';
+// B38 part 1d: the trip: topic.
+export {
+  subscribeTrip,
+  type TripChannel,
+  type TripTopicClient,
+  type TripTopicHandlers,
+} from './src/trip-topic.ts';
 export { getPublicConfig, type PublicConfigClient } from './src/public-config.ts';
 // B19: the console's staff calls.
 export type { SessionStart, StaffAccountStatus, StaffRole, StaffWhoami } from '@cousj/schemas';
@@ -106,6 +113,7 @@ export {
 } from './src/console-staff.ts';
 // B40: the console's report reads.
 export type {
+  ReportAction,
   ReportCategory,
   ReportDetail,
   ReportList,
@@ -114,8 +122,12 @@ export type {
   ReportStatus,
 } from '@cousj/schemas';
 export {
+  adminAssignReport,
+  adminDismissReport,
+  adminEscalateReport,
   adminGetReport,
   adminListReports,
+  adminReopenReport,
   DEFAULT_REPORT_STATUSES,
   REPORT_CATEGORIES,
   REPORT_SOURCES,
@@ -123,6 +135,7 @@ export {
   reportFilterArgs,
   type GetReportClient,
   type ListReportsClient,
+  type ReportActionClient,
   type ReportFilter,
   type ReportListRequest,
 } from './src/console-reports.ts';
@@ -160,6 +173,7 @@ export {
 // B28: the publish write, the driver's trip page and the live-location grant.
 export type {
   Campus,
+  CampusPoint,
   ConsentPurpose,
   ConsentRecord,
   DriverTrip,
@@ -172,6 +186,7 @@ export type {
 export {
   getTrip,
   listCampuses,
+  listCampusPoints,
   publishSeries,
   publishTrip,
   recordConsent,
@@ -444,6 +459,30 @@ export {
   type DisputeResolutionInput,
   type DisputeResolveClient,
 } from './src/admin-disputes.ts';
+// B40: the console's sanction calls (member search, preview, warn or suspend, lift).
+export type {
+  SanctionAction,
+  SanctionApplied,
+  SanctionHit,
+  SanctionLifted,
+  SanctionMember,
+  SanctionPreview,
+  SanctionSearch,
+} from '@cousj/schemas';
+export { SANCTION_ACTIONS } from '@cousj/schemas';
+export {
+  adminApplySanction,
+  adminGetMember,
+  adminLiftSanction,
+  adminPreviewSanction,
+  adminSearchMembers,
+  type ApplySanctionClient,
+  type GetMemberClient,
+  type LiftSanctionClient,
+  type PreviewSanctionClient,
+  type SanctionInput,
+  type SearchMembersClient,
+} from './src/admin-sanctions.ts';
 // B46: the console's Overview counts.
 export type { AdminOverview, OverviewCampus } from '@cousj/schemas';
 export { adminOverview, type OverviewClient } from './src/admin-overview.ts';
