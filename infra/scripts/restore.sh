@@ -65,7 +65,7 @@ cleanup() {
     printf '%s error: the restore stopped before the live database was touched; the services are stopped: run deploy.sh with the current release to start them\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" >&2
   fi
   if ((status != 0 && dropped)); then
-    printf '%s error: the live database is gone and was not restored; the services are stopped. The copy from before is backups/pre-restore/%s.dump: see the Restoring section of docs/runbooks/backups.md\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$stamp" >&2
+    printf '%s error: the live database is gone or only partly restored; the services are stopped. The copy from before is backups/pre-restore/%s.dump: see the Restoring section of docs/runbooks/backups.md\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$stamp" >&2
   fi
   exit "$status"
 }
