@@ -47,6 +47,12 @@ export function createRoutes(appEnv: AppEnv): RouteObject[] {
           }),
         },
         {
+          path: 'sanctions',
+          lazy: async () => ({
+            Component: (await import('./pages/sanctions/SanctionsPage')).SanctionsPage,
+          }),
+        },
+        {
           path: '*',
           lazy: async () => ({
             Component: (await import('./pages/not-found/NotFoundPage')).NotFoundPage,
