@@ -71,6 +71,9 @@ export function HomeScreen({ now: fixed }: HomeScreenProps = {}) {
   // The map is drawn once the campus points are read; where they cannot be (or there is no campus), its place is
   // "Map unavailable". While they are read, nothing is drawn.
   const drawn = points.status === 'ready' && points.points.length > 0;
+  // The map and its controls wait for the card's first measure: the credit line sits 8 dp above the card, so with
+  // no height yet it would be drawn over the card for one frame.
+  const measured = cardHeight > 0;
   const missing =
     points.status === 'error' || (points.status === 'ready' && points.points.length === 0);
   return (
@@ -80,7 +83,7 @@ export function HomeScreen({ now: fixed }: HomeScreenProps = {}) {
         {...(intro.visible ? hiddenFromAccessibility : {})}
         style={{ flex: 1, justifyContent: 'flex-end', backgroundColor: theme.colors.background }}
       >
-        {drawn && focus.status === 'ready' ? (
+        {drawn && measured && focus.status === 'ready' ? (
           <CampusesMap
             ref={map}
             campuses={points.points}
@@ -93,7 +96,7 @@ export function HomeScreen({ now: fixed }: HomeScreenProps = {}) {
           />
         ) : null}
         {missing || (drawn && styleFailed) ? <MapUnavailable bottomInset={cardHeight} /> : null}
-        {drawn && focus.status === 'ready' && !styleFailed ? (
+        {drawn && measured && focus.status === 'ready' && !styleFailed ? (
           <View
             pointerEvents="box-none"
             style={{
@@ -109,7 +112,10 @@ export function HomeScreen({ now: fixed }: HomeScreenProps = {}) {
           </View>
         ) : null}
         <HomeBell count={bell} onOpen={() => router.push('/notifications')} />
-        <View onLayout={(event) => setCardHeight(event.nativeEvent.layout.height)}>
+        <View
+          testID="home.cardFrame"
+          onLayout={(event) => setCardHeight(event.nativeEvent.layout.height)}
+        >
           <WhereToCard
             onWhereTo={() => router.push('/find')}
             onOffer={() => router.push('/publish')}
