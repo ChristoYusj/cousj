@@ -6,6 +6,7 @@ import * as TaskManager from 'expo-task-manager';
 import { Platform } from 'react-native';
 import {
   LIVE_TASK,
+  activeLiveSessionId,
   startLiveSharing,
   stopLiveSharing,
   switchLiveTopic,
@@ -560,5 +561,15 @@ describe('stop and switch', () => {
     now = 31_000;
     await deliver(fixAt(33.91, 10, now));
     expect(nth(2).topic).toBe(`live:${SESSION_2}`);
+  });
+
+  it('tells which session it shares on: none idle, the started one, the switched one, none after a stop', async () => {
+    expect(activeLiveSessionId()).toBeUndefined();
+    await startLiveSharing(session(), ports());
+    expect(activeLiveSessionId()).toBe(SESSION);
+    await switchLiveTopic(session(SESSION_2));
+    expect(activeLiveSessionId()).toBe(SESSION_2);
+    await stopLiveSharing();
+    expect(activeLiveSessionId()).toBeUndefined();
   });
 });

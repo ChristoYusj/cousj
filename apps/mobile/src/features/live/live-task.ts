@@ -251,6 +251,11 @@ export async function switchLiveTopic(session: LiveSession): Promise<void> {
   await old?.close().catch(() => undefined);
 }
 
+/** The session the task shares on now (the one it started, or the one it last switched to); undefined when idle. */
+export function activeLiveSessionId(): string | undefined {
+  return active?.session.sessionId;
+}
+
 /** Stops the updates and leaves the topic. Safe to call twice, and with nothing running. */
 export async function stopLiveSharing(): Promise<void> {
   const current = active;

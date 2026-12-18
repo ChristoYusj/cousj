@@ -997,3 +997,97 @@ describe('the live: topic, live (B38a part 2; 02 §7.2; 08 §6.8, L-3, PT-LIVE-0
     await expect(join(karim, topic)).rejects.toThrow(/^CHANNEL_ERROR: .*Unauthorized/);
   });
 });
+
+// B38a security fix M1 (re-review 17 Dec 2026; 08 §23 "authorization cached for the connection's life", AC-09, AC-10):
+// the channels are OPEN when the session ends (every case above removes them first, so this was never tested). Each
+// end tells the driver and every joined watcher with live.ended, generic, on the topic they already hold; a roster
+// change also sends the driver live.restart on his own user: topic.
+describe('the live: topic, open channels when the session ends (M1; 08 L-5, L-6, AC-09, AC-10)', () => {
+  const position = { v: 2, seq: 1, ts: 0, status: 'moving', lat: 33.9, lng: 35.4, acc: 8, hdg: 90 };
+  // Realtime adds the message's own id to the payload it delivers.
+  const bare = (payload: Record<string, unknown> | undefined): Record<string, unknown> =>
+    Object.fromEntries(Object.entries(payload ?? {}).filter(([key]) => key !== 'id'));
+  const sql = (text: string): void => {
+    execFileSync('docker', [...PSQL, '-v', 'ON_ERROR_STOP=1'], {
+      input: text,
+      stdio: ['pipe', 'ignore', 'pipe'],
+    });
+  };
+  const cases = [
+    {
+      name: 'a block (roster_changed)',
+      reason: 'roster_changed',
+      restart: true,
+      end: (): string =>
+        `insert into public.blocks (blocker_id, blocked_id) values ('${mayaId}', '${karimId}');`,
+    },
+    {
+      name: 'the kill switch off (switched_off)',
+      reason: 'switched_off',
+      restart: false,
+      end: (): string =>
+        `update public.app_settings set value = 'false'::jsonb where key = 'features.live_location';`,
+    },
+    {
+      name: 'the 2 h cap (the trip-tick job)',
+      reason: 'cap',
+      restart: false,
+      end: (sessionId: string): string =>
+        `update public.live_sessions set started_at = now() - interval '3 hours', expires_at = now() - interval '1 second' where id = '${sessionId}';
+         select private.job_stop_expired_live_sessions(now());`,
+    },
+  ];
+  for (const { name, reason, restart, end } of cases) {
+    it(`${name} tells the driver and the watcher on the open channel, generically`, async () => {
+      const { sessionId, undo } = plantLiveSession(karimId, mayaId);
+      onTestFinished(undo);
+      onTestFinished(() => {
+        sql(`delete from realtime.messages where event in ('live.ended', 'live.restart')
+          and topic in ('live:${sessionId}', 'user:${karimId}');\n`);
+      });
+      const topic = `live:${sessionId}`;
+      const driver = await join(karim, topic);
+      const passenger = await join(maya, topic);
+      const driverUser = await join(karim, `user:${karimId}`);
+      await driver.channel.send({ type: 'broadcast', event: 'pos', payload: position });
+      await until(() => passenger.received.length === 1, "the driver's position");
+      sql(`${end(sessionId)}\n`);
+      await until(
+        () => passenger.received.some((m) => m.event === 'live.ended'),
+        'live.ended for the watcher',
+      );
+      await until(
+        () => driver.received.some((m) => m.event === 'live.ended'),
+        'live.ended for the driver',
+      );
+      // Realtime adds the message id to the payload it delivers. Nothing but the session id and the word ended:
+      // no reason, no coordinate, nothing a block could be read from.
+      for (const side of [passenger, driver]) {
+        const ended = side.received.filter((m) => m.event === 'live.ended');
+        expect(ended).toHaveLength(1);
+        expect(ended[0]?.payload).toMatchObject({ session_id: sessionId, reason: 'ended' });
+        const rest = bare(ended[0]?.payload);
+        expect(rest).toEqual({ session_id: sessionId, reason: 'ended' });
+        expect(JSON.stringify(rest)).not.toContain(reason);
+      }
+      if (restart) {
+        await until(
+          () => driverUser.received.some((m) => m.event === 'live.restart'),
+          'live.restart for the driver',
+        );
+        const restarts = driverUser.received.filter((m) => m.event === 'live.restart');
+        expect(restarts).toHaveLength(1);
+        const rest = bare(restarts[0]?.payload);
+        expect(rest).toEqual({ session_id: sessionId });
+      } else {
+        await new Promise((resolve) => setTimeout(resolve, 1500));
+        expect(driverUser.received.filter((m) => m.event === 'live.restart')).toHaveLength(0);
+      }
+      // The watcher never gets live.restart (it is the driver's, on his own topic).
+      expect(passenger.received.filter((m) => m.event === 'live.restart')).toHaveLength(0);
+      await karim.removeChannel(driver.channel);
+      await karim.removeChannel(driverUser.channel);
+      await maya.removeChannel(passenger.channel);
+    });
+  }
+});
