@@ -22,7 +22,7 @@ Chapters 07 and 08 (the moderator and administrator chapters) moved to the Admin
 
 ## Status
 
-Chapters 01 to 04 (the core loop) have a first draft, written on Fri 18 Dec 2026 from the screens and strings on `main` and from the designs; no device was used. Each says in a status box what is built and what is not yet. Chapters 05, 06 and 09 are still stubs.
+Chapters 01 to 04 (the core loop) have a first draft, written on Fri 18 Dec 2026 from the screens and strings on `main` and from the designs; no device was used. Each says in a status box what is built and what is not yet. Chapters 05 (safety and privacy), 06 (extras) and 09 (FAQ) have a first draft, written the same day in the same way: 05 says which parts are built (the Privacy centre, Consents, Settings, Help) and which are not (Block, Report, Download my data, Delete my account, Emergency); 06 has no how-to section yet because no extra is built; 09 repeats the six questions of the in-app help page and adds more.
 
 ## French « Synthèse »: the member quick-start
 
