@@ -3,6 +3,7 @@
 // attention line when something waits, then the next ride. The reads are faked; the map is a stub (CampusesMap has its own test).
 import type { CampusPoint, Home } from '@cousj/api-client';
 import { act, fireEvent, screen } from '@testing-library/react-native';
+import type { Ref } from 'react';
 import { renderWithI18n } from '../../../test/render';
 import type { HomeQuery } from '../home-queries';
 import { HomeScreen } from '../screens/HomeScreen';
@@ -38,7 +39,7 @@ jest.mock('../../../map', () => {
       campuses: CampusPoint[];
       onSelect: (id: string) => void;
       onLoadState: (state: 'loaded' | 'failed') => void;
-      ref: import('react').Ref<unknown>;
+      ref: Ref<unknown>;
     }) => {
       useImperativeHandle(ref, () => ({ zoomBy: mockZoomBy }));
       mockOnLoadState = onLoadState;
