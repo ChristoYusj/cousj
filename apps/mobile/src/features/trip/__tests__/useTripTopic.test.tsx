@@ -20,18 +20,28 @@ jest.mock('@cousj/api-client', () => ({
     mockSubscribe(client, id, handlers),
 }));
 jest.mock('../../../lib/supabase', () => ({ getSupabase: () => 'client' }));
+// expo-router's useFocusEffect runs its effect when the screen is in view and again when the effect's identity
+// changes while in view; the test drives the view by hand (focus, blur).
+let mockFocused = false;
 jest.mock('expo-router', () => ({
   useFocusEffect: (effect: () => void | (() => void)) => {
     mockUseEffect(() => {
+      const changed = mockEffect !== undefined && mockEffect !== effect;
       mockEffect = effect;
+      if (changed && mockFocused) {
+        mockCleanup?.();
+        mockCleanup = effect() as (() => void) | undefined;
+      }
     }, [effect]);
   },
 }));
 
 const focus = () => {
+  mockFocused = true;
   mockCleanup = mockEffect?.() as (() => void) | undefined;
 };
 const blur = () => {
+  mockFocused = false;
   mockCleanup?.();
   mockCleanup = undefined;
 };
@@ -45,6 +55,7 @@ beforeEach(() => {
   mockSubscribe.mockReturnValue({ unsubscribe: mockUnsubscribe });
   mockEffect = undefined;
   mockCleanup = undefined;
+  mockFocused = false;
 });
 
 describe('useTripTopic', () => {
@@ -110,5 +121,55 @@ describe('useTripTopic', () => {
       focus();
     });
     expect(mockSubscribe).toHaveBeenLastCalledWith('client', OTHER, expect.any(Object));
+  });
+
+  it('with join false it joins no topic, and still reads again when the screen comes back into view', async () => {
+    const onChanged = jest.fn();
+    await renderHook(() => useTripTopic(TRIP, onChanged, false));
+    await act(() => focus());
+    expect(mockSubscribe).not.toHaveBeenCalled();
+    expect(onChanged).not.toHaveBeenCalled();
+    await act(() => blur());
+    await act(() => focus());
+    expect(onChanged).toHaveBeenCalledTimes(1);
+    expect(mockSubscribe).not.toHaveBeenCalled();
+  });
+
+  it('joining later (the first read said who the member is) joins without a read of its own, then reads on the join', async () => {
+    const onChanged = jest.fn();
+    const { rerender } = await renderHook(
+      ({ join }: { join: boolean }) => useTripTopic(TRIP, onChanged, join),
+      { initialProps: { join: false } },
+    );
+    await act(() => focus());
+    await rerender({ join: true });
+    expect(mockSubscribe).toHaveBeenCalledTimes(1);
+    expect(onChanged).not.toHaveBeenCalled();
+    await act(() => handlers().onStatus('joined'));
+    expect(onChanged).toHaveBeenCalledTimes(1);
+  });
+
+  it('a new trip id read while the screen is in view makes no read of its own, whether or not it joins', async () => {
+    const onChanged = jest.fn();
+    const { rerender } = await renderHook(
+      ({ id }: { id: string }) => useTripTopic(id, onChanged, false),
+      { initialProps: { id: TRIP } },
+    );
+    await act(() => focus());
+    await rerender({ id: OTHER });
+    expect(onChanged).not.toHaveBeenCalled();
+  });
+
+  it('reads again on coming back into view even if the join was switched off while away', async () => {
+    const onChanged = jest.fn();
+    const { rerender } = await renderHook(
+      ({ join }: { join: boolean }) => useTripTopic(TRIP, onChanged, join),
+      { initialProps: { join: true } },
+    );
+    await act(() => focus());
+    await act(() => blur());
+    await rerender({ join: false });
+    await act(() => focus());
+    expect(onChanged).toHaveBeenCalledTimes(1);
   });
 });
