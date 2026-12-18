@@ -687,6 +687,7 @@ function origin(): {
     'infra/scripts/deploy.sh': '#!/usr/bin/env bash\n# stub deploy.sh\nexit 0\n',
     'infra/scripts/lib/common.sh': '# stub common.sh\n',
     'infra/scripts/lib/host-install.sh': '# stub host-install.sh\n',
+    'infra/scripts/lib/backup.sh': '# stub lib/backup.sh\n',
     'infra/scripts/dns-update.sh': '#!/usr/bin/env bash\nexit 0\n',
     'infra/compose/docker-compose.yml': 'name: cousj\n',
     'infra/compose/images.lock': `# fixture\n${NODE_IMAGE}\n`,
@@ -1073,10 +1074,24 @@ describe(
     });
 
     it("installs this repository's own host scripts and units: they pass their own allowlist", () => {
-      // Every real file, copied into a release: the allowlist, bash -n and the unit pairs hold for what main ships.
+      // The whole real tree, every file of infra/scripts/lib and infra/systemd and every host script that exists, copied
+      // into a release: the allowlists, bash -n and the unit pairs hold for what main ships. A new file under lib/
+      // that no list names (backup.sh and gen-values.sh were missed once) makes this test red, not the first deploy.
       const real: Record<string, string> = {};
-      for (const file of ['deploy.sh', 'dns-update.sh', 'lib/common.sh', 'lib/host-install.sh']) {
+      // Only the host scripts: the fixture's own preflight.sh and smoke.sh stay (the real ones need a real host).
+      const hostScripts = [
+        'deploy.sh',
+        'dns-update.sh',
+        'backup.sh',
+        'restore.sh',
+        'restore-drill.sh',
+        'demo-reset.sh',
+      ];
+      const scripts = hostScripts.filter((f) => existsSync(join(SCRIPTS, f)));
+      for (const file of scripts)
         real[`infra/scripts/${file}`] = readFileSync(join(SCRIPTS, file), 'utf8');
+      for (const file of readdirSync(join(SCRIPTS, 'lib'))) {
+        real[`infra/scripts/lib/${file}`] = readFileSync(join(SCRIPTS, 'lib', file), 'utf8');
       }
       for (const unit of readdirSync(join(repoRoot, 'infra/systemd'))) {
         real[`infra/systemd/${unit}`] = readFileSync(join(repoRoot, 'infra/systemd', unit), 'utf8');
@@ -1086,13 +1101,21 @@ describe(
       const { h, units } = setup();
       const run = runDeploy(h, repo, a, units);
       expect(run.status, run.out).toBe(0);
-      // backup.sh and restore-drill.sh do not exist yet: their units wait, the DNS timer runs.
-      expect(readdirSync(units).sort()).toEqual([
-        'cousj-dns-update.service',
-        'cousj-dns-update.timer',
-      ]);
-      expect(run.out).toContain('cousj-backup: backup.sh is not in this release, unit skipped');
+      // A unit pair is installed when the script its service runs exists in the release.
+      const pairs: Record<string, string> = {
+        'cousj-dns-update': 'dns-update.sh',
+        'cousj-backup': 'backup.sh',
+        'cousj-restore-drill': 'restore-drill.sh',
+      };
+      const want = Object.entries(pairs)
+        .filter(([, script]) => scripts.includes(script))
+        .flatMap(([unit]) => [`${unit}.service`, `${unit}.timer`])
+        .sort();
+      expect(readdirSync(units).sort()).toEqual(want);
       expect(statSync(join(h.root, 'bin/deploy.sh')).mode & 0o111).not.toBe(0);
+      // The lib files a host script sources are installed with it; the ones only a checkout uses are not.
+      expect(existsSync(join(h.root, 'bin/lib/backup.sh'))).toBe(true);
+      expect(existsSync(join(h.root, 'bin/lib/gen-values.sh'))).toBe(false);
     });
 
     // A link that points outside the release folder never reaches the check: tar saves it as a plain file. One that
