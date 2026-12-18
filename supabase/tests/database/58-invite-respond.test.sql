@@ -6,7 +6,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(32);
+select plan(36);
 set local search_path = "$user", public, extensions;
 
 create function pg_temp.uid(p_code text) returns uuid
@@ -142,7 +142,7 @@ select is(acc.v #>> '{probe,pin}', '(matched,t)', 'the pin is matched, with the 
 select is(acc.v #>> '{probe,trip}', '(2,3)', 'T1: one more seat booked, the next route version') from acc;
 select is(acc.v #>> '{probe,inbox}', '["invite.accepted"]', 'the driver is told invite.accepted') from acc;
 
--- A fresh quote that is not stale: 50 s more detour is within invite.max_detour_growth_s; the promise already broken
+-- A fresh quote that is not stale: a detour grown by 300 s is within invite.max_detour_growth_s; the promise already broken
 -- when the driver invited needs no new ack from the passenger.
 select is(pg_temp.out(pg_temp.accept('U-PIN', pg_temp.pq(90 + 300))), 'accepted',
   'a detour grown by exactly 300 s is not stale (DL-13)');
@@ -194,7 +194,7 @@ update public.trips set status = 'boarding' where id = pg_temp.k('t1');
 select is(pg_temp.out(pg_temp.accept('U-PIN', pg_temp.pq())), 'invalid_state', 'a trip not scheduled: invalid_state');
 rollback to savepoint s1;
 
--- Siblings and the pin: TC is a copy of T1 for U-BLK (the same campus, direction and day). U-PIN's pending request on
+-- Siblings and the pin: TC and TD are copies of T1 for U-BLK and U-INV (the same campus, direction and day). U-PIN's pending request on
 -- TC is withdrawn, sibling_accepted; its other pending invite from the same pin, from TC's driver, is withdrawn,
 -- pin_matched (PR-2); each driver is told in-app (request.auto_withdrawn). TC's driver is outside T1's.
 do $d$
@@ -202,10 +202,15 @@ declare
   v_cols text := (select string_agg(quote_ident(c.column_name), ', ' order by c.ordinal_position)
     from information_schema.columns as c where c.table_schema = 'public' and c.table_name = 'trips'
       and c.is_generated = 'NEVER' and c.column_name not in ('id', 'driver_id'));
+  v_row record;
 begin
-  execute format('insert into public.trips (id, driver_id, %s) select %L, %L, %s from public.trips where id = %L',
-    v_cols, 'a2800000-0000-4000-8000-0000000000c1', (select user_id from tests.personas where code = 'U-BLK'), v_cols,
-    'a2800000-0000-4000-8000-000000000001');
+  for v_row in select * from (values ('a2800000-0000-4000-8000-0000000000c1', 'U-BLK'),
+    ('a2800000-0000-4000-8000-0000000000c2', 'U-INV')) as x (id, code)
+  loop
+    execute format('insert into public.trips (id, driver_id, %s) select %L, %L, %s from public.trips where id = %L',
+      v_cols, v_row.id, (select user_id from tests.personas where code = v_row.code), v_cols,
+      'a2800000-0000-4000-8000-000000000001');
+  end loop;
 end $d$;
 insert into public.ride_requests (id, kind, trip_id, passenger_id, driver_id, scope, pickup_point, pickup_label, status,
   expires_at)
@@ -226,9 +231,57 @@ insert into public.ride_requests (id, kind, trip_id, passenger_id, driver_id, sc
 select 'a3100000-0000-4000-8000-0000000000a2', 'invite', t.id, pg_temp.uid('U-PIN'), t.driver_id, 'occurrence',
   pg_temp.k('r2'), 'Dbayeh', 'pending', now() + interval '1 hour'
 from public.trips as t where t.id = 'a2800000-0000-4000-8000-0000000000c1';
-select is(pg_temp.accept('U-PIN', pg_temp.pq(), null, false, $q$select to_jsonb(r.status || '/' || r.closed_reason)
-  from public.ride_requests as r where r.id = 'a3100000-0000-4000-8000-0000000000a2'$q$) #>> '{probe}', 'withdrawn/pin_matched',
-  'another pending invite from the same pin is withdrawn, pin_matched (PR-2)');
+-- U-PIN's other pins: D1 on the next day and D2 from the campus the same day (a pin matches only its own direction and
+-- day).
+insert into public.passenger_requests (id, passenger_id, campus_id, direction, pin, pin_label, time_kind, local_date,
+  local_time, needed_at, expires_at)
+select d.id, p.passenger_id, p.campus_id, d.direction::public.trip_direction, p.pin, p.pin_label, d.kind::public.time_kind,
+  p.local_date + d.days, p.local_time, ((p.local_date + d.days) + p.local_time) at time zone 'Asia/Beirut', p.expires_at
+from public.passenger_requests as p, (values ('a3200000-0000-4000-8000-0000000000d1'::uuid, 'to_campus', 'arrive_by', 1),
+  ('a3200000-0000-4000-8000-0000000000d2'::uuid, 'from_campus', 'depart_at', 0)) as d (id, direction, kind, days)
+where p.id = pg_temp.k('r2');
+insert into public.ride_requests (id, kind, trip_id, passenger_id, driver_id, scope, passenger_request_id, pickup_label,
+  status, expires_at)
+select 'a3100000-0000-4000-8000-0000000000a3', 'invite', t.id, pg_temp.uid('U-PIN'), t.driver_id, 'occurrence',
+  'a3200000-0000-4000-8000-0000000000d1', 'Dbayeh', 'pending', now() + interval '1 hour'
+from public.trips as t where t.id = 'a2800000-0000-4000-8000-0000000000c2';
+create temp table pm (v jsonb) on commit drop;
+insert into pm select pg_temp.accept('U-PIN', pg_temp.pq(), null, false, $q$select jsonb_build_object(
+  'a2', (select r.status || '/' || r.closed_reason from public.ride_requests as r
+         where r.id = 'a3100000-0000-4000-8000-0000000000a2'),
+  'a3', (select r.status || '/' || r.closed_reason from public.ride_requests as r
+         where r.id = 'a3100000-0000-4000-8000-0000000000a3'),
+  'told', (select jsonb_agg(n.dedupe_key) from public.notifications as n where n.type = 'request.auto_withdrawn'
+           and n.user_id = (select user_id from tests.personas where code = 'U-BLK')
+           and n.dedupe_key = 'request.auto_withdrawn:a3100000-0000-4000-8000-0000000000a2'),
+  'pins', (select jsonb_object_agg(right(p.id::text, 2), p.status) from public.passenger_requests as p
+           where p.passenger_id = (select user_id from tests.personas where code = 'U-PIN')))$q$);
+select is(pm.v #>> '{probe,a2}', 'withdrawn/pin_matched', 'another pending invite from the same pin is withdrawn, pin_matched (PR-2)') from pm;
+select is(pm.v #>> '{probe,a3}', 'withdrawn/sibling_accepted',
+  'an invite from a pin of another day is a sibling of the day''s trip, not pin_matched') from pm;
+select is(pm.v #>> '{probe,told}', '["request.auto_withdrawn:a3100000-0000-4000-8000-0000000000a2"]',
+  'and its driver is told in-app, once') from pm;
+select is(pm.v #>> '{probe,pins}', '{"02": "matched", "d1": "open", "d2": "open"}',
+  'the pin of the need is matched; U-PIN''s pins for another day and for the other direction stay open') from pm;
+
+-- The same effect when the driver accepts a request (PR-2 is inside accept_ride_request for both kinds): U-REQ holds an
+-- open pin for T1's day and a pending invite from it on TC; U-DRV accepts RQ1 on Q1.
+insert into public.passenger_requests (id, passenger_id, campus_id, direction, pin, pin_label, time_kind, local_date,
+  local_time, needed_at, expires_at)
+select 'a3200000-0000-4000-8000-0000000000e1', pg_temp.uid('U-REQ'), p.campus_id, p.direction, p.pin, p.pin_label,
+  p.time_kind, p.local_date, p.local_time, p.needed_at, p.expires_at
+from public.passenger_requests as p where p.id = pg_temp.k('r2');
+insert into public.ride_requests (id, kind, trip_id, passenger_id, driver_id, scope, passenger_request_id, pickup_label,
+  status, expires_at)
+select 'a3100000-0000-4000-8000-0000000000a4', 'invite', t.id, pg_temp.uid('U-REQ'), t.driver_id, 'occurrence',
+  'a3200000-0000-4000-8000-0000000000e1', 'Dbayeh', 'pending', now() + interval '1 hour'
+from public.trips as t where t.id = 'a2800000-0000-4000-8000-0000000000c1';
+select is(pg_temp.call('U-DRV', $q$select public.accept_ride_request('a3100000-0000-4000-8000-000000000001',
+    'a1500000-0000-4000-8000-000000000002')$q$, $q$select jsonb_build_object(
+  'pin', (select p.status from public.passenger_requests as p where p.id = 'a3200000-0000-4000-8000-0000000000e1'),
+  'inv', (select r.status || '/' || r.closed_reason from public.ride_requests as r
+          where r.id = 'a3100000-0000-4000-8000-0000000000a4'))$q$) #>> '{probe}',
+  '{"inv": "withdrawn/pin_matched", "pin": "matched"}', 'a driver accepting a request matches the passenger''s pin too (PR-2)');
 
 -- The passenger already holds a seat for the need on TC: booking_conflict.
 insert into public.bookings (trip_id, passenger_id, driver_id, status, pickup_label, pickup_offset_s,

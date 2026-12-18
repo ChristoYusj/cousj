@@ -1,6 +1,7 @@
 -- B32 part 3b, the passenger accepts an invite (design 03 §3.3 PR-2, §3.4 RQ-2, RQ-4, DL-13, §3.20, §4.5; 02 §6.4.1,
 -- §6.4.3; 08 V-3 as amended by S0-96, AC-04; BUILD-STEPS B32): accept_ride_request with an invite branch. The invite's
--- passenger books the seat on a fresh invite quote it asked for; the request branch is unchanged. Accepting gives the
+-- passenger books the seat on a fresh invite quote it asked for; the request branch is unchanged except that it now
+-- also matches the passenger's pins (PR-2: it is inside accept_ride_request for both kinds). Accepting gives the
 -- invite the pin's exact point and label (S0-96: the point reaches the driver whose invite the passenger accepts),
 -- marks the pin matched (PR-2) and closes the passenger's other pending invites (RQ-4: pin_matched) and requests
 -- (sibling_accepted). A fresh quote that newly breaks the promise or grows the detour by more than
