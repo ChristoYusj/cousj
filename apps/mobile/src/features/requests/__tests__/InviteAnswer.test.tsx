@@ -3,12 +3,12 @@
 // waits; a refused quote shows its error and Try again; Accept sends the shown quote's id and never the late-risk
 // acknowledgement (the driver gave it when inviting); route_changed or quote_expired asks for a new quote and says
 // the trip changed (S-STALE). Decline needs no quote. Fakes only, fictitious personas.
-import type { InsertQuote, RpcResult } from '@cousj/api-client';
+import type { RpcResult } from '@cousj/api-client';
 import { act, fireEvent, screen } from '@testing-library/react-native';
 import { renderWithI18n, visibleTexts } from '../../../test/render';
 import type { AppError } from '../../../lib/errors';
 import { InviteAnswer, type AcceptWithQuote, type InviteToQuote } from '..';
-import type { InsertQuoter } from '../insert-quote';
+import type { InviteQuoteView, InviteQuoter } from '../insert-quote';
 
 const KARIM: InviteToQuote = {
   kind: 'invite',
@@ -28,25 +28,14 @@ const FROM_CAMPUS: InviteToQuote = {
   trip: { ...KARIM.trip, direction: 'from_campus' },
 };
 
-const FUTURE = '2999-01-01T00:00:00Z';
-const QUOTE: InsertQuote = {
+const QUOTE: InviteQuoteView = {
   quoteId: 'q-1',
-  expiresAt: FUTURE,
-  routeVersion: 2,
-  detourS: 180,
-  detourM: 1200,
-  newStopEtaAt: '2026-10-12T04:41:00Z',
-  campusEtaAt: '2026-10-12T04:52:00Z',
-  breaksPromise: false,
-  lateByS: 0,
-  estimated: false,
-  route: '_p~iF~ps|U',
-  stops: [],
+  pickupWindow: { from: '2026-10-12T04:39:00Z', to: '2026-10-12T04:43:00Z' },
 };
 
 function deferred() {
-  const asks: { answer(r: RpcResult<InsertQuote>): void }[] = [];
-  const quoter: InsertQuoter = () => new Promise((resolve) => asks.push({ answer: resolve }));
+  const asks: { answer(r: RpcResult<InviteQuoteView>): void }[] = [];
+  const quoter: InviteQuoter = () => new Promise((resolve) => asks.push({ answer: resolve }));
   return { quoter, asks };
 }
 function nth<T>(list: readonly T[], i: number): T {
@@ -54,7 +43,7 @@ function nth<T>(list: readonly T[], i: number): T {
   if (item === undefined) throw new Error(`no entry ${String(i)}`);
   return item;
 }
-const ok = (quote: InsertQuote): RpcResult<InsertQuote> => ({ data: quote, error: null });
+const ok = (quote: InviteQuoteView): RpcResult<InviteQuoteView> => ({ data: quote, error: null });
 const button = (name: string) => screen.getByRole('button', { name });
 
 async function open(
@@ -90,7 +79,7 @@ describe('M29 for an invite, with the passenger’s invite quote (B32)', () => {
     await act(() => {
       nth(asks, 0).answer(ok(QUOTE));
     });
-    // 07:41 (Beirut, UTC+3 in October) gives 07:39 – 07:43, as the promise 07:55 stays the arrival.
+    // The window is the server's (UTC+3 in October: 07:39 – 07:43); the promise 07:55 stays the arrival.
     expect(
       visibleTexts().some((text) => /^Pickup 07:39.+07:43 · arrives by 07:55$/u.test(text)),
     ).toBe(true);
@@ -99,10 +88,10 @@ describe('M29 for an invite, with the passenger’s invite quote (B32)', () => {
     expect(accept).toHaveBeenCalledWith({ routeQuoteId: 'q-1', ackLateRisk: false });
   });
 
-  it('asks nothing about a late stop: a fresh quote that breaks the promise is the server’s to refuse', async () => {
+  it('never shows an Accept anyway: the late-risk answer is the driver’s, given when inviting', async () => {
     const { asks, accept } = await open();
     await act(() => {
-      nth(asks, 0).answer(ok({ ...QUOTE, breaksPromise: true, lateByS: 240 }));
+      nth(asks, 0).answer(ok(QUOTE));
     });
     await fireEvent.press(button('Accept'));
     expect(screen.queryByRole('button', { name: 'Accept anyway' })).toBeNull();
@@ -112,7 +101,7 @@ describe('M29 for an invite, with the passenger’s invite quote (B32)', () => {
   it('from the campus says when the car leaves, with no pickup range', async () => {
     const { asks } = await open(undefined, FROM_CAMPUS);
     await act(() => {
-      nth(asks, 0).answer(ok({ ...QUOTE, campusEtaAt: null }));
+      nth(asks, 0).answer(ok({ ...QUOTE, pickupWindow: null }));
     });
     expect(visibleTexts().some((text) => text.includes('Pickup'))).toBe(false);
     expect(visibleTexts().some((text) => text.includes('Leaves CST'))).toBe(true);
