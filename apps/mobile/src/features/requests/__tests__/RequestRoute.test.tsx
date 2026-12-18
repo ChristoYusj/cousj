@@ -44,6 +44,18 @@ jest.mock('../../../lib/supabase', () => ({
 // The key of each write: a fixed uuid, since the native module is absent under Jest.
 jest.mock('expo-crypto', () => ({ randomUUID: () => '00000001-0000-4000-8000-000000000000' }));
 
+// The map is a stand-in that records what it was asked to draw (the library is native).
+const mockMap = jest.fn<undefined, [Record<string, unknown>]>();
+jest.mock('../../../map', () => {
+  const { View } = jest.requireActual<typeof import('react-native')>('react-native');
+  return {
+    RouteMap: (props: Record<string, unknown>) => {
+      mockMap(props);
+      return <View testID="request.map" />;
+    },
+  };
+});
+
 const REQUEST_ID = '11111111-2222-4333-8444-555555555555';
 const TRIP_ID = '6f1c2d3e-4b5a-4c6d-8e7f-9a0b1c2d3e4f';
 const QUOTE_ID = '4f0c1c52-8a57-4d0e-9a52-0d5d3a1f7b66';
@@ -85,6 +97,44 @@ const DETAIL = {
     route_version: 1,
     edit_seq: 0,
   },
+};
+
+const T = (hhmm: string) => `2026-12-18T${hhmm}:00+00:00`;
+const stop = (seq: number, kind: string, label: string, lat: number) => ({
+  seq,
+  kind,
+  label,
+  point: { lat, lng: 35.56 },
+  eta_at: T('05:30'),
+  promised_at: null,
+  status: 'pending',
+});
+/** The driver's own trip as get_trip answers it: the current route and the stops that anchor the map. */
+const DRIVER_TRIP = {
+  relation: 'driver',
+  id: TRIP_ID,
+  status: 'scheduled',
+  is_full: false,
+  direction: 'to_campus',
+  campus: CAMPUS,
+  departure_at: T('05:20'),
+  latest_arrival_at: T('06:30'),
+  planned_arrival_at: T('06:20'),
+  seats_total: 3,
+  seats_left: 2,
+  edit_seq: 0,
+  route_version: 1,
+  route_status: 'ready',
+  notes: null,
+  route: '_p~iF~ps|U_ulLnnqC',
+  driver: { ...MAYA, verified: true },
+  stops: [stop(0, 'origin', 'Kaslik', 33.98), stop(1, 'destination', 'CST Mar Roukoz', 33.87)],
+  co_riders: [],
+  pending_requests_count: 1,
+  boarding_at: null,
+  started_at: null,
+  arrived_at: null,
+  seats: [],
 };
 
 const quoteAnswer = (quoteId = QUOTE_ID, breaks = false) => {
@@ -131,6 +181,7 @@ const answered = (name: string) => mockCalls.filter((c) => c.name === name);
 
 beforeEach(() => {
   mockCalls.length = 0;
+  mockMap.mockClear();
   mockQuotes.length = 0;
   mockRespond = reads(DETAIL);
   mockQuote = () => Promise.resolve({ data: quoteAnswer(), error: null });
@@ -177,6 +228,34 @@ describe('RequestRoute (M29)', () => {
     // The answered screen holds no Accept any more, wherever the stack keeps it.
     expect(screen.queryByRole('button', { name: 'Accept' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Decline' })).toBeNull();
+  });
+
+  it('draws the current route and the start, then the new route dashed once the quote is in, and the request point (S0-108)', async () => {
+    mockRespond = (call) => (call.name === 'get_trip' ? ok(DRIVER_TRIP) : reads(DETAIL)(call));
+    mockQuote = () =>
+      Promise.resolve({ data: { ...quoteAnswer(), route: '_p~iF~ps|U_ulLnnqC' }, error: null });
+    const rendered = renderRequest();
+    await Promise.resolve(rendered);
+    await readyAccept();
+    await screen.findByTestId('request.map');
+    const last = mockMap.mock.calls.at(-1)?.[0];
+    expect(answered('get_trip')[0]?.args).toEqual({ p_trip_id: TRIP_ID });
+    expect(last).toMatchObject({
+      routeParts: [expect.any(Array)],
+      requestPin: { lat: 33.9, lng: 35.58 },
+      campus: { code: 'CST' },
+    });
+    expect((last?.previewRoute as unknown[]).length).toBeGreaterThan(0);
+    expect(last?.stops).toEqual([]);
+  });
+
+  it('shows no map when the trip cannot be read, and the screen still answers', async () => {
+    mockRespond = (call) =>
+      call.name === 'get_trip' ? raised('not_found', 404) : reads(DETAIL)(call);
+    const rendered = renderRequest();
+    await Promise.resolve(rendered);
+    await readyAccept();
+    expect(screen.queryByTestId('request.map')).toBeNull();
   });
 
   it('sends the late risk acknowledged only after Accept anyway', async () => {
