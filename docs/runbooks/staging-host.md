@@ -23,7 +23,7 @@
 4. **Make two key pairs on the student's PC.** One for `deploy` (GitHub Actions) and one for `admin` (you):
    in Git Bash or WSL: `ssh-keygen -t ed25519 -N '' -f cousj-deploy -C cousj-deploy` and `ssh-keygen -t ed25519 -f cousj-admin -C cousj-admin`
    (a passphrase for this one). Upload only the two public files, `cousj-deploy.pub` and `cousj-admin.pub`, with the SSH
-   window's "Upload file" button. The deploy private file goes into GitHub later (the GitHub secrets part of your Friday list) and is
+   window's "Upload file" button. The deploy private file goes into GitHub later (step 13) and is
    then deleted from the PC; never add either key through `gcloud compute ssh` or the instance's SSH-key metadata
    (Google's guest agent would add an unrestricted key and extra groups to `deploy` or `admin`).
 5. **Run the bootstrap** (steps 5 to 9 in one run, as root; it can be run again and changes nothing already right):
@@ -62,8 +62,7 @@ unattended-upgrades`, then Docker Engine and the Compose plugin from Docker's ow
    `deploy`, mode 0600), its comment dropped:
    `command="sudo -n /opt/cousj/bin/deploy.sh \"$SSH_ORIGINAL_COMMAND\"",no-port-forwarding,no-agent-forwarding,no-X11-forwarding,no-pty ssh-ed25519 <public key>`
    and one sudoers file, `/etc/sudoers.d/cousj-deploy` (checked with `visudo -cf`):
-   `deploy ALL=(root) NOPASSWD: /opt/cousj/bin/deploy.sh`. The private part goes only into GitHub (the GitHub secrets part of
-   your Friday list), then is deleted from the PC.
+   `deploy ALL=(root) NOPASSWD: /opt/cousj/bin/deploy.sh`. The private part goes only into GitHub (step 13), then is deleted from the PC.
 10. **The DuckDNS name.** The student makes a new DuckDNS token (the old one was shown once) and points
     `cousj-staging` at the VM's external IP on duckdns.org.
 11. **The values.** First `sudo mount -o remount,hidepid=2 /proc` (skip it if the bootstrap script already did):
@@ -95,7 +94,7 @@ AZURE_ACCOUNT_NAME AZURE_ACCOUNT_SAS AZURE_ACCOUNT_KEY`. It refuses to overwrite
     once by hand after the token is in the file, to see its answer; `journalctl -u cousj-dns-update` shows the last timer
     run.
 13. **GitHub (B16b, ADR 0020).** In the repository's `staging` environment, three secrets: `STAGING_SSH_KEY`
-    (the private key of step 4), `STAGING_HOST` (the host's bare name) and `STAGING_KNOWN_HOSTS` (the line
+    (the private file `cousj-deploy` of step 4, not `cousj-admin`), `STAGING_HOST` (the host's bare name) and `STAGING_KNOWN_HOSTS` (the line
     `ssh-keyscan -t ed25519 <host>` prints, checked against the VM's console). Under the environment's
     deployment branches, choose selected branches and allow `main` only: a workflow edited on another branch
     then never receives these secrets. That rule stays when the required reviewer is removed after B16c.
