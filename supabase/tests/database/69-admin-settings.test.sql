@@ -6,7 +6,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(69);
+select plan(79);
 set local search_path = "$user", public, extensions;
 
 create function pg_temp.uid(p_code text) returns uuid
@@ -167,7 +167,7 @@ select is(pg_temp.audits('settings.update'), 2::bigint, 'and wrote no audit row'
 select is(pg_temp.save('[{"key":"wallet.step_up_max_age","value":11.0,"expected_version":1}]') -> 'detail' ->> 'rule', 'integer',
   'an integer written 11.0 is refused (a reader casting it to int would fail)');
 select is(pg_temp.save('[{"key":"request.ttl","value":100000000000000000000,"expected_version":1}]') -> 'detail' ->> 'rule',
-  'integer', 'an integer of more than 15 digits is refused');
+  'value_schema', 'a huge integer is refused (the unit''s maximum)');
 select is(pg_temp.save('[{"key":"wallet.topup_presets_minor","value":[500.0],"expected_version":1}]') -> 'detail' ->> 'rule', 'integer',
   'the items of an integer list are checked the same way');
 select is(pg_temp.save('[{"key":"trip.local_time_window","value":{},"expected_version":1}]') ->> 'message', 'setting_not_editable',
@@ -193,6 +193,36 @@ select is(
   pg_temp.run_as('ADM', $$select pg_temp.save_and_commit('[{"key":"wallet.max_balance_minor","value":400000,"expected_version":1}]')$$)
     ->> 'message', 'invalid_input', 'a maximum balance over the legal one is refused at commit');
 select is(pg_temp.ver('wallet.max_balance_minor'), 1, 'and nothing of it was kept');
+
+-- 5c. Round 2 and the security review: integers stay inside what the readers cast, a wallet or auth.* save needs the
+-- step-up window, a list or a string is bounded, and an audit row keeps a number the log takes for a coordinate.
+select is(pg_temp.save('[{"key":"chat.max_chars","value":3000000000,"expected_version":1}]') -> 'detail' ->> 'rule', 'value_schema',
+  'a key with no unit has a maximum of 1,000,000');
+select is(pg_temp.save('[{"key":"trip.publish_horizon","value":100000000,"expected_version":1}]') -> 'detail' ->> 'rule', 'value_schema',
+  'a number of days has a maximum of 366, so 24 * the horizon cannot overflow');
+select is(pg_temp.save('[{"key":"wallet.topup_presets_minor","value":[3000000000],"expected_version":1}]') -> 'detail' ->> 'rule',
+  'integer', 'an integer list item outside int4 is refused');
+select is(
+  pg_temp.run_as('ADM', $$select public.admin_update_settings('[{"key":"auth.provider","value":"azure","expected_version":1}]', 'matrix check of the step-up')$$,
+    false, true) ->> 'message', 'reauth_required', 'an auth.* change needs a fresh SSO (08 §5.9; the fixture SSO is 11 minutes old)');
+select is(
+  pg_temp.run_as('ADM', $$select public.admin_update_settings('[{"key":"wallet.topup_min_minor","value":200,"expected_version":1}]', 'matrix check of the step-up')$$,
+    false, true) ->> 'message', 'reauth_required', 'so does a wallet.* change, the step-up window itself included');
+select is(
+  pg_temp.run_as('ADM', $$select public.admin_update_settings('[{"key":"request.note_max_chars","value":150,"expected_version":1}]', 'matrix check of the step-up')$$,
+    false, true) -> 0 ->> 'version', '2', 'any other key saves with the older SSO');
+select is(pg_temp.save('[{"key":"arrival.too_early_leg_factor","value":0.999,"expected_version":1}]') -> 0 ->> 'version', '2',
+  'a three-decimal number saves');
+select is(
+  (select a.diff from private.audit_log as a where a.action = 'settings.update' and a.entity_id = 'arrival.too_early_leg_factor'),
+  '{"key":"arrival.too_early_leg_factor","old":0.5,"new":"0,999","version":2}'::jsonb,
+  'and its audit row keeps the value as text with a decimal comma, not withheld');
+select is(
+  pg_temp.save((select jsonb_build_array(jsonb_build_object('key', 'moderation.denylist',
+    'value', (select jsonb_agg('t' || g) from generate_series(1, 501) as g), 'expected_version', 1))::text)) -> 'detail' ->> 'rule',
+  'max_length', 'a word list over 500 terms is refused');
+select is(pg_temp.save('[{"key":"route.osrm_dataset_version","value":"a b","expected_version":1}]') -> 'detail' ->> 'rule', 'format',
+  'a dataset version is a short token');
 
 -- 6. The cap on the step-up window (B41 follow-up): 1 to 60 minutes.
 select is(pg_temp.save('[{"key":"wallet.step_up_max_age","value":61,"expected_version":1}]') -> 'detail' ->> 'rule', 'value_schema',

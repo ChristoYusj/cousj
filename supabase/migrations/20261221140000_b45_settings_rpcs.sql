@@ -3,7 +3,7 @@
 --      rules groups (06 §9.9: cancellations to money), an admin every group; nobody reads who saved a key.
 --   2. admin_update_settings(p_changes, p_reason): admin, MFA, one reason for the whole save; every change names its
 --      expected_version (version_conflict), is refused when the key is read-only (setting_not_editable), must match the
---      key's value_schema and its console rule, and the cross-key pairs hold afterwards (late.grace_s under
+--      key's value_schema and its console rule (an auth.* or wallet.* key also needs the step-up SSO), and the cross-key pairs hold afterwards (late.grace_s under
 --      late.full_refund_after_s; every top-up preset at most the maximum balance). The save is whole or nothing;
 --      each key gets one new version and one settings.update audit row holding the old and the new value ("withheld" for
 --      a value the audit log refuses, such as an e-mail address).
@@ -72,6 +72,15 @@ begin
          select 1 from jsonb_each(p_value) as e
          where jsonb_typeof(e.value) <> 'string' or (e.value #>> '{}') !~ '^[0-9]{1,3}[.][0-9]{1,3}[.][0-9]{1,4}$') then
       perform private.invalid_input(p_key, 'semver');
+    end if;
+  elsif p_key = 'route.osrm_dataset_version' then
+    if v_text !~ '^[A-Za-z0-9._:-]{1,64}$' then
+      perform private.invalid_input(p_key, 'format');
+    end if;
+  elsif p_key = 'moderation.denylist' then
+    -- Security review F2: every chat send scans this list; 500 terms of at most 100 characters.
+    if jsonb_array_length(p_value) > 500 or exists (select 1 from jsonb_array_elements_text(p_value) as t where char_length(t) > 100) then
+      perform private.invalid_input(p_key, 'max_length');
     end if;
   elsif p_key in ('map.tiles_url', 'map.glyphs_url', 'map.sprite_url') then
     if v_text <> '' and not (char_length(v_text) <= 2048 and v_text ~ '^https://[^[:space:]]+$') then
@@ -144,6 +153,12 @@ begin
     end if;
   end loop;
   v_keys := array(select e ->> 'key' from jsonb_array_elements(p_changes) as e);
+  -- Security review F1, 08 §5.9: a change to a wallet limit or an auth.* setting needs a step-up SSO within
+  -- wallet.step_up_max_age (that key and the kill switches are wallet.* keys too). Checked before any value is read.
+  if exists (select 1 from unnest(v_keys) as k where k like 'auth.%' or k like 'wallet.%') then
+    perform private.assert_recent_sso(
+      pg_catalog.make_interval(mins => (private.setting('wallet.step_up_max_age') #>> '{}')::int));
+  end if;
   if (select count(distinct k) from unnest(v_keys) as k) <> cardinality(v_keys) then
     perform private.invalid_input('changes', 'duplicate_key');
   end if;
@@ -173,10 +188,13 @@ begin
     perform private.check_setting_rules(v_row.key, v_item -> 'value');
     -- Opus critique M1: value_matches accepts 11.0 for an integer key, and a reader that casts it with ::int then fails
     -- (22P02). An integer is stored as plain digits, at most 15 of them; so is each item of an integer list.
-    if v_row.value_schema ->> 'type' = 'integer' and (v_item ->> 'value') !~ '^-?[0-9]{1,15}$' then
+    -- Round 2: and inside the range of the int4 the readers cast to (2147483647); the units below get a real maximum.
+    if v_row.value_schema ->> 'type' = 'integer'
+       and ((v_item ->> 'value') !~ '^-?[0-9]{1,10}$' or abs((v_item ->> 'value')::numeric) > 2147483647) then
       perform private.invalid_input(v_row.key, 'integer');
     elsif v_row.value_schema ->> 'type' = 'array' and v_row.value_schema #>> '{items,type}' = 'integer'
-          and exists (select 1 from jsonb_array_elements(v_item -> 'value') as e where (e #>> '{}') !~ '^-?[0-9]{1,15}$') then
+          and exists (select 1 from jsonb_array_elements(v_item -> 'value') as e
+                      where (e #>> '{}') !~ '^-?[0-9]{1,10}$' or abs((e #>> '{}')::numeric) > 2147483647) then
       perform private.invalid_input(v_row.key, 'integer');
     end if;
     if v_row.value = v_item -> 'value' then
@@ -188,8 +206,13 @@ begin
     returning s.updated_at into v_updated_at;
     -- 08 §13.4: a diff holds no e-mail, phone number or coordinate (private.diff_ok); such a value is logged as
     -- "withheld" (the contact address, a map URL with a token) and the key and version still show who changed what.
-    v_old := case when private.diff_ok(v_row.value) then v_row.value else '"withheld"'::jsonb end;
-    v_new := case when private.diff_ok(v_item -> 'value') then v_item -> 'value' else '"withheld"'::jsonb end;
+    -- A number the log mistakes for a coordinate (three decimals) is logged as text with a decimal comma instead.
+    v_old := case when private.diff_ok(v_row.value) then v_row.value
+      when jsonb_typeof(v_row.value) = 'number' then to_jsonb(replace(v_row.value #>> '{}', '.', ','))
+      else '"withheld"'::jsonb end;
+    v_new := case when private.diff_ok(v_item -> 'value') then v_item -> 'value'
+      when jsonb_typeof(v_item -> 'value') = 'number' then to_jsonb(replace((v_item -> 'value') #>> '{}', '.', ','))
+      else '"withheld"'::jsonb end;
     perform private.audit(v_actor, 'settings.update', 'setting', v_row.key,
       jsonb_build_object('key', v_row.key, 'old', v_old, 'new', v_new, 'version', v_row.version + 1), v_reason);
     v_out := v_out || jsonb_build_object(
@@ -225,6 +248,15 @@ comment on function public.admin_update_settings(jsonb, text) is
 update public.app_settings
 set editable = false
 where key in ('eta.tod_factors', 'notify.quiet_hours', 'trip.local_time_window', 'trip.pin_distance_km');
+
+-- Round 2 (an in-range integer such as chat.max_chars = 3000000000, or trip.publish_horizon = 100000000, makes the
+-- readers that cast or multiply it fail): every integer key with a unit and no maximum gets one that keeps the readers'
+-- arithmetic inside int4; the keys with no unit are held to 1,000,000 by the same update. No stored value is above them.
+update public.app_settings
+set value_schema = value_schema || jsonb_build_object('maximum', case value_schema ->> 'unit'
+  when 'days' then 366 when 'hours' then 8760 when 'minutes' then 525600 when 'seconds' then 604800
+  when 'months' then 120 when 'metres' then 100000 when 'minor' then 100000000 else 1000000 end)
+where value_schema ->> 'type' = 'integer' and not value_schema ? 'maximum' and key not like 'fixture.%';
 
 -- 08 §5.9: the step-up window (wallet.step_up_max_age, minutes) is at most an hour. The stored value is kept, or
 -- lowered to the maximum; the version is not moved (a migration is not a save).
