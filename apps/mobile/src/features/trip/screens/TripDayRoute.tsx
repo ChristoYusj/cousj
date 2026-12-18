@@ -12,6 +12,7 @@ import { useTranslation } from 'react-i18next';
 import { errorText } from '../../../lib/errors';
 import { useAppTheme } from '../../../theme/theme';
 import { ErrorState } from '../../../ui';
+import { LiveConsentHost } from '../../live/components/LiveConsentHost';
 import { endLiveSharing } from '../../live/live-start';
 import { driverDay } from '../trip-day-driver';
 import { useNow } from '../useNow';
@@ -89,14 +90,24 @@ export function TripDayRoute() {
     return <Redirect href={`/trip/${tripId}`} />;
   }
   return (
-    <TripDayScreen
-      trip={query.trip}
-      now={now}
-      actions={actions}
-      onBack={() => router.back()}
-      onNavigate={() =>
-        router.push({ pathname: '/trip/[tripId]/navigate', params: { tripId: query.trip.id } })
-      }
-    />
+    <>
+      <TripDayScreen
+        trip={query.trip}
+        now={now}
+        actions={actions}
+        onBack={() => router.back()}
+        onNavigate={() =>
+          router.push({ pathname: '/trip/[tripId]/navigate', params: { tripId: query.trip.id } })
+        }
+      />
+      {actions.consent === null ? null : (
+        <LiveConsentHost
+          recording={actions.consent.recording}
+          grantError={actions.consent.error}
+          onAccept={actions.acceptConsent}
+          onNotNow={actions.declineConsent}
+        />
+      )}
+    </>
   );
 }
