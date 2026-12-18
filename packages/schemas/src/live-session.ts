@@ -22,10 +22,8 @@ export function parseLiveSessionStarted(answer: unknown): LiveSessionStarted | n
   const parsed = started.safeParse(answer);
   if (!parsed.success) return null;
   const { session_id: sessionId, topic, expires_at: expiresAt } = parsed.data;
-  // the topic is built from the id, so a topic of another session is a fault, never a switch to it
-  return topic.toLowerCase() === `live:${sessionId.toLowerCase()}`
-    ? { sessionId, topic, expiresAt }
-    : null;
+  // the server builds the topic as `live:` and the id exactly: anything else, a case change included, is a fault
+  return topic === `live:${sessionId}` ? { sessionId, topic, expiresAt } : null;
 }
 
 /** live.restart: the session that just ended with a roster change; the app starts a new one. */

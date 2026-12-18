@@ -30,6 +30,7 @@ describe('parseLiveSessionStarted', () => {
     ['no session id', { topic: answer.topic, expires_at: answer.expires_at }],
     ['an id that is not a UUID', { ...answer, session_id: 'x', topic: 'live:x' }],
     ['the topic of another session', { ...answer, topic: `live:${OTHER}` }],
+    ['a topic that differs only in case', { ...answer, topic: `LIVE:${SESSION.toUpperCase()}` }],
     ['a topic of another family', { ...answer, topic: `user:${SESSION}` }],
     ['no instant', { session_id: SESSION, topic: answer.topic }],
     ['an instant that is not one', { ...answer, expires_at: 'soon' }],
