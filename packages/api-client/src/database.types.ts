@@ -2043,6 +2043,10 @@ export type Database = {
         };
         Returns: Json;
       };
+      admin_lift_sanction: {
+        Args: { p_client_request_id?: string; p_moderation_action_id: string; p_reason: string };
+        Returns: Json;
+      };
       admin_list_disputes: {
         Args: { p_cursor?: Json; p_filter?: Json; p_limit?: number };
         Returns: Json;

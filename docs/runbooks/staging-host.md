@@ -20,32 +20,50 @@
 2. **Open the VM's shell.** Google Cloud console, Compute Engine, VM instances, `cousj-staging`, then the "SSH"
    button (a browser window; no key needed for this step).
 3. **Get the code.** `git clone https://github.com/christoyaz/cousj.git ~/cousj && cd ~/cousj` (the `main` branch).
-4. **Make the deploy key on the student's PC.** `ssh-keygen -t ed25519 -f cousj-deploy -C cousj-deploy` (no
-   passphrase). Upload only the public file, `cousj-deploy.pub`, with the SSH window's "Upload file" button.
-   The private file goes into GitHub later (step 8 of the student's list) and is then deleted from the PC.
-5. **Packages.** `sudo apt-get update && sudo apt-get install -y ca-certificates curl git python3 postgresql-client
-fail2ban chrony unattended-upgrades`, then Docker Engine and the Compose plugin from Docker's own apt
-   repository (docs.docker.com, "Install Docker Engine on Ubuntu"). `docker compose version` must be 2.24.4 or
-   later (`include:` with a list of paths, the `!override` and `!reset` tags); `deploy.sh` refuses an older one
-   (that floor is UNVERIFIED).
-6. **Users.** One administrator account (`admin`, in the `sudo` group) and one deploy account:
-   `sudo adduser --disabled-password --gecos '' deploy`. `deploy` joins no group: not `sudo`, not `docker`.
-   If there is no `admin` account yet: `sudo adduser --disabled-password --gecos '' admin && sudo usermod -aG sudo admin`,
-   then give it your SSH key, so that step 7 does not lock you out (step 7 allows only `deploy` and `admin`).
-7. **SSH** (`/etc/ssh/sshd_config.d/10-cousj.conf`): `PasswordAuthentication no`,
-   `KbdInteractiveAuthentication no`, `PermitRootLogin no`, `AllowUsers deploy admin`; then
-   `sudo systemctl reload ssh`. Keep the browser window open until a new sign-in works.
-8. **The layout.** `sudo mkdir -p /opt/cousj/bin /opt/cousj/data /opt/cousj/releases` (01 §5.4.2), then, once,
-   copy the host scripts of a commit that has `infra/scripts/lib/host-install.sh`, root-owned and read-only for
-   others:
-   `sudo cp -r infra/scripts/deploy.sh infra/scripts/dns-update.sh infra/scripts/lib /opt/cousj/bin/ && sudo chown -R root:root /opt/cousj/bin && sudo chmod -R go-w /opt/cousj/bin`.
-   This first copy is the last one made by hand: from the first deploy on, `deploy.sh` replaces it (step 13).
-9. **The deploy key on the host.** The public part of the deploy key goes on one line of
-   `/home/deploy/.ssh/authorized_keys` (owned by `deploy`, mode 0600):
+4. **Make two key pairs on the student's PC.** One for `deploy` (GitHub Actions) and one for `admin` (you):
+   in Git Bash or WSL: `ssh-keygen -t ed25519 -N '' -f cousj-deploy -C cousj-deploy` and `ssh-keygen -t ed25519 -f cousj-admin -C cousj-admin`
+   (a passphrase for this one). Upload only the two public files, `cousj-deploy.pub` and `cousj-admin.pub`, with the SSH
+   window's "Upload file" button. The deploy private file goes into GitHub later (the GitHub secrets part of your Friday list) and is
+   then deleted from the PC; never add either key through `gcloud compute ssh` or the instance's SSH-key metadata
+   (Google's guest agent would add an unrestricted key and extra groups to `deploy` or `admin`).
+5. **Run the bootstrap** (steps 5 to 9 in one run, as root; it can be run again and changes nothing already right):
+
+   ```
+   cd ~/cousj && sudo infra/scripts/bootstrap-host.sh --deploy-key-file ~/cousj-deploy.pub --admin-key-file ~/cousj-admin.pub
+   ```
+
+   It works on any checkout of `main`. It installs the DuckDNS timer units of `infra/systemd` (the same files `deploy.sh`
+   keeps current from the first deploy on, when `bin` becomes a link; running the script again then leaves `bin` and the
+   units alone). The script never writes `/opt/cousj/.env` and prints no value. It stops before it changes SSH if `admin` would
+   have no key, so always pass `--admin-key-file` (the console's "SSH in browser" keys expire, and the script ignores
+   them). **Keep the browser window open** until you have signed in as `admin` from a second terminal
+   (`ssh -i cousj-admin admin@<external IP of step 1>`). If you are locked out, use that button's gear menu, "Change Linux username",
+   and enter `admin` (never `deploy`), then delete the key it adds. Keep both `.pub` files: a re-run needs them again.
+   In order it does: packages (6), users (7), layout and deploy key (9), the DuckDNS timer (12), and SSH last (8).
+   **From here on, work as `admin`** (the browser window's own user can no longer sign in): sign in from the PC, then
+   `git clone https://github.com/christoyaz/cousj.git ~/cousj && cd ~/cousj` again, since steps 10 to 12 and the
+   verification run scripts from a checkout.
+
+6. **Packages** (done by the script). `ca-certificates curl gnupg git python3 postgresql-client fail2ban chrony
+unattended-upgrades`, then Docker Engine and the Compose plugin from Docker's own apt repository (its key is accepted
+   only with Docker's published fingerprint and as a single key). `docker compose version` must be 2.24.4 or later
+   (`include:` with a list of paths, the `!override` and `!reset` tags); the script and `deploy.sh` refuse an older one
+   (that floor is UNVERIFIED). It also mounts `/proc` with `hidepid=2` (a line in `/etc/fstab`, applied at once), so
+   other accounts cannot read a secret that is briefly on a command line.
+7. **Users** (done by the script). `admin` (the `sudo` group, key only, `sudo` without a password since it has none) and
+   `deploy` (`adduser --disabled-password --gecos '' deploy`, no privileged group: not `sudo`, not `docker`; the script
+   stops if it finds one; Ubuntu's own `users` group, which grants nothing, is accepted).
+8. **SSH** (done by the script: `/etc/ssh/sshd_config.d/10-cousj.conf`): `PasswordAuthentication no`,
+   `KbdInteractiveAuthentication no`, `PermitRootLogin no`, `AllowUsers deploy admin`; tested with `sshd -t` (the old
+   settings come back if it fails), then `systemctl reload ssh`. It is the last thing the script does.
+9. **The layout and the deploy key** (done by the script). `/opt/cousj/bin`, `/opt/cousj/data` and `/opt/cousj/releases`
+   (01 §5.4.2); `deploy.sh`, `dns-update.sh` and `lib/` of the checkout copied into `bin`, root-owned and read-only for
+   others. The public part of the deploy key goes on one line of `/home/deploy/.ssh/authorized_keys` (owned by
+   `deploy`, mode 0600), its comment dropped:
    `command="sudo -n /opt/cousj/bin/deploy.sh \"$SSH_ORIGINAL_COMMAND\"",no-port-forwarding,no-agent-forwarding,no-X11-forwarding,no-pty ssh-ed25519 <public key>`
-   and one sudoers file, `sudo visudo -f /etc/sudoers.d/cousj-deploy`:
-   `deploy ALL=(root) NOPASSWD: /opt/cousj/bin/deploy.sh`. The private part goes only into GitHub (step 8 of
-   the student's list), then is deleted from the PC.
+   and one sudoers file, `/etc/sudoers.d/cousj-deploy` (checked with `visudo -cf`):
+   `deploy ALL=(root) NOPASSWD: /opt/cousj/bin/deploy.sh`. The private part goes only into GitHub (the GitHub secrets part of
+   your Friday list), then is deleted from the PC.
 10. **The DuckDNS name.** The student makes a new DuckDNS token (the old one was shown once) and points
     `cousj-staging` at the VM's external IP on duckdns.org.
 11. **The values.** First `sudo mount -o remount,hidepid=2 /proc` (skip it if the bootstrap script already did):
@@ -71,12 +89,15 @@ AZURE_ACCOUNT_NAME AZURE_ACCOUNT_SAS AZURE_ACCOUNT_KEY`. It refuses to overwrite
     - Copy every value of the file into the password manager now: nothing else keeps them.
     - `sudo infra/scripts/preflight.sh` must print `preflight: OK` before step 12. To change a plain value later,
       change `infra/compose/staging.plain.env` in a pull request and edit the host's file by hand to match.
-12. **The name.** From a checkout of the commit, `sudo infra/scripts/dns-update.sh` once the token is in the file,
-    and again whenever the VM's address changes.
+12. **The name stays current.** The script installed `cousj-dns-update.timer`: every 5 minutes, as root, it runs
+    `dns-update.sh`, which reads the token from `/opt/cousj/.env` itself (no token on any command line). Until that
+    file holds `DUCKDNS_TOKEN` the runs fail and are only noise in the journal. Run `sudo infra/scripts/dns-update.sh`
+    once by hand after the token is in the file, to see its answer; `journalctl -u cousj-dns-update` shows the last timer
+    run.
 13. **The host keeps its own scripts current.** After a release's smoke test passes, `deploy.sh` copies the release's
     host scripts (`deploy.sh`, `lib/`, `dns-update.sh`, `backup.sh`, `restore.sh`, `restore-drill.sh`,
     `demo-reset.sh`, and nothing else) into a new folder `/opt/cousj/bin-releases/<sha>` and makes `/opt/cousj/bin` a
-    link to it with one rename; the folder you copied in step 8 is kept as `bin-releases/initial`, and the five
+    link to it with one rename; the `bin` folder the bootstrap script made (step 5) is kept as `bin-releases/initial`, and the five
     newest folders stay for a rollback. It also installs the systemd units of `infra/systemd` (a `.service` and
     its `.timer`: `cousj-dns-update` every 5 minutes, `cousj-backup` at 00:30 UTC (02:30 in Beirut in winter, 03:30 in summer), `cousj-restore-drill` monthly) into `/etc/systemd/system`,
     reloads systemd and enables the timers; a unit is installed only once its script exists in the release. A
@@ -85,7 +106,7 @@ AZURE_ACCOUNT_NAME AZURE_ACCOUNT_SAS AZURE_ACCOUNT_KEY`. It refuses to overwrite
     release. A new copy runs from the _next_ deploy, and the installed copy decides what a release may carry: a new
     script, lib file or unit name goes into the lists of `lib/host-install.sh` in one commit, and the file itself in
     a later one. A commit from before this change (no `lib/host-install.sh`) can no longer be deployed. If a bad
-    `deploy.sh` ever blocks every deploy, run `sudo rm /opt/cousj/bin` (it is only a link) and repeat step 8 from a
+    `deploy.sh` ever blocks every deploy, run `sudo rm /opt/cousj/bin` (it is only a link) and run the bootstrap script (step 5) again from a
     good commit.
 14. **The console is built on the host, by the deploy.** The host has no Node, so after its preflight and before it
     touches the database or the stack, `deploy.sh` copies the release to `/opt/cousj/console-build` and builds the
@@ -109,6 +130,8 @@ console-rollback` swaps the live and previous console (again to go forward). The
 
 ## Verification
 
+- `sudo infra/scripts/host-audit.sh` right after the bootstrap checks the SSH settings, the sudo line and `bin/`. Expect one
+  FAIL line until step 11 is done: the environment file.
 - `sudo infra/scripts/preflight.sh` (from a checkout of the commit) prints `preflight: OK`, or the names of
   the variables to fix, never a value.
 - After the first deploy (B16c): `sudo infra/scripts/host-audit.sh` prints `host-audit: OK`, and the deploy
@@ -119,6 +142,6 @@ console-rollback` swaps the live and previous console (again to go forward). The
 
 ## Rollback
 
-Nothing here changes data. A wrong value: fix the file and deploy the same commit again. A lost or leaked key:
+Nothing here changes data. Running the script again puts every file it owns back as it should be (not `bin`, once deploys keep it). A wrong value: fix the file and deploy the same commit again. A lost or leaked key:
 remove its `authorized_keys` line, make a new pair (step 4) and replace the GitHub secret. The trial VM can be
 stopped and its data kept; do not delete it without the student's yes.

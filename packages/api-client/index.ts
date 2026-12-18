@@ -444,3 +444,6 @@ export {
   type DisputeResolutionInput,
   type DisputeResolveClient,
 } from './src/admin-disputes.ts';
+// B46: the console's Overview counts.
+export type { AdminOverview, OverviewCampus } from '@cousj/schemas';
+export { adminOverview, type OverviewClient } from './src/admin-overview.ts';

@@ -4,7 +4,7 @@ import type { RouteObject } from 'react-router';
 import { Shell } from './components/Shell';
 import type { AppEnv } from './config';
 
-/** Nothing yet: the Overview (C02) is the index once its step has merged. */
+/** The shell's loading fallback: nothing to draw. */
 function Empty() {
   return null;
 }
@@ -16,7 +16,12 @@ export function createRoutes(appEnv: AppEnv): RouteObject[] {
       element: <Shell appEnv={appEnv} />,
       HydrateFallback: Empty,
       children: [
-        { index: true, Component: Empty },
+        {
+          index: true,
+          lazy: async () => ({
+            Component: (await import('./pages/overview/OverviewPage')).OverviewPage,
+          }),
+        },
         {
           path: 'reports',
           lazy: async () => ({
