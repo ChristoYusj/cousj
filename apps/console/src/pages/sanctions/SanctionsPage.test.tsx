@@ -41,7 +41,19 @@ function setup(answers: Record<string, (call: Call) => Answer>, path: string) {
   return { calls, router, named: (name: string) => calls.filter((c) => c.name === name) };
 }
 
+const whoami = (roles: string[]) => ({
+  user_id: '1b2c3d4e-5f6a-4b7c-8d9e-0f1a2b3c4d5e',
+  display_name: 'Lina Fares',
+  roles,
+  account_status: 'active',
+  aal: 'aal2',
+  mfa: { required: true, enrolled: true },
+  environment: 'staging',
+  wallet_provider: null,
+  flags: {},
+});
 const base = {
+  admin_whoami: () => ok(whoami(['moderator'])),
   admin_get_user: () => ok(member()),
   admin_preview_sanction: () => ok(preview()),
 };
@@ -471,5 +483,119 @@ describe('one step after another', () => {
     await screen.findByText('Maya Khoury');
     fireEvent.click(button('console.sanctions.member.change'));
     expect(router.state.location.search).toBe('');
+  });
+});
+
+describe('the ban', () => {
+  const admin = { ...base, admin_whoami: () => ok(whoami(['admin'])) };
+  const banned = applied({
+    action: 'ban',
+    status: 'banned',
+    trips_cancelled: 4,
+    bookings_cancelled: 6,
+  });
+  const banStep = () => radio('console.sanctions.step.ban');
+
+  it('is offered to an admin only, and a moderator never sees the step', async () => {
+    setup(base, `/sanctions?user=${USER}`);
+    await screen.findByText(/Suggested next step/);
+    expect(screen.queryByRole('radio', { name: t('console.sanctions.step.ban') })).toBeNull();
+    cleanup();
+    setup(admin, `/sanctions?user=${USER}`);
+    await screen.findByText(/Suggested next step/);
+    await waitFor(() => expect(banStep()).toBeTruthy());
+  });
+
+  it('asks for the typed word, then bans with the reason and reports, and says what it did', async () => {
+    const { named } = setup({ ...admin, admin_apply_sanction: () => ok(banned) }, memberPath);
+    await screen.findByText(/Suggested next step/);
+    fireEvent.click(await waitFor(() => banStep()));
+    await screen.findByText(t('console.sanctions.impact.trips', { count: 2 }));
+    expect(screen.getByText(t('console.sanctions.impact.ban'))).toBeTruthy();
+    fireEvent.click(button('console.sanctions.button.ban'));
+    const title = t('console.sanctions.button.ban');
+    fireEvent.change(reasonBox(), { target: { value: REASON } });
+    const confirm = confirmIn(title, 'console.sanctions.confirm.ban');
+    expect(confirm).toHaveProperty('disabled', true);
+    fireEvent.change(
+      screen.getByRole('textbox', {
+        name: t('console.reason.typeToConfirm', { word: t('console.sanctions.ban.word') }),
+      }),
+      {
+        target: { value: t('console.sanctions.ban.word') },
+      },
+    );
+    expect(confirm).toHaveProperty('disabled', false);
+    fireEvent.click(confirm);
+    const status = await screen.findByRole('status');
+    expect(status.textContent).toContain(t('console.sanctions.done.ban'));
+    expect(named('admin_apply_sanction')[0]?.args).toMatchObject({
+      p_action: 'ban',
+      p_reason: REASON,
+      p_report_ids: [REPORT],
+    });
+  });
+
+  it('shows the sign-in-again sentence and keeps the dialog when the step-up is stale', async () => {
+    setup({ ...admin, admin_apply_sanction: () => refused('reauth_required', 401) }, memberPath);
+    await screen.findByText(/Suggested next step/);
+    fireEvent.click(await waitFor(() => banStep()));
+    await waitFor(() =>
+      expect(button('console.sanctions.button.ban')).toHaveProperty('disabled', false),
+    );
+    fireEvent.click(button('console.sanctions.button.ban'));
+    fireEvent.change(reasonBox(), { target: { value: REASON } });
+    fireEvent.change(
+      screen.getByRole('textbox', {
+        name: t('console.reason.typeToConfirm', { word: t('console.sanctions.ban.word') }),
+      }),
+      {
+        target: { value: t('console.sanctions.ban.word') },
+      },
+    );
+    fireEvent.click(confirmIn(t('console.sanctions.button.ban'), 'console.sanctions.confirm.ban'));
+    await screen.findByText(t('errors.reauth_required'));
+    expect(screen.getByRole('dialog')).toBeTruthy();
+    expect((reasonBox() as HTMLTextAreaElement).value).toBe(REASON);
+  });
+
+  it('lets an admin lift a ban, and gives a moderator no lift and no step for a banned account', async () => {
+    const bannedMember = member({ account_status: 'banned', active_action_id: ACTION });
+    const { named } = setup(
+      {
+        ...admin,
+        admin_get_user: () => ok(bannedMember),
+        admin_lift_sanction: () =>
+          ok({
+            action_id: REPORT,
+            lifts_action_id: ACTION,
+            status: 'active',
+            suspended_until: null,
+          }),
+      },
+      `/sanctions?user=${USER}`,
+    );
+    await screen.findByText('Maya Khoury');
+    fireEvent.click(
+      await screen.findByRole('button', { name: t('console.sanctions.lift.buttonBan') }),
+    );
+    expect(screen.getByText(t('console.sanctions.lift.summaryBan'))).toBeTruthy();
+    fireEvent.change(reasonBox(), { target: { value: 'Mistaken identity, confirmed.' } });
+    fireEvent.click(
+      confirmIn(t('console.sanctions.lift.titleBan'), 'console.sanctions.lift.confirm'),
+    );
+    await waitFor(() =>
+      expect(screen.getByRole('status').textContent).toContain(
+        t('console.sanctions.lift.doneBan', { status: t('console.sanctions.status.active') }),
+      ),
+    );
+    expect(named('admin_lift_sanction')[0]?.args).toMatchObject({ p_moderation_action_id: ACTION });
+    cleanup();
+    setup({ ...base, admin_get_user: () => ok(bannedMember) }, `/sanctions?user=${USER}`);
+    await screen.findByText(t('console.sanctions.member.closed'));
+    expect(
+      screen.queryByRole('button', { name: t('console.sanctions.lift.buttonBan') }),
+    ).toBeNull();
+    expect(screen.queryByRole('radio')).toBeNull();
   });
 });

@@ -8,6 +8,7 @@ import {
   parseSanctionMember,
   parseSanctionPreview,
   parseSanctionSearch,
+  SANCTION_ACTIONS,
 } from './admin-sanctions.ts';
 
 const ID = '3c4d5e6f-7a8b-4c9d-8e1f-2a3b4c5d6e7f';
@@ -141,5 +142,11 @@ describe('parseSanctionLifted', () => {
       parseSanctionLifted({ ...lifted, status: 'suspended', suspended_until: AT })?.status,
     ).toBe('suspended');
     expect(parseSanctionLifted({ ...lifted, lifts_action_id: undefined })).toBeNull();
+  });
+});
+
+describe('SANCTION_ACTIONS', () => {
+  it('lists the four steps of the ladder, the ban last', () => {
+    expect(SANCTION_ACTIONS).toEqual(['warn', 'suspend_7d', 'suspend_30d', 'ban']);
   });
 });
