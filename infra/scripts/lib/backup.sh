@@ -136,6 +136,7 @@ storage_space_check() {
   iavail="$(df --output=iavail "$2" | tail -n 1 | tr -d ' ')" || iavail=''
   [[ "$avail" =~ ^[0-9]{1,15}$ && "$iavail" =~ ^[0-9]{1,15}$ ]] ||
     die "could not read the free space of $2: nothing was changed"
+  avail=$((10#$avail))
   size=$((10#$size))
   count=$((10#$count))
   need=$((size + size / 10 + count * 4096 + 1073741824))

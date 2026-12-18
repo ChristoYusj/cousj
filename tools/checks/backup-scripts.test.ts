@@ -852,6 +852,18 @@ describe('restore.sh --storage: the free space (a snapshot must fit beside the l
     expect(ok.out).not.toContain('value too great');
   });
 
+  it('reads the free space with a leading zero as a decimal number, so it still refuses what does not fit', () => {
+    const h = withStorage();
+    stubSize(h, 5 * GIB);
+    const short = String(need(5 * GIB) - 1);
+    expect(short).toMatch(/[89]/); // not an octal number: bash would fail the sum and let the check pass
+    writeFileSync(join(h.root, 'df-avail'), `0${short}`);
+    const { status, out } = h.run('restore.sh', ['abcd1234', '--storage']);
+    expect(status, out).toBe(1);
+    expect(out).toContain('not enough free space');
+    expect(out).not.toContain('value too great');
+  });
+
   it('does not ask for the size of a database restore', () => {
     const h = host();
     expect(h.run('restore.sh', ['abcd1234']).status).toBe(0);
