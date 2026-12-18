@@ -29,6 +29,7 @@ import { exists, read } from './lib/repo.ts';
 
 export const UPSTREAM = 'infra/supabase-docker/docker-compose.yml';
 export const OVERRIDE = 'infra/compose/docker-compose.cousj.yml';
+export const WRAPPER = 'infra/compose/docker-compose.yml';
 export const LOCK = 'infra/compose/images.lock';
 
 export const PROFILES = [
@@ -63,6 +64,8 @@ export interface Service {
   command: string[];
   /** false when the service writes a `command` that is not a plain list (a shell string, `!reset`). */
   commandReadable: boolean;
+  /** true when the service sets an `env_file`, whose variables (PGOPTIONS) this reader cannot see. */
+  envFile: boolean;
   /** The names of the `environment` variables (a map's keys, or a list's `NAME=value` names). */
   environment: string[];
   /** true when the service sets an `entrypoint`, which would take the words of `command` as its own arguments. */
@@ -120,6 +123,7 @@ export function services(text: string): Map<string, Service> {
       capAdd: strings(map.get('cap_add', true)),
       command: strings(map.get('command', true)),
       commandReadable: commandReadable(map.get('command', true)),
+      envFile: map.has('env_file'),
       environment: environmentNames(map.get('environment', true)),
       entrypoint: map.has('entrypoint'),
     });
@@ -132,7 +136,7 @@ export function services(text: string): Map<string, Service> {
  * log_min_messages stays upstream's `fatal` here: the entrypoint starts the temporary init server with these flags,
  * and the init scripts run as postgres with `ALTER USER ... PASSWORD '...'`, which the image's log_statement=ddl would
  * write at any level below fatal (shown on the pinned image). deploy.sh raises it to `log` for the postgres database
- * after the init. auto_explain is preloaded by the image and prints bind values on its own setting.
+ * after the init. auto_explain is preloaded by the image: its plans show bound values, so it is switched off.
  */
 const DB_SERVICE = 'db';
 export const DB_SETTINGS: ReadonlyArray<readonly [name: string, value: string, why: string]> = [
@@ -141,6 +145,8 @@ export const DB_SETTINGS: ReadonlyArray<readonly [name: string, value: string, w
   ['log_parameter_max_length', '0', '01 §14.1, AR-7'],
   ['log_parameter_max_length_on_error', '0', '01 §14.1, AR-7'],
   ['auto_explain.log_parameter_max_length', '0', '01 §14.1, AR-7'],
+  // A plan that auto_explain logs (the image's threshold is 10 s) shows a bound value inline in its Filter line.
+  ['auto_explain.log_min_duration', '-1', '01 §14.1, AR-7'],
 ];
 /** Set on the command line only to this value (the image's postgresql.conf already has it). */
 const DB_LOG_STATEMENT = 'ddl';
@@ -178,7 +184,7 @@ export function unreadableWords(command: string[]): string[] {
  * alias or a scalar has no keys to read at all. The one alias allowed is the shared `logging` block, which holds no
  * rule's subject. Each finding names where it sits (`services.db`, `x-base`).
  */
-export function unseenYaml(text: string, file: string): string[] {
+export function unseenYaml(text: string, file: string, allowInclude = false): string[] {
   const findings: string[] = [];
   const doc = parse(text);
   const where = (path: readonly unknown[]): string =>
@@ -214,7 +220,7 @@ export function unseenYaml(text: string, file: string): string[] {
   if (parseAllDocuments(text).length > 1) {
     findings.push(`${file}: has more than one YAML document, which compose-guard cannot read`);
   }
-  if (isMap(doc.contents) && doc.has('include')) {
+  if (!allowInclude && isMap(doc.contents) && doc.has('include')) {
     findings.push(`${file}: uses include, which compose-guard cannot read through`);
   }
   const root = doc.get('services', true);
@@ -226,6 +232,33 @@ export function unseenYaml(text: string, file: string): string[] {
         `${file}: services.${name} is not a plain mapping (an alias or a scalar), so compose-guard cannot read it`,
       );
     }
+  }
+  return findings;
+}
+
+/**
+ * The wrapper compose file (`infra/compose/docker-compose.yml`) is what Compose loads, and it must stay a bare
+ * `include` of the two files this guard reads: a `services:` block there would be merged over them unseen.
+ */
+export function wrapperFindings(text: string, file: string): string[] {
+  const doc = parse(text);
+  const findings = unseenYaml(text, file, true);
+  const root = doc.contents;
+  if (!isMap(root)) return [`${file}: is not a mapping`, ...findings];
+  for (const pair of root.items) {
+    const key = isScalar(pair.key) ? String(pair.key.value) : '?';
+    if (key !== 'name' && key !== 'include') {
+      findings.push(
+        `${file}: has a ${key} key; only name and include are allowed, so nothing is merged unseen`,
+      );
+    }
+  }
+  const paths = JSON.stringify((doc.toJS() as { include?: unknown }).include);
+  const want = JSON.stringify([
+    { path: ['../supabase-docker/docker-compose.yml', 'docker-compose.cousj.yml'] },
+  ]);
+  if (paths !== want) {
+    findings.push(`${file}: include must list exactly the two stack files this guard reads`);
   }
   return findings;
 }
@@ -326,6 +359,11 @@ export function checkStack(
           );
         }
       }
+      if (up?.envFile === true || ours.envFile) {
+        findings.push(
+          `${name}: an env_file on the database could set PGOPTIONS, which this guard cannot read`,
+        );
+      }
       // An entrypoint, or a command that does not start with `postgres`, would wrap the words below and could
       // drop them: neither is allowed on the database (the image's own entrypoint runs `postgres` directly).
       if (up?.entrypoint === true || ours.entrypoint) {
@@ -400,6 +438,7 @@ function main(): void {
   const findings = [
     ...unseenYaml(read(UPSTREAM), UPSTREAM),
     ...unseenYaml(read(OVERRIDE), OVERRIDE),
+    ...wrapperFindings(read(WRAPPER), WRAPPER),
     ...checkStack(upstream, override, lockLines(read(LOCK)), dockerfiles),
   ];
   if (findings.length > 0) {

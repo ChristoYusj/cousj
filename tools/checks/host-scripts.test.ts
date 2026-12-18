@@ -1409,7 +1409,7 @@ case "$sql" in
   *app.env*) echo staging ;;
   *has_schema_privilege*) echo 0 ;;
   # The log-settings query also names auto_explain.log_parameter_max_length, so it is matched first.
-  *log_min_duration_statement*) [[ "$*" == *"-U postgres"* ]] && echo "\${FAKE_LOG_SETTINGS:-4,0}" || exit 1 ;;
+  *log_min_duration_statement*) [[ "$*" == *"-U postgres"* ]] && echo "\${FAKE_LOG_SETTINGS:-5,0}" || exit 1 ;;
   *log_parameter_max_length*) echo "\${FAKE_PARAM_LIMITS_ZERO:-2,0}" ;;
   *) exit 1 ;;
 esac`;
@@ -1456,10 +1456,10 @@ esac`;
   // are really set in the running server, as the role the migrations use (the image sets log_statement=none for
   // its own three internal roles), and nothing else overrides them per role or database.
   it('fails when Postgres does not log slow queries and DDL (a setting off, or overridden for a role or database)', () => {
-    for (const settings of ['3,0', '4,1', '0,0', '4', '']) {
+    for (const settings of ['4,0', '5,1', '0,0', '5', '']) {
       const h = host(stagingEnv(), {
         curl: healthyCurl(),
-        docker: healthyDocker.replace('"${FAKE_LOG_SETTINGS:-4,0}"', `"${settings}"`),
+        docker: healthyDocker.replace('"${FAKE_LOG_SETTINGS:-5,0}"', `"${settings}"`),
       });
       const { status, out } = h.run('smoke.sh');
       expect(status).toBe(1);

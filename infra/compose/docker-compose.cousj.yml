@@ -155,6 +155,8 @@ services:
     # log_min_messages=fatal). The Postgres log settings are 01 §14.1 and AR-7:
     # - log_parameter_max_length and _on_error = 0, and auto_explain.log_parameter_max_length = 0 (the image
     #   preloads auto_explain, which prints bind values on its own setting): no bind value reaches a log line;
+    # - auto_explain.log_min_duration = -1: the image preloads auto_explain with a 10 s threshold, and a plan it
+    #   logs shows a bound value inline (`Filter: (email = 'x'::text)`), whatever its parameter limit says;
     # - log_min_duration_statement = 1000: a query slower than a second is logged;
     # - log_statement = ddl: the image's postgresql.conf already says so, and it is not set here;
     # - log_min_messages stays fatal here: the entrypoint starts the temporary init server with these flags, and
@@ -179,6 +181,8 @@ services:
       - log_parameter_max_length_on_error=0
       - -c
       - auto_explain.log_parameter_max_length=0
+      - -c
+      - auto_explain.log_min_duration=-1
     volumes:
       - ${COUSJ_DATA_DIR:?}/db:/var/lib/postgresql/data:Z
     logging: *logging

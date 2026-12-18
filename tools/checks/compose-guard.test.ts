@@ -10,6 +10,8 @@ import {
   services,
   UPSTREAM,
   unseenYaml,
+  WRAPPER,
+  wrapperFindings,
 } from './compose-guard.ts';
 import { read } from './lib/repo.ts';
 
@@ -20,7 +22,7 @@ const pin = (image: string): string => `${image}@sha256:${'a'.repeat(64)}`;
  * and upstream's fatal kept so that the init scripts' passwords are not logged.
  */
 const LOG_FLAGS =
-  "'-c', 'log_min_messages=fatal', '-c', 'log_min_duration_statement=1000', '-c', 'log_parameter_max_length=0', '-c', 'log_parameter_max_length_on_error=0', '-c', 'auto_explain.log_parameter_max_length=0'";
+  "'-c', 'log_min_messages=fatal', '-c', 'log_min_duration_statement=1000', '-c', 'log_parameter_max_length=0', '-c', 'log_parameter_max_length_on_error=0', '-c', 'auto_explain.log_parameter_max_length=0', '-c', 'auto_explain.log_min_duration=-1'";
 /** A db command that keeps 01 §14.1. */
 const DB_COMMAND = `['postgres', ${LOG_FLAGS}]`;
 
@@ -61,6 +63,7 @@ services:
       capAdd: [],
       command: [],
       commandReadable: true,
+      envFile: false,
       environment: [],
       entrypoint: false,
     });
@@ -152,6 +155,36 @@ services:
   });
 });
 
+describe('wrapperFindings (the file Compose loads)', () => {
+  const file = 'w.yml';
+  const good =
+    'name: cousj\ninclude:\n  - path:\n      - ../supabase-docker/docker-compose.yml\n      - docker-compose.cousj.yml\n';
+  it('passes the bare include of the two stack files, and the repository file', () => {
+    expect(wrapperFindings(good, file)).toEqual([]);
+    expect(wrapperFindings(read(WRAPPER), WRAPPER)).toEqual([]);
+  });
+
+  it('refuses a services block, another key, a third included file or a changed path', () => {
+    expect(
+      wrapperFindings(`${good}services:\n  db:\n    environment:\n      PGOPTIONS: -c x=1\n`, file),
+    ).toEqual([
+      'w.yml: has a services key; only name and include are allowed, so nothing is merged unseen',
+    ]);
+    expect(wrapperFindings(`${good.replace('name: cousj\n', '')}x-a: 1\n`, file)).toEqual([
+      'w.yml: has a x-a key; only name and include are allowed, so nothing is merged unseen',
+    ]);
+    for (const text of [
+      `${good}      - other.yml\n`,
+      good.replace('docker-compose.cousj.yml', 'elsewhere.yml'),
+      'include:\n  - docker-compose.cousj.yml\n',
+    ]) {
+      expect(wrapperFindings(text, file)).toEqual([
+        'w.yml: include must list exactly the two stack files this guard reads',
+      ]);
+    }
+  });
+});
+
 describe('portBinding', () => {
   it.each([
     ['127.0.0.1:8000:8000', '127.0.0.1', '8000'],
@@ -220,6 +253,7 @@ services:
       'db: log_parameter_max_length is not 0 on the command line (01 §14.1, AR-7)',
       'db: log_parameter_max_length_on_error is not 0 on the command line (01 §14.1, AR-7)',
       'db: auto_explain.log_parameter_max_length is not 0 on the command line (01 §14.1, AR-7)',
+      'db: auto_explain.log_min_duration is not -1 on the command line (01 §14.1, AR-7)',
     ]);
     // Each setting wrong in turn: a hidden slow query, a password logged at init, bind values printed.
     const flag = (name: string, value: string): string =>
@@ -237,12 +271,13 @@ services:
       ['log_parameter_max_length', '-1', '0', '01 §14.1, AR-7'],
       ['log_parameter_max_length_on_error', '64', '0', '01 §14.1, AR-7'],
       ['auto_explain.log_parameter_max_length', '-1', '0', '01 §14.1, AR-7'],
+      ['auto_explain.log_min_duration', '10000', '-1', '01 §14.1, AR-7'],
     ] as const) {
       expect(run(withCommand(`command: ['postgres', ${flag(name, value)}]`))).toEqual([
         `db: ${name} is not ${want} on the command line (${why})`,
       ]);
     }
-    // A setting missing altogether (auto_explain's limit): the shape of the old command, one flag short.
+    // The settings missing altogether (both auto_explain ones): the shape of the earlier command.
     expect(
       run(
         withCommand(
@@ -251,6 +286,7 @@ services:
       ),
     ).toEqual([
       'db: auto_explain.log_parameter_max_length is not 0 on the command line (01 §14.1, AR-7)',
+      'db: auto_explain.log_min_duration is not -1 on the command line (01 §14.1, AR-7)',
     ]);
     // A later "-c" that turns one back on wins in Postgres, so the last one counts.
     expect(
@@ -266,6 +302,10 @@ services:
         "db: the environment sets PGOPTIONS, which can undo the command's log settings",
       ]);
     }
+    // An env_file could carry PGOPTIONS from a host file this guard cannot read.
+    expect(run(withCommand(`command: ${DB_COMMAND}\n    env_file: [/opt/cousj/db.env]`))).toEqual([
+      'db: an env_file on the database could set PGOPTIONS, which this guard cannot read',
+    ]);
     // log_statement may be set here only to ddl (the image's own value); anything else hides or floods the log.
     for (const value of ['none', 'all', 'mod']) {
       expect(
@@ -538,6 +578,7 @@ describe('the repository stack (B16a)', () => {
     expect(command).toContain('log_parameter_max_length=0');
     expect(command).toContain('log_parameter_max_length_on_error=0');
     expect(command).toContain('auto_explain.log_parameter_max_length=0');
+    expect(command).toContain('auto_explain.log_min_duration=-1');
   });
 
   it("turns off the self-host router's JWT check only while every function opts out of it", () => {
