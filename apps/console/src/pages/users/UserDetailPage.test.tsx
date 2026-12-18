@@ -11,6 +11,7 @@ import { consoleI18n } from '../../i18n';
 import { fakeClient, ok, refused, renderPage, type Answer, type Call } from '../reports/testing';
 
 const t = (key: string, options?: Record<string, unknown>) => consoleI18n.t(key, options);
+import { SanctionsPage } from '../sanctions/SanctionsPage';
 import { UserDetailPage } from './UserDetailPage';
 
 const ID = '00000000-0000-4000-8000-0000000000a1';
@@ -313,6 +314,34 @@ describe('UserDetailPage', () => {
         expect(within(decide).queryByRole('radio')).toBeNull();
         expect(named(calls, 'admin_preview_sanction')).toHaveLength(0);
       }
+    });
+
+    it('reads the member again on coming back after a step was recorded on the Sanctions page', async () => {
+      const { client, calls } = fakeClient(answers({ admin_apply_sanction: () => ok(applied) }));
+      const router = renderPage(
+        client,
+        [
+          { path: '/users/:id', element: <UserDetailPage /> },
+          { path: '/sanctions', element: <SanctionsPage /> },
+        ],
+        `/users/${ID}`,
+      );
+      await screen.findByRole('heading', { level: 1, name: 'Maya Khoury' });
+      await act(() => router.navigate(`/sanctions?user=${ID}`));
+      const warn = t('console.sanctions.button.warn');
+      await waitFor(() =>
+        expect(screen.getByRole('button', { name: warn })).toHaveProperty('disabled', false),
+      );
+      fireEvent.click(screen.getByRole('button', { name: warn }));
+      fireEvent.change(reasonBox(), { target: { value: REASON } });
+      fireEvent.click(
+        within(dialog(warn)).getByRole('button', { name: t('console.sanctions.confirm.warn') }),
+      );
+      await screen.findByRole('status');
+      const before = named(calls, 'admin_get_user').length;
+      await act(() => router.navigate(`/users/${ID}`));
+      await screen.findByRole('heading', { level: 1, name: 'Maya Khoury' });
+      await waitFor(() => expect(named(calls, 'admin_get_user').length).toBeGreaterThan(before));
     });
 
     it('shows no panel while the member cannot be read', async () => {

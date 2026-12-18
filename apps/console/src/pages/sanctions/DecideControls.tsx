@@ -43,13 +43,10 @@ export interface DecideMember {
 export function DecideControls({
   member,
   reportIds,
-  onChanged,
   onApplied,
 }: {
   member: DecideMember;
   reportIds: readonly string[];
-  /** Called after a change of the account, so the page reads what it showed of the member again. */
-  onChanged?: () => Promise<unknown>;
   /** Called once a step is recorded, so the page drops the reports it closed. */
   onApplied?: () => void;
 }) {
@@ -76,9 +73,14 @@ export function DecideControls({
       unwrap(await adminPreviewSanction(client, userId, action, signal)),
   });
 
-  // A change of the account reads the preview again, and whatever the page read of the member (its own `onChanged`).
+  // A change of the account reads the preview again, and the member as either page read it: the Sanctions page's own
+  // read (['sanction', 'member']) and the member page's (['user', 'detail']). A page that is not open reads it again on
+  // the next visit, so it never shows or acts on the state from before the change.
   const refresh = async () => {
-    await Promise.all([queryClient.invalidateQueries({ queryKey: ['sanction'] }), onChanged?.()]);
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: ['sanction'] }),
+      queryClient.invalidateQueries({ queryKey: ['user', 'detail'] }),
+    ]);
   };
   const apply = useMutation({
     onMutate: (result: ReasonResult) => setReference(result.clientRequestId.slice(0, 8)),

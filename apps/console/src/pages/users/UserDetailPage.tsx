@@ -4,11 +4,12 @@
 // never who was blocked) and the staff roles. One read through admin_get_user, which the server audits as user.view,
 // so it is not repeated by a refocus. Never shown: a member role, a place, a trip list, a chat, a list of blocks.
 // The Decide panel (warn, suspend, lift; DecideControls, the controls of the Sanctions page) sits in the right column
-// and uses this one read: it reads no second copy of the member, and a change of the account reads it again. The
+// and uses this one read: it reads no second copy of the member, and a change of the account (here or on the Sanctions
+// page) makes the next view read it again. The
 // Sanctions block, report links (the answer has counts, no ids), "Manage roles", the ban and the X blocks (vehicle,
 // ratings, wallet) are later parts. The server decides who may read and who may act.
 import { adminGetUser, type UserDetail } from '@cousj/api-client';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { useId, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useParams } from 'react-router';
@@ -29,10 +30,8 @@ export function UserDetailPage() {
   const { id = '' } = useParams();
   const valid = UUID.test(id);
   const [reference] = useState(() => crypto.randomUUID().slice(0, 8));
-  const queryClient = useQueryClient();
-  const key = ['user', 'detail', id.toLowerCase()];
   const member = useQuery({
-    queryKey: key,
+    queryKey: ['user', 'detail', id.toLowerCase()],
     enabled: valid,
     staleTime: Infinity,
     refetchOnWindowFocus: false,
@@ -53,12 +52,7 @@ export function UserDetailPage() {
   } else if (member.data === undefined) {
     body = <p role="status">{t('console.users.detail.loading')}</p>;
   } else {
-    body = (
-      <Detail
-        member={member.data}
-        onChanged={() => queryClient.invalidateQueries({ queryKey: key })}
-      />
-    );
+    body = <Detail member={member.data} />;
   }
   return (
     <div className="grid gap-6">
@@ -73,7 +67,7 @@ export function UserDetailPage() {
   );
 }
 
-function Detail({ member, onChanged }: { member: UserDetail; onChanged: () => Promise<unknown> }) {
+function Detail({ member }: { member: UserDetail }) {
   const { t } = useTranslation();
   const notGiven = t('console.users.notGiven');
   const { attestations, reliability } = member;
@@ -163,7 +157,6 @@ function Detail({ member, onChanged }: { member: UserDetail; onChanged: () => Pr
                 activeActionId: member.active_action_id,
               }}
               reportIds={[]}
-              onChanged={onChanged}
             />
           </Block>
         </div>
