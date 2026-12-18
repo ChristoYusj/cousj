@@ -206,13 +206,13 @@ function fakeTiles(dir: string, extra: (tiles: string) => void = () => undefined
   extra(tiles);
 }
 
-function pack(dir: string): { status: number | null; out: string; outputs: string } {
+function pack(dir: string, stubs = ''): { status: number | null; out: string; outputs: string } {
   const outputs = join(dir, 'github-output');
   writeFileSync(outputs, '');
   const result = spawnSync('bash', ['-c', step('build', 'pack').run ?? ''], {
     cwd: dir,
     encoding: 'utf8',
-    env: { PATH: process.env['PATH'] ?? '', GITHUB_OUTPUT: outputs },
+    env: { PATH: `${stubs}:${process.env['PATH'] ?? ''}`, GITHUB_OUTPUT: outputs },
   });
   return {
     status: result.status,
@@ -309,8 +309,22 @@ describe('the pack step (run for real, with GNU tar)', () => {
     expect(readdirSync(dir)).not.toContain('tiles.tar');
   });
 
-  it("refuses a tar over the host's 256 MiB cap, so the failure shows here and not after the upload", () => {
-    expect(step('build', 'pack').run).toContain('268435456');
+  it("refuses a tar one byte over the host's 256 MiB cap, so the failure shows here and not after the upload", () => {
+    const dir = mkdtempSync(join(tmpdir(), 'cousj-map-cap-'));
+    fakeTiles(dir);
+    const stubs = join(dir, 'stubs');
+    mkdirSync(stubs);
+    const run = (size: number): ReturnType<typeof pack> => {
+      writeFileSync(join(stubs, 'stat'), `#!/usr/bin/env bash\necho ${String(size)}\n`, {
+        mode: 0o755,
+      });
+      return pack(dir, stubs);
+    };
+    const over = run(268435457);
+    expect(over.status).toBe(1);
+    expect(over.out).toContain("over the host's 256 MiB cap");
+    expect(over.outputs).toBe('');
+    expect(run(268435456).status).toBe(0);
   });
 });
 
@@ -328,7 +342,10 @@ function runSend(
     join(stubs, 'gh'),
     `#!/usr/bin/env bash
 case "$*" in
-  *"/actions/runs/"*"/artifacts"*) echo 4242 ;;
+  *"/actions/runs/"*"/artifacts"*)
+    filter=""; prev=""
+    for a in "$@"; do [[ "$prev" == --jq ]] && filter="$a"; prev="$a"; done
+    jq -r "$filter" "${dir}/artifacts.json" ;;
   *"/actions/artifacts/4242/zip"*) cat "${dir}/artifact.zip" ;;
   *) echo "unexpected gh $*" >&2; exit 9 ;;
 esac
@@ -342,7 +359,7 @@ wc -c >> "${dir}/ssh-stdin-bytes"
 exit ${sshExit}
 `,
   );
-  writeFileSync(join(stubs, 'sleep'), '#!/usr/bin/env bash\nexit 0\n');
+  writeFileSync(join(stubs, 'sleep'), `#!/usr/bin/env bash\necho "$1" >> "${dir}/sleeps"\n`);
   for (const f of ['gh', 'ssh', 'sleep']) chmodSync(join(stubs, f), 0o755);
   const env = {
     PATH: `${stubs}:${process.env['PATH'] ?? ''}`,
@@ -362,10 +379,28 @@ exit ${sshExit}
 }
 
 describe('the fetch and send steps (run for real, with a stub gh and ssh)', () => {
-  function artifact(dir: string, body: string): Buffer {
+  function artifact(dir: string, body: string, members = ['tiles.tar']): Buffer {
     mkdirSync(dir, { recursive: true });
-    writeFileSync(join(dir, 'tiles.tar'), body);
-    spawnSync('zip', ['-q', join(dir, 'artifact.zip'), 'tiles.tar'], { cwd: dir });
+    for (const member of members) writeFileSync(join(dir, member), body);
+    spawnSync('zip', ['-q', join(dir, 'artifact.zip'), ...members], { cwd: dir });
+    // Several artifacts: only the newest live map-tiles one (4242) may be fetched.
+    const item = (id: number, name: string, expired: boolean, at: string): object => ({
+      id,
+      name,
+      expired,
+      created_at: at,
+    });
+    writeFileSync(
+      join(dir, 'artifacts.json'),
+      JSON.stringify({
+        artifacts: [
+          item(1, 'map-tiles', false, '2026-12-17T03:00:00Z'),
+          item(4242, 'map-tiles', false, '2026-12-18T03:00:00Z'),
+          item(9, 'map-tiles', true, '2026-12-18T05:00:00Z'),
+          item(8, 'other', false, '2026-12-18T06:00:00Z'),
+        ],
+      }),
+    );
     return Buffer.from(body);
   }
 
@@ -405,6 +440,18 @@ describe('the fetch and send steps (run for real, with a stub gh and ssh)', () =
     }
   });
 
+  it.each([[['tiles.tar', 'extra']], [['other.tar']]])(
+    'refuses an artifact whose members are %j, before any ssh',
+    (members) => {
+      const dir = mkdtempSync(join(tmpdir(), 'cousj-map-zip-'));
+      const bytes = artifact(dir, 'the tar bytes', members);
+      const { status, out } = runSend(dir, sha256(bytes));
+      expect(status).toBe(1);
+      expect(out).toContain('not exactly tiles.tar');
+      expect(out).not.toContain('ssh ');
+    },
+  );
+
   it('tries the host again when the first attempts fail (a deploy may hold its lock), then fails the run', () => {
     const dir = mkdtempSync(join(tmpdir(), 'cousj-map-retry-'));
     const bytes = artifact(dir, 'the tar bytes');
@@ -412,5 +459,8 @@ describe('the fetch and send steps (run for real, with a stub gh and ssh)', () =
     expect(status).toBe(1);
     expect(out.match(/^ssh /gm)).toHaveLength(3);
     expect(out).toContain('the host refused the map files after 3 attempts');
+    expect(readFileSync(join(dir, 'sleeps'), 'utf8')).toBe('90\n90\n');
+    const sent = readFileSync(join(dir, 'ssh-stdin-bytes'), 'utf8').trim().split('\n');
+    expect(sent).toEqual([String(bytes.length), String(bytes.length), String(bytes.length)]);
   });
 });

@@ -139,9 +139,9 @@ console-rollback` swaps the live and previous console (again to go forward). The
     a commit with `mapdata`) and sends them with `ssh ... "mapdata tiles <yyyymmdd> <sha256 of the tar>" < tiles.tar`.
     Its `build` job runs the repository's tiles tool with no secret; its `send` job holds the `staging` environment
     (the same three secrets as `deploy-staging`), runs no repository code and sends only the tar the build job made,
-    after checking its digest. A run that finds a deploy in progress tries again twice (90 seconds apart). A second run
-    on the same day sends other bytes under a date the host already installed: it is refused, and the next day's run
-    works. `deploy.sh` accepts only that
+    after checking its digest. A run that finds a deploy in progress tries again twice (90 seconds apart). The archive's date is the
+    date of Geofabrik's extract (published once a day), not of the run: a second run that gets the same extract
+    sends other bytes under a date the host already installed and is refused; a run after the next extract works. `deploy.sh` accepts only that
     request and only a tar that holds exactly the files `pnpm tiles:build` writes for that date (the glyph ranges of
     the three fonts, the four sprite files, `lebanon-<date>.pmtiles` as PMTiles version 3; never `sources/`), at most
     256 MiB, with the digest asked for. Anything else is refused before the served folder changes. Caddy serves
