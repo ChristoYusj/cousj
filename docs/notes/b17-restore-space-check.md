@@ -6,7 +6,7 @@ B17: `restore.sh --storage` checks the free space before it restores anything.
 
 ### Fixed
 
-- B17: `restore.sh <snapshot> --storage [--live]` asks restic for the size of the snapshot and refuses, with nothing changed, when the disk of `data/` lacks that size, a tenth more and 1 GiB. A big or planted snapshot could otherwise fill the disk that holds the live database.
+- B17: `restore.sh <snapshot> --storage [--live]` asks restic for the size of the snapshot and refuses, with nothing changed, when the disk of `data/` lacks that size (a tenth more, a block per file, 1 GiB) or enough inodes. A big or planted snapshot could otherwise fill the disk that holds the live database.
 
 ## AI-USAGE
 
@@ -16,6 +16,6 @@ B17: `restore.sh --storage` checks the free space before it restores anything.
 
 ## decisions-log
 
-| Date            | Id  | Decision                                                                                                                                                                                                                            | Recorded in full |
-| --------------- | --- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------- |
-| Fri 18 Dec 2026 | B17 | Decided by Claude (technical): the check takes restic's restore size of the whole snapshot (an upper bound) plus a tenth and 1 GiB, and only the storage restore asks; a database restore unpacks one dump file and is not checked. | ADR 0021         |
+| Date            | Id  | Decision                                                                                                                                                                                                                                                                                                                                              | Recorded in full |
+| --------------- | --- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------- |
+| Fri 18 Dec 2026 | B17 | Decided by Claude (technical): the check takes restic's restore size of the snapshot plus a tenth, 4 KiB for each file and 1 GiB, and one free inode for each entry; `latest` is resolved once to a full id so the measured snapshot is the restored one; only the storage restore asks; a database restore unpacks one dump file and is not checked. | ADR 0021         |

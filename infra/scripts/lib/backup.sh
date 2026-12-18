@@ -108,21 +108,41 @@ restore_snapshot() {
     die 'the snapshot holds no postgres.dump and manifest.txt'
 }
 
-# storage_space_check SNAPSHOT DIR: refuses a storage restore that does not fit. restic unpacks into a folder of DIR, the
-# filesystem that also holds the live database: a snapshot too big for it would stop Postgres. It needs the size restic
-# reports for the whole snapshot (an upper bound: it counts the dump files too), a tenth more, and 1 GiB for the database
-# to grow. Called before anything is restored or stopped. Sizes in the message are in MiB; no value of the environment.
+# storage_space_check SNAPSHOT DIR: refuses a storage restore that does not fit, and sets STORAGE_SNAPSHOT to the
+# snapshot to restore. `latest` is resolved ONCE, to a full id, the way restore_storage picks it (the host and the
+# storage path), and that id is what is measured and then restored: measured by `latest` with the host alone, a newer
+# small decoy snapshot could stand in for the big one that is restored. restic unpacks everything of the snapshot (the
+# dump files too) into a folder of DIR, the filesystem that also holds the live database, so a snapshot too big for it
+# would stop Postgres. It needs the size restic reports, a tenth more, 4 KiB for each file or folder (a small file
+# costs a block), and 1 GiB for the database to grow; and one inode for each entry, plus 100000 spare. Called before
+# anything is restored or stopped. The message gives sizes in MiB and counts only.
 storage_space_check() {
-  local json size avail need
-  json="$(restic_run -- stats "$1" --mode restore-size --host "$RESTIC_HOSTNAME" --json)" ||
+  local json size count avail iavail need
+  STORAGE_SNAPSHOT="$1"
+  if [[ "$1" == latest ]]; then
+    json="$(restic_run -- snapshots latest --host "$RESTIC_HOSTNAME" --path /data/storage --json)" ||
+      die 'could not list the snapshots: nothing was changed'
+    STORAGE_SNAPSHOT="$(grep -oE '"id":"[0-9a-f]{64}"' <<<"$json" | head -n 1 | cut -d'"' -f4 || true)"
+    [[ "$STORAGE_SNAPSHOT" =~ ^[0-9a-f]{64}$ ]] || die 'the repository holds no snapshot with storage files: nothing was changed'
+    log "the latest snapshot with storage files is ${STORAGE_SNAPSHOT:0:8}"
+  fi
+  json="$(restic_run -- stats "$STORAGE_SNAPSHOT" --mode restore-size --host "$RESTIC_HOSTNAME" --json)" ||
     die 'could not read the size of the snapshot: nothing was changed'
   size="$(grep -oE '"total_size":[0-9]+' <<<"$json" | head -n 1 | cut -d: -f2 || true)"
-  [[ "$size" =~ ^[0-9]{1,15}$ ]] || die 'could not read the size of the snapshot: nothing was changed'
+  count="$(grep -oE '"total_file_count":[0-9]+' <<<"$json" | head -n 1 | cut -d: -f2 || true)"
+  [[ "$size" =~ ^[0-9]{1,15}$ && "$count" =~ ^[0-9]{1,15}$ ]] ||
+    die 'could not read the size of the snapshot: nothing was changed'
   avail="$(df --output=avail -B1 "$2" | tail -n 1 | tr -d ' ')" || avail=''
-  [[ "$avail" =~ ^[0-9]{1,15}$ ]] || die "could not read the free space of $2: nothing was changed"
-  need=$((size + size / 10 + 1073741824))
+  iavail="$(df --output=iavail "$2" | tail -n 1 | tr -d ' ')" || iavail=''
+  [[ "$avail" =~ ^[0-9]{1,15}$ && "$iavail" =~ ^[0-9]{1,15}$ ]] ||
+    die "could not read the free space of $2: nothing was changed"
+  size=$((10#$size))
+  count=$((10#$count))
+  need=$((size + size / 10 + count * 4096 + 1073741824))
   ((avail >= need)) ||
     die "not enough free space for the storage files: $(((need + 1048575) / 1048576)) MiB are needed, $((avail / 1048576)) MiB are free: nothing was changed"
+  ((10#$iavail >= count + 100000)) ||
+    die "not enough free inodes for the storage files: $((count + 100000)) are needed, $((10#$iavail)) are free: nothing was changed"
 }
 
 # restore_storage SNAPSHOT DIR: unpacks the storage files of a snapshot into DIR/storage-snap; sets STORAGE_RESTORED.

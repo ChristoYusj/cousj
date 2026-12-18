@@ -16,6 +16,9 @@ if [[ "$1" == run ]]; then
   case "${rest[0]:-}" in
     cat) [[ -e "$COUSJ_ROOT/cat-fails" ]] && exit 1; [[ -e "$COUSJ_ROOT/repo-exists" ]] || exit 10 ;;
     init) : > "$COUSJ_ROOT/repo-exists" ;;
+    snapshots)
+      if [[ -s "$COUSJ_ROOT/snapshots.json" ]]; then cat "$COUSJ_ROOT/snapshots.json"
+      else echo '[{"id":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","short_id":"aaaaaaaa"}]'; fi ;;
     stats)
       if [[ -s "$COUSJ_ROOT/stats.json" ]]; then cat "$COUSJ_ROOT/stats.json"
       else echo '{"total_size":1000,"total_file_count":3,"snapshots_count":1}'; fi ;;
