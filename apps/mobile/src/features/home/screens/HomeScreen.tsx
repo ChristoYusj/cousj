@@ -5,10 +5,11 @@
 // flow ('/publish', which sends a member who has not attested to M08 itself). The bell sits at the top end and
 // opens the inbox (M43); it reads again when Home regains focus. The map behind the card shows every active campus
 // (B14b, JD2 part 2): a tap on a pin opens M22 with that campus chosen ('/find?campus='); it is left out while the
-// points are read. The zoom buttons sit at the end side above the credit; and where the points cannot be read, or
+// points are read and the camera's reads answer (at most 2 s). The camera opens on the member's area with the nearest
+// campus where a recent pin or an earlier location grant gives one (04 §4.5 rules 1 and 2, home-focus.ts), else on
+// every campus. The zoom buttons sit at the end side above the credit; and where the points cannot be read, or
 // the map's style fails, the map's place is the plain "Map unavailable" with the card working over it (S0-88).
-// Notes as built: the camera frames every campus (04 §4.5's last step; the pin and position steps are owed), the
-// next ride's skeleton, offline strip and trip-day line come with S0-88's states and B38. Right after
+// Notes as built: the map shows no loading state of its own, the next ride's skeleton, offline strip and trip-day line come with S0-88's states and B38. Right after
 // the first run, Home opens with "How CoUSJ works" up (05 M11 S0-88; B24): Got it alone closes it, the screen
 // behind is hidden from the screen reader while it is up, and focus moves to its title once it is open
 // (a11y-annotations P9).
@@ -25,6 +26,7 @@ import { useCampusPoints } from '../../campuses';
 import { HomeBell } from '../components/HomeBell';
 import { HowItWorksSheet } from '../components/HowItWorksSheet';
 import { NextRide } from '../components/NextRide';
+import { useHomeFocus } from '../home-focus';
 import { useHome, useHomeBell } from '../home-queries';
 import { useHowItWorksIntro } from '../how-it-works-intro';
 
@@ -57,6 +59,7 @@ export function HomeScreen({ now: fixed }: HomeScreenProps = {}) {
   const [cardHeight, setCardHeight] = useState(0);
   const [styleFailed, setStyleFailed] = useState(false);
   const map = useRef<CousjMapHandle>(null);
+  const focus = useHomeFocus(points.status === 'ready' ? points.points : null);
   const intro = useHowItWorksIntro();
   const title = useRef<View>(null);
   const focusTitle = useCallback(() => {
@@ -77,10 +80,12 @@ export function HomeScreen({ now: fixed }: HomeScreenProps = {}) {
         {...(intro.visible ? hiddenFromAccessibility : {})}
         style={{ flex: 1, justifyContent: 'flex-end', backgroundColor: theme.colors.background }}
       >
-        {drawn ? (
+        {drawn && focus.status === 'ready' ? (
           <CampusesMap
             ref={map}
             campuses={points.points}
+            focus={focus.focus}
+            showPosition={focus.position}
             padding={MAP_PADDING}
             attributionBottom={cardHeight + theme.space['2']}
             onLoadState={(state) => setStyleFailed(state === 'failed')}
@@ -88,7 +93,7 @@ export function HomeScreen({ now: fixed }: HomeScreenProps = {}) {
           />
         ) : null}
         {missing || (drawn && styleFailed) ? <MapUnavailable bottomInset={cardHeight} /> : null}
-        {drawn && !styleFailed ? (
+        {drawn && focus.status === 'ready' && !styleFailed ? (
           <View
             pointerEvents="box-none"
             style={{

@@ -5,6 +5,7 @@ import type { CampusPoint, Home } from '@cousj/api-client';
 import { act, fireEvent, screen } from '@testing-library/react-native';
 import type { Ref } from 'react';
 import { renderWithI18n } from '../../../test/render';
+import type { HomeFocusQuery } from '../home-focus';
 import type { HomeQuery } from '../home-queries';
 import { HomeScreen } from '../screens/HomeScreen';
 
@@ -24,7 +25,11 @@ let mockPoints:
   status: 'loading',
 };
 jest.mock('../../campuses', () => ({ useCampusPoints: () => mockPoints }));
+// The camera's reads are faked too (home-focus.test.ts has its own): Home waits for them, then gives the map the focus.
+let mockFocus: HomeFocusQuery = { status: 'ready', focus: null, position: false };
+jest.mock('../home-focus', () => ({ useHomeFocus: () => mockFocus }));
 const mockZoomBy = jest.fn();
+let mockMapProps: { focus?: unknown; showPosition?: boolean } = {};
 let mockOnLoadState: ((state: 'loaded' | 'failed') => void) | undefined;
 jest.mock('../../../map', () => {
   const { View } = jest.requireActual<typeof import('react-native')>('react-native');
@@ -34,15 +39,20 @@ jest.mock('../../../map', () => {
       campuses,
       onSelect,
       onLoadState,
+      focus,
+      showPosition,
       ref,
     }: {
       campuses: CampusPoint[];
       onSelect: (id: string) => void;
       onLoadState: (state: 'loaded' | 'failed') => void;
+      focus: unknown;
+      showPosition: boolean;
       ref: Ref<unknown>;
     }) => {
       useImperativeHandle(ref, () => ({ zoomBy: mockZoomBy }));
       mockOnLoadState = onLoadState;
+      mockMapProps = { focus, showPosition };
       return (
         <View
           testID="home.map"
@@ -132,6 +142,8 @@ describe('HomeScreen (M11)', () => {
     mockQuery = { status: 'loading' };
     mockBell = 0;
     mockPoints = { status: 'loading' };
+    mockFocus = { status: 'ready', focus: null, position: false };
+    mockMapProps = {};
     mockZoomBy.mockReset();
     mockOnLoadState = undefined;
   });
@@ -206,6 +218,19 @@ describe('HomeScreen (M11)', () => {
     await fireEvent.press(screen.getByRole('button', { name: 'Zoom in' }));
     await fireEvent.press(screen.getByRole('button', { name: 'Zoom out' }));
     expect(mockZoomBy.mock.calls).toEqual([[1], [-1]]);
+  });
+
+  it('opens the map only once the camera reads have answered, and hands it the focus and the dot', async () => {
+    mockPoints = { status: 'ready', points: [CST_POINT, CSH_POINT] };
+    mockFocus = { status: 'loading' };
+    await render();
+    expect(screen.queryByTestId('home.map', { includeHiddenElements: true })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Zoom in' })).toBeNull();
+    await screen.unmount();
+    const focus = { area: { lat: 33.84, lng: 35.88 }, campus: CST_POINT.at };
+    mockFocus = { status: 'ready', focus, position: true };
+    await render();
+    expect(mockMapProps).toEqual({ focus, showPosition: true });
   });
 
   it('a tap on a campus pin opens M22 with that campus chosen', async () => {
