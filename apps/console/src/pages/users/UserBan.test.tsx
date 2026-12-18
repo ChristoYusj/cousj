@@ -4,7 +4,15 @@
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { consoleI18n } from '../../i18n';
-import { fakeClient, ok, refused, renderPage, type Answer, type Call } from '../reports/testing';
+import {
+  asStaff,
+  fakeClient,
+  ok,
+  refused,
+  renderPage,
+  type Answer,
+  type Call,
+} from '../reports/testing';
 import { UserDetailPage } from './UserDetailPage';
 
 const t = (key: string, options?: Record<string, unknown>) => consoleI18n.t(key, options);
@@ -54,17 +62,19 @@ const lifted = {
   suspended_until: null,
 };
 
-function setup(answers: Record<string, (call: Call) => Answer>) {
-  const { client, calls } = fakeClient((call) => {
-    const answer = answers[call.name];
-    if (answer === undefined) throw new Error(`unexpected call ${call.name}`);
-    return answer(call);
-  });
+function setup(answers: Record<string, (call: Call) => Answer>, roles: string[] = ['admin']) {
+  const { client, calls } = fakeClient(
+    asStaff(roles, (call) => {
+      const answer = answers[call.name];
+      if (answer === undefined) throw new Error(`unexpected call ${call.name}`);
+      return answer(call);
+    }),
+  );
   renderPage(client, [{ path: '/users/:id', element: <UserDetailPage /> }], `/users/${ID}`);
   return { named: (name: string) => calls.filter((c) => c.name === name) };
 }
 
-const banButton = () => screen.getByRole('button', { name: t('console.sanctions.ban.button') });
+const banButton = () => screen.findByRole('button', { name: t('console.sanctions.ban.button') });
 const dialog = (name: string) => screen.getByRole('dialog', { name });
 const reasonBox = () => screen.getByRole('textbox', { name: t('console.reason.label') });
 const wordBox = () =>
@@ -74,7 +84,7 @@ const confirm = (title: string, label: string) =>
 const banTitle = () => t('console.sanctions.ban.title');
 const openBan = async () => {
   await screen.findByRole('heading', { level: 1, name: 'Maya Khoury' });
-  fireEvent.click(banButton());
+  fireEvent.click(await banButton());
 };
 const requestIds = (calls: Call[]) =>
   calls.map((c) => (c.args as Record<string, unknown>)['p_client_request_id']);
@@ -93,7 +103,7 @@ describe('banning a member', () => {
     expect(
       named('admin_preview_sanction').filter((c) => JSON.stringify(c.args).includes('"ban"')),
     ).toHaveLength(0);
-    fireEvent.click(banButton());
+    fireEvent.click(await banButton());
     await within(dialog(banTitle())).findByText(t('console.sanctions.impact.trips', { count: 4 }));
     expect(named('admin_preview_sanction').at(-1)?.args).toEqual({
       p_user_id: ID,
@@ -168,7 +178,7 @@ describe('banning a member', () => {
     expect(ids[0]).toBe(ids[1]);
   });
 
-  it('shows the server sentence when a moderator tries, and writes nothing else', async () => {
+  it('shows the server sentence when it refuses (the role changed after the page read it), and writes nothing else', async () => {
     const { named } = setup({ ...base, admin_apply_sanction: () => refused('forbidden', 403) });
     await openBan();
     fireEvent.change(reasonBox(), { target: { value: REASON } });
@@ -189,7 +199,7 @@ describe('banning a member', () => {
       within(dialog(banTitle())).getByRole('button', { name: t('console.reason.cancel') }),
     );
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-    fireEvent.click(banButton());
+    fireEvent.click(await banButton());
     expect(within(dialog(banTitle())).queryByText(t('errors.forbidden'))).toBeNull();
   });
 
@@ -215,7 +225,7 @@ describe('banning a member', () => {
         ok(detail({ account_status: 'suspended', suspended_until: '2026-12-25T09:00:00+00:00' })),
     });
     await screen.findByRole('heading', { level: 1, name: 'Maya Khoury' });
-    expect(banButton()).toBeTruthy();
+    expect(await banButton()).toBeTruthy();
     for (const status of ['banned', 'deleting', 'deleted']) {
       cleanup();
       setup({ ...base, admin_get_user: () => ok(detail({ account_status: status })) });
@@ -240,7 +250,9 @@ describe('lifting a ban', () => {
     });
     await screen.findByRole('heading', { level: 1, name: 'Maya Khoury' });
     expect(screen.queryByRole('button', { name: t('console.sanctions.lift.button') })).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: t('console.sanctions.ban.lift.button') }));
+    fireEvent.click(
+      await screen.findByRole('button', { name: t('console.sanctions.ban.lift.button') }),
+    );
     fireEvent.change(reasonBox(), { target: { value: 'Mistaken identity, confirmed.' } });
     fireEvent.click(confirm(liftTitle(), 'console.sanctions.ban.lift.confirm'));
     await waitFor(() =>
@@ -267,7 +279,9 @@ describe('lifting a ban', () => {
       admin_lift_sanction: () => (++attempts === 1 ? refused('reauth_required', 401) : ok(lifted)),
     });
     await screen.findByRole('heading', { level: 1, name: 'Maya Khoury' });
-    fireEvent.click(screen.getByRole('button', { name: t('console.sanctions.ban.lift.button') }));
+    fireEvent.click(
+      await screen.findByRole('button', { name: t('console.sanctions.ban.lift.button') }),
+    );
     fireEvent.change(reasonBox(), { target: { value: 'Mistaken identity, confirmed.' } });
     fireEvent.click(confirm(liftTitle(), 'console.sanctions.ban.lift.confirm'));
     await within(dialog(liftTitle())).findByText(t('errors.reauth_required'));
@@ -285,5 +299,72 @@ describe('lifting a ban', () => {
     expect(
       screen.queryByRole('button', { name: t('console.sanctions.ban.lift.button') }),
     ).toBeNull();
+  });
+});
+
+describe('who sees the ban controls (the page only hints; the server decides)', () => {
+  const banned = detail({ account_status: 'banned', active_action_id: ACTION });
+  const liftButton = () =>
+    screen.queryByRole('button', { name: t('console.sanctions.ban.lift.button') });
+  const banButtonOrNull = () =>
+    screen.queryByRole('button', { name: t('console.sanctions.ban.button') });
+  const suspendedMember = detail({ account_status: 'suspended', active_action_id: ACTION });
+
+  it('shows an admin the Ban button and the lift of a ban', async () => {
+    setup({ admin_get_user: () => ok(detail()), admin_preview_sanction: () => ok(preview) });
+    await screen.findByRole('heading', { level: 1, name: 'Maya Khoury' });
+    expect(
+      await screen.findByRole('button', { name: t('console.sanctions.ban.button') }),
+    ).toBeTruthy();
+    cleanup();
+    setup({ admin_get_user: () => ok(banned) });
+    expect(
+      await screen.findByRole('button', { name: t('console.sanctions.ban.lift.button') }),
+    ).toBeTruthy();
+  });
+
+  it('shows a moderator no Ban button, and the warn step is still there', async () => {
+    const { named } = setup(
+      { admin_get_user: () => ok(detail()), admin_preview_sanction: () => ok(preview) },
+      ['moderator'],
+    );
+    await screen.findByRole('heading', { level: 1, name: 'Maya Khoury' });
+    await waitFor(() => expect(named('admin_whoami')).toHaveLength(1));
+    expect(
+      await screen.findByRole('radio', { name: t('console.sanctions.step.warn') }),
+    ).toBeTruthy();
+    expect(banButtonOrNull()).toBeNull();
+  });
+
+  it('shows a moderator no lift of a ban but says only an admin can, and still lifts a suspension', async () => {
+    const { named } = setup({ admin_get_user: () => ok(banned) }, ['moderator']);
+    await screen.findByRole('heading', { level: 1, name: 'Maya Khoury' });
+    expect(await screen.findByText(t('console.sanctions.ban.lift.adminOnly'))).toBeTruthy();
+    expect(liftButton()).toBeNull();
+    expect(named('admin_lift_sanction')).toHaveLength(0);
+    cleanup();
+    setup(
+      { admin_get_user: () => ok(suspendedMember), admin_preview_sanction: () => ok(preview) },
+      ['moderator'],
+    );
+    expect(
+      await screen.findByRole('button', { name: t('console.sanctions.lift.button') }),
+    ).toBeTruthy();
+    expect(screen.queryByText(t('console.sanctions.ban.lift.adminOnly'))).toBeNull();
+  });
+
+  it('shows no admin-only control while the caller is unknown, or when their read fails', async () => {
+    const { client } = fakeClient((call) => {
+      if (call.name === 'admin_whoami') return refused('server_error', 500);
+      if (call.name === 'admin_get_user')
+        return ok(detail({ account_status: 'banned', active_action_id: ACTION }));
+      throw new Error(`unexpected call ${call.name}`);
+    });
+    renderPage(client, [{ path: '/users/:id', element: <UserDetailPage /> }], `/users/${ID}`);
+    await screen.findByRole('heading', { level: 1, name: 'Maya Khoury' });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(liftButton()).toBeNull();
+    expect(banButtonOrNull()).toBeNull();
+    expect(screen.queryByText(t('console.sanctions.ban.lift.adminOnly'))).toBeNull();
   });
 });
