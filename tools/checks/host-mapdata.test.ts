@@ -240,6 +240,24 @@ describe('deploy.sh mapdata: a good tiles set', () => {
     ).toEqual(['lebanon-20261015.pmtiles', 'lebanon-20261201.pmtiles']);
   });
 
+  it('refuses the same date when the archive is the same but the glyphs or sprites differ', () => {
+    const h = host();
+    const first = tar(goodEntries('20270117', 'first'));
+    expect(h.run(ask('20270117', sha256(first)), first).status).toBe(0);
+    // Same archive bytes (the disk comparison would accept them), another sprite body: only the log can refuse it.
+    const changed = tar(
+      goodEntries('20270117', 'first').map((entry) =>
+        entry.name === 'sprites/ofm_f384/ofm.json' ? { ...entry, body: 'changed sprite' } : entry,
+      ),
+    );
+    const before = tree(h.tiles);
+    const { status, out } = h.run(ask('20270117', sha256(changed)), changed);
+    expect(status).toBe(1);
+    expect(out).toContain('other bytes');
+    expect(tree(h.tiles)).toEqual(before);
+    expect(readFileSync(join(h.tiles, 'sprites/ofm_f384/ofm.json'), 'utf8')).toBe('first:ofm.json');
+  });
+
   it('keeps the previous archive when the date just installed is sent again with the same bytes', () => {
     const h = host();
     for (const date of ['20261101', '20261201']) {
