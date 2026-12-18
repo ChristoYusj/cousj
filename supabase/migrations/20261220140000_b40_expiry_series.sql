@@ -65,4 +65,5 @@ begin
   return v_rows;
 end;
 $$;
-
+-- The privileges are unchanged (owner only); restated so the migration says it (sql-conventions).
+revoke all on function private.job_moderation_expiry(timestamptz) from public, anon, authenticated, service_role;
