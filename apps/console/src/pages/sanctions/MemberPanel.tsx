@@ -35,7 +35,8 @@ export function MemberPanel({
   const [reference] = useState(() => crypto.randomUUID().slice(0, 8));
 
   // Read once: admin_get_user writes a `user.view` audit row per call, so a refocus must not repeat it. A change
-  // of the account (part 3) invalidates the key instead.
+  // of the account (part 3) invalidates the ['sanction'] keys instead; a member opened again within the cache time
+  // (5 minutes) shows the earlier read, and the server checks every rule again on any step.
   const member = useQuery({
     queryKey: ['sanction', 'member', userId],
     staleTime: Infinity,

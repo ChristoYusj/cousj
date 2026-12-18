@@ -146,7 +146,7 @@ describe('the member read', () => {
     expect(named('admin_preview_sanction')).toHaveLength(1);
   });
 
-  it('starts each member on the warning, shows the end of a suspension and never offers a deleting account a step', async () => {
+  it('starts each member on the warning and shows the end of a suspension', async () => {
     const { router } = setup(
       {
         ...base,
