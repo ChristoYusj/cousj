@@ -165,8 +165,8 @@ select is(pg_temp.save('[{"key":"request.ttl","value":100000000000000000000,"exp
   'value_schema', 'a huge integer is refused (the unit''s maximum)');
 select is(pg_temp.save('[{"key":"wallet.topup_presets_minor","value":[500.0],"expected_version":1}]') -> 'detail' ->> 'rule', 'integer',
   'the items of an integer list are checked the same way');
-select is(pg_temp.save('[{"key":"trip.local_time_window","value":{},"expected_version":1}]') ->> 'message', 'setting_not_editable',
-  'an object key with no shape rule yet is read-only (an empty window would switch its readers'' guard off)');
+select is(pg_temp.save('[{"key":"trip.local_time_window","value":{},"expected_version":1}]') -> 'detail' ->> 'rule', 'shape',
+  'an object key has its shape rule since B45 part 2c (an empty window would switch its readers'' guard off)');
 select is(pg_temp.save('[{"key":"app.maintenance","value":false,"expected_version":5}]') ->> 'message', 'version_conflict',
   'an expected_version ahead of the stored one is a conflict too');
 select is(
