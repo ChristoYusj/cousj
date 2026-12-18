@@ -3,7 +3,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(551);
+select plan(554);
 
 select ok(not has_function_privilege('anon', 'private.is_active_member(uuid)', 'execute'), 'anon may not execute private.is_active_member(uuid)');
 select ok(not has_function_privilege('authenticated', 'private.is_active_member(uuid)', 'execute'), 'authenticated may not execute private.is_active_member(uuid)');
@@ -413,6 +413,9 @@ select ok(not has_function_privilege('service_role', 'private.boarded_without_co
 select ok(not has_function_privilege('anon', 'private.broadcast_message_created()', 'execute'), 'anon may not execute private.broadcast_message_created()');
 select ok(not has_function_privilege('authenticated', 'private.broadcast_message_created()', 'execute'), 'authenticated may not execute private.broadcast_message_created()');
 select ok(not has_function_privilege('service_role', 'private.broadcast_message_created()', 'execute'), 'service_role may not execute private.broadcast_message_created()');
+select ok(not has_function_privilege('anon', 'private.broadcast_roster_changed()', 'execute'), 'anon may not execute private.broadcast_roster_changed()');
+select ok(not has_function_privilege('authenticated', 'private.broadcast_roster_changed()', 'execute'), 'authenticated may not execute private.broadcast_roster_changed()');
+select ok(not has_function_privilege('service_role', 'private.broadcast_roster_changed()', 'execute'), 'service_role may not execute private.broadcast_roster_changed()');
 select ok(not has_function_privilege('anon', 'private.assert_chat_reader(uuid)', 'execute'), 'anon may not execute private.assert_chat_reader(uuid)');
 select ok(not has_function_privilege('authenticated', 'private.assert_chat_reader(uuid)', 'execute'), 'authenticated may not execute private.assert_chat_reader(uuid)');
 select ok(not has_function_privilege('service_role', 'private.assert_chat_reader(uuid)', 'execute'), 'service_role may not execute private.assert_chat_reader(uuid)');
