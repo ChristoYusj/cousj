@@ -63,6 +63,8 @@ export interface Service {
   command: string[];
   /** false when the service writes a `command` that is not a plain list (a shell string, `!reset`). */
   commandReadable: boolean;
+  /** The names of the `environment` variables (a map's keys, or a list's `NAME=value` names). */
+  environment: string[];
   /** true when the service sets an `entrypoint`, which would take the words of `command` as its own arguments. */
   entrypoint: boolean;
 }
@@ -79,6 +81,12 @@ function parse(text: string): Document {
 function strings(node: unknown): string[] {
   if (!isSeq(node)) return [];
   return node.items.map((item) => (isScalar(item) ? String(item.value) : JSON.stringify(item)));
+}
+
+function environmentNames(node: unknown): string[] {
+  if (isMap(node))
+    return node.items.map((pair) => (isScalar(pair.key) ? String(pair.key.value) : '?'));
+  return strings(node).map((item) => item.split('=')[0] ?? item);
 }
 
 function commandReadable(node: unknown): boolean {
@@ -112,6 +120,7 @@ export function services(text: string): Map<string, Service> {
       capAdd: strings(map.get('cap_add', true)),
       command: strings(map.get('command', true)),
       commandReadable: commandReadable(map.get('command', true)),
+      environment: environmentNames(map.get('environment', true)),
       entrypoint: map.has('entrypoint'),
     });
   }
@@ -307,6 +316,15 @@ export function checkStack(
         findings.push(
           `${name}: the command in ${OVERRIDE} is not a plain list of words, so its settings cannot be read (01 §14.1, AR-7)`,
         );
+      }
+      // PGOPTIONS reaches every psql session of the image's init scripts, which run as postgres with the database
+      // password: `-c log_min_messages=log` there would log it, past the command line's fatal.
+      for (const variable of [...(up?.environment ?? []), ...ours.environment]) {
+        if (variable === 'PGOPTIONS') {
+          findings.push(
+            `${name}: the environment sets PGOPTIONS, which can undo the command's log settings`,
+          );
+        }
       }
       // An entrypoint, or a command that does not start with `postgres`, would wrap the words below and could
       // drop them: neither is allowed on the database (the image's own entrypoint runs `postgres` directly).

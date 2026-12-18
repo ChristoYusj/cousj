@@ -61,8 +61,23 @@ services:
       capAdd: [],
       command: [],
       commandReadable: true,
+      environment: [],
       entrypoint: false,
     });
+  });
+
+  it('reads the environment variable names of a map and of a list', () => {
+    const ours = services(`
+services:
+  a:
+    environment:
+      PGOPTIONS: -c x=1
+      B: 2
+  b:
+    environment: ['PGOPTIONS=-c x=1', C]
+`);
+    expect(ours.get('a')?.environment).toEqual(['PGOPTIONS', 'B']);
+    expect(ours.get('b')?.environment).toEqual(['PGOPTIONS', 'C']);
   });
 
   it('reads a service command, one word per list item', () => {
@@ -245,6 +260,12 @@ services:
     expect(
       run(withCommand('command: postgres -c log_parameter_max_length=0')).length,
     ).toBeGreaterThan(0);
+    // PGOPTIONS (a map key or a list item) would let the init scripts' psql sessions log at a lower level.
+    for (const environment of ['{PGOPTIONS: -c log_min_messages=log}', "['PGOPTIONS=-c x=1']"]) {
+      expect(run(withCommand(`command: ${DB_COMMAND}\n    environment: ${environment}`))).toEqual([
+        "db: the environment sets PGOPTIONS, which can undo the command's log settings",
+      ]);
+    }
     // log_statement may be set here only to ddl (the image's own value); anything else hides or floods the log.
     for (const value of ['none', 'all', 'mod']) {
       expect(

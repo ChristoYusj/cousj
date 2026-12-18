@@ -1471,6 +1471,23 @@ esac`;
     expect(healthy.out).toContain('PASS Postgres logs slow queries and DDL statements');
   });
 
+  // 01 §14.1 logs slow statements from 1 s; log_statement=none does not stop that, so the two blocks of deploy.sh
+  // that hold a secret in their SQL also switch it and auto_explain's duration off for their session.
+  it('keeps secret-bearing SQL out of the slow-statement log in deploy.sh', () => {
+    const deploy = read('infra/scripts/deploy.sh');
+    const blocks = deploy
+      .split("cat <<'SQL'\n")
+      .slice(1)
+      .filter((block) => /password|secret/i.test(block.split('\nSQL\n')[0] ?? ''));
+    expect(blocks.length).toBeGreaterThanOrEqual(2);
+    for (const block of blocks) {
+      const head = block.split('\n').slice(0, 6).join('\n');
+      expect(head).toContain('set log_statement = none;');
+      expect(head).toContain('set log_min_duration_statement = -1;');
+      expect(head).toContain('set auto_explain.log_min_duration = -1;');
+    }
+  });
+
   it('fails when PostgREST or the functions runtime is down behind a healthy gateway', () => {
     const h = host(stagingEnv(), {
       curl: healthyCurl().replace(
