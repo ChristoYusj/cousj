@@ -5,7 +5,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(23);
+select plan(24);
 set local search_path = "$user", public, extensions;
 
 create function pg_temp.uid(p_code text) returns uuid
@@ -97,6 +97,16 @@ select pg_temp.reset(format($q$ update public.trip_series set status = 'paused',
 select private.job_moderation_expiry(now() + interval '8 days');
 select is((select s.status::text from public.trip_series as s where s.id = 'a2900000-0000-4000-8000-000000000001'), 'paused',
   'a pause of the member''s own, beyond that day, stays when the account is active again');
+-- A pause of the member's own that ends sooner than the suspension's day (an overlapping suspension leaves the first's earlier
+-- date) resumes with the account too.
+select pg_temp.reset(format($q$ update public.profile_private set account_status = 'suspended',
+  suspended_until = now() + interval '7 days' where user_id = %L $q$, pg_temp.uid('U-DRV')));
+select pg_temp.reset(format($q$ update public.trip_series set status = 'paused',
+  paused_until = ((now() + interval '2 days') at time zone 'Asia/Beirut')::date where id = %L $q$,
+  'a2900000-0000-4000-8000-000000000001'));
+select private.job_moderation_expiry(now() + interval '8 days');
+select is((select s.status::text from public.trip_series as s where s.id = 'a2900000-0000-4000-8000-000000000001'), 'active',
+  'a pause dated before the suspension''s own day resumes with the account');
 
 -- The job's re-check under its lock (03 §1.5): a profile row that still says "ended" while a suspension is in force
 -- (as when one is applied between the job's scan and its lock) stays suspended, and nobody is told it has ended.
@@ -106,7 +116,7 @@ select is(private.job_moderation_expiry(now()), 0, 'a suspension applied meanwhi
 select is(pg_temp.notes('U-UNR'), 0::bigint, 'and the member is not told it has ended');
 select is(pg_temp.acct('U-UNR') ->> 'status', 'suspended', 'the account stays suspended');
 select cmp_ok((select count(*) from private.job_runs as j where j.job = 'moderation-expiry' and j.error is null
-    and j.started_at >= clock_timestamp() - interval '10 minutes'), '>=', 8::bigint, 'each of our runs is recorded');
+    and j.started_at >= clock_timestamp() - interval '10 minutes'), '>=', 9::bigint, 'each of our runs is recorded');
 select is((select count(*) from cron.job as j where j.jobname = 'moderation-expiry' and j.schedule = '4-59/5 * * * *'), 1::bigint,
   'and it is scheduled every five minutes');
 

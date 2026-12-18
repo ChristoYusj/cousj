@@ -4,7 +4,7 @@
 -- member's own pause and stays. (2) Jobs skip locked work rows (§1.8): a member whose profile row or user lock an apply or
 -- lift holds is left for the next run, so the job, which keeps earlier members' locks until it commits, never waits on a
 -- later one and cannot close a cycle with the apply (it takes passengers' user locks in trip order; 40P01, proven with two
--- sessions). The series rows are locked between the profile row and the user lock, as the apply takes them. Forward-only:
+-- sessions), nor on a series row that materialise_series holds. The series rows are locked between the profile row and the user lock, as the apply takes them. Forward-only:
 -- the function is replaced, its privileges and its cron row stay.
 create or replace function private.job_moderation_expiry(p_now timestamptz default now()) returns integer
 language plpgsql volatile security definer set search_path = ''
@@ -17,6 +17,8 @@ declare
   v_until timestamptz;
   v_current timestamptz;
   v_status public.account_status;
+  v_series integer;
+  v_locked integer;
 begin
   insert into private.job_runs (job, started_at) values ('moderation-expiry', pg_catalog.clock_timestamp())
   returning id into v_run;
@@ -33,7 +35,12 @@ begin
       -- Re-read under the row lock (03 §1.5): a lift or a new suspension that committed since the scan has changed the row,
       -- and it has told the member itself.
       continue when v_status is distinct from 'suspended' or v_current is distinct from v_until;
-      perform 1 from public.trip_series as s where s.driver_id = v_uid and s.status in ('active', 'paused') order by s.id for update;
+      -- The series rows too are skipped when held (materialise_series' end step updates them without taking the profile row
+      -- first, so a wait here could close a cycle with it): fewer rows locked than there are means one is held.
+      select count(*) into v_series from public.trip_series as s where s.driver_id = v_uid and s.status in ('active', 'paused');
+      select count(*) into v_locked from (select 1 from public.trip_series as s
+        where s.driver_id = v_uid and s.status in ('active', 'paused') order by s.id for update skip locked) as l;
+      continue when v_locked < v_series;
       if not pg_catalog.pg_try_advisory_xact_lock(private.lock_key('user', v_uid)) then
         continue;
       end if;
