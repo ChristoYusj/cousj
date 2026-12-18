@@ -7,11 +7,12 @@
 // (04 §5.1). A restart acts only for the session the task is on and never starts sharing by itself. Foreground use
 // only (CLAUDE.md, Q8b): nothing here asks for a background permission. Nothing is logged and no position is held.
 import {
+  getOwnLiveSession,
   startLiveSession,
   subscribeLiveRestart,
   type LiveRestartHandlers,
 } from '@cousj/api-client';
-import type { LiveRestart, LiveSessionStarted } from '@cousj/schemas';
+import type { LiveRestart, LiveSessionCheck, LiveSessionStarted } from '@cousj/schemas';
 import { getSupabase } from '../../lib/supabase';
 import {
   activeLiveSessionId,
@@ -23,6 +24,9 @@ import {
 /** The longest start_live_session may take before the restart counts as failed (and sharing stops). */
 const START_TIMEOUT_MS = 15_000;
 
+/** The longest the read of the session's row may take before the check gives up (sharing then goes on). */
+const READ_TIMEOUT_MS = 10_000;
+
 /** What a restart takes from outside, so tests need no phone and no network. */
 export interface LiveRestartPorts {
   /** The session the task shares on now, or undefined when it shares on none. */
@@ -31,14 +35,23 @@ export interface LiveRestartPorts {
   start: () => Promise<LiveSessionStarted | null>;
   switchTopic: (session: LiveSession) => Promise<void>;
   stop: () => Promise<void>;
+  /**
+   * The driver's own row of that session (a read, never start_live_session); null when the read failed, whatever
+   * the reason: only the server's answer ends a session, so a fault on the way changes nothing.
+   */
+  readSession: (sessionId: string) => Promise<LiveSessionCheck | null>;
+  /** The clock of the expiry test (milliseconds); the device's own by default. */
+  now?: () => number;
   /** The task moved to the new session (the caller moves its deadline). Never called for a stale restart. */
   switched?: (session: LiveSessionStarted) => void;
   /** The restart stopped the task after a failure (the caller tells the driver). Not called for a stale restart. */
   stopped?: () => void;
+  /** The check on a join found the session over and stopped the task (the caller tells the driver). */
+  ended?: (reason: 'ended' | 'expired') => void;
 }
 
 /** What a caller of watchLiveRestart hears about the restarts it does not run itself. */
-export type LiveRestartHooks = Pick<LiveRestartPorts, 'switched' | 'stopped'>;
+export type LiveRestartHooks = Pick<LiveRestartPorts, 'switched' | 'stopped' | 'ended'>;
 
 /** True while the task still shares on the session the restart names (ids are lowercase UUIDs on both sides). */
 function isCurrent(ports: LiveRestartPorts, restart: LiveRestart): boolean {
@@ -86,7 +99,7 @@ export interface LiveRestartDeps {
   ports: LiveRestartPorts;
 }
 
-function defaultDeps(tripId: string): LiveRestartDeps {
+function defaultDeps(tripId: string, userId: string): LiveRestartDeps {
   return {
     subscribe: (userId, handlers) => subscribeLiveRestart(getSupabase(), userId, handlers),
     ports: {
@@ -105,6 +118,22 @@ function defaultDeps(tripId: string): LiveRestartDeps {
       },
       switchTopic: switchLiveTopic,
       stop: stopLiveSharing,
+      readSession: async (sessionId) => {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), READ_TIMEOUT_MS);
+        try {
+          const result = await getOwnLiveSession(
+            getSupabase(),
+            { sessionId, driverId: userId },
+            controller.signal,
+          );
+          return result.data;
+        } catch {
+          return null;
+        } finally {
+          clearTimeout(timer);
+        }
+      },
     },
   };
 }
@@ -114,24 +143,49 @@ function defaultDeps(tripId: string): LiveRestartDeps {
  * `stop()` it when sharing ends. Joins nothing for an id that is not a UUID. A restart that is already running when
  * `stop()` is called finishes (it still moves or stops the task, so no ended session stays open).
  *
- * Not here, on purpose: a check of the session each time the topic is joined again. An event sent while the topic
- * was not joined is never replayed, but start_live_session MAKES a session when the trip's last one has ended
- * (a cap, a last drop-off), so a check through it could begin sharing without the driver's tap (08 L-1, L-5). That
- * check needs a read that never creates one; it is owed with the stop at `expires_at`.
+ * An event sent while the topic was not joined is never replayed (the first join, a rejoin after a dropped
+ * connection), so on EACH join the app reads the driver's own row of the session the task shares on. A session that
+ * ended with a roster change is the restart the lost live.restart owed, run as that event would be; any other end,
+ * an expiry, or a row the driver cannot see stops the task and tells the driver. The read is never
+ * start_live_session: that MAKES a session when the trip's last one has ended (a cap, a last drop-off), which would
+ * begin sharing without the driver's tap (08 L-1, L-5). A read that fails changes nothing: only the server ends a
+ * session, and the next join reads again.
  */
 export function watchLiveRestart(
   userId: string,
   tripId: string,
-  deps: LiveRestartDeps = defaultDeps(tripId),
+  deps: LiveRestartDeps = defaultDeps(tripId, userId),
   hooks: LiveRestartHooks = {},
 ): { stop(): void } {
-  const onRestart = createLiveRestart({ ...deps.ports, ...hooks });
+  const ports = { ...deps.ports, ...hooks };
+  const onRestart = createLiveRestart(ports);
   let listening = true;
+
+  async function checkSession(): Promise<void> {
+    const id = ports.currentSessionId();
+    if (id === undefined) return;
+    const check = await ports.readSession(id).catch(() => null);
+    // stopped meanwhile, or the task left that session (a restart moved it, an expiry stopped it): the answer is old
+    if (!listening || check === null) return;
+    if (ports.currentSessionId()?.toLowerCase() !== id.toLowerCase()) return;
+    if (check.status === 'ended' && check.endReason === 'roster_changed') {
+      await onRestart({ sessionId: id });
+      return;
+    }
+    const expired =
+      check.status === 'active' && !(Date.parse(check.expiresAt) > (ports.now ?? Date.now)());
+    if (check.status === 'active' && !expired) return;
+    await ports.stop().catch(() => undefined);
+    ports.ended?.(expired ? 'expired' : 'ended');
+  }
+
   const subscription = deps.subscribe(userId, {
     onRestart: (restart) => {
       if (listening) void onRestart(restart);
     },
-    onJoined: () => undefined,
+    onJoined: () => {
+      if (listening) void checkSession();
+    },
   });
   return {
     stop() {
