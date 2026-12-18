@@ -72,8 +72,10 @@ tables:
       # U-DRV's row to U-ACC (C1) and U-CXL (Ccx); Cblk does not, because of the block (U-BLK's row stays unlinked).
       drv_row: [U-DRV, U-REQ, U-ACC, U-CXL] # 02 §12.2 profiles (U-DRV); B31 branch (1), RQ1; B35 branch (2), C1 and Ccx; B33 adds more
       req_row: [U-DRV, U-REQ] # branch (1) both ways (02 §5.3); drafted by Claude from 02 §12.2
-      acc_row: [U-ACC, U-DRV] # B35 branch (2) both ways through C1 (02 §5.3, 08 :605)
-      cxl_row: [U-CXL, U-DRV] # B35 branch (2) both ways through Ccx, a cancelled booking's thread kept until purge (08 :605)
+      # B33 branch (3) (02 §5.3 "two passengers, with live bookings"; 08 §6.4 line 3): U-ACC's seat B1 and U-CXL's seat B2
+      # (cancelled 1 h ago, still live) are on the same trip T1, so the two read each other as well.
+      acc_row: [U-ACC, U-DRV, U-CXL] # B35 branch (2) both ways through C1 (02 §5.3, 08 :605); B33 branch (3) with U-CXL
+      cxl_row: [U-CXL, U-DRV, U-ACC] # B35 branch (2) both ways through Ccx, a cancelled booking's thread kept until purge (08 :605); B33 branch (3) with U-ACC
       unlinked: [] # no directory (DM-5)
     columns:
       badge: { select: [] } # console totals only, never granted (S0-19, S0-37)
