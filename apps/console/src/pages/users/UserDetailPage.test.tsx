@@ -1,9 +1,13 @@
 // C05 Users, detail (design 06 §9.5): the blocks of one member as label and value rows: identity, verified,
 // attestations, reports, reliability, blocks and staff roles. One read (it is audited as user.view). The e-mail shows
 // only when the server sent it (admin), never a member role, a place or a trip list. Queried by role and name.
-import { act, cleanup, screen, within } from '@testing-library/react';
-import { focusManager } from '@tanstack/react-query';
+import { act, cleanup, render, screen, within } from '@testing-library/react';
+import { I18nextProvider } from 'react-i18next';
+import { createMemoryRouter, RouterProvider } from 'react-router';
+import { focusManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, describe, expect, it } from 'vitest';
+import { ConsoleClientProvider } from '../../api/client-context';
+import { consoleI18n } from '../../i18n';
 import { fakeClient, ok, refused, renderPage, type Answer, type Call } from '../reports/testing';
 import { UserDetailPage } from './UserDetailPage';
 
@@ -148,6 +152,43 @@ describe('UserDetailPage', () => {
       focusManager.setFocused(true);
     });
     await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(calls).toHaveLength(1);
+  });
+
+  it('does not read the member again on coming back to the same page', async () => {
+    const { client, calls } = fakeClient(() => ok(detail));
+    const router = renderPage(
+      client,
+      [
+        { path: '/users/:id', element: <UserDetailPage /> },
+        { path: '/users', element: null },
+      ],
+      `/users/${ID}`,
+    );
+    await screen.findByRole('heading', { level: 1 });
+    await act(() => router.navigate('/users'));
+    await act(() => router.navigate(`/users/${ID}`));
+    await screen.findByRole('heading', { level: 1 });
+    expect(calls).toHaveLength(1);
+  });
+
+  it('does not retry a refused read, with the console\u2019s own query defaults', async () => {
+    const { client, calls } = fakeClient(() => refused('forbidden', 403));
+    const router = createMemoryRouter([{ path: '/users/:id', element: <UserDetailPage /> }], {
+      initialEntries: [`/users/${ID}`],
+    });
+    const queries = new QueryClient({ defaultOptions: { queries: { retry: 1 } } });
+    render(
+      <QueryClientProvider client={queries}>
+        <I18nextProvider i18n={consoleI18n}>
+          <ConsoleClientProvider client={client}>
+            <RouterProvider router={router} />
+          </ConsoleClientProvider>
+        </I18nextProvider>
+      </QueryClientProvider>,
+    );
+    await screen.findByRole('alert');
+    await new Promise((resolve) => setTimeout(resolve, 1300));
     expect(calls).toHaveLength(1);
   });
 });
