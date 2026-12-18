@@ -4,7 +4,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(87);
+select plan(100);
 set local search_path = "$user", public, extensions;
 
 create function pg_temp.uid(p_code text) returns uuid
@@ -104,6 +104,8 @@ select is(pg_temp.tod('[{"days":[1],"start":"07:00","end":"08:00:00","factor":1.
 select is(pg_temp.tod('[{"days":[1],"start":"24:00","end":"24:00","factor":1.5}]'), 'time', '24:00 is an end only');
 select is(pg_temp.tod('[{"days":[1],"start":"09:00","end":"08:00","factor":1.5}]'), 'start_before_end', 'a start after its end is refused');
 select is(pg_temp.tod('[{"days":[1],"start":"08:00","end":"08:00","factor":1.5}]'), 'start_before_end', 'an empty window is refused');
+select is(pg_temp.tod('[{"days":[1,1.0000000000000000001],"start":"07:00","end":"08:00","factor":1.5}]'), 'days',
+  'a day named twice is refused as the reader reads it (nearest double)');
 -- overlap
 select is(pg_temp.tod('[{"days":[1,2],"start":"07:00","end":"09:00","factor":1.5},{"days":[2,3],"start":"08:00","end":"10:00","factor":1.4}]'),
   'overlap', 'two windows sharing a day and an hour are refused');
@@ -113,6 +115,8 @@ select is(
   pg_temp.tod(format('[%s]', (select string_agg('{"days":[1],"start":"00:00","end":"01:00","factor":1.5}', ',') from generate_series(1, 25)))),
   'max_windows', 'more than 24 windows are refused (before the overlap check)');
 -- the good ones
+select is(pg_temp.tod('[{"days":[1],"start":"07:00","end":"08:00","factor":1.5},{"days":[1.0000000000000000001],"start":"07:00","end":"08:00","factor":2.9}]'),
+  'overlap', 'two windows on one day written two ways overlap (the reader would take the first)');
 select is(pg_temp.tod('[{"days":[1,2],"start":"07:00","end":"09:00","factor":1.5},{"days":[1,2],"start":"09:00","end":"24:00","factor":1.2},{"days":[3],"start":"08:00","end":"10:00","factor":1.4}]', '1.00'),
   'saved 2', 'adjacent windows, other days at the same hours, an end of 24:00 and an otherwise of 1.00 save');
 select is(pg_temp.tod('[]', '3.00'), 'saved 3', 'an empty list with an otherwise of 3.00 saves');
@@ -132,7 +136,12 @@ select is(pg_temp.try('trip.local_time_window', '{"start":5,"end":"22:59"}'), 't
 select is(pg_temp.try('trip.local_time_window', '{"start":"5:00","end":"22:59"}'), 'time', 'a start without its leading zero is refused');
 select is(pg_temp.try('trip.local_time_window', '{"start":"05:00","end":"24:00"}'), 'time', '24:00 is not a time of day here (the readers cast it to time)');
 select is(pg_temp.try('trip.local_time_window', '{"start":"22:00","end":"06:00"}'), 'start_before_end', 'a start after its end is refused');
-select is(pg_temp.try('trip.local_time_window', '{"start":"06:00","end":"23:30"}'), 'saved 2', 'a valid window saves');
+select is(pg_temp.try('trip.local_time_window', '{"start":"06:00","end":"23:30"}'), 'within_0500_2259',
+  'a window wider than 05:00-22:59 is refused (the series and pin CHECKs hard-wire it)');
+select is(pg_temp.try('trip.local_time_window', '{"start":"04:59","end":"20:00"}'), 'within_0500_2259', 'a start before 05:00 is refused');
+select is(pg_temp.try('trip.local_time_window', '{"start":"06:00","end":"23:00"}'), 'within_0500_2259', 'an end after 22:59 is refused');
+select is(pg_temp.try('trip.local_time_window', '{"start":"06:00","end":"21:30"}'), 'saved 2', 'a narrower window saves');
+select is(pg_temp.try('trip.local_time_window', '{"start":"05:00","end":"22:59"}'), 'saved 3', 'and the full one again');
 
 -- 4. notify.quiet_hours: an end before the start wraps midnight.
 select is(pg_temp.try('notify.quiet_hours', '{}'), 'shape', 'empty quiet hours are refused');
@@ -140,7 +149,9 @@ select is(pg_temp.try('notify.quiet_hours', '{"start":"22:00","end":"07:00"}'), 
 select is(pg_temp.try('notify.quiet_hours', '{"start":"22:00","end":"07:00","low_priority_only":"yes"}'), 'shape', 'low_priority_only must be a boolean');
 select is(pg_temp.try('notify.quiet_hours', '{"start":"22:00","end":"7am","low_priority_only":true}'), 'time', 'an end that is not HH:MM is refused');
 select is(pg_temp.try('notify.quiet_hours', '{"start":"22:00","end":"22:00","low_priority_only":true}'), 'start_differs_from_end', 'equal times are refused (no quiet period)');
-select is(pg_temp.try('notify.quiet_hours', '{"start":"23:00","end":"06:30","low_priority_only":false}'), 'saved 2', 'a window across midnight saves');
+select is(pg_temp.try('notify.quiet_hours', '{"start":"23:00","end":"06:30","low_priority_only":false}'), 'low_priority_only_true',
+  'low_priority_only = false is refused (no reader honours it)');
+select is(pg_temp.try('notify.quiet_hours', '{"start":"23:00","end":"06:30","low_priority_only":true}'), 'saved 2', 'a window across midnight saves');
 select is(pg_temp.try('notify.quiet_hours', '{"start":"01:00","end":"05:00","low_priority_only":true}'), 'saved 3', 'a window inside one day saves');
 
 -- 5. trip.pin_distance_km.
@@ -148,11 +159,12 @@ select is(pg_temp.try('trip.pin_distance_km', '{}'), 'shape', 'an empty distance
 select is(pg_temp.try('trip.pin_distance_km', '{"min":"1","max":100}'), 'shape', 'a bound that is a string is refused');
 select is(pg_temp.try('trip.pin_distance_km', '{"min":1,"max":100,"x":1}'), 'shape', 'an extra field is refused');
 select is(pg_temp.try('trip.pin_distance_km', '{"min":50,"max":50}'), 'range', 'min equal to max is refused');
-select is(pg_temp.try('trip.pin_distance_km', '{"min":-1,"max":50}'), 'range', 'a negative minimum is refused');
-select is(pg_temp.try('trip.pin_distance_km', '{"min":1,"max":300.01}'), 'range', 'a maximum over 300 is refused');
+select is(pg_temp.try('trip.pin_distance_km', '{"min":0,"max":50}'), 'range', 'a minimum under 1 km is refused (03 §1.6)');
+select is(pg_temp.try('trip.pin_distance_km', '{"min":1,"max":100.01}'), 'range', 'a maximum over 100 km is refused');
 select is(pg_temp.try('trip.pin_distance_km', '{"min":1,"max":50.123}'), 'range', 'three decimals are refused');
-select is(pg_temp.try('trip.pin_distance_km', '{"min":0,"max":300}'), 'saved 2', 'the widest range saves');
-select is(pg_temp.try('trip.pin_distance_km', '{"min":0.5,"max":40.25}'), 'saved 3', 'two decimals save');
+select is(pg_temp.try('trip.pin_distance_km', '{"min":2,"max":100}'), 'saved 2', 'the widest range of the design saves');
+select is(pg_temp.try('trip.pin_distance_km', '{"min":1.5,"max":40.25}'), 'saved 3', 'two decimals save');
+
 
 -- 6. The production-only refusals (06 §9.10): app.env is the database setting deploy.sh writes (01 §8).
 select is(pg_temp.try('profile', '"demo"'), 'saved 2', 'profile = demo saves outside production (no app.env set)');
@@ -167,6 +179,8 @@ select is(pg_temp.try('auth.provider', '"azure"'), 'saved 2', 'auth.provider = a
 select is(pg_temp.try('support.contact_email', '""'), 'non_production_only', 'an empty support contact is refused in production');
 select is(pg_temp.try('support.contact_email', '"help@usj.test"'), 'saved 2', 'a support contact saves in production');
 select is(pg_temp.try('support.contact_email', '"not an address"'), 'email', 'the e-mail rule still holds in production');
+select set_config('app.env', ' Production ', true);
+select is(pg_temp.try('profile', '"demo"'), 'non_production_only', 'the production check ignores case and spaces');
 select set_config('app.env', 'development', true);
 select is(pg_temp.try('auth.provider', '"keycloak"'), 'saved 3', 'auth.provider = keycloak saves in development');
 select is(pg_temp.try('support.contact_email', '""'), 'saved 3', 'an empty support contact saves in development');
@@ -199,8 +213,17 @@ select is(pg_temp.run_as('MOD', $$select public.admin_settings_history('app.main
 select is(pg_temp.run_as('U-UNR', $$select public.admin_settings_history('app.maintenance')$$) ->> 'message', 'forbidden', 'a member reads no history');
 select is(pg_temp.run_as('ADM', $$select public.admin_settings_history('app.maintenance')$$, true) ->> 'message', 'mfa_required', 'aal1 is refused');
 select is(pg_temp.run_as('anon', $$select public.admin_settings_history('app.maintenance')$$) ->> 'state', '42501', 'anon cannot execute it');
+create temp table audit_before as select count(*) as n from private.audit_log;
+grant select on audit_before to authenticated;
+select is(pg_temp.hist('app.maintenance') -> 99 ->> 'version', '7', 'the oldest 5 of 105 rows are dropped');
 select is(
-  (select count(*)::int from private.audit_log as a where a.action = 'settings.history'), 0, 'a read of the history writes no audit row');
+  (select jsonb_array_length(pg_temp.hist('app.maintenance'))), 100, 'a read of the history');
+select is((select count(*) from private.audit_log), (select n from audit_before), 'reads of the history write no audit row at all');
+select lives_ok($$
+  select private.audit(null, 'settings.update', 'setting', 'request.ttl',
+    jsonb_build_object('key', 'request.ttl', 'old', 12, 'new', 6, 'version', 99), 'a row of another key')$$, 'a row of another key');
+select is(jsonb_array_length(pg_temp.hist('app.maintenance')), 100, 'a row of another key stays out');
+select is(pg_temp.hist('request.ttl') -> 0 ->> 'version', '99', 'and is in its own');
 
 select * from finish();
 rollback;

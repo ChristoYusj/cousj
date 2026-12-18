@@ -57,7 +57,7 @@ begin
         perform private.invalid_input(p_key, 'days');
       end if;
     end loop;
-    if (select count(distinct (d #>> '{}')::numeric) from jsonb_array_elements(v_window -> 'days') as d) <> v_days then
+    if (select count(distinct private.json_double(d, 1, 7)) from jsonb_array_elements(v_window -> 'days') as d) <> v_days then
       perform private.invalid_input(p_key, 'days');
     end if;
     if private.hhmm_seconds(v_window -> 'start') is null or private.hhmm_seconds(v_window -> 'end', true) is null then
@@ -79,7 +79,7 @@ begin
       and private.hhmm_seconds(b.w -> 'start') < private.hhmm_seconds(a.w -> 'end', true)
       and exists (
         select 1 from jsonb_array_elements(a.w -> 'days') as da, jsonb_array_elements(b.w -> 'days') as db
-        where (da #>> '{}')::numeric = (db #>> '{}')::numeric)) then
+        where private.json_double(da, 1, 7) = private.json_double(db, 1, 7))) then
     perform private.invalid_input(p_key, 'overlap');
   end if;
 end;
@@ -93,7 +93,7 @@ language plpgsql stable set search_path = ''
 as $$
 declare
   v_text constant text := p_value #>> '{}';
-  v_prod constant boolean := coalesce(pg_catalog.current_setting('app.env', true), '') = 'production';
+  v_prod constant boolean := lower(btrim(coalesce(pg_catalog.current_setting('app.env', true), ''))) = 'production';
   v_start integer;
   v_end integer;
   v_min numeric;
@@ -142,7 +142,8 @@ begin
   elsif p_key = 'eta.tod_factors' then
     perform private.check_eta_tod_factors(p_key, p_value);
   elsif p_key = 'trip.local_time_window' then
-    -- {start, end}: "HH:MM" Beirut times, start before end (publish and search compare a trip's local time with both).
+    -- {start, end}: "HH:MM" Beirut times, start before end, inside 05:00-22:59: the series CHECKs, the passenger-pin CHECK
+    -- and create_pin hard-wire that window (and the app's own constant), so the setting may only narrow it (03 DL-6).
     if jsonb_typeof(p_value) <> 'object' or (select count(*) from jsonb_object_keys(p_value)) <> 2
        or not (p_value ?& array['start', 'end']) then
       perform private.invalid_input(p_key, 'shape');
@@ -153,14 +154,20 @@ begin
       perform private.invalid_input(p_key, 'time');
     elsif v_start >= v_end then
       perform private.invalid_input(p_key, 'start_before_end');
+    elsif v_start < 5 * 3600 or v_end > 22 * 3600 + 59 * 60 then
+      perform private.invalid_input(p_key, 'within_0500_2259');
     end if;
   elsif p_key = 'notify.quiet_hours' then
-    -- {start, end, low_priority_only}: "HH:MM" Beirut times, an end before the start wraps midnight; equal times would
+    -- {start, end, low_priority_only: true}: "HH:MM" Beirut times, an end before the start wraps midnight; equal times would
     -- be no quiet period at all, so they are refused.
     if jsonb_typeof(p_value) <> 'object' or (select count(*) from jsonb_object_keys(p_value)) <> 3
        or not (p_value ?& array['start', 'end', 'low_priority_only'])
        or jsonb_typeof(p_value -> 'low_priority_only') <> 'boolean' then
       perform private.invalid_input(p_key, 'shape');
+    end if;
+    if (p_value -> 'low_priority_only') <> 'true'::jsonb then
+      -- no reader honours false yet (private.emit delays only priority = 'low'): refused, not silently ignored
+      perform private.invalid_input(p_key, 'low_priority_only_true');
     end if;
     v_start := private.hhmm_seconds(p_value -> 'start');
     v_end := private.hhmm_seconds(p_value -> 'end');
@@ -170,7 +177,7 @@ begin
       perform private.invalid_input(p_key, 'start_differs_from_end');
     end if;
   elsif p_key = 'trip.pin_distance_km' then
-    -- {min, max}: kilometres from the campus point; at most two decimals, 0 <= min < max <= 300 (Lebanon is about 210 km long).
+    -- {min, max}: kilometres from the campus point, 1 <= min < max <= 100 as the design has it (03 §1.6, 04 E11), two decimals at most.
     if jsonb_typeof(p_value) <> 'object' or (select count(*) from jsonb_object_keys(p_value)) <> 2
        or not (p_value ?& array['min', 'max'])
        or jsonb_typeof(p_value -> 'min') <> 'number' or jsonb_typeof(p_value -> 'max') <> 'number' then
@@ -178,7 +185,7 @@ begin
     end if;
     v_min := (p_value ->> 'min')::numeric;
     v_max := (p_value ->> 'max')::numeric;
-    if v_min < 0 or v_max > 300 or v_min >= v_max or v_min <> round(v_min, 2) or v_max <> round(v_max, 2) then
+    if v_min < 1 or v_max > 100 or v_min >= v_max or v_min <> round(v_min, 2) or v_max <> round(v_max, 2) then
       perform private.invalid_input(p_key, 'range');
     end if;
   end if;
