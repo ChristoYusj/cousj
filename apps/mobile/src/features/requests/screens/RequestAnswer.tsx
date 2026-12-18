@@ -10,9 +10,12 @@
 // log, B33), and so does the quoter, which the route gives as @cousj/api-client's quoteInsert on the app's
 // client (`(id, signal) => quoteInsert(getSupabase(), id, signal)`), keeping the Supabase client out of this
 // feature's pure index.
-import { useCallback, useRef, useState } from 'react';
+import type { DriverTrip, PassengerTrip, RequesterTrip } from '@cousj/api-client';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import type { AppError } from '../../../lib/errors';
 import { quotedDetail, useInsertQuote, type InsertQuoter } from '../insert-quote';
+import { RequestMap } from '../components/RequestMap';
+import { requestMapData } from '../request-map';
 import type { RequestToQuote } from '../types';
 import { RequestDetailScreen } from './RequestDetailScreen';
 
@@ -31,6 +34,8 @@ export interface RequestAnswerProps {
   /** Why the last Decline was refused: shown as a refused Accept is, above the bar, until the next answer. */
   declineError?: AppError;
   quoter: InsertQuoter;
+  /** The trip as the driver reads it, for the map; null while it is not read or cannot be (no map then). */
+  trip?: DriverTrip | PassengerTrip | RequesterTrip | null;
 }
 
 const UNKNOWN: AppError = { code: 'unknown', params: {} };
@@ -43,6 +48,7 @@ export function RequestAnswer({
   declining = false,
   declineError,
   quoter,
+  trip = null,
 }: RequestAnswerProps) {
   const { state, retry, requote } = useInsertQuote(quoter, request.id);
   const [accepting, setAccepting] = useState(false);
@@ -77,6 +83,14 @@ export function RequestAnswer({
     [state, accept, requote],
   );
 
+  // The dashed route comes from the quote; before it the map shows the current route and the point.
+  const quoteRoute = state.status === 'ready' ? state.quote.route : undefined;
+  const stopPoint = request.stopPoint ?? null;
+  const mapData = useMemo(
+    () => requestMapData(trip, quoteRoute, stopPoint),
+    [trip, quoteRoute, stopPoint],
+  );
+
   const detail =
     state.status === 'ready'
       ? quotedDetail(request, state.quote)
@@ -91,6 +105,7 @@ export function RequestAnswer({
   return (
     <RequestDetailScreen
       detail={detail}
+      map={mapData === null ? undefined : <RequestMap data={mapData} />}
       stale={stale}
       acceptError={refused ?? declineError}
       onRetryQuote={retry}

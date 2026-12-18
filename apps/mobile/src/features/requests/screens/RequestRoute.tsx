@@ -17,6 +17,7 @@ import { errorText } from '../../../lib/errors';
 import { getSupabase } from '../../../lib/supabase';
 import { useAppTheme } from '../../../theme/theme';
 import { EmptyState, ErrorState } from '../../../ui';
+import { useTrip } from '../../trip/useTrip';
 import { useRideRequest } from '../request-query';
 import { useAnswerRequest } from '../request-mutations';
 import type { RequestToQuote } from '../types';
@@ -52,6 +53,7 @@ export function toRequestToQuote(request: RideRequestDetail): RequestToQuote | n
       direction: trip.direction,
     },
     stopLabel: request.pickup.label,
+    ...(request.pickup.point === null ? {} : { stopPoint: request.pickup.point }),
     // The promise is a to-campus line only (03): from a campus the screen never reads it.
     promiseAt: trip.latestArrivalAt ?? trip.departureAt,
     ...(request.note === null ? {} : { note: request.note }),
@@ -81,6 +83,11 @@ export function RequestRoute() {
     to?.();
   }, []);
   const tripId = query.status === 'ready' ? query.request.trip.id : '';
+  // The driver's current route for M29's map: read for a request on my trip only. A refused or failed read
+  // leaves the map out and the answer as it was.
+  const mapTripId =
+    query.status === 'ready' && query.request.kind === 'request' ? query.request.trip.id : '';
+  const mapTrip = useTrip(mapTripId).query;
 
   const accept = useCallback(
     async (input: AcceptWithQuote): Promise<AppError | null> => {
@@ -157,6 +164,7 @@ export function RequestRoute() {
       declining={declining}
       declineError={declineError}
       quoter={quoter}
+      trip={mapTrip.status === 'ready' ? mapTrip.trip : null}
     />
   );
 }
