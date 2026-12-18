@@ -20,6 +20,13 @@ jest.mock('expo-crypto', () => ({
     return `0000000${String(mockKeys)}-0000-4000-8000-000000000000`;
   },
 }));
+// Live sharing (live-start.test.ts) is mocked: its ports reach expo-location and the realtime client.
+const mockBegin = jest.fn<Promise<unknown>, [string]>();
+const mockEnd = jest.fn<Promise<void>, [string]>();
+jest.mock('../../live/live-start', () => ({
+  beginLiveSharing: (tripId: string) => mockBegin(tripId),
+  endLiveSharing: (tripId: string) => mockEnd(tripId),
+}));
 jest.mock('../useNow', () => ({ useNow: () => mockNow }));
 // The live refresh joins trip:<id> (useTripTopic.test.tsx); here the test fires its callback.
 let mockTopicChanged: (() => void) | undefined;
@@ -162,6 +169,8 @@ beforeEach(() => {
   mockPush.mockClear();
   mockBack.mockClear();
   mockKeys = 0;
+  mockBegin.mockReset().mockResolvedValue({ kind: 'sharing' });
+  mockEnd.mockReset().mockResolvedValue(undefined);
   mockNow = new Date('2026-12-18T07:00:00+02:00');
   current = page();
   serve();
@@ -338,6 +347,21 @@ describe('TripDayRoute: the sheet and the bar', () => {
     expect(calls('start_trip')[0]?.args).toEqual({ p_trip_id: TRIP });
   });
 
+  it('Start trip begins live sharing for the trip once start_trip worked, and says when it did not start', async () => {
+    mockBegin.mockResolvedValue({ kind: 'not_shared', reason: 'permission_denied' });
+    serve({
+      start_trip: () => ok({ trip_id: TRIP, status: 'in_progress', started_at: T('07:25') }),
+    });
+    await renderWithI18n(<TripDayRoute />);
+    await fireEvent.press(await screen.findByRole('button', { name: 'Start trip' }));
+    await waitFor(() => expect(mockBegin).toHaveBeenCalledWith(TRIP));
+    expect(
+      await screen.findByText(
+        "Location access wasn't allowed, so your position isn't shared with your passengers.",
+      ),
+    ).toBeOnTheScreen();
+  });
+
   it('Start trip cannot be tapped with no live seat', async () => {
     current = page({ seats: [] });
     serve();
@@ -359,6 +383,26 @@ describe('TripDayRoute: the sheet and the bar', () => {
     await renderWithI18n(<TripDayRoute />);
     await fireEvent.press(await screen.findByRole('button', { name: 'Close' }));
     expect(mockBack).toHaveBeenCalled();
+  });
+
+  it.each(['arrived', 'completed', 'cancelled'])(
+    'stops live sharing for the trip once it is over (%s)',
+    async (status) => {
+      current = page({ status });
+      serve();
+      await renderWithI18n(<TripDayRoute />);
+      await screen.findByRole('button', { name: 'Close' });
+      expect(mockEnd).toHaveBeenCalledWith(TRIP);
+    },
+  );
+
+  it('leaves live sharing alone while the trip runs', async () => {
+    mockNow = new Date('2026-12-18T07:20:00+02:00');
+    current = page({ status: 'in_progress', started_at: T('07:15') });
+    serve();
+    await renderWithI18n(<TripDayRoute />);
+    await screen.findByRole('button', { name: 'Arrived' });
+    expect(mockEnd).not.toHaveBeenCalled();
   });
 
   it('the back button leaves the screen', async () => {
