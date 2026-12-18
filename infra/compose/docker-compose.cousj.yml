@@ -122,8 +122,11 @@ services:
     # deploy.sh fills this folder from the release (read-only here, so one function cannot rewrite another;
     # UNVERIFIED until B16c boots it): upstream's router (volumes/functions/main) and our
     # functions (supabase/functions).
+    # status: two small files the backup job leaves for ops-health (01 §14.5): the time of the last backup and the
+    # share of the data disk in use. Read-only; the backups folder itself (database dumps) is never mounted here.
     volumes:
       - ${COUSJ_DATA_DIR:?}/functions:/home/deno/functions:ro,z
+      - ${COUSJ_DATA_DIR:?}/status:/home/deno/status:ro,z
     environment:
       # Upstream's router checks a JWT for every function or for none. Ours all set verify_jwt = false in
       # supabase/config.toml and check their callers themselves (internal-auth, ops-health's token), so the
@@ -137,6 +140,7 @@ services:
       OPS_HEALTH_TOKEN: ${OPS_HEALTH_TOKEN:-}
       APP_ENV: ${APP_ENV:?}
       COUSJ_RELEASE: ${COUSJ_RELEASE:-}
+      COUSJ_STATUS_DIR: /home/deno/status
       EXPO_ACCESS_TOKEN: ${EXPO_ACCESS_TOKEN:-}
       EXPO_PUSH_URL: ${EXPO_PUSH_URL:-}
       INTERNAL_FUNCTIONS_SECRET: ${INTERNAL_FUNCTIONS_SECRET:?}
