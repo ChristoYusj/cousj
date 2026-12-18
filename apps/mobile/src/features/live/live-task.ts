@@ -221,9 +221,11 @@ export async function startLiveSharing(
 
 /**
  * Moves the running task to a new session's topic (`roster_changed`, 04 §5.2): only the channel changes; the
- * updates, the start zone and the message count carry on. Rejects with `live_not_active` when nothing is shared
- * and with `live_topic_invalid` for a bad session, and then changes nothing. A stop during the join wins, and of
- * two overlapping switches the last call wins.
+ * updates, the start zone and the message count carry on. Rejects with `live_not_active` when nothing is shared,
+ * with `live_topic_invalid` for a bad session, or with the join's error; the task then keeps its old channel, whose
+ * session the server has already ended (08 L-6), so the caller must stop sharing or retry and then stop. A stop
+ * during the join wins, and of two overlapping switches the last call wins: the earlier call returns without
+ * error, so the caller treats only the rejection of the latest call as a failed switch.
  */
 export async function switchLiveTopic(session: LiveSession): Promise<void> {
   const current = active;
