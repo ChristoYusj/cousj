@@ -31,7 +31,8 @@ export interface LiveRestart {
   sessionId: string;
 }
 
-const restart = z.strictObject({ session_id: z.uuid() });
+// Realtime adds the message's own `id` (a uuid) to the payload it delivers: allowed and dropped (see live-ended.ts).
+const restart = z.strictObject({ id: z.uuid().optional(), session_id: z.uuid() });
 
 export function parseLiveRestart(payload: unknown): LiveRestart | null {
   const parsed = restart.safeParse(payload);
