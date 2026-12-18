@@ -43,13 +43,13 @@ KEEP_DUMPS=5
 # writes for that date (so no `..`, absolute, link, device or stray name can exist), none is repeated, and the set is
 # complete (the archive, 3 x 256 glyph ranges, 4 sprite files). The files are written by the script's own reader,
 # never extracted by tar. Fonts and sprites are swapped in by two renames, the dated archive by one, last; this
-# archive and the one the previous run installed stay (the app reads the one `map.tiles_url` names). A sparse member is refused;
+# archive, the one the previous run installed and the newest other one stay (the app reads the one `map.tiles_url` names). A sparse member is refused;
 # the same date with other bytes is refused.
 MAPDATA_MAX_BYTES="${COUSJ_MAPDATA_MAX_BYTES:-268435456}"
 MAPDATA_WORK=''
 
 mapdata_main() {
-  local date="$1" want="$2" data_dir domain tiles size got part new old others keep previous
+  local date="$1" want="$2" data_dir domain tiles size got part new old others keep previous newest
   [[ "$(date -u -d "${date:0:4}-${date:4:2}-${date:6:2}" +%Y%m%d 2>/dev/null)" == "$date" ]] ||
     die 'usage: deploy.sh mapdata tiles <yyyymmdd of a real day> <sha256 of the tar>'
   exec 9>"$COUSJ_ROOT/deploy.lock"
@@ -59,7 +59,7 @@ mapdata_main() {
   [[ "$data_dir" == /* ]] || die 'COUSJ_DATA_DIR must be an absolute path'
   domain="$(env_get PUBLIC_BASE_DOMAIN)"
   [[ "$domain" =~ ^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$ ]] || die 'PUBLIC_BASE_DOMAIN must be a plain lower-case host name'
-  [[ "$MAPDATA_MAX_BYTES" =~ ^[0-9]{1,12}$ ]] || die 'COUSJ_MAPDATA_MAX_BYTES must be a plain number'
+  [[ "$MAPDATA_MAX_BYTES" =~ ^[1-9][0-9]{0,11}$ ]] || die 'COUSJ_MAPDATA_MAX_BYTES must be a plain number'
   umask 022
   # A date already installed is never replaced by other bytes (the archive name is meant to be immutable: 01 §9.3).
   if [[ -f "$COUSJ_ROOT/mapdata.log" ]] &&
@@ -157,10 +157,13 @@ PY
   mv -T "$MAPDATA_WORK/set/lebanon-$date.pmtiles" "$tiles/lebanon-$date.pmtiles"
   # The log line comes before the retention step, so a failure after the archive is in place never leaves it unlogged.
   printf '%s tiles %s %s %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$date" "$want" "$size" >>"$COUSJ_ROOT/mapdata.log"
-  # Keep this archive and the one the previous run installed (the setting may still name it); drop the rest.
+  # Keep this archive, the one the previous run installed, and the newest other one on disk (the setting may still
+  # name either, e.g. after a lost log or an older date sent again); drop the rest.
+  newest="$(find "$tiles" -maxdepth 1 -type f -name 'lebanon-????????.pmtiles' ! -name "lebanon-$date.pmtiles" \
+    -printf '%f\n' | sort | tail -n 1)"
   mapfile -t others < <(find "$tiles" -maxdepth 1 -type f -name 'lebanon-????????.pmtiles' \
-    ! -name "lebanon-$date.pmtiles" ! -name "lebanon-$previous.pmtiles" -printf '%f\n')
-  for keep in "${others[@]}"; do rm -f "$tiles/$keep"; done
+    ! -name "lebanon-$date.pmtiles" ! -name "lebanon-$previous.pmtiles" ! -name "${newest:-none}" -printf '%f\n')
+  for keep in "${others[@]}"; do rm -f "$tiles/$keep" || die "installed and logged, but $keep could not be removed"; done
   log "tiles $date installed (lebanon-$date.pmtiles, glyphs, sprites)"
   log "the app reads it once the setting map.tiles_url is pmtiles://https://tiles.$domain/lebanon-$date.pmtiles"
 }

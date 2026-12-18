@@ -283,6 +283,39 @@ describe('deploy.sh mapdata: a good tiles set', () => {
     expect(existsSync(join(h.tiles, `lebanon-${DATE}.pmtiles`))).toBe(false);
   });
 
+  it('keeps the newest other archive when the log is lost or an older date is sent again', () => {
+    const lost = host();
+    for (const date of ['20261101', '20261201']) {
+      const archive = tar(goodEntries(date, date));
+      expect(lost.run(ask(date, sha256(archive)), archive).status).toBe(0);
+    }
+    rmSync(join(lost.root, 'mapdata.log'));
+    const next = tar(goodEntries('20270101', 'next'));
+    expect(lost.run(ask('20270101', sha256(next)), next).status).toBe(0);
+    expect(readdirSync(lost.tiles).filter((name) => name.endsWith('.pmtiles'))).toContain(
+      'lebanon-20261201.pmtiles',
+    );
+
+    const repaired = host();
+    for (const date of ['20261101', '20261201', '20261101', '20270101']) {
+      const archive = tar(goodEntries(date, date));
+      expect(repaired.run(ask(date, sha256(archive)), archive).status).toBe(0);
+    }
+    expect(readdirSync(repaired.tiles).filter((name) => name.endsWith('.pmtiles'))).toContain(
+      'lebanon-20261201.pmtiles',
+    );
+  });
+
+  it('refuses a size cap with a leading zero (bash would read it as octal)', () => {
+    const h = host();
+    const archive = tar(goodEntries());
+    const { status, out } = h.run(ask(DATE, sha256(archive)), archive, {
+      COUSJ_MAPDATA_MAX_BYTES: '0999999',
+    });
+    expect(status).toBe(1);
+    expect(out).toContain('plain number');
+  });
+
   it('runs again for the same date with the same bytes, and refuses the same date with other bytes', () => {
     const h = host();
     const first = tar(goodEntries('20270117', 'first'));

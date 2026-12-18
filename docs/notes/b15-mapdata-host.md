@@ -11,7 +11,7 @@ with old sprites for a moment (accepted: the run is monthly).
   build writes, sent as one tar on standard input over the deploy SSH key. The host keeps no registry login, token or
   download tool. Only the exact names of a tiles build for that date are accepted, as a complete set, with the digest
   asked for and under 256 MiB; a link, a device, an absolute or `..` name, a repeated, missing or extra member, a
-  compressed tar or a bad PMTiles header is refused before the served folder changes. This archive and the one the previous run installed stay; a sparse member, or the same date with other bytes, is refused.
+  compressed tar or a bad PMTiles header is refused before the served folder changes. This archive, the one the previous run installed and the newest other one stay; a sparse member, or the same date with other bytes, is refused.
 
 ## AI-USAGE
 
