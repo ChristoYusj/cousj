@@ -7,7 +7,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(26);
+select plan(31);
 set local search_path = "$user", public, extensions;
 
 create function pg_temp.uid(p_code text) returns uuid
@@ -107,11 +107,13 @@ select is(pg_temp.call('U-DRV', format('select to_jsonb(p.pin_label) from public
   pg_temp.k('r1'))) ->> 'state', '42501', 'nor its label');
 select is(pg_temp.call('U-INV', format('select to_jsonb(p.pin) from public.passenger_requests as p where p.id = %L',
   pg_temp.k('r1'))) ->> 'state', '42501', 'the owner reads its point through the pin RPCs, not the table (fail closed)');
-select ok(position('35.5951' in pg_temp.call('U-DRV', format($q$select jsonb_agg(to_jsonb(x)) from (select id, kind,
+select ok(position('35.6078' in pg_temp.call('U-DRV', format($q$select jsonb_agg(to_jsonb(x)) from (select id, kind,
     trip_id, passenger_id, driver_id, scope, pickup_point, pickup_label, note, status, closed_reason, expires_at,
     decided_at, created_at, updated_at, booking_id, passenger_request_id from public.ride_requests where id = %L) as x$q$,
-    pg_temp.k('iv1')))::text) = 0,
-  'the invite row the driver reads holds no coordinate');
+    pg_temp.k('iv1')))::text) = 0
+  and position('33.9468' in pg_temp.call('U-DRV', format($q$select jsonb_agg(to_jsonb(x)) from (select pickup_point, pickup_label
+    from public.ride_requests where id = %L) as x$q$, pg_temp.k('iv1')))::text) = 0,
+  'the invite row the driver reads holds no coordinate (R1''s)');
 select is(pg_temp.call('U-INV', format('select to_jsonb(p.passenger_request_id) from public.ride_requests as p where p.id = %L',
   pg_temp.k('iv1'))) -> 'ok', to_jsonb(pg_temp.k('r1')::text), 'the passenger reads which pin it was invited from');
 select is(pg_temp.call('U-UNR', format('select count(*)::int from public.passenger_requests where id = %L',
@@ -121,6 +123,20 @@ insert into public.blocks (blocker_id, blocked_id) values (pg_temp.uid('U-INV'),
 select is(pg_temp.call('U-DRV', format('select count(*)::int from public.passenger_requests where id = %L',
   pg_temp.k('r1'))) -> 'ok', '0'::jsonb, 'a block by the passenger hides the pin from the inviting driver');
 delete from public.blocks where blocker_id = pg_temp.uid('U-INV');
+insert into public.blocks (blocker_id, blocked_id) values (pg_temp.uid('U-DRV'), pg_temp.uid('U-INV'));
+select is(pg_temp.call('U-DRV', format('select count(*)::int from public.passenger_requests where id = %L',
+  pg_temp.k('r1'))) -> 'ok', '0'::jsonb, 'a block by the driver hides it too');
+delete from public.blocks where blocker_id = pg_temp.uid('U-DRV');
+update public.profile_private set account_status = 'suspended', suspended_until = now() + interval '3 days'
+where user_id = pg_temp.uid('U-DRV');
+select is(pg_temp.call('U-DRV', format('select count(*)::int from public.passenger_requests where id = %L',
+  pg_temp.k('r1'))) -> 'ok', '0'::jsonb, 'a suspended driver reads no pin');
+update public.profile_private set account_status = 'active', suspended_until = null where user_id = pg_temp.uid('U-DRV');
+-- An invite whose passenger is not the pin's owner shows the driver nothing (the helper reads the owner's side).
+update public.ride_requests set passenger_id = pg_temp.uid('U-UNR') where id = pg_temp.k('iv1');
+select is(pg_temp.call('U-DRV', format('select count(*)::int from public.passenger_requests where id = %L',
+  pg_temp.k('r1'))) -> 'ok', '0'::jsonb, 'an invite to someone other than the pin''s owner opens nothing');
+update public.ride_requests set passenger_id = pg_temp.uid('U-INV') where id = pg_temp.k('iv1');
 select pg_temp.mk_invite(pg_temp.k('iv2'), pg_temp.k('t1'), pg_temp.k('r2'));
 select is(pg_temp.call('U-DRV', format('select count(*)::int from public.passenger_requests where id = %L',
   pg_temp.k('r2'))) -> 'ok', '1'::jsonb, 'a pending invite shows the pin (R2)');
@@ -156,6 +172,20 @@ select is((select count(*)::int from public.notifications as n where n.user_id =
 -- A request still tells its passenger (B31): RQ1.
 select is((select count(*)::int from public.notifications as n where n.user_id = pg_temp.uid('U-REQ')
     and n.type = 'request.expired'), 1, 'RQ1, expired by the same tick, still tells its passenger');
+
+-- The inline expiry path (a trip's lapse, a re-quote, an accept or decline past expiry) tells the same way.
+insert into public.passenger_requests (id, passenger_id, campus_id, direction, pin, pin_label, time_kind, local_date,
+  local_time, needed_at, expires_at)
+select 'a3200000-0000-4000-8000-0000000000d3', pg_temp.uid('U-ACC'), p.campus_id, p.direction, p.pin, 'Jal el Dib roundabout',
+  p.time_kind, p.local_date, p.local_time, p.needed_at, p.expires_at
+from public.passenger_requests as p where p.id = pg_temp.k('r2');
+select pg_temp.mk_invite('a3100000-0000-4000-8000-0000000000e3', pg_temp.k('t1'), 'a3200000-0000-4000-8000-0000000000d3');
+select private.expire_request('a3100000-0000-4000-8000-0000000000e3', now());
+select is((select count(*)::int from public.notifications as n where n.user_id = pg_temp.uid('U-DRV')
+    and n.type = 'invite.expired' and n.dedupe_key = 'invite.expired:a3100000-0000-4000-8000-0000000000e3'), 1,
+  'expire_request on an invite tells the driver (invite.expired)');
+select is((select count(*)::int from public.notifications as n where n.user_id = pg_temp.uid('U-ACC')
+    and n.type in ('invite.expired', 'request.expired')), 0, 'and not the passenger');
 
 -- ---------------------------------------------------------------------------------------------------------------
 -- The table: an invite comes from a pin while it is pending (02 §6.4.3); its quote never reaches a member.

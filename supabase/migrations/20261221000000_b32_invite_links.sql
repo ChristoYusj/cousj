@@ -29,9 +29,12 @@ language sql stable security definer set search_path = ''
 as $$
   select exists (
     select 1 from public.ride_requests as r
+    join public.passenger_requests as p on p.id = r.passenger_request_id
     where r.passenger_request_id = p_pin and r.kind = 'invite' and r.driver_id = (select auth.uid())
       and r.status in ('pending', 'accepted')
-      and r.passenger_id is not null and not (r.passenger_id = any ((select private.rls_block_set())::uuid[])))
+      -- The invite goes to the pin's owner, and that owner is outside the caller's block set (DM-7).
+      and r.passenger_id = p.passenger_id
+      and not (p.passenger_id = any ((select private.rls_block_set())::uuid[])))
     and private.is_active_member((select auth.uid()))
 $$;
 revoke all on function private.rls_pin_inviter(uuid) from public, anon, service_role;
@@ -132,3 +135,34 @@ begin
 end;
 $$;
 revoke all on function private.job_expire_requests(timestamptz) from public, anon, authenticated, service_role;
+
+-- 03 RQ-5: the one body that expires a pending row outside the job (a trip's lapse, a re-quote, an accept or decline
+-- past its expiry): a request tells its passenger (request.expired), an invite tells its driver (invite.expired,
+-- 03 §3.20), each with the dedupe key the expiry job uses, so the two never tell twice. The caller holds the row's lock.
+create or replace function private.expire_request(p_request_id uuid, p_now timestamptz) returns void
+language plpgsql volatile set search_path = ''
+as $$
+declare
+  v public.ride_requests;
+  v_trip public.trips;
+begin
+  update public.ride_requests as r set status = 'expired', closed_reason = 'expiry', decided_at = p_now
+  where r.id = p_request_id and r.status = 'pending'
+  returning * into v;
+  if found then
+    select * into v_trip from public.trips as t where t.id = v.trip_id;
+    if v.kind = 'invite' and v.driver_id is not null then
+      perform private.emit('invite.expired', v.driver_id,
+        jsonb_build_object('request_id', v.id, 'trip_id', v.trip_id, 'campus_id', v_trip.campus_id,
+          'direction', v_trip.direction),
+        'invite.expired:' || v.id::text, p_now);
+    elsif v.kind = 'request' and v.passenger_id is not null then
+      perform private.emit('request.expired', v.passenger_id,
+        jsonb_build_object('request_id', v.id, 'trip_id', v.trip_id, 'campus_id', v_trip.campus_id,
+          'direction', v_trip.direction),
+        'request.expired:' || v.id::text, p_now);
+    end if;
+  end if;
+end;
+$$;
+revoke all on function private.expire_request(uuid, timestamptz) from public, anon, authenticated, service_role;
