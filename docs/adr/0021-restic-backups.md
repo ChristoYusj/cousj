@@ -43,7 +43,9 @@
    a dump of the live database to `backups/pre-restore/` first, then `DROP DATABASE postgres WITH (FORCE)` from
    `template1` and `pg_restore --create`, which also brings back the database-level settings (`app.env`). This
    differs from 01 §13.2, which restored into a new Compose project: that design needed a second stack on a host
-   with 8 GB; a scratch database needs none. 01 §13.2 carries the dated note.
+   with 8 GB; a scratch database needs none. 01 §13.2 carries the dated note. `--live` takes `deploy.lock` as well as
+   `backup.lock` (a deploy would otherwise migrate and start services under a database being replaced), and the restic
+   output is searched for links before anything reads it.
 6. **The drill** (`restore-drill.sh`) restores the latest snapshot into `restore_drill_<time>`, compares migrations and
    row counts with the manifest, runs the two database checks of `smoke.sh` that need no running stack (pg_net closed to
    members, Realtime private channels only), drops the scratch database whatever happens, and records the seconds in

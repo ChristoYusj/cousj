@@ -92,7 +92,12 @@ database restore_<time>"` when done.
   every service except the database, saves the live database to `/opt/cousj/backups/pre-restore/`, recreates it
   from the snapshot and tells you to deploy. Run `deploy.sh <sha of the current release>` to start everything, then
   replay the account deletions newer than the backup (01 §13.1; the domain routine is not built yet: list them from
-  `audit_log` by hand).
+  `audit_log` by hand). It refuses while a deploy runs (nothing is changed); wait for the deploy, or stop it first.
+- **A `--live` that failed:** the message says which state it left. If the database is "gone", everything but the
+  database is stopped and the copy from before is `/opt/cousj/backups/pre-restore/<time>.dump`: from the checkout run
+  `docker compose … exec -T db pg_restore -U supabase_admin -d template1 --create --exit-on-error < that file` (the
+  dump was made with `--create`), then `deploy.sh <sha of the current release>`. If it says the database was not
+  touched, only `deploy.sh <sha>` is needed to start the services again.
 - **The storage files and the roles** (`globals.sql`) are in the same snapshot, and **no script restores them yet**
   (owed: a `--storage` option of `restore.sh`). A rebuilt host has the roles from the database image, and staging's
   storage holds only fictitious photos, so a restore without them still gives a working staging.

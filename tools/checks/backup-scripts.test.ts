@@ -427,6 +427,16 @@ describe('restore.sh: what a hostile snapshot, a failure or a deploy must not ca
     expect(h.calls()).not.toMatch(/ stop | drop database|pg_dump /);
   });
 
+  it('--live that fails before the drop says the services are stopped and the database untouched', () => {
+    const h = host();
+    writeFileSync(join(h.root, 'dump-fails'), '');
+    const { status, out } = h.run('restore.sh', ['abcd1234', '--live'], 'restore live abcd1234\n');
+    expect(status).not.toBe(0);
+    expect(out).toContain('before the live database was touched');
+    expect(out).not.toContain('is gone');
+    expect(h.calls()).not.toMatch(/drop database/);
+  });
+
   it('--live that fails after the drop says the database is gone and where the safety dump is', () => {
     const h = host();
     writeFileSync(join(h.root, 'restore-fails'), '');
@@ -469,6 +479,17 @@ describe('restore-drill.sh (01 §13.2, §13.3)', () => {
     expect(out).not.toContain('drill: OK');
     expect(existsSync(join(h.root, 'backups/drill_ok'))).toBe(false);
     expect(h.calls()).toMatch(/drop database if exists restore_drill_\d{14}/);
+  });
+
+  it('treats a manifest number with a leading zero as a failure, not as octal', () => {
+    const h = host();
+    writeFileSync(
+      join(h.root, 'snapshot/manifest.txt'),
+      'migrations|3|20261201000000\nrows|public.trips|08|99\nrows|svc.jobs|2|2\n',
+    );
+    const { status, out } = h.run('restore-drill.sh');
+    expect(status).toBe(1);
+    expect(out).toContain('not a pair of numbers');
   });
 
   it('treats a manifest range that is not a number as a failure and runs nothing from it', () => {
