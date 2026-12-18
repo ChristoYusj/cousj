@@ -6,7 +6,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(79);
+select plan(81);
 set local search_path = "$user", public, extensions;
 
 create function pg_temp.uid(p_code text) returns uuid
@@ -217,6 +217,12 @@ select is(
   (select a.diff from private.audit_log as a where a.action = 'settings.update' and a.entity_id = 'arrival.too_early_leg_factor'),
   '{"key":"arrival.too_early_leg_factor","old":0.5,"new":"0,999","version":2}'::jsonb,
   'and its audit row keeps the value as text with a decimal comma, not withheld');
+select is(pg_temp.save('[{"key":"arrival.too_early_leg_factor","value":0.12345678,"expected_version":2}]') -> 0 ->> 'version', '3',
+  'a number with eight decimals saves too (its text would read as a phone number)');
+select is(
+  (select a.diff ->> 'new' from private.audit_log as a
+    where a.action = 'settings.update' and a.entity_id = 'arrival.too_early_leg_factor' and (a.diff ->> 'version') = '3'),
+  'withheld', 'and its audit row says withheld');
 select is(
   pg_temp.save((select jsonb_build_array(jsonb_build_object('key', 'moderation.denylist',
     'value', (select jsonb_agg('t' || g) from generate_series(1, 501) as g), 'expected_version', 1))::text)) -> 'detail' ->> 'rule',

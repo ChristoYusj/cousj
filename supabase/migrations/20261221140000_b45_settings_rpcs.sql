@@ -208,10 +208,13 @@ begin
     -- "withheld" (the contact address, a map URL with a token) and the key and version still show who changed what.
     -- A number the log mistakes for a coordinate (three decimals) is logged as text with a decimal comma instead.
     v_old := case when private.diff_ok(v_row.value) then v_row.value
-      when jsonb_typeof(v_row.value) = 'number' then to_jsonb(replace(v_row.value #>> '{}', '.', ','))
+      when jsonb_typeof(v_row.value) = 'number' and private.diff_ok(to_jsonb(replace(v_row.value #>> '{}', '.', ',')))
+        then to_jsonb(replace(v_row.value #>> '{}', '.', ','))
       else '"withheld"'::jsonb end;
     v_new := case when private.diff_ok(v_item -> 'value') then v_item -> 'value'
-      when jsonb_typeof(v_item -> 'value') = 'number' then to_jsonb(replace((v_item -> 'value') #>> '{}', '.', ','))
+      when jsonb_typeof(v_item -> 'value') = 'number'
+        and private.diff_ok(to_jsonb(replace((v_item -> 'value') #>> '{}', '.', ',')))
+        then to_jsonb(replace((v_item -> 'value') #>> '{}', '.', ','))
       else '"withheld"'::jsonb end;
     perform private.audit(v_actor, 'settings.update', 'setting', v_row.key,
       jsonb_build_object('key', v_row.key, 'old', v_old, 'new', v_new, 'version', v_row.version + 1), v_reason);
