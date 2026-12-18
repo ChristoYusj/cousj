@@ -619,8 +619,7 @@ describe('preflight.sh: the edge TLS mode (01 §7.4)', () => {
         ...overrides,
       }),
     ).run('preflight.sh');
-  // Mode and file permissions are POSIX: the students' Windows checkout does not run them.
-  const posix = process.platform === 'win32' ? it.skip : it;
+  // File modes are POSIX: these tests need a POSIX file system (CI, WSL, Linux), like the scripts themselves.
   const certDir = (names: string[] = [...EDGE_NAMES], days = 30): string => {
     const data = mkdtempSync(join(tmpdir(), 'cousj-certs-'));
     makeCert(join(data, 'certs'), names, days);
@@ -682,7 +681,7 @@ describe('preflight.sh: the edge TLS mode (01 §7.4)', () => {
     expect(out).not.toContain(data);
   });
 
-  posix('files mode: refuses a key that group or others can read', () => {
+  it('files mode: refuses a key that group or others can read', () => {
     const data = certDir();
     chmodSync(join(data, 'certs/privkey.pem'), 0o640);
     const { status, out } = run({ EDGE_TLS_MODE: 'files', COUSJ_DATA_DIR: data });
@@ -803,7 +802,7 @@ describe('preflight.sh: the edge TLS mode (01 §7.4)', () => {
     expect(out).toContain('the certificate has no subjectAltName');
   });
 
-  posix('files mode: refuses a linked certificate or key', () => {
+  it('files mode: refuses a linked certificate or key', () => {
     const data = certDir();
     const real = join(data, 'real.pem');
     writeFileSync(real, readFileSync(join(data, 'certs/privkey.pem')));
