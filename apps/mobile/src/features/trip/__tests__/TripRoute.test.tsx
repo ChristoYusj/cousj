@@ -48,6 +48,15 @@ jest.mock('expo-crypto', () => ({
   },
 }));
 
+// The live refresh joins trip:<id> (subscribeTrip is tested in @cousj/api-client, useTripTopic in its own test):
+// here the test drives the handlers the page hands over.
+type TopicHandlers = { onUpdated: (u: unknown) => void; onStatus: (s: 'joined' | 'lost') => void };
+const mockSubscribe = jest.fn<{ unsubscribe: () => void } | null, [string, TopicHandlers]>();
+jest.mock('@cousj/api-client', () => ({
+  ...jest.requireActual<object>('@cousj/api-client'),
+  subscribeTrip: (_client: unknown, id: string, handlers: TopicHandlers) =>
+    mockSubscribe(id, handlers),
+}));
 jest.mock('../../../lib/supabase', () => ({
   getSupabase: () => ({
     rpc: (name: string, args?: unknown) => ({
@@ -170,6 +179,8 @@ beforeEach(() => {
   mockParams = { tripId: TRIP };
   mockFocus = undefined;
   mockKeys = 0;
+  mockSubscribe.mockReset();
+  mockSubscribe.mockReturnValue({ unsubscribe: jest.fn() });
 });
 
 describe('TripRoute (M26 wired)', () => {
@@ -280,6 +291,21 @@ describe('TripRoute (M26 wired)', () => {
       expect(mockCalls).toHaveLength(1);
       await act(() => mockFocus?.());
       await waitFor(() => expect(mockCalls).toHaveLength(2));
+    });
+
+    it("joins the trip's topic and reads the trip again when it says the trip changed", async () => {
+      await renderWithI18n(<TripRoute />);
+      await screen.findByRole('button', { name: 'Edit trip' });
+      await act(() => mockFocus?.());
+      expect(mockSubscribe).toHaveBeenCalledTimes(1);
+      expect(mockSubscribe.mock.calls[0]?.[0]).toBe(TRIP);
+      expect(mockCalls).toHaveLength(1);
+      const topic = mockSubscribe.mock.calls[0]?.[1];
+      await act(() => topic?.onUpdated({ tripId: TRIP, editSeq: 2, routeVersion: 0 }));
+      await waitFor(() => expect(mockCalls).toHaveLength(2));
+      await act(() => topic?.onStatus('joined'));
+      await waitFor(() => expect(mockCalls).toHaveLength(3));
+      expect(mockCalls.map(({ name }) => name)).toEqual(['get_trip', 'get_trip', 'get_trip']);
     });
 
     it("cancels with the server's terms: the reason and the late acknowledgement, then reads the trip again", async () => {
