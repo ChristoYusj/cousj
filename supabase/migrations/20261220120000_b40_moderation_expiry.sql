@@ -1,7 +1,7 @@
 -- B40 part 3, last piece (FC1c): the moderation-expiry job (design 03 §6 moderation-expiry, §3.17). A suspension whose end
 -- has passed returns the account to active (or keeps it suspended while a later suspension remains), and the member is told.
 -- Every five minutes; each account in its own block, so one failing never stops the others. Owner only (no grant).
--- A member whose profile row an apply or lift holds is left for the next run (03 §1.8: jobs skip locked work rows), so the
+-- A member whose profile row or user lock an apply or lift holds is left for the next run (03 §1.8: jobs skip locked work rows), so the
 -- job never waits on a row while it holds another account's locks. The series a suspension paused resume with the account (03 §6).
 create function private.job_moderation_expiry(p_now timestamptz default now()) returns integer
 language plpgsql volatile security definer set search_path = ''
@@ -26,7 +26,11 @@ begin
         continue;
       end if;
       perform 1 from public.trip_series as s where s.driver_id = v_uid and s.status in ('active', 'paused') order by s.id for update;
-      perform pg_catalog.pg_advisory_xact_lock(private.lock_key('user', v_uid));
+      -- Not waited for: the apply takes passengers' user locks in trip order, so a wait here, holding earlier members' locks,
+      -- could close a cycle with it (40P01). A locked member is left for the next run.
+      if not pg_catalog.pg_try_advisory_xact_lock(private.lock_key('user', v_uid)) then
+        continue;
+      end if;
       perform private.recompute_account_status(v_uid, p_now);
       -- Re-checked under the lock (03 §1.5): a suspension applied meanwhile keeps the account suspended and says nothing.
       if exists (select 1 from public.profile_private as pp where pp.user_id = v_uid and pp.account_status = 'active') then
