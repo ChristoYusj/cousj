@@ -5,7 +5,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(21);
+select plan(22);
 set local search_path = "$user", public, extensions;
 
 create function pg_temp.uid(p_code text) returns uuid
@@ -120,7 +120,10 @@ select is((select p.status::text from public.passenger_requests as p where p.id 
 update public.ride_requests set expires_at = now() - interval '1 minute' where id = pg_temp.k('ia');
 select is(pg_temp.withdraw('U-DRV', null, 'select pg_temp.st(array[''invite.expired'', ''request.withdrawn''])') #>> '{probe}',
   '{"s": "expired/expiry", "drv": null, "pax": null}', 'past its expiry: expired, not withdrawn, nobody told (the caller is the driver)');
-update public.ride_requests set expires_at = now() + interval '1 hour', status = 'declined' where id = pg_temp.k('ia');
+update public.ride_requests set expires_at = now() + interval '1 hour' where id = pg_temp.k('ia');
+-- A real decline, kept (not a hand-made status), so the decided invite and the cool-down below start from the call.
+select is(pg_temp.out(pg_temp.call('U-PIN', format('select public.decline_ride_request(%L)', pg_temp.k('ia')),
+  'select null::jsonb', true)), 'declined', 'U-PIN declines IA for real');
 select is(pg_temp.withdraw('U-DRV') ->> 'message', 'invalid_state', 'a decided invite cannot be withdrawn');
 select is(pg_temp.decline('U-PIN') ->> 'message', 'invalid_state', 'nor declined again');
 
@@ -132,8 +135,7 @@ language sql as $$
   select pg_temp.call(p_code, format($q$select public.create_ride_request(%L, 33.9708, 35.6176, 'Jounieh highway exit',
     null)$q$, pg_temp.k('t1')))
 $$;
-update public.ride_requests set expires_at = now() + interval '1 hour', status = 'declined', decided_at = now()
-  where id = pg_temp.k('ia');
+-- IA was declined for real above (decided_at is the call's own), so the cool-down runs from it.
 select is(pg_temp.ask('U-PIN') #>> '{detail,limit}', 'request.decline_cooldown_days',
   'right after a decline: the passenger''s request to that driver is refused by the cool-down');
 select is(pg_temp.out(pg_temp.ask('U-PIN')), 'rate_limited', 'as rate_limited');
