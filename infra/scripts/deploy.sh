@@ -26,7 +26,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=lib/host-install.sh
 . "$SCRIPT_DIR/lib/host-install.sh"
 
-REPO_URL="${COUSJ_REPO_URL:-https://github.com/ChristoYusj/cousj.git}"
+REPO_URL="${COUSJ_REPO_URL:-https://github.com/christoyaz/cousj.git}"
 KEEP_RELEASES=5
 KEEP_DUMPS=5
 
