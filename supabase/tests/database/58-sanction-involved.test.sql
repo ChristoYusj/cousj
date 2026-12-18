@@ -96,7 +96,8 @@ select is(pg_temp.msg(pg_temp.preview('MOD', 'U-DRV', 'warn')), null, 'a seat th
 -- (c) the other ways to share a trip, and what does not count
 -- ================================================================================================================
 -- T1 is tomorrow again, U-DRV drives it, B1 is U-ACC's confirmed seat and B2 MOD's confirmed seat.
-select pg_temp.reset($q$ update public.trips set departure_at = now() + interval '1 day', latest_arrival_at = now() + interval '1 day 20 minutes'
+select pg_temp.reset($q$ update public.trips set departure_at = now() + interval '1 day', latest_arrival_at = now() + interval '1 day 20 minutes',
+  window_end_at = now() + interval '1 day 50 minutes'
   where id = 'a2800000-0000-4000-8000-000000000001' $q$);
 select pg_temp.reset($q$ update public.bookings set passenger_id = (select p.user_id from tests.personas as p where p.code = 'U-ACC'),
   status = 'confirmed', cancelled_at = null where id = 'a3300000-0000-4000-8000-000000000001' $q$);
