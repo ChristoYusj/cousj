@@ -5,7 +5,7 @@
 // late press in the render before). An invite to me (B32 part 4) is answered the same way by its passenger:
 // InviteAnswer asks the passenger's own invite quote, and accept's invite_stale outcome (03 DL-13) shows its own
 // closed text. Closed states (05 M29 States): a request or invite no longer pending, not_found, accept's expired,
-// unavailable and invite_stale outcomes, and invalid_state, trip_full or not_found from either write. route_changed and quote_expired stay S-STALE in RequestAnswer. get_ride_request carries no role:
+// unavailable and invite_stale outcomes, and invalid_state, trip_full or not_found from either write. route_changed and quote_expired stay S-STALE in RequestAnswer and InviteAnswer. get_ride_request carries no role:
 // only To answer cards open this route, and a passenger on a sent request's id gets a refused quote.
 import { quoteInsert, quoteInviteForRequest } from '@cousj/api-client';
 import type { RideRequestDetail } from '@cousj/schemas';
