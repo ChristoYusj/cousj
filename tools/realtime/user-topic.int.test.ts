@@ -1281,9 +1281,11 @@ describe('the trip: topic, what the app hears of the real roster.changed (B38 pa
     await until(() => rosters.length > 0, "roster.changed reaching the app's handler");
     expect(rosters).toEqual([tripId]);
     // Realtime's own `id` rides on the payload it delivered; the parser accepts it and drops it.
-    expect(deliveredPayloads('karim', `trip:${tripId}`, 'roster.changed')).toEqual([
-      { id: expect.stringMatching(UUID), trip_id: tripId },
-    ]);
+    const delivered = deliveredPayloads('karim', `trip:${tripId}`, 'roster.changed');
+    expect(delivered).toHaveLength(1);
+    expect(Object.keys(delivered[0] ?? {}).sort()).toEqual(['id', 'trip_id']);
+    expect(delivered[0]?.trip_id).toBe(tripId);
+    expect(String(delivered[0]?.id)).toMatch(UUID);
     topic?.unsubscribe();
   });
 });
