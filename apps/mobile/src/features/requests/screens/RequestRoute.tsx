@@ -86,8 +86,12 @@ export function RequestRoute() {
   // The driver's current route for M29's map: read for a request on my trip only. A refused or failed read
   // leaves the map out and the answer as it was.
   const mapTripId =
-    query.status === 'ready' && query.request.kind === 'request' ? query.request.trip.id : '';
-  const mapTrip = useTrip(mapTripId).query;
+    query.status === 'ready' &&
+    query.request.kind === 'request' &&
+    query.request.status === 'pending'
+      ? query.request.trip.id
+      : '';
+  const { query: mapTrip, refetch: refetchTrip } = useTrip(mapTripId);
 
   const accept = useCallback(
     async (input: AcceptWithQuote): Promise<AppError | null> => {
@@ -165,6 +169,7 @@ export function RequestRoute() {
       declineError={declineError}
       quoter={quoter}
       trip={mapTrip.status === 'ready' ? mapTrip.trip : null}
+      onStale={refetchTrip}
     />
   );
 }

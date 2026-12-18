@@ -232,8 +232,12 @@ describe('RequestRoute (M29)', () => {
 
   it('draws the current route and the start, then the new route dashed once the quote is in, and the request point (S0-108)', async () => {
     mockRespond = (call) => (call.name === 'get_trip' ? ok(DRIVER_TRIP) : reads(DETAIL)(call));
+    // The quote's route differs from the trip's, so the two cannot be swapped unseen.
     mockQuote = () =>
-      Promise.resolve({ data: { ...quoteAnswer(), route: '_p~iF~ps|U_ulLnnqC' }, error: null });
+      Promise.resolve({
+        data: { ...quoteAnswer(), route: '_p~iF~ps|U_ulLnnqC_mqNvxq`@' },
+        error: null,
+      });
     const rendered = renderRequest();
     await Promise.resolve(rendered);
     await readyAccept();
@@ -245,8 +249,29 @@ describe('RequestRoute (M29)', () => {
       requestPin: { lat: 33.9, lng: 35.58 },
       campus: { code: 'CST' },
     });
-    expect((last?.previewRoute as unknown[]).length).toBeGreaterThan(0);
+    expect(last?.previewRoute).toHaveLength(3);
+    expect((last?.routeParts as unknown[][])[0]).toHaveLength(2);
     expect(last?.stops).toEqual([]);
+  });
+
+  it('reads the trip again after route_changed, so the solid route is the new one (S-STALE)', async () => {
+    let reads = 0;
+    mockRespond = (call) => {
+      if (call.name === 'get_trip') {
+        reads += 1;
+        return ok(
+          reads === 1 ? DRIVER_TRIP : { ...DRIVER_TRIP, route: '_p~iF~ps|U_ulLnnqC_mqNvxq`@' },
+        );
+      }
+      return call.name === 'get_ride_request' ? ok(DETAIL) : raised('route_changed');
+    };
+    const rendered = renderRequest();
+    await Promise.resolve(rendered);
+    await fireEvent.press(await readyAccept());
+    await waitFor(() => expect(answered('get_trip')).toHaveLength(2));
+    await waitFor(() =>
+      expect((mockMap.mock.calls.at(-1)?.[0]?.routeParts as unknown[][])[0]).toHaveLength(3),
+    );
   });
 
   it('shows no map when the trip cannot be read, and the screen still answers', async () => {
@@ -372,6 +397,8 @@ describe('RequestRoute (M29)', () => {
     expect(await screen.findByTestId('request.closed')).toBeOnTheScreen();
     expect(screen.queryByRole('button', { name: 'Accept' })).toBeNull();
     expect(mockQuotes).toHaveLength(0);
+    // No answer to give, so no trip is read for a map.
+    expect(answered('get_trip')).toHaveLength(0);
     await fireEvent.press(screen.getByRole('button', { name: 'Back to requests' }));
     await waitFor(() => expect(rendered.getPathname()).toBe('/requests'));
   });

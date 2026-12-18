@@ -36,6 +36,8 @@ export interface RequestAnswerProps {
   quoter: InsertQuoter;
   /** The trip as the driver reads it, for the map; null while it is not read or cannot be (no map then). */
   trip?: DriverTrip | PassengerTrip | RequesterTrip | null;
+  /** The trip changed under the driver (S-STALE): read it again, so the solid route is the new one too. */
+  onStale?: () => void;
 }
 
 const UNKNOWN: AppError = { code: 'unknown', params: {} };
@@ -49,6 +51,7 @@ export function RequestAnswer({
   declineError,
   quoter,
   trip = null,
+  onStale,
 }: RequestAnswerProps) {
   const { state, retry, requote } = useInsertQuote(quoter, request.id);
   const [accepting, setAccepting] = useState(false);
@@ -75,12 +78,13 @@ export function RequestAnswer({
         if (error !== null && STALE_CODES.has(error.code)) {
           setStale(true);
           requote();
+          onStale?.();
         } else if (error !== null) {
           setRefused(error);
         }
       })();
     },
-    [state, accept, requote],
+    [state, accept, requote, onStale],
   );
 
   // The dashed route comes from the quote; before it the map shows the current route and the point.
