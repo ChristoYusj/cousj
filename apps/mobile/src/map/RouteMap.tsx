@@ -2,7 +2,8 @@
 // the trip day and the driver's screens. Three GeoJSON sources, always mounted (empty when there is nothing to
 // draw), so their layers keep 07 §6.4's order when a stop appears later: the route on its white casing, the
 // trip's campus, then the numbered stops, the departure and my pickup (route-layers.ts), with the marker
-// images they name registered first (marker-images.ts). It opens framed on
+// images they name registered first (marker-images.ts). M29's driver adds two sources only when asked for
+// (request-layers.ts): the route through a new stop dashed above the current route, and the requester's dot. It opens framed on
 // everything it draws, once, inside the padding the screen's sheet leaves free (mount it with the route, or
 // give it a new key, to frame a route that arrives later). Like every map it is hidden from
 // screen readers: the screen's StopList beside it says the same (05 §4.9). It never asks for the position.
@@ -34,6 +35,13 @@ import {
   routeLayerStyles,
   routePartsFeatures,
 } from './route-layers';
+import {
+  REQUEST_LAYER_IDS,
+  requestLayerStyles,
+  requestPinFeatures,
+  type RequestLayerId,
+  type RequestLayerStyle,
+} from './request-layers';
 
 const NO_STOPS: readonly RouteStop[] = [];
 
@@ -48,6 +56,10 @@ export interface RouteMapProps {
   stops?: readonly RouteStop[];
   /** The viewer's own pickup or drop-off pin. */
   myStop?: LatLng;
+  /** The route through a request's new stop, drawn dashed beside the current route (M29, S0-108). */
+  previewRoute?: readonly LatLng[];
+  /** A request's exact point, for the driver answering it (M29); never another rider's point elsewhere. */
+  requestPin?: LatLng;
   /** The trip's one campus. */
   campus: TripCampus;
   padding?: ViewPadding;
@@ -67,6 +79,18 @@ const SOURCE_OF: Record<RouteLayerId, 'cousj-route' | 'cousj-campus' | 'cousj-ma
   'cousj-my-pickup-pin': 'cousj-markers',
 };
 
+const REQUEST_SOURCE_OF: Record<RequestLayerId, 'cousj-preview' | 'cousj-request-pin'> = {
+  'cousj-preview-casing': 'cousj-preview',
+  'cousj-preview': 'cousj-preview',
+  'cousj-request-pin': 'cousj-request-pin',
+};
+
+function requestLayersOf(source: string, styles: Record<RequestLayerId, RequestLayerStyle>) {
+  return REQUEST_LAYER_IDS.filter((id) => REQUEST_SOURCE_OF[id] === source).map((id) => (
+    <Layer key={id} {...(styles[id] as unknown as LayerProps)} id={id} />
+  ));
+}
+
 function layersOf(source: string, styles: Record<RouteLayerId, RouteLayerStyle>) {
   return ROUTE_LAYER_IDS.filter((id) => SOURCE_OF[id] === source).map((id) => (
     // The style is plain data checked by route-layers.test.ts; MapLibre's types want its own expression tuples.
@@ -80,6 +104,8 @@ export function RouteMap({
   departure,
   stops = NO_STOPS,
   myStop,
+  previewRoute,
+  requestPin,
   campus,
   padding,
   attributionBottom,
@@ -92,9 +118,21 @@ export function RouteMap({
     () => routeLayerStyles(theme.map, theme.size.mapRoute),
     [theme.map, theme.size.mapRoute],
   );
+  const requestStyles = useMemo(
+    () => requestLayerStyles(theme.map, theme.size.mapRoute),
+    [theme.map, theme.size.mapRoute],
+  );
   const routeData = useMemo(
     () => (routeParts ? routePartsFeatures(routeParts) : routeFeatures(route)),
     [route, routeParts],
+  );
+  const previewData = useMemo(
+    () => (previewRoute === undefined ? null : routeFeatures(previewRoute)),
+    [previewRoute],
+  );
+  const pinData = useMemo(
+    () => (requestPin === undefined ? null : requestPinFeatures(requestPin)),
+    [requestPin],
   );
   const campusData = useMemo(() => campusFeatures(campus), [campus]);
   const markerData = useMemo(
@@ -106,6 +144,8 @@ export function RouteMap({
     departure,
     ...stops.map((s) => s.at),
     myStop,
+    ...(previewRoute ?? []),
+    requestPin,
     campus.at,
   ]);
 
@@ -123,6 +163,16 @@ export function RouteMap({
       <GeoJSONSource id="cousj-route" data={routeData}>
         {layersOf('cousj-route', styles)}
       </GeoJSONSource>
+      {previewData === null ? null : (
+        <GeoJSONSource id="cousj-preview" data={previewData}>
+          {requestLayersOf('cousj-preview', requestStyles)}
+        </GeoJSONSource>
+      )}
+      {pinData === null ? null : (
+        <GeoJSONSource id="cousj-request-pin" data={pinData}>
+          {requestLayersOf('cousj-request-pin', requestStyles)}
+        </GeoJSONSource>
+      )}
       <GeoJSONSource id="cousj-campus" data={campusData}>
         {layersOf('cousj-campus', styles)}
       </GeoJSONSource>

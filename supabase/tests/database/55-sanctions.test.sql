@@ -87,8 +87,8 @@ select is(pg_temp.preview('MOD', 'U-DRV', 'warn'),
 select is(pg_temp.preview('MOD', 'U-ACC', 'suspend_30d') - 'suggested',
   jsonb_build_object('trips_cancelled', 0, 'bookings_cancelled', 1, 'passengers_affected', 0, 'series_affected', 0,
     'held_amount_returned_minor', 0), 'a passenger''s suspension cancels their own seat only');
-select is(pg_temp.run_as('MOD', format('select public.admin_preview_sanction(%L::uuid, ''ban'')', pg_temp.uid('U-DRV'))) ->> 'message',
-  'invalid_input', 'a ban is not available yet');
+select cmp_ok((pg_temp.preview('MOD', 'U-DRV', 'ban') ->> 'trips_cancelled')::int, '>=',
+  (pg_temp.preview('MOD', 'U-DRV', 'suspend_30d') ->> 'trips_cancelled')::int, 'a ban''s preview counts at least a 30-day suspension''s trips');
 select is(pg_temp.preview('MOD', 'U-DRV', 'suspend_90d') ->> 'message', 'invalid_input', 'an unknown step is refused');
 select is(pg_temp.preview('MOD', 'MOD', 'warn') ->> 'message', 'self_action_forbidden', 'never one''s own account');
 select is(pg_temp.preview('MOD', 'U-PIN', 'warn') ->> 'message', 'forbidden', 'a moderator cannot sanction staff');
@@ -135,8 +135,8 @@ select is(pg_temp.apply('MOD', 'U-NEW', 'warn', 'Another reason entirely.', p_ke
 -- ================================================================================================================
 -- 3. Who is refused
 -- ================================================================================================================
-select is(pg_temp.apply('MOD', 'U-DRV', 'ban') ->> 'message', 'invalid_input', 'a ban is not available in this part');
-select is(pg_temp.apply('ADM', 'U-DRV', 'ban') ->> 'message', 'invalid_input', 'not even for an admin');
+select is(pg_temp.apply('MOD', 'U-DRV', 'ban') ->> 'message', 'forbidden', 'a moderator cannot ban (60-sanction-ban has the admin''s)');
+select is(pg_temp.apply('ADM', 'ADM', 'ban') ->> 'message', 'self_action_forbidden', 'not even an admin, oneself');
 select is(pg_temp.apply('MOD', 'U-PIN', 'warn') ->> 'message', 'forbidden', 'a moderator cannot warn an admin');
 select is(pg_temp.apply('MOD', 'U-PAST', 'warn') ->> 'message', 'forbidden', 'nor a moderator');
 select is(pg_temp.apply('ADM', 'U-PAST', 'warn') ->> 'action', 'warn', 'an admin can warn staff');
