@@ -408,6 +408,7 @@
   "console.sanctions.search.results": "Search results",
   "console.sanctions.search.submit": "Search",
   "console.sanctions.search.title": "Find a member",
+  "console.sanctions.staffTarget.adminOnly": "Only an admin can warn or suspend a staff member.",
   "console.sanctions.status.active": "Active",
   "console.sanctions.status.banned": "Banned",
   "console.sanctions.status.deleted": "Deleted",

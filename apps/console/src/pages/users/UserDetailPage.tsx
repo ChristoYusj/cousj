@@ -155,6 +155,7 @@ function Detail({ member }: { member: UserDetail }) {
                 displayName: member.display_name,
                 accountStatus: member.account_status,
                 activeActionId: member.active_action_id,
+                staffTarget: member.staff_roles.length > 0,
               }}
               reportIds={[]}
             />
