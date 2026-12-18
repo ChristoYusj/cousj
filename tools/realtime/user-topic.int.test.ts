@@ -16,7 +16,9 @@ import {
   REALTIME_VSN,
   createClient,
   openLiveChannel,
+  subscribeConversation,
   subscribeLiveRestart,
+  subscribeTrip,
   type RealtimeChannel,
 } from '@cousj/api-client';
 import { repoRoot } from '../checks/lib/repo.ts';
@@ -693,6 +695,26 @@ function removeTrip(tripId: string): void {
   });
 }
 
+/**
+ * The payload Realtime delivered on a topic, read from the socket's own frames: the app's parsers see it after
+ * the Realtime server has added its own `id` (the message's id) to it, which a hand-written payload never carries.
+ */
+function deliveredPayloads(
+  client: string,
+  topic: string,
+  event: string,
+): Record<string, unknown>[] {
+  return frames
+    .filter((f) => f.client === client && f.direction === 'in' && f.topic === `realtime:${topic}`)
+    .flatMap((f) => {
+      const message = JSON.parse(f.text ?? 'null') as {
+        payload?: { event?: string; payload?: Record<string, unknown> };
+      };
+      const inner = message.payload;
+      return f.event === 'broadcast' && inner?.event === event ? [inner.payload ?? {}] : [];
+    });
+}
+
 describe('the trip: topic, live (B28; 02 §7.2; 08 §6.8, PT-RT-01 trip part)', () => {
   it("the driver receives trip.updated on their trip's topic; another member is refused and receives none", async () => {
     const tripId = randomUUID();
@@ -726,6 +748,38 @@ describe('the trip: topic, live (B28; 02 §7.2; 08 §6.8, PT-RT-01 trip part)', 
     ).toHaveLength(0);
     await karim.removeChannel(driver.channel);
     await maya.removeChannel(other.channel);
+  });
+
+  it("the app's own subscribeTrip hands on the trip.updated Realtime delivers, message id and all", async () => {
+    const tripId = randomUUID();
+    plantTrip(tripId, karimId);
+    onTestFinished(() => {
+      removeTrip(tripId);
+    });
+    const updates: unknown[] = [];
+    const statuses: string[] = [];
+    const subscription = subscribeTrip(karim, tripId, {
+      onUpdated: (update) => updates.push(update),
+      onStatus: (status) => statuses.push(status),
+    });
+    expect(subscription).not.toBeNull();
+    onTestFinished(() => subscription?.unsubscribe());
+    await until(() => statuses.includes('joined'), 'the app joins the trip topic');
+    sender.sendTrip(tripId, 1, 0);
+    await until(
+      () => deliveredPayloads('karim', `trip:${tripId}`, 'trip.updated').length === 1,
+      'the trip broadcast reaches the socket',
+    );
+    // The premise: what arrived carries a field of Realtime's own besides the three of the event.
+    const delivered = deliveredPayloads('karim', `trip:${tripId}`, 'trip.updated')[0];
+    expect(Object.keys(delivered ?? {}).sort()).toEqual([
+      'edit_seq',
+      'id',
+      'route_version',
+      'trip_id',
+    ]);
+    await until(() => updates.length === 1, "the app's handler fires");
+    expect(updates[0]).toEqual({ tripId, editSeq: 1, routeVersion: 0 });
   });
 });
 
@@ -852,6 +906,35 @@ describe('the conversation: topic, live (B35; 02 §7.2; 08 §6.8 :650, PT-RT-01 
     await expect(join(maya, `conversation:${conversationId}`)).rejects.toThrow(
       /^CHANNEL_ERROR: .*Unauthorized/,
     );
+  });
+
+  it("the app's own subscribeConversation hands on the message.created Realtime delivers, message id and all", async () => {
+    const { conversationId, undo } = plantConversation(karimId, mayaId);
+    onTestFinished(undo);
+    const topic = `conversation:${conversationId}`;
+    const seen: number[] = [];
+    const statuses: string[] = [];
+    const subscription = subscribeConversation(karim, conversationId, {
+      onMessageCreated: (id) => seen.push(id),
+      onStatus: (status) => statuses.push(status),
+    });
+    expect(subscription).not.toBeNull();
+    onTestFinished(() => subscription?.unsubscribe());
+    await until(() => statuses.includes('joined'), 'the app joins the conversation topic');
+    const messageId = writeMessage(
+      conversationId,
+      mayaId,
+      'A fictitious line for the parser test.',
+    );
+    await until(
+      () => deliveredPayloads('karim', topic, 'message.created').length === 1,
+      'the message broadcast reaches the socket',
+    );
+    // The premise: what arrived carries a field of Realtime's own besides message_id.
+    const delivered = deliveredPayloads('karim', topic, 'message.created')[0];
+    expect(Object.keys(delivered ?? {}).sort()).toEqual(['id', 'message_id']);
+    await until(() => seen.length === 1, "the app's handler fires");
+    expect(seen).toEqual([Number(messageId)]);
   });
 });
 
@@ -1161,5 +1244,48 @@ describe('the live: topic, what the app hears of the real live.ended and live.re
     expect(restarts).toEqual([]);
     watcher?.unsubscribe();
     await live.close();
+  });
+});
+
+describe('the trip: topic, what the app hears of the real roster.changed (B38 part 1e)', () => {
+  const sql = (text: string): void => {
+    execFileSync('docker', [...PSQL, '-v', 'ON_ERROR_STOP=1'], {
+      input: text,
+      stdio: ['pipe', 'ignore', 'pipe'],
+    });
+  };
+
+  it("roster.changed: the app's trip listener is called when a seat is booked, with the trip", async () => {
+    const tripId = randomUUID();
+    const bookingId = randomUUID();
+    plantTrip(tripId, karimId);
+    onTestFinished(() => {
+      sql(`delete from realtime.messages where topic = 'trip:${tripId}';
+        delete from public.bookings where id = '${bookingId}';\n`);
+      removeTrip(tripId);
+    });
+    const rosters: string[] = [];
+    let joined = 0;
+    const topic = subscribeTrip(karim, tripId, {
+      onUpdated: () => undefined,
+      onRosterChanged: (r) => rosters.push(r.tripId),
+      onStatus: (status) => {
+        if (status === 'joined') joined += 1;
+      },
+    });
+    await until(() => joined >= 1, 'the join of the trip topic');
+    sql(`insert into public.bookings (id, trip_id, passenger_id, driver_id, status, pickup_label, window_start_at,
+      window_end_at, edit_seq_seen)
+      select '${bookingId}', t.id, '${mayaId}', t.driver_id, 'confirmed', 'Kaslik', t.departure_at, t.window_end_at, 1
+      from public.trips as t where t.id = '${tripId}';\n`);
+    await until(() => rosters.length > 0, "roster.changed reaching the app's handler");
+    expect(rosters).toEqual([tripId]);
+    // Realtime's own `id` rides on the payload it delivered; the parser accepts it and drops it.
+    const delivered = deliveredPayloads('karim', `trip:${tripId}`, 'roster.changed');
+    expect(delivered).toHaveLength(1);
+    expect(Object.keys(delivered[0] ?? {}).sort()).toEqual(['id', 'trip_id']);
+    expect(delivered[0]?.['trip_id']).toBe(tripId);
+    expect(String(delivered[0]?.['id'])).toMatch(UUID);
+    topic?.unsubscribe();
   });
 });

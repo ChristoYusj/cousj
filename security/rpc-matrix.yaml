@@ -72,6 +72,38 @@ rpcs:
       ADM_aal1: mfa_required # private.require_staff checks MFA (06 §4.5, §5.2)
       svc: '42501' # 03 §1.1: service_role calls svc.* only
     others: forbidden
+  # B45 part 1 (06 §9.9, §9.10, §11; 08 §23): the settings registry. Behaviour is proven by 70-admin-settings.test.sql.
+  admin_list_settings: # the registry rows; a moderator reads the rules groups only, an admin every group
+    call: 'public.admin_list_settings(null)'
+    allow: [MOD, ADM]
+    deny:
+      anon: '42501'
+      U-UNR: forbidden
+      U-NEW: forbidden
+      U-SUS: forbidden
+      MOD_aal1: mfa_required
+      ADM_aal1: mfa_required
+      svc: '42501' # 03 §1.1: service_role calls svc.* only
+    others: forbidden # a moderator asking for a group outside the rules is forbidden too
+  admin_update_settings: # a save of one or more keys, whole or nothing, one audit row per key
+    call: 'public.admin_update_settings(''[{"key":"app.maintenance","value":true,"expected_version":1}]'', ''matrix check of the settings save'')'
+    allow: [ADM]
+    deny:
+      anon: '42501'
+      U-UNR: forbidden
+      U-NEW: forbidden
+      U-SUS: forbidden
+      MOD: forbidden # a moderator reads the rules but never saves (06 §9.9)
+      ADM_aal1: mfa_required
+      svc: '42501'
+    others: forbidden
+    rules:
+      reason_outside_10_to_500: reason_required
+      unknown_key: not_found
+      read_only_key: setting_not_editable
+      stale_expected_version: version_conflict
+      value_outside_the_schema_or_a_console_rule_or_unchanged_or_a_failed_pair: invalid_input
+    audit: settings.update
   # B19 (06 §4.2, §4.5, §5.2, §10; 08 §23 P1.3): the console's sign-in pair, drafted by Claude from 06 §10's
   # rows (cells that follow the design are Claude's, the hand-over of Tue 15 Dec 2026).
   admin_whoami: # 06 §4.2 step 4: who the caller is, so the console can route; before MFA, about no one else
@@ -672,6 +704,39 @@ rpcs:
       trip_not_scheduled: invalid_state
       trip_full: seat_unavailable # as accept_ride_request
       more_than_limits_quotes_per_min_a_minute: rate_limited # shared with begin_trip_quote
+  begin_invite_quote: # B32 part 4; 03 §3.7, §4.3: trip-quote's invite mode calls it with the member's own token
+    call: public.begin_invite_quote('a2800000-0000-4000-8000-000000000001', 'a3200000-0000-4000-8000-000000000002')
+    # The trip's driver quoting an open pin that matches the trip; the pin's owner quoting its pending invite (the rules
+    # are proven by 70-invite-quote). Everyone else is not_found.
+    allow: [U-DRV]
+    deny:
+      anon: '42501'
+      U-NEW: account_inactive # 03 §1.2: an active member (onboarding_incomplete)
+      U-SUS: account_inactive # 02 §12.1
+      U-BAN: account_inactive # 02 §12.1
+      svc: '42501'
+    others: not_found
+    rules:
+      not_the_driver_or_the_invited_owner_or_blocked_either_way_or_pin_not_open: not_found # 08 §9.2, 03 §1.3
+      trip_not_scheduled: invalid_state
+      pin_not_matching_the_trip: invalid_input # no_match, T-CAMP-5
+      trip_full: trip_full # the owner: seat_unavailable, as accept answers
+      more_than_limits_quotes_per_min_a_minute: rate_limited # shared with begin_trip_quote
+  begin_invite_quote_for_request: # B32 part 4; 03 §4.3: the passenger's form, from the invite's own request id
+    call: public.begin_invite_quote_for_request('a3100000-0000-4000-8000-000000000002')
+    # IV1 does not exist in the shared fixtures yet (58-invites builds it), so every persona gets not_found here; the
+    # allowed path is proven by 70-invite-quote.
+    allow: []
+    deny:
+      anon: '42501'
+      U-NEW: account_inactive
+      U-SUS: account_inactive
+      U-BAN: account_inactive
+      svc: '42501'
+    others: not_found
+    rules:
+      not_the_invites_passenger_or_not_a_pending_invite_or_blocked: not_found
+      more_than_limits_quotes_per_min_a_minute: rate_limited # as begin_invite_quote
   search_trips:
     call: >-
       public.search_trips('to_campus', (select c.id from public.campuses as c where c.code = 'CST'), 33.97, 35.60,
@@ -1556,7 +1621,8 @@ rpcs:
     rules:
       not_a_json_object: invalid_input
       an_unknown_key: invalid_input # a traffic value or a price is never stored (04 PV-3; X3 adds its own)
-      a_mode_other_than_publish_or_insert: invalid_input # invite, edit and recompute come with their steps (B32, B36)
+      a_mode_other_than_publish_insert_or_invite: invalid_input # edit and recompute come with their steps (B36)
+      an_invite_quote_naming_a_request_or_no_open_pin_of_the_trip: invalid_input # B32 part 4; 70-invite-quote
       a_missing_or_mistyped_field: invalid_input
       a_negative_distance_or_duration: invalid_input
       publish_with_a_trip_route_version_or_shifts: invalid_input
@@ -1618,6 +1684,16 @@ rpcs:
     rules:
       request_missing: not_found
       request_not_pending: invalid_state
+      trip_not_scheduled: invalid_state
+      trip_full: seat_unavailable
+  svc.invite_quote_context: # B32 part 4; 03 §4.3: trip-quote's invite read with the service key
+    call: svc.invite_quote_context('a2800000-0000-4000-8000-000000000001', 'a3200000-0000-4000-8000-000000000002')
+    allow: [svc]
+    deny:
+      anon: '42501'
+    others: '42501'
+    rules:
+      trip_or_pin_missing_or_pin_closed_without_invite: not_found
       trip_not_scheduled: invalid_state
       trip_full: seat_unavailable
   svc.pin_context: # B15 pin mode; 03 §4.3, 04 §3.3.6: trip-quote's pin check reads it with the service key
@@ -1689,6 +1765,7 @@ private:
     - private.lock_key(text, uuid)
     - private.rl_hit(text, text, integer, interval)
     - private.check_settings_registry()
+    - private.check_setting_rules(text, jsonb) # B45 part 1, 06 §9.10, §11: the per-key rules of a settings save (e-mail, label length, x.y.z, https)
     # B12, 03 §1.7, 02 §7.2, 08 §6.8 (drafted by Claude from 03 §1.7 and 02 §5.1's internal-helper family): the
     # status-only Realtime send; SECURITY DEFINER RPCs call it, never a client.
     - private.broadcast(text, text, jsonb)

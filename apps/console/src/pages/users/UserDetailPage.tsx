@@ -6,11 +6,11 @@
 // The Decide panel (warn, suspend, lift; DecideControls, the controls of the Sanctions page) sits in the right column
 // and uses this one read: it reads no second copy of the member, and a change of the account (here or on the Sanctions
 // page) makes the next view read it again. The
-// Sanctions block, report links (the answer has counts, no ids), "Manage roles", the ban and the X blocks (vehicle,
-// ratings, wallet) are later parts. The server decides who may read and who may act.
+// Sanctions block and the report links come from the same read (UserHistory.tsx); "Manage roles" and the X blocks
+// (vehicle, ratings, wallet) are later parts. The server decides who may read and who may act.
 import { adminGetUser, type UserDetail } from '@cousj/api-client';
 import { useQuery } from '@tanstack/react-query';
-import { useId, useState, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useParams } from 'react-router';
 import { useConsoleClient } from '../../api/client-context';
@@ -20,7 +20,9 @@ import { ErrorMessage } from '../../components/ErrorMessage';
 import { DecideControls } from '../sanctions/DecideControls';
 import { statusLabel } from '../sanctions/labels';
 import { roleLabel } from '../staff/labels';
+import { Block, Row } from './blocks';
 import { formatDay } from './dates';
+import { ReportsBlock, SanctionsBlock } from './UserHistory';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -120,10 +122,8 @@ function Detail({ member }: { member: UserDetail }) {
                   })}
             </Row>
           </Block>
-          <Block title={t('console.users.block.reports')}>
-            <Row label={t('console.users.reports.received')}>{member.reports.received}</Row>
-            <Row label={t('console.users.reports.filed')}>{member.reports.filed}</Row>
-          </Block>
+          <SanctionsBlock rows={member.sanctions} />
+          <ReportsBlock reports={member.reports} />
           <Block title={t('console.users.block.reliability')}>
             <p className="text-muted-foreground">
               {t('console.users.reliability.window', { months: reliability.window_months })}
@@ -155,6 +155,7 @@ function Detail({ member }: { member: UserDetail }) {
                 displayName: member.display_name,
                 accountStatus: member.account_status,
                 activeActionId: member.active_action_id,
+                staffTarget: member.staff_roles.length > 0,
               }}
               reportIds={[]}
             />
@@ -162,26 +163,5 @@ function Detail({ member }: { member: UserDetail }) {
         </div>
       </div>
     </>
-  );
-}
-
-function Block({ title, children }: { title: string; children: ReactNode }) {
-  const heading = useId();
-  return (
-    <section aria-labelledby={heading} className="grid max-w-xl gap-2">
-      <h2 id={heading} className="text-lg font-semibold">
-        {title}
-      </h2>
-      {children}
-    </section>
-  );
-}
-
-function Row({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <dl className="flex flex-wrap gap-x-3">
-      <dt className="font-medium">{label}</dt>
-      <dd>{children}</dd>
-    </dl>
   );
 }

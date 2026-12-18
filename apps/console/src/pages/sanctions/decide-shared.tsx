@@ -13,6 +13,8 @@ export interface DecideMember {
   accountStatus: string;
   /** The moderation action that stands against the member now (06 §10), or null. */
   activeActionId: string | null;
+  /** The member holds a staff role: warn and suspend are then an admin's alone (06 §5.3). Absent means not staff. */
+  staffTarget?: boolean;
 }
 
 /** What a step does: the counts of a suspension (or the line for a warning) and the reports it closes. */

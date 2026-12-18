@@ -200,7 +200,7 @@ describe('UserDetailPage', () => {
   describe('the Decide panel', () => {
     const ACTION = '9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d';
     const REASON = 'Asked a rider for cash twice.';
-    const active = { ...detail, account_status: 'active', suspended_until: null };
+    const active = { ...detail, account_status: 'active', suspended_until: null, staff_roles: [] };
     const preview = {
       trips_cancelled: 2,
       bookings_cancelled: 3,
@@ -283,7 +283,7 @@ describe('UserDetailPage', () => {
     it('lifts the standing suspension with the action id this read carries', async () => {
       const { calls } = setup(
         answers({
-          admin_get_user: () => ok({ ...detail, active_action_id: ACTION }),
+          admin_get_user: () => ok({ ...detail, active_action_id: ACTION, staff_roles: [] }),
           admin_lift_sanction: () =>
             ok({ action_id: ID, lifts_action_id: ACTION, status: 'active', suspended_until: null }),
         }),
