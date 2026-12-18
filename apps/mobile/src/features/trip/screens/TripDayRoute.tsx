@@ -3,7 +3,8 @@
 // « Absent », Arrived). Navigate opens M37 (`trip/[tripId]/navigate`). A booked passenger stays here too (the
 // passenger's day: PassengerDayScreen); anyone else, and a trip no read knows, go to the trip's page (M26), which says
 // what there is to say. A failed read is an
-// ErrorState with Try again. The clock ticks every 30 s (useNow), so a button opens without a tap.
+// ErrorState with Try again. The clock ticks every 30 s (useNow), so a button opens without a tap, and the trip
+// topic (useTripTopic) reads the trip again when it changes, for the driver's day and the passenger's alike.
 import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
 import { View } from 'react-native';
 import { useTranslation } from 'react-i18next';
@@ -13,6 +14,7 @@ import { ErrorState } from '../../../ui';
 import { useNow } from '../useNow';
 import { useTrip } from '../useTrip';
 import { useTripDayActions } from '../useTripDayActions';
+import { useTripTopic } from '../useTripTopic';
 import { usePassengerDayActions } from '../usePassengerDayActions';
 import { PassengerDayScreen, type PassengerDayPage } from './PassengerDayScreen';
 import { TripDayScreen } from './TripDayScreen';
@@ -47,6 +49,7 @@ export function TripDayRoute() {
   const { query, refetch } = useTrip(tripId);
   const now = useNow();
   const actions = useTripDayActions(tripId, refetch);
+  useTripTopic(tripId, refetch);
 
   if (query.status === 'loading') {
     return <View style={{ flex: 1, backgroundColor: theme.colors.surface }} />;
