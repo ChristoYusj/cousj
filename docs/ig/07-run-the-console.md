@@ -50,7 +50,7 @@ The dev server runs **without** the Content Security Policy (design 06 §7.1). I
 pnpm console:build
 ```
 
-builds `dist/` in three steps (design 06 §7.2): `vite build`, then `inject-nonce.mjs` (which turns the `CSP_NONCE` placeholder into Caddy's per-request nonce), then `check-dist.mjs`, which fails the build if `dist/index.html` has an inline script or any file of `dist/` holds a secret key, a `service_role` word or a JWT. The built page is a **template for Caddy**: opening `dist/index.html` directly, or serving it with a plain file server, leaves the nonce placeholder unrendered and the styles are blocked.
+builds `dist/` in three steps (design 06 §7.2): `vite build`, then `inject-nonce.mjs` (which turns the `CSP_NONCE` placeholder into Caddy's per-request nonce), then `check-dist.mjs`, which fails the build if `dist/index.html` has an inline script or any file of `dist/` holds a secret key, a `service_role` word or a JWT. The built page is a **template for Caddy**: opening `dist/index.html` directly, or serving it with a plain file server, leaves the nonce placeholder (`{{placeholder "http.request.uuid"}}`) unrendered in the page.
 
 The way the repository serves the built console is its own end-to-end test:
 
@@ -65,7 +65,7 @@ pnpm e2e:console
 3. starts Caddy in a Docker container named `cousj-console-e2e` (the image pinned by digest in `infra/compose/images.lock`, host networking, `dist/` mounted read-only) with the site block that staging uses (`infra/caddy/sites/console.caddy`), on **port 8088**, with `CSP_UPGRADE` empty so the page may call the plain-HTTP local API;
 4. runs Playwright (`apps/console/e2e`) against `http://localhost:8088/`, and then removes the container, printing its log first when a test failed.
 
-Three test files exist today: the response headers of design 06 §6.2 and the per-response nonce (`headers.spec.ts`), and the shell: it starts after `get_public_config()`, a deep link shows "Page not found", the menu opens under 1024 px, the "service unavailable" screen with Retry, nothing in browser storage and no cookie (`shell.spec.ts`). The same file runs axe (accessibility) and a CSP-violation check on the pages it opens. The pull-request runs use Chromium; `CONSOLE_E2E_BROWSERS` (a comma list of `chromium`, `firefox`, `webkit`) picks others, and the nightly run uses all three (design 09 §5.2).
+Two spec files exist today (plus a shared helper, `fixtures.ts`): the response headers of design 06 §6.2 and the per-response nonce (`headers.spec.ts`), and the shell: it starts after `get_public_config()`, a deep link shows "Page not found", the menu opens under 1024 px, the "service unavailable" screen with Retry, nothing in browser storage and no cookie (`shell.spec.ts`). The helper (`fixtures.ts`) gives the specs an axe accessibility check and a listener for CSP violations on the pages they open. The pull-request runs use Chromium; `CONSOLE_E2E_BROWSERS` (a comma list of `chromium`, `firefox`, `webkit`) picks others, and the nightly run uses all three (design 09 §5.2).
 
 Two things to know before you try it:
 
@@ -81,20 +81,20 @@ Design 06 §4 describes the flow: `/login` with one button ("Sign in with your U
 What is already prepared on the database side:
 
 - The demo data gives two **staff** accounts, both fictitious (`supabase/seed/demo.json`, `packages/test-fixtures/personas.json`): `lina.fares@demo.usj.test`, a **moderator**, and `joseph.chahine@demo.usj.test`, an **administrator**. They exist only after `pnpm demo:reset --target local` (chapter 05). Their password in the local Keycloak realm is the one all demo personas share, `cousj-demo`, which is fictitious and works only against your own stack (`tools/keycloak/realm.ts`).
-- **MFA.** Staff calls need a second factor (`aal2`) unless the database setting `app.staff_mfa_required` is `off`; a missing setting counts as on (design 06 §4.5). The enrolment page is NOT BUILT, so a signed-in local staff member could not pass it today. Do not switch the setting off to work around it on anything but your own local stack.
+- **MFA.** Staff calls need a second factor (`aal2`) unless the database setting `app.staff_mfa_required` is `off`; a missing setting counts as on (design 06 §4.5). The enrolment page is NOT BUILT, so a signed-in local staff member could not pass it today.
 - **The redirect allow-list.** Design 06 §4.1 says the local stack's allow-list must gain `http://localhost:5173/auth/callback` and `http://localhost:8088/auth/callback`. `supabase/config.toml`'s `additional_redirect_urls` holds only `https://127.0.0.1:3000` and the app's `cousj-dev://auth/callback` today, so a console sign-in would be refused until the sign-in step adds them. It is a change to the sign-in configuration and belongs to that step.
 
 When the sign-in lands, this section is rewritten with the real steps; until then, treat the console as something you can build, serve and test, not something you can use.
 
 ## 7.6 Check it
 
-| Command                             | What it proves                                                                                       |
-| ----------------------------------- | ---------------------------------------------------------------------------------------------------- |
-| `pnpm console:build`                | the console compiles and the build assertions of design 06 §7.2 hold                                 |
-| `pnpm --filter @cousj/console test` | the unit and component tests (Vitest with coverage, `apps/console/src/**/*.test.*`); no stack needed |
-| `pnpm e2e:console`                  | the built console behind Caddy, against your running stack (section 7.4)                             |
+| Command                             | What it proves                                                                                                                                                   |
+| ----------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pnpm console:build`                | the console compiles and the build assertions of design 06 §7.2 hold                                                                                             |
+| `pnpm --filter @cousj/console test` | the unit and component tests (Vitest with coverage: the tests under `apps/console/src` and the build-script tests under `apps/console/scripts`); no stack needed |
+| `pnpm e2e:console`                  | the built console behind Caddy, against your running stack (section 7.4)                                                                                         |
 
-Chapter 08 lists all the test commands and what each needs.
+Chapter 08 lists all the test commands and what each needs (still being written as this chapter is drafted).
 
 ## 7.7 When it does not work
 

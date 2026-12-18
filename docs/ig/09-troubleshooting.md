@@ -48,7 +48,7 @@ The local run uses these ports on the machine (from `supabase/config.toml`, the 
 | 8080  | Keycloak                                                              |
 | 8088  | the Caddy of `pnpm e2e:console` (chapter 07)                          |
 | 5173  | the console's dev server (Vite moves to the next free port by itself) |
-| 8081  | Metro, the app's bundler (chapter 06)                                 |
+| 8081  | Metro, the app's bundler (chapter 06, to be written)                  |
 
 The connection pooler's port 54329 is configured but the pooler is switched off locally (`[db.pooler] enabled = false`), so it is not used. The doctor does not check ports yet (its own header calls it a stub; design 01 §5.2.5 says it should: NOT BUILT).
 
@@ -88,7 +88,7 @@ The answer should contain `127.0.0.1`. If it says the name does not exist, or gi
 pnpm idp:test
 ```
 
-It sets the allow-lists first. A failure here, with Keycloak healthy, usually means the issuer seen by GoTrue differs from the one the browser sees: check that the compose file's `KC_HOSTNAME` and `GOTRUE_CALLBACK_URL` were not overridden in your shell (`docker-compose.dev.yml` takes both from the environment and defaults to the `127.0.0.1.sslip.io` names). Do not set them unless chapter 06 tells you to (a phone on the LAN).
+It sets the allow-lists first. A failure here, with Keycloak healthy, usually means the issuer seen by GoTrue differs from the one the browser sees: check that the compose file's `KC_HOSTNAME` and `GOTRUE_CALLBACK_URL` were not overridden in your shell (`docker-compose.dev.yml` takes both from the environment and defaults to the `127.0.0.1.sslip.io` names). Do not set them unless chapter 06 (to be written) tells you to (a phone on the LAN).
 
 ## 9.4 Keycloak is slow, or never becomes healthy
 
@@ -124,7 +124,7 @@ The repository forces Unix line endings: `.gitattributes` says `* text=auto eol=
 
 ## 9.7 After a reset, the app or the console shows no data
 
-`pnpm db:reset` rebuilds the database from the migrations and the base seed only: the demo people and trips are gone, and the sign-in and Realtime settings with them. The remedy is `pnpm demo:reset --target local` (chapter 05), which does the reset, puts the two settings back and loads the demo data. Each of its three steps has a time limit (5, 3 and 3 minutes: `tools/seed/demo-reset.ts`) and stops with a message naming the step that ran out. It refuses any target but `local`.
+`pnpm db:reset` rebuilds the database from the migrations and the base seed only: the demo people and trips are gone, and the sign-in and Realtime settings with them. The remedy is `pnpm demo:reset --target local` (chapter 05), which does the reset, puts the two settings back and loads the demo data. Each of its three commands has a time limit (5, 3 and 3 minutes) and the load a fourth (2 minutes: `tools/seed/demo-reset.ts`); the script stops with a message naming the step that ran out. It refuses any target but `local`.
 
 ## 9.8 The git hooks stop a commit or a push
 

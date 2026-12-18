@@ -66,6 +66,6 @@ Remove the images **by name**, after reading the list, with `docker rmi <image>`
 
 1. `pnpm dev:down`, then `pnpm exec supabase stop --no-backup` (section 10.2).
 2. Remove the images (section 10.3), the leftovers of section 10.4 and the hosts-file lines.
-3. Delete the repository folder. Nothing outside it needs an uninstall: CoUSJ installs no service, no system package and no start-up entry on your machine, apart from the Git hooks setting that lived inside the repository's own configuration, and the per-user tool folder, Playwright cache and pnpm store above.
+3. Delete the repository folder. Nothing outside it needs an uninstall: CoUSJ installs no service and no start-up entry on your machine, apart from the Git hooks setting inside the repository's own configuration and the per-user tool folder, Playwright cache and pnpm store above. On Linux, `playwright install --with-deps` (chapter 07) may also have installed system packages; remove them with your package manager if you want them gone (UNVERIFIED which ones).
 
 Staging and production are not on your machine and are not touched by any of this. Retiring a host is the deployment guide's business, not this guide's.
