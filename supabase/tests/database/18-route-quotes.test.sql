@@ -143,9 +143,9 @@ select is(pg_temp.store(pg_temp.quote('{"price_seen_minor": 250}')), 'PT400 inva
   'no price before X3');
 select is(pg_temp.store(pg_temp.quote('{"mode": "insert"}')), 'PT400 invalid_input trip_id/required',
   'a publish-shaped quote in mode insert has no trip (B33 part 2a stores insert quotes; 27-insert-quote proves them)');
-select is(pg_temp.store(pg_temp.quote('{"mode": "invite"}')), 'PT400 invalid_input trip_id/required',
-  'a publish-shaped quote in mode invite has no trip either (B32 part 4 stores invite quotes; 70-invite-quote proves them)');
-select is(pg_temp.store(pg_temp.quote('{"mode": "refine"}')), 'PT400 invalid_input mode/publish_insert_or_invite',
+select is(pg_temp.store(pg_temp.quote('{"mode": "invite"}')), 'PT400 invalid_input mode/publish_or_insert',
+  'an invite quote, which the table allows, is not stored before B32 (2a round 1)');
+select is(pg_temp.store(pg_temp.quote('{"mode": "refine"}')), 'PT400 invalid_input mode/publish_or_insert',
   'a refine result is never stored');
 select is(pg_temp.store(pg_temp.quote(p_drop => array['inputs_hash'])), 'PT400 invalid_input inputs_hash/sha256_hex',
   'the inputs hash is required');

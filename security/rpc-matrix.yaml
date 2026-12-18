@@ -1589,8 +1589,7 @@ rpcs:
     rules:
       not_a_json_object: invalid_input
       an_unknown_key: invalid_input # a traffic value or a price is never stored (04 PV-3; X3 adds its own)
-      a_mode_other_than_publish_insert_or_invite: invalid_input # edit and recompute come with their steps (B36)
-      an_invite_quote_naming_a_request_or_no_open_pin_of_the_trip: invalid_input # B32 part 4; 70-invite-quote
+      a_mode_other_than_publish_or_insert: invalid_input # invite, edit and recompute come with their steps (B32, B36)
       a_missing_or_mistyped_field: invalid_input
       a_negative_distance_or_duration: invalid_input
       publish_with_a_trip_route_version_or_shifts: invalid_input
