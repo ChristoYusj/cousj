@@ -501,6 +501,25 @@ describe('useTripDayActions', () => {
           await waitFor(() => expect(mockBegun).toHaveLength(1));
         });
 
+        it('a driver who leaves while the consents are being read gets no sheet and no location prompt', async () => {
+          let release: (value: Answer) => void = () => undefined;
+          mockRespond = (call) =>
+            call.name === 'list_my_consents'
+              ? (new Promise<Answer>((resolve) => {
+                  release = resolve;
+                }) as unknown as Answer)
+              : started;
+          const { result, unmount } = await setup();
+          await act(() => {
+            result.current.start();
+          });
+          await waitFor(() => expect(names()).toContain('list_my_consents'));
+          await unmount();
+          release(ok(consentRow('granted', true)));
+          await act(() => Promise.resolve());
+          expect(mockBegun).toEqual([]);
+        });
+
         it('Not now, then Share my location in the same moment records nothing and shares nothing', async () => {
           mockRespond = answerWith(ok(consentRow('withdrawn', false)));
           const { result } = await setup();

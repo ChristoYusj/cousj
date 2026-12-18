@@ -128,9 +128,14 @@ export function useTripDayActions(tripId: string, onChanged: () => void): TripDa
   /** Start trip's second half (04 §5.2): share the position, or say why it is not shared. Never throws. */
   const shareLive = useCallback(
     async (checkConsent = true) => {
-      if (checkConsent && (await consentDue())) {
-        if (mounted.current) openSheet();
-        return;
+      if (checkConsent) {
+        const due = await consentDue();
+        // The driver left the screen while the read ran: no sheet, no location prompt over another screen.
+        if (!mounted.current) return;
+        if (due) {
+          openSheet();
+          return;
+        }
       }
       const outcome = await beginLiveSharing(tripId, (reason) => {
         if (mounted.current) setNotice({ kind: 'error', key: STOPPED[reason], params: {} });
