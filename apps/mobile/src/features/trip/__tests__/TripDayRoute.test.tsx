@@ -23,9 +23,18 @@ jest.mock('expo-crypto', () => ({
 // Live sharing (live-start.test.ts) is mocked: its ports reach expo-location and the realtime client.
 const mockBegin = jest.fn<Promise<unknown>, [string]>();
 const mockEnd = jest.fn<Promise<void>, [string]>();
+// What a screen reads of it (useLiveSharing): the trip shared now, and why sharing last stopped by itself.
+let mockSharingTrip: string | undefined;
+let mockStop: 'expired' | 'restart_failed' | 'ended' | undefined;
 jest.mock('../../live/live-start', () => ({
   beginLiveSharing: (tripId: string) => mockBegin(tripId),
   endLiveSharing: (tripId: string) => mockEnd(tripId),
+  liveSharingTripId: () => mockSharingTrip,
+  liveStopReason: () => mockStop,
+  clearLiveStop: () => {
+    mockStop = undefined;
+  },
+  subscribeLiveSharing: () => () => undefined,
 }));
 // M38 over the day (the consent asked again at Start trip): the notice is a fake; the sheet is the global mock.
 const NOTICE = {
@@ -183,6 +192,8 @@ beforeEach(() => {
   mockKeys = 0;
   mockBegin.mockReset().mockResolvedValue({ kind: 'sharing' });
   mockEnd.mockReset().mockResolvedValue(undefined);
+  mockSharingTrip = undefined;
+  mockStop = undefined;
   mockNow = new Date('2026-12-18T07:00:00+02:00');
   current = page();
   serve();
@@ -467,6 +478,75 @@ describe('TripDayRoute: the sheet and the bar', () => {
     await renderWithI18n(<TripDayRoute />);
     await fireEvent.press(await screen.findByRole('button', { name: 'Back' }));
     expect(mockBack).toHaveBeenCalled();
+  });
+});
+
+describe('TripDayRoute: sharing again in a started trip (04 §6.4, §5.1)', () => {
+  const SHARE = "You're not sharing your position, Tap to share it with your passengers";
+  const running = () => {
+    mockNow = new Date('2026-12-18T07:30:00+02:00');
+    current = page({ status: 'in_progress', started_at: T('07:25') });
+  };
+
+  it('a started trip with no sharing offers it, and the tap shares without starting the trip again', async () => {
+    running();
+    serve({ list_my_consents: () => ok([]) });
+    await renderWithI18n(<TripDayRoute />);
+    await fireEvent.press(await screen.findByRole('button', { name: SHARE }));
+    await waitFor(() => expect(mockBegin).toHaveBeenCalledWith(TRIP));
+    expect(calls('start_trip')).toHaveLength(0);
+    expect(mockBegin).toHaveBeenCalledTimes(1);
+  });
+
+  it('the consent asked again opens its sheet first; Share my location records it and shares', async () => {
+    running();
+    serve({
+      list_my_consents: () =>
+        ok([
+          {
+            purpose: 'live_location',
+            state: 'withdrawn',
+            version: 'live_location@v1',
+            at: '2026-10-12T09:00:00+03:00',
+            current_version: 'live_location@v2',
+            up_to_date: false,
+          },
+        ]),
+      record_consent: () => ok({ purpose: 'live_location', action: 'grant', recorded: true }),
+    });
+    await renderWithI18n(<TripDayRoute />);
+    await fireEvent.press(await screen.findByRole('button', { name: SHARE }));
+    expect(await screen.findByText(NOTICE.bodyMd)).toBeOnTheScreen();
+    expect(mockBegin).not.toHaveBeenCalled();
+    await fireEvent.press(screen.getByRole('button', { name: 'Share my location' }));
+    await waitFor(() => expect(mockBegin).toHaveBeenCalledTimes(1));
+    expect(calls('record_consent')).toHaveLength(1);
+  });
+
+  it('a screen opened after sharing stopped by itself says so, with the offer to share again', async () => {
+    running();
+    mockStop = 'ended';
+    await renderWithI18n(<TripDayRoute />);
+    expect(await screen.findByText('Sharing stopped. Your trip still runs.')).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: SHARE })).toBeOnTheScreen();
+  });
+
+  it('the time limit used up, or a trip 2 hours old, gets no second window', async () => {
+    running();
+    mockStop = 'expired';
+    await renderWithI18n(<TripDayRoute />);
+    expect(
+      await screen.findByText('Sharing ended (time limit). Your trip still runs.'),
+    ).toBeOnTheScreen();
+    expect(screen.queryByRole('button', { name: SHARE })).not.toBeOnTheScreen();
+  });
+
+  it('offers nothing once the trip is 2 hours old, as no restart can give a second window', async () => {
+    mockNow = new Date('2026-12-18T09:26:00+02:00');
+    current = page({ status: 'in_progress', started_at: T('07:25') });
+    await renderWithI18n(<TripDayRoute />);
+    await screen.findByRole('button', { name: 'Arrived' });
+    expect(screen.queryByRole('button', { name: SHARE })).not.toBeOnTheScreen();
   });
 });
 
