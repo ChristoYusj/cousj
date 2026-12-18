@@ -38,7 +38,7 @@ create temp table k (name text primary key, v uuid) on commit drop;
 grant all on k to public;
 insert into k values ('t1', 'a2800000-0000-4000-8000-000000000001'), ('t9', 'a2800000-0000-4000-8000-0000000000e9'),
   ('r1', 'a3200000-0000-4000-8000-000000000001'), ('r2', 'a3200000-0000-4000-8000-000000000002'),
-  ('iv1', 'a3100000-0000-4000-8000-000000000002');
+  ('r3', 'a3200000-0000-4000-8000-000000000003'), ('iv1', 'a3100000-0000-4000-8000-000000000002');
 create function pg_temp.k(p text) returns uuid language sql stable as $$ select v from k where name = p $$;
 
 -- U-DRV's invite to U-INV on T1 from R1 (02 §12.1's IV1; no point, R1's area locality as its label), in a status.
@@ -153,8 +153,8 @@ begin
 end;
 $$;
 select pg_temp.copy_trip(pg_temp.k('t9'), 'U-ACC');
-select is(pg_temp.flags('U-ACC', pg_temp.k('t9')), jsonb_build_object(pg_temp.k('r1'), false, pg_temp.k('r2'), false),
-  'another driver on a copy of the route: both pins listed, none invited');
+select is(pg_temp.flags('U-ACC', pg_temp.k('t9')), jsonb_build_object(pg_temp.k('r1'), false, pg_temp.k('r2'), false, pg_temp.k('r3'), false),
+  'another driver on a copy of the route (U-ACC blocked nobody, so R3 too): every pin listed, none invited');
 select is(pg_temp.flags('U-DRV', pg_temp.k('t1')), jsonb_build_object(pg_temp.k('r1'), true, pg_temp.k('r2'), false),
   'U-DRV''s own board is unchanged by the other driver''s search');
 
