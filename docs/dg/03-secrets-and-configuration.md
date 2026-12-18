@@ -56,15 +56,15 @@ The script copies every name of `.env.example` in order and fills it from three 
 
 It writes the file `root:root 0600`, prints no value, and ends with a line such as `filled N names; type these 7 by hand: …`. The seven names are the ones only the operator has:
 
-| Name                 | What it is                                                                                            |
-| -------------------- | ----------------------------------------------------------------------------------------------------- |
-| `DUCKDNS_TOKEN`      | Staging only: the token of the free DuckDNS name (`dns-update.sh` reads it from the file itself).     |
-| `EXPO_ACCESS_TOKEN`  | The Expo token that sends pushes (enhanced push security is on; `docs/runbooks/push-credentials.md`). |
-| `ACME_EMAIL`         | The contact address for the TLS certificates (chapter 04).                                            |
-| `RESTIC_REPOSITORY`  | The backup repository, `azure:<container>:/<path>` (chapter 09).                                      |
-| `AZURE_ACCOUNT_NAME` | The storage account of the backups.                                                                   |
-| `AZURE_ACCOUNT_SAS`  | A container-scoped SAS token (preferred).                                                             |
-| `AZURE_ACCOUNT_KEY`  | The account key, the fallback. Type one of the two; leave the other blank.                            |
+| Name                 | What it is                                                                                                                                                                                                                                                                                          |
+| -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `DUCKDNS_TOKEN`      | The token of the free DuckDNS name (`dns-update.sh` reads it from the file itself). The scripts install the DNS timer on every host and refuse any name that is not `<name>.duckdns.org`, so on a production host the timer fails every 5 minutes (chapter 02; UNVERIFIED how STI switches it off). |
+| `EXPO_ACCESS_TOKEN`  | The Expo token that sends pushes (enhanced push security is on; `docs/runbooks/push-credentials.md`).                                                                                                                                                                                               |
+| `ACME_EMAIL`         | The contact address for the TLS certificates (chapter 04).                                                                                                                                                                                                                                          |
+| `RESTIC_REPOSITORY`  | The backup repository, `azure:<container>:/<path>` (chapter 09).                                                                                                                                                                                                                                    |
+| `AZURE_ACCOUNT_NAME` | The storage account of the backups.                                                                                                                                                                                                                                                                 |
+| `AZURE_ACCOUNT_SAS`  | A container-scoped SAS token (preferred).                                                                                                                                                                                                                                                           |
+| `AZURE_ACCOUNT_KEY`  | The account key, the fallback. Type one of the two; leave the other blank.                                                                                                                                                                                                                          |
 
 Then `sudo nano /opt/cousj/.env` and type them. **Copy every value of the file into the password manager now**: nothing else keeps them. A lost `RESTIC_PASSWORD` means every backup is unreadable, so it is kept in two places (chapter 09).
 
@@ -72,9 +72,9 @@ Then `sudo nano /opt/cousj/.env` and type them. **Copy every value of the file i
 
 **A new name needs a home.** The script refuses (and its tests fail) if a name is in `.env.example` and is neither in `staging.plain.env`, nor generated, nor one of the seven typed names, nor the one rule-empty name (`OPENAI_API_KEY`: `preflight.sh` refuses any value, since no data goes to an AI service). A pull request that adds a name states which of these it is.
 
-### 2. `gen-secrets.sh` (one value at a time)
+### 2. `gen-secrets.sh` (a terminal-only print)
 
-`infra/scripts/gen-secrets.sh` prints fresh random values, grouped by name, to a terminal only (it refuses a redirect or a pipe) and keeps nothing. It exists for the case where one secret is replaced by hand, and STI may use it to make the values of a production file. It does not make the Supabase key set; use upstream's two scripts for that.
+`infra/scripts/gen-secrets.sh` prints fresh random values, grouped by name, to a terminal only (it refuses a redirect or a pipe) and keeps nothing. It prints every generated name at once, so it serves the case where one secret is replaced by hand (take the line you need), and STI may use it to make the values of a production file. It does not make the Supabase key set; use upstream's two scripts for that.
 
 ## What `preflight.sh` refuses
 
@@ -86,7 +86,8 @@ Then `sudo nano /opt/cousj/.env` and type them. **Copy every value of the file i
 - an empty required variable (the list depends on the profiles: for example the Keycloak names when `idp-dev` is on, the Azure names when `AUTH_PROVIDER=azure`);
 - a secret that still holds an upstream or local default value (compared by SHA-256, so no default is written in the script) or a placeholder such as `your-…` or `change-me`;
 - `INTERNAL_FUNCTIONS_SECRET`, `BAN_HASH_KEY`, `OPS_HEALTH_TOKEN` or `KEYCLOAK_SECRET` shorter than 32 characters, and a value of `KC_DB_PASSWORD`, `INTERNAL_FUNCTIONS_SECRET` or `BAN_HASH_KEY` outside letters, digits and `._~+/=-` (they travel inside quotes to `psql`);
-- a public URL that is not `https://` or does not follow `PUBLIC_BASE_DOMAIN` (`SUPABASE_PUBLIC_URL`, `API_EXTERNAL_URL`, `SITE_URL`), and e-mail, phone or anonymous sign-up that is not `false`;
+- `COMPOSE_PROFILES` without `core`; with `idp-dev` on, `KEYCLOAK_ENABLED` other than `true` or an issuer other than `https://idp.<PUBLIC_BASE_DOMAIN>/realms/usj-dev`;
+- `SUPABASE_PUBLIC_URL` or `API_EXTERNAL_URL` that does not follow `PUBLIC_BASE_DOMAIN`, a `SITE_URL` that is not `https://`, and e-mail, phone or anonymous sign-up set to anything but `false` (empty is accepted);
 - a `TRUSTED_PROXY_CIDRS` entry that is wider than a /8 (IPv4) or /16 (IPv6), and an edge rate limit that is not a positive number;
 - a value in `OPENAI_API_KEY`.
 
@@ -119,14 +120,14 @@ Production has its own holders for these (STI's vault, USJ's Expo and Firebase a
 ## Changing a value
 
 - **A plain value** (a URL, a limit, a profile): change `infra/compose/staging.plain.env` in a pull request, edit the host's file by hand to match, run `preflight.sh`, and deploy the same commit again so the change takes effect. The host's file is not rewritten by a deployment.
-- **A secret:** follow the rotation runbook (RB-03, chapter 11): where the new value is created, where it is put, how to check it, how to revoke the old one. Never run `env-assemble.sh --force` on a running host to change one secret: it would change them all, and a database that already exists keeps the old password.
+- **A secret:** follow the rotation runbook (RB-03, chapter 11; both are still planned at this draft's date): where the new value is created, where it is put, how to check it, how to revoke the old one. Never run `env-assemble.sh --force` on a running host to change one secret: it would change them all, and a database that already exists keeps the old password.
 - **A wrong or leaked value:** fix the file and deploy again; for a leaked deploy key, remove its line from `authorized_keys`, make a new pair and replace the GitHub secret (chapter 02).
 
 ## What never happens
 
 - A secret is never written in git, in a pull request, a log, a chat or this guide. The repository's checks (`gitleaks`, `env:check`, `cleartext-guard`, the `.gitignore` rules) refuse the common ways.
 - The AI assistant never creates, reads or edits the host's file, and never signs in to the host (design 01 §6.4).
-- No secret goes on a command line: `deploy.sh` hands secrets to `psql` on its standard input, and `dns-update.sh` reads its token from the file itself.
+- Apart from the few seconds of upstream's key scripts at assembly (above), no secret goes on a command line: `deploy.sh` hands secrets to `psql` on its standard input, and `dns-update.sh` reads its token from the file itself.
 
 ## Checklist
 

@@ -8,7 +8,7 @@
 
 One release is one commit of `main`. The commit carries everything that changes: the database migrations, the Edge Functions, the console, and the host scripts and systemd units. `deploy.sh` puts the whole commit on the host in one run (chapter 06a, "What the deployment does"), so a routine release is the same command as the first deployment, on a host that already runs the previous commit.
 
-- **Staging** is released automatically: every change that lands on `main` starts a `deploy-staging` run, in order, one at a time (a run already going is never cancelled halfway). It stays automatic until the project's first release candidate tag.
+- **Staging** is released automatically: every change that lands on `main` starts a `deploy-staging` run, one at a time (a run already going is never cancelled halfway; if several commits land while one runs, GitHub keeps only the newest waiting run, so an in-between commit can be skipped and the newest still deploys, which is harmless because a deployment carries the whole commit). It stays automatic until the project's first release candidate tag.
 - **Production** is released by STI, by hand, with the same script, after the commit has run on staging (design 09 §6.2, item 2: local, CI, staging, production; a failure stops the chain at that step).
 
 ## Why a release can be rolled back but its database cannot
@@ -18,9 +18,9 @@ One release is one commit of `main`. The commit carries everything that changes:
 ## The rules a release follows
 
 1. **Expand, then contract.** A change that removes or renames something in the database ships in two releases. The first only adds (a new column, a new function, a new optional argument with a default) and keeps the old shape working; a later release, after no running code needs the old shape, removes it. A migration that merged is never edited (design 09 §6.2, item 2; the repository checks it).
-2. **The app and the backend stay compatible.** The functions of the `public` schema are the contract between the app and the database. A change that removes a function or changes its arguments or result fails the repository's `rpc-compat` check unless the same pull request raises `app.min_version` and carries a `BREAKING CHANGE:` line (design 09 §6.4). Prefer additive changes. Once a test build is in a juror's hands, breaking changes are not allowed at all.
+2. **The app and the backend stay compatible.** The functions of the `public` schema are the contract between the app and the database. A change that removes a function or changes its arguments or result is meant to fail a check, `rpc-compat`, unless the same pull request raises `app.min_version` and carries a `BREAKING CHANGE:` line (design 09 §6.4). That check is not built yet (`tools/checks/` has no `rpc-compat.ts`; UNVERIFIED until it is), so today a reviewer checks it by hand. Prefer additive changes. Once a test build is in a juror's hands, breaking changes are not allowed at all.
 3. **A migration is not edited after it is deployed.** If it is wrong, a new migration fixes it forward (chapter 06c).
-4. **A new host script or unit goes in two commits.** The installed copy of `deploy.sh` decides what a release may carry. A new script, library file or unit name is added to the allow-lists of `lib/host-install.sh` in one commit, and the file itself in a later one. A release that carries a file outside the lists is refused before anything changes. A new copy of `deploy.sh` first runs on the deployment after the one that installed it.
+4. **A new host script or unit goes in two commits.** The installed copy of `deploy.sh` decides what a release may carry. A new script, library file or unit name is added to the allow-lists of `lib/host-install.sh` in one commit, and the file itself in a later one. A release that carries a library or unit file outside the lists is refused before anything changes; a top-level script that is not on the list is not installed. A new copy of `deploy.sh` first runs on the deployment after the one that installed it.
 
 ## The release checklist (the operator)
 
@@ -50,7 +50,7 @@ After:
 - [ ] Look at `ops-health` (chapter 10) a few minutes later: the version it reports is the release and no job is stale.
 - [ ] For a tagged release, the steps of "Tagged releases" below.
 
-If something is wrong, do not edit the host: go to chapter 06c.
+If something is wrong, do not edit the host: go to chapter 06c (a stub at this draft's date; the short version is at the end of this chapter).
 
 ## The parts of a release
 
@@ -99,4 +99,4 @@ See chapter 06c. In short: a release that fails its own smoke test is put back b
 
 - To stop the automatic staging deployments, set the repository variable `STAGING_DEPLOY` to anything but `on`. Runs are then skipped; set it back to `on` to resume. A later push deploys the head of `main`; nothing is replayed.
 - To deploy a particular older commit of `main`, start the `deploy-staging` workflow by hand and give the commit; the host refuses a commit that is not on `main`.
-- A deployment that waits for another one is queued; do not cancel a running one.
+- A deployment that waits for another one is queued (only the newest waiting run is kept); do not cancel a running one.
