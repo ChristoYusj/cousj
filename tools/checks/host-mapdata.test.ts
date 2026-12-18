@@ -130,7 +130,7 @@ function host(): Host {
       'PUBLIC_HOST_MODE=subdomains',
       'PUBLIC_BASE_DOMAIN=cousj-staging.duckdns.org',
       `COUSJ_DATA_DIR=${data}`,
-      `JWT_SECRET=${SECRET}`,
+      `INTERNAL_FUNCTIONS_SECRET=${SECRET}`,
       '',
     ].join('\n'),
   );
