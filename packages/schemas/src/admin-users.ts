@@ -28,6 +28,36 @@ export function parseAdminUserSearch(answer: unknown): UserSearch | null {
   return parsed.success ? parsed.data : null;
 }
 
+const at = z.iso.datetime({ offset: true });
+
+// A report as a link: what the server sends to open /reports/:id, and no more (no note, no evidence, no people).
+// The category and the status stay text, so the page labels a value this build does not know generically.
+const reportLink = z.object({
+  id: z.uuid(),
+  category: z.string(),
+  status: z.string(),
+  created_at: at,
+});
+export type UserReportLink = z.infer<typeof reportLink>;
+
+// One moderation_actions row against the member (06 §9.5). `reason` and `actor` are both null when the server withholds
+// them (the caller's own page, or a decision that closed a report the caller is a party to), and `actor` is also null for
+// a moderator whose profile is gone; the page tells the two apart by the reason. No user message, report ids, content
+// reference or trip id ever arrives (zod drops them).
+const sanction = z.object({
+  id: z.uuid(),
+  action: z.string(),
+  suspend_days: z.number().int().nullable(),
+  starts_at: at,
+  ends_at: at.nullable(),
+  created_at: at,
+  lifts_action_id: z.uuid().nullable(),
+  lifted: z.boolean(),
+  actor: z.object({ user_id: z.uuid(), display_name: z.string() }).nullable(),
+  reason: z.string().nullable(),
+});
+export type UserSanction = z.infer<typeof sanction>;
+
 const detail = z.object({
   user_id: z.uuid(),
   display_name: z.string(),
@@ -46,7 +76,15 @@ const detail = z.object({
     driving: day.nullable(),
     charter: z.object({ version: z.string(), on: day }).nullable(),
   }),
-  reports: z.object({ received: count, filed: count }),
+  // The counts, and the 20 newest report links each way (an older answer has none: no links).
+  reports: z.object({
+    received: count,
+    filed: count,
+    received_recent: z.array(reportLink).default([]),
+    filed_recent: z.array(reportLink).default([]),
+  }),
+  // The 50 newest moderation rows, newest first (an older answer has none).
+  sanctions: z.array(sanction).default([]),
   reliability: z.object({ window_months: count, no_shows: count, late_cancellations: count }),
   blocks: z.object({ system_cancellations: count }),
   staff_roles: z.array(z.string()),

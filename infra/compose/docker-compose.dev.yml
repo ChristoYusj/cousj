@@ -14,8 +14,10 @@ services:
     # the import skips a realm that already exists (B07 review).
     tmpfs: ['/opt/keycloak/data/h2:uid=1000,gid=0,mode=0770']
     environment:
-      # The single issuer host (01 §5.2.3). Set KC_HOSTNAME and GOTRUE_CALLBACK_URL to the PC's LAN name
-      # (idp.<LAN>.sslip.io, api.<LAN>.sslip.io) when the phone signs in.
+      # The single issuer host (01 §5.2.3). Both values default to the 127.0.0.1.sslip.io names. Do not set
+      # them to the PC's LAN name for a phone: a phone on the local stack is NOT BUILT, because
+      # supabase/config.toml fixes the Keycloak url and redirect_uri to 127.0.0.1.sslip.io (installation
+      # guide, chapter 06, section 6.8).
       KC_HOSTNAME: ${KC_HOSTNAME:-http://idp.127.0.0.1.sslip.io:8080}
       KC_HEALTH_ENABLED: 'true'
       JAVA_OPTS_KC_HEAP: -Xms256m -Xmx512m
