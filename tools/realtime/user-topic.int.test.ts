@@ -17,6 +17,7 @@ import {
   createClient,
   openLiveChannel,
   subscribeLiveRestart,
+  subscribeNotifications,
   type RealtimeChannel,
 } from '@cousj/api-client';
 import { repoRoot } from '../checks/lib/repo.ts';
@@ -1161,5 +1162,63 @@ describe('the live: topic, what the app hears of the real live.ended and live.re
     expect(restarts).toEqual([]);
     watcher?.unsubscribe();
     await live.close();
+  });
+});
+
+/**
+ * The `id` Realtime added to each payload of one event it delivered to a client on a topic, from the socket frames
+ * received after `since` (an index into `frames`, taken when the test began).
+ */
+function deliveredIds(since: number, clientName: string, topic: string, event: string): unknown[] {
+  return frames
+    .slice(since)
+    .filter(
+      (frame) =>
+        frame.client === clientName &&
+        frame.direction === 'in' &&
+        frame.topic === `realtime:${topic}` &&
+        frame.event === 'broadcast' &&
+        frame.text !== undefined,
+    )
+    .flatMap((frame) => {
+      const message = JSON.parse(frame.text ?? '{}') as {
+        payload?: { event?: string; payload?: { id?: unknown } };
+      };
+      return message.payload?.event === event ? [message.payload.payload?.id] : [];
+    });
+}
+
+describe('the user: topic, what the app hears of the real notification.created (B25)', () => {
+  it("notification.created: the app's own listener is called once, with the notification, and the topic is shared with live.restart", async () => {
+    const since = frames.length;
+    const created: string[] = [];
+    const restarts: string[] = [];
+    let joined = 0;
+    let restartJoined = 0;
+    const inbox = subscribeNotifications(karim, karimId, {
+      onCreated: (n) => created.push(n.notificationId),
+      onJoined: () => (joined += 1),
+    });
+    const driver = subscribeLiveRestart(karim, karimId, {
+      onRestart: (r) => restarts.push(r.sessionId),
+      onJoined: () => (restartJoined += 1),
+    });
+    await until(() => joined >= 1 && restartJoined >= 1, 'the join of the member topic');
+    expect(
+      karim.getChannels().filter((held) => held.topic === `realtime:user:${karimId}`),
+    ).toHaveLength(1);
+    const sent = sender.send(karimId);
+    await until(() => created.length > 0, "notification.created reaching the app's handler");
+    expect(created).toEqual([sent.id]);
+    expect(restarts).toEqual([]);
+    // Realtime added the message id to the payload the parser was given: the old strict parser refused it.
+    expect(deliveredIds(since, 'karim', `user:${karimId}`, 'notification.created')).toEqual([
+      expect.stringMatching(UUID),
+    ]);
+    // The driver's listener leaving leaves the inbox's channel up.
+    driver?.unsubscribe();
+    sender.send(karimId);
+    await until(() => created.length === 2, 'a second notification after the driver left');
+    inbox?.unsubscribe();
   });
 });
