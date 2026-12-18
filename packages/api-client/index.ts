@@ -95,6 +95,13 @@ export {
   type MessagePageQuery,
   type SendMessageClient,
 } from './src/chat.ts';
+// B38 part 1d: the trip: topic.
+export {
+  subscribeTrip,
+  type TripChannel,
+  type TripTopicClient,
+  type TripTopicHandlers,
+} from './src/trip-topic.ts';
 export { getPublicConfig, type PublicConfigClient } from './src/public-config.ts';
 // B19: the console's staff calls.
 export type { SessionStart, StaffAccountStatus, StaffRole, StaffWhoami } from '@cousj/schemas';
