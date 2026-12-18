@@ -4,7 +4,8 @@
 --   1. private.broadcast learns roster.changed on trip: with one key, trip_id (the topic's own, an existing trip). No
 --      seat count, status, booking id, person id or name: a count or a status would tell a rider that another rider
 --      hidden from them by a block (DM-7) exists or moved. The payload is the same for every participant; the app
---      reads get_trip again, which hides what a member may not see.
+--      reads get_trip again, which hides what a member may not see. The event's timing can still show that some seat
+--      changed (as live: payload v2's stop list does): accepted residual, never a name or a count.
 --   2. A statement trigger on bookings sends it once per trip and statement when a seat enters or leaves the live set
 --      (confirmed, boarded): a booking inserted live, a seat boarded, cancelled, dropped off, no-show. A write that
 --      leaves the live set as it was (a dispute on a finished seat, a touch) sends nothing.

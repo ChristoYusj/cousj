@@ -2,7 +2,7 @@
 -- learns the event, {trip_id} and nothing else (no name, no seat count, no status, no id of a booking or a person), and
 -- a statement trigger on bookings sends it once per trip and statement when a seat enters or leaves the live set
 -- (booked, cancelled, boarded, completed...). The payload is the same for every participant, so a rider hidden from
--- another by a block (DM-7) cannot be told from the topic. Who may call what is the generated matrix; this file proves
+-- another by a block (DM-7) is not named in the payload (only the event's timing shows a seat changed, an accepted residual). Who may call what is the generated matrix; this file proves
 -- the rules. T1 (a2800...01): U-DRV drives it, U-ACC holds B1 (confirmed). T2 (a2800...02): U-DRV, no live seat.
 -- Fictitious people only; everything rolls back.
 begin;
@@ -154,12 +154,18 @@ select is(pg_temp.n('a2800000-0000-4000-8000-000000000002') - (select t2 from ba
 update public.bookings set updated_at = now() where id = :'b2';
 select is(pg_temp.n('a2800000-0000-4000-8000-000000000002') - (select t2 from base), 3, 'a write that leaves the status alone: nothing');
 
--- A second seat, then the whole trip's seats leave in one statement: one event, not one per seat.
-select pg_temp.seat_on_t2() as b3 \gset
-select is(pg_temp.n('a2800000-0000-4000-8000-000000000002') - (select t2 from base), 4, 'another seat booked: one more');
+-- Two seats in one INSERT, then both leave in one UPDATE: one event each time, not one per seat.
+insert into public.bookings (trip_id, passenger_id, driver_id, status, pickup_label, window_start_at, window_end_at,
+  edit_seq_seen)
+select t.id, pg_temp.uid(v.code), t.driver_id, 'confirmed', 'Jounieh highway exit', t.departure_at, t.window_end_at, t.edit_seq
+from public.trips as t cross join (values ('U-REQ'), ('U-UNR')) as v (code)
+where t.id = 'a2800000-0000-4000-8000-000000000002';
+select is(pg_temp.n('a2800000-0000-4000-8000-000000000002') - (select t2 from base), 4,
+  'two seats booked in one statement: one more, not two');
 update public.bookings set status = 'cancelled_by_driver', cancelled_at = now()
   where trip_id = 'a2800000-0000-4000-8000-000000000002' and status = 'confirmed';
-select is(pg_temp.n('a2800000-0000-4000-8000-000000000002') - (select t2 from base), 5, 'a seat cancelled: one more');
+select is(pg_temp.n('a2800000-0000-4000-8000-000000000002') - (select t2 from base), 5,
+  'both seats cancelled in one statement: one more, not two');
 
 -- One statement over two trips: one event on each.
 create temp table base2 as select pg_temp.n('a2800000-0000-4000-8000-000000000001') as t1,
