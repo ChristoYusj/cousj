@@ -5,6 +5,7 @@
 // point: the driver must not read the exact point of a pin it has not been given (S0-96).
 import assert from 'node:assert/strict';
 import { type Osrm } from '../_shared/osrm.ts';
+import { insertQuote } from './insert.ts';
 import { inviteQuote, readInviteContext, type InviteContext } from './invite.ts';
 
 const TRIP = '7a000000-0000-4000-8000-000000000001';
@@ -87,10 +88,16 @@ Deno.test('stored as mode invite, naming its pin and no request', async () => {
   assert.match(String(stored.inputs_hash), /^[0-9a-f]{64}$/);
 });
 
-Deno.test('the invite hash differs from the insert hash of the same ids', async () => {
+Deno.test('the invite hash names its asker', async () => {
   const a = await inviteQuote(context(), legOsrm, ME);
   const b = await inviteQuote(context(), legOsrm, '5b000000-0000-4000-8000-000000000004');
   assert.notEqual(a.stored.inputs_hash, b.stored.inputs_hash, 'the asker is part of it');
+});
+
+Deno.test('the invite hash differs from the insert hash of the same ids', async () => {
+  const invite = await inviteQuote(context(), legOsrm, ME);
+  const insert = await insertQuote(context(), legOsrm, ME, 'insert');
+  assert.notEqual(invite.stored.inputs_hash, insert.stored.inputs_hash, 'the mode is part of it');
 });
 
 Deno.test(
