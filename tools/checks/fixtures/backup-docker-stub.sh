@@ -22,6 +22,8 @@ if [[ "$1" == run ]]; then
 fi
 cat > /dev/null
 case "$args" in
+  *"create database"*) [[ -e "$COUSJ_ROOT/create-fails" ]] && exit 1 ;;
+  *"pg_restore -U "*) [[ -e "$COUSJ_ROOT/restore-fails" ]] && exit 1 ;;
   *" cp "*) cp "${@: -2:1}" "$COUSJ_ROOT/copied.list" ;;
   *"config --services"*) printf 'db\nauth\nrest\n' ;;
   *pg_dumpall*) echo '-- fake globals' ;;

@@ -15,6 +15,8 @@ if [[ ! -f "$RELEASE/infra/compose/images.lock" && -e "$COUSJ_ROOT/current" ]]; 
 fi
 MAINT_DB=template1                      # where scratch databases are made and dropped; never the live one
 SCRATCH_RE='^restore_[a-z0-9_]{1,40}$'
+SCRATCH_CREATED=''
+RESTORE_LIST=''
 STAGE_DIR="$COUSJ_ROOT/backups/staging" # the dumps restic pushes off the host (01 §5.4.2, §13)
 
 # backup_config: reads and checks the settings and the pinned image; names the variable, never a value.
@@ -91,11 +93,17 @@ migrations_line() {
   pg_sql "$1" "select count(*) || '|' || coalesce(max(version), '') from supabase_migrations.schema_migrations"
 }
 
-# restore_snapshot SNAPSHOT DIR: unpacks the dump files of a snapshot into DIR; sets STAGE_RESTORED.
+# restore_snapshot SNAPSHOT DIR: unpacks the dump files of a snapshot into DIR/snap; sets STAGE_RESTORED. What restic
+# unpacks is data from the repository: it is searched for links and special files before anything reads it, and
+# nothing of ours is written inside it (the TOC list goes to DIR/restore.list).
 restore_snapshot() {
-  restic_run --cap-add CHOWN --cap-add FOWNER --cap-add DAC_OVERRIDE -v "$2:/restore" -- \
+  mkdir -p "$2/snap"
+  restic_run --cap-add CHOWN --cap-add FOWNER --cap-add DAC_OVERRIDE -v "$2/snap:/restore" -- \
     restore "$1" --target /restore --host "$RESTIC_HOSTNAME" --path /data/stage --include /data/stage >&2
-  STAGE_RESTORED="$2/data/stage"
+  STAGE_RESTORED="$2/snap/data/stage"
+  RESTORE_LIST="$2/restore.list"
+  [[ -z "$(find "$2/snap" ! -type d ! -type f -print -quit)" ]] ||
+    die 'the snapshot holds a link or a special file: refusing to restore it'
   [[ -s "$STAGE_RESTORED/postgres.dump" && -s "$STAGE_RESTORED/manifest.txt" ]] ||
     die 'the snapshot holds no postgres.dump and manifest.txt'
 }
@@ -108,14 +116,18 @@ verify_dump() {
 
 # restore_scratch DB: a new database DB (a name made of validated characters only) from the verified dump.
 # Entries of pg_cron are left out: it can be created in the database named by cron.database_name only.
+# Every step ends in `|| return 1`: restore-drill.sh runs without `set -e` and must not report a restore that failed.
+# SCRATCH_CREATED names the database this call made, so a caller drops only what it created (never a name that
+# already existed).
 restore_scratch() {
   [[ "$1" =~ $SCRATCH_RE ]] || die 'bad scratch database name'
-  local list="$STAGE_RESTORED/restore.list"
-  grep -vE 'pg_cron|[[:space:]]cron[[:space:]]' <<<"$TOC" >"$list"
-  pg_sql "$MAINT_DB" "create database $1"
-  compose "$RELEASE" cp "$list" db:/tmp/restore.list
+  SCRATCH_CREATED=''
+  grep -vE 'pg_cron|[[:space:]]cron[[:space:]]' <<<"$TOC" >"$RESTORE_LIST" || return 1
+  pg_sql "$MAINT_DB" "create database $1" || return 1
+  SCRATCH_CREATED="$1"
+  compose "$RELEASE" cp "$RESTORE_LIST" db:/tmp/restore.list || return 1
   db pg_restore -U supabase_admin -d "$1" --no-owner --exit-on-error -L /tmp/restore.list \
-    <"$STAGE_RESTORED/postgres.dump"
+    <"$STAGE_RESTORED/postgres.dump" || return 1
   db rm -f /tmp/restore.list || true
 }
 

@@ -30,7 +30,7 @@ fail() {
 }
 cleanup() {
   rm -rf "$restore_dir"
-  drop_scratch "$drill_db"
+  if [[ -n "$SCRATCH_CREATED" ]]; then drop_scratch "$SCRATCH_CREATED"; fi
 }
 trap cleanup EXIT
 
@@ -55,8 +55,12 @@ rows=0
 while IFS='|' read -r kind table lo hi; do
   [[ "$kind" == rows ]] || continue
   rows=$((rows + 1))
+  if ! [[ "$lo" =~ ^[0-9]+$ && "$hi" =~ ^[0-9]+$ ]]; then # the manifest is data from the repository: never a bash expression
+    fail "the manifest range of $table is not a pair of numbers"
+    continue
+  fi
   n="$(grep -F -- "$table|" <<<"$counts" | head -n 1 | cut -d'|' -f2)"
-  if [[ -z "$n" ]]; then
+  if ! [[ "$n" =~ ^[0-9]+$ ]]; then
     fail "table $table is missing after the restore"
   elif ((n < lo || n > hi)); then
     fail "table $table has $n rows after the restore; the manifest says $lo to $hi"

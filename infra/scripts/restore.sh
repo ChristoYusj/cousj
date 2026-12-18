@@ -47,15 +47,22 @@ backup_config
 mkdir -p "$COUSJ_ROOT/backups"
 exec 9>"$COUSJ_ROOT/backup.lock"
 flock -n 9 || die 'another backup or restore is running'
+if ((live)); then # a deploy would stop, migrate and start services under a database that is being replaced
+  exec 8>"$COUSJ_ROOT/deploy.lock"
+  flock -n 8 || die 'a deploy is running: nothing was changed'
+fi
 umask 077
 stamp="$(date -u +%Y%m%d%H%M%S)"
 restore_dir="$(mktemp -d "$COUSJ_ROOT/restore.XXXXXX")"
-scratch_made=''
+dropped=0
 cleanup() {
   local status=$?
   trap - EXIT
   rm -rf "$restore_dir"
-  if ((status != 0)) && [[ -n "$scratch_made" ]]; then drop_scratch "$scratch_made"; fi
+  if ((status != 0)) && [[ -n "$SCRATCH_CREATED" ]]; then drop_scratch "$SCRATCH_CREATED"; fi
+  if ((status != 0 && dropped)); then
+    printf '%s error: the live database is gone and was not restored; the services are stopped. The copy from before is backups/pre-restore/%s.dump: see the Restoring section of docs/runbooks/backups.md\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$stamp" >&2
+  fi
   exit "$status"
 }
 trap cleanup EXIT
@@ -72,13 +79,12 @@ if ((live)); then
   db pg_dump -U supabase_admin -d postgres -Fc --create >"$safety.partial"
   mv "$safety.partial" "$safety"
   log "the live database is saved in backups/pre-restore/$stamp.dump; replacing it"
+  dropped=1
   pg_sql "$MAINT_DB" 'drop database postgres with (force)'
   db pg_restore -U supabase_admin -d "$MAINT_DB" --create --exit-on-error <"$STAGE_RESTORED/postgres.dump"
   log 'the live database is restored: start the stack again (deploy.sh), then replay the account deletions'
 else
   target="${target:-restore_$stamp}"
-  scratch_made="$target"
   restore_scratch "$target"
-  scratch_made=''
   log "restored into the scratch database $target (the live database is untouched); drop it when done"
 fi
