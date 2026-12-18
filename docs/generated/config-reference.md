@@ -137,6 +137,7 @@ Caddyfile template variables, the EAS build profiles and the `features.*` defaul
 | `AZURE_ACCOUNT_SAS` | secret; the SAS token of the backup container (read, add, create, write, delete, list; expiry after 18 Jan 2027). Preferred: it reaches one container only. When set, AZURE_ACCOUNT_KEY is ignored. |
 | `AZURE_ACCOUNT_KEY` | secret; the storage account's access key: the fallback when no SAS is set |
 | `TRUSTED_PROXY_CIDRS` | Edge and WAF (design 01 §7.2, §7.4) the only sources whose X-Forwarded-For Caddy believes; never 0.0.0.0/0 or ::/0 (several, space-separated: put them in single quotes, TRUSTED_PROXY_CIDRS='10.0.0.0/8 192.168.1.10/32') |
+| `CADDY_TRUSTED_PROXIES` | derived by compose from the list above (`-on` when it is not empty); leave empty, a value here is ignored |
 | `EDGE_RATE_AUTH_PER_MIN` | — |
 | `EDGE_RATE_REALTIME_PER_MIN` | new WebSocket connections per client IP a minute on /realtime/v1 (Caddy, B16a) |
 | `EDGE_RATE_API_PER_MIN` | — |
