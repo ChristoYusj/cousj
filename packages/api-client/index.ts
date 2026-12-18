@@ -235,9 +235,13 @@ export { searchPassengerRequests, type PassengerPinsClient } from './src/passeng
 export type { PinQuotePlace } from '@cousj/schemas';
 export {
   quoteInsert,
+  quoteInvite,
+  quoteInviteForRequest,
   quotePin,
   quotePublish,
   type InsertQuote,
+  type InviteQuote,
+  type InviteQuoteInput,
   type PinQuote,
   type PinQuoteInput,
   type PublishQuote,
