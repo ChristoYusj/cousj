@@ -1,6 +1,7 @@
 // The sanctions page, read side (design 06 §9.3, DS-08): find a member, read the account, preview a step. Queried by role
 // and name (09 §4.10); the page shows only a name, an account state and counts, never an e-mail.
-import { cleanup, fireEvent, screen } from '@testing-library/react';
+import { focusManager } from '@tanstack/react-query';
+import { act, cleanup, fireEvent, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { consoleI18n } from '../../i18n';
 import { fakeClient, ok, refused, renderPage, type Answer, type Call } from '../reports/testing';
@@ -129,6 +130,63 @@ describe('the member and the preview', () => {
     cleanup();
     setup({ admin_get_user: () => refused('forbidden', 403) }, memberPath);
     expect((await screen.findByRole('alert')).textContent).toBe(t('errors.forbidden'));
+  });
+});
+
+describe('the member read', () => {
+  it('reads the member and the preview once, however often the window regains focus', async () => {
+    const { named } = setup(base, memberPath);
+    await screen.findByText(/Suggested next step/);
+    for (let i = 0; i < 3; i++) {
+      act(() => focusManager.setFocused(false));
+      act(() => focusManager.setFocused(true));
+    }
+    await act(() => new Promise((done) => setTimeout(done, 30)));
+    expect(named('admin_get_user')).toHaveLength(1);
+    expect(named('admin_preview_sanction')).toHaveLength(1);
+  });
+
+  it('starts each member on the warning, shows the end of a suspension and never offers a deleting account a step', async () => {
+    const { router } = setup(
+      {
+        ...base,
+        admin_get_user: (call) =>
+          ok(
+            member({
+              user_id: (call.args as { p_user_id: string }).p_user_id,
+              account_status: 'suspended',
+              suspended_until: '2026-12-25T10:00:00+00:00',
+            }),
+          ),
+      },
+      memberPath,
+    );
+    await screen.findByText(t('console.sanctions.member.suspendedUntil'), { exact: false });
+    fireEvent.click(radio('console.sanctions.step.suspend_30d'));
+    const other = '5e6f7a8b-9c0d-4e1f-a2b3-4c5d6e7f8a9b';
+    await act(() => router.navigate(`/sanctions?user=${other}`));
+    await screen.findByText(t('console.sanctions.member.suspendedUntil'), { exact: false });
+    expect((radio('console.sanctions.step.warn') as HTMLInputElement).checked).toBe(true);
+  });
+
+  it('says so when no member has the id, and offers no step for a deleting account', async () => {
+    setup({ ...base, admin_get_user: () => refused('not_found', 404) }, memberPath);
+    expect((await screen.findByRole('alert')).textContent).toBe(
+      t('console.sanctions.member.notFound'),
+    );
+    cleanup();
+    setup(
+      { ...base, admin_get_user: () => ok(member({ account_status: 'deleting' })) },
+      memberPath,
+    );
+    await screen.findByText(t('console.sanctions.member.closed'));
+    expect(screen.queryByRole('radio')).toBeNull();
+  });
+
+  it('shows the server sentence when the preview is refused', async () => {
+    setup({ ...base, admin_preview_sanction: () => refused('involved_party', 403) }, memberPath);
+    expect(await screen.findByText(t('errors.involved_party'))).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: t('console.sanctions.impact.title') })).toBeNull();
   });
 });
 

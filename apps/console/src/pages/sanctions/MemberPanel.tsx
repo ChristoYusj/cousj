@@ -34,8 +34,11 @@ export function MemberPanel({
   const [action, setAction] = useState<SanctionAction>('warn');
   const [reference] = useState(() => crypto.randomUUID().slice(0, 8));
 
+  // Read once: admin_get_user writes a `user.view` audit row per call, so a refocus must not repeat it. A change
+  // of the account (part 3) invalidates the key instead.
   const member = useQuery({
     queryKey: ['sanction', 'member', userId],
+    staleTime: Infinity,
     retry: false,
     queryFn: async ({ signal }) => unwrap(await adminGetMember(client, userId, signal)),
   });
@@ -44,6 +47,7 @@ export function MemberPanel({
   const preview = useQuery({
     queryKey: ['sanction', 'preview', userId, action],
     enabled: sanctionable,
+    staleTime: Infinity,
     retry: false,
     queryFn: async ({ signal }) =>
       unwrap(await adminPreviewSanction(client, userId, action, signal)),
@@ -52,10 +56,14 @@ export function MemberPanel({
   if (member.isError && member.data === undefined) {
     return (
       <div className="grid gap-4">
-        <ErrorMessage
-          code={member.error instanceof ReadFailure ? member.error.code : 'unknown'}
-          reference={reference}
-        />
+        {member.error instanceof ReadFailure && member.error.code === 'not_found' ? (
+          <p role="alert">{t('console.sanctions.member.notFound')}</p>
+        ) : (
+          <ErrorMessage
+            code={member.error instanceof ReadFailure ? member.error.code : 'unknown'}
+            reference={reference}
+          />
+        )}
         <Button variant="outline" onClick={onChange}>
           {t('console.sanctions.member.change')}
         </Button>

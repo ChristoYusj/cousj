@@ -1,10 +1,9 @@
-// C06 Sanctions (design 06 §9.3, DS-08): find a member (or arrive from a report with ?user= and ?report=), see the
-// account, choose a step (warning, 7 or 30 days of suspension), read what it would do (admin_preview_sanction, nothing
-// written), give a reason, and apply it (admin_apply_sanction); a suspension recorded here can be lifted at once
-// (admin_lift_sanction). The reports named in the address (at most 20) are the ones the step closes. The ban is the
-// next part's. The router's guard and the server's `require_staff` decide who may open it, and the server checks every
-// rule again (R-3, R-15: staff, self, involved party, reason); this page only keeps the staff member from sending what
-// it would refuse. Everything shown is a name, a count or an account state: no e-mail, role or coordinate is read.
+// C06 Sanctions (design 06 §9.3, DS-08), read side: find a member (or arrive from a report with ?user= and ?report=),
+// see the account, choose a step (warning, 7 or 30 days of suspension) and read what it would do
+// (admin_preview_sanction, nothing written). Applying a step and lifting it are the next part's, and the ban a later
+// one. The reports named in the address (at most 20) are only counted here. The router's guard and the server's
+// `require_staff` decide who may open it, and the server checks every rule again (R-3, R-15). Everything shown is a
+// name, a count or an account state: no e-mail, role or coordinate is read.
 import { useSearchParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { MemberPanel } from './MemberPanel';
@@ -39,7 +38,12 @@ export function SanctionsPage() {
       {userId === null ? (
         <MemberSearch onChoose={choose} />
       ) : (
-        <MemberPanel userId={userId} reportIds={reportIds} onChange={() => choose(null)} />
+        <MemberPanel
+          key={userId}
+          userId={userId}
+          reportIds={reportIds}
+          onChange={() => choose(null)}
+        />
       )}
     </div>
   );

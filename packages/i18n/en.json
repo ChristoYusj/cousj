@@ -350,6 +350,7 @@
   "console.sanctions.member.account": "Account: {{status}}",
   "console.sanctions.member.change": "Choose another member",
   "console.sanctions.member.closed": "This account can't be sanctioned from here.",
+  "console.sanctions.member.notFound": "No member has this id.",
   "console.sanctions.member.suspendedUntil": "Suspended until",
   "console.sanctions.member.title": "Member",
   "console.sanctions.search.choose": "Choose {{name}}",
