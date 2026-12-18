@@ -261,6 +261,63 @@ describe('TripRoute (M26 wired)', () => {
     expect(mockPush).toHaveBeenLastCalledWith('/help');
   });
 
+  describe("the trip's topic (B38; 05 §8, D7)", () => {
+    it("joins the driver's trip topic and reads the trip again when it says the trip changed", async () => {
+      await renderWithI18n(<TripRoute />);
+      await screen.findByRole('button', { name: 'Edit trip' });
+      await act(() => mockFocus?.());
+      expect(mockSubscribe).toHaveBeenCalledTimes(1);
+      expect(mockSubscribe.mock.calls[0]?.[0]).toBe(TRIP);
+      expect(mockCalls).toHaveLength(1);
+      const topic = mockSubscribe.mock.calls[0]?.[1];
+      await act(() => topic?.onUpdated({ tripId: TRIP, editSeq: 2, routeVersion: 0 }));
+      await waitFor(() => expect(mockCalls).toHaveLength(2));
+      await act(() => topic?.onStatus('joined'));
+      await waitFor(() => expect(mockCalls).toHaveLength(3));
+      expect(mockCalls.map(({ name }) => name)).toEqual(['get_trip', 'get_trip', 'get_trip']);
+    });
+
+    it("joins a booked passenger's trip topic too", async () => {
+      mockRespond = () => Promise.resolve(ok(passengerPage));
+      await renderWithI18n(<TripRoute />);
+      await waitFor(() =>
+        expect(lastPassenger()).toMatchObject({ page: { relation: 'passenger' } }),
+      );
+      await act(() => mockFocus?.());
+      expect(mockSubscribe).toHaveBeenCalledTimes(1);
+      expect(mockSubscribe.mock.calls[0]?.[0]).toBe(TRIP);
+    });
+
+    it("joins no topic for a requester: the server lets in only the trip's driver and passengers", async () => {
+      mockRespond = () => Promise.resolve(ok(requesterPage));
+      await renderWithI18n(<TripRoute />);
+      await waitFor(() =>
+        expect(lastPassenger()).toMatchObject({ page: { relation: 'requester' } }),
+      );
+      await act(() => mockFocus?.());
+      expect(mockSubscribe).not.toHaveBeenCalled();
+      // The page still reads again when it comes back into view.
+      await act(() => mockFocus?.());
+      await waitFor(() => expect(mockCalls).toHaveLength(2));
+      expect(mockSubscribe).not.toHaveBeenCalled();
+    });
+
+    it('joins no topic while the first read is out', async () => {
+      mockRespond = () => new Promise(() => undefined);
+      await renderWithI18n(<TripRoute />);
+      await act(() => mockFocus?.());
+      expect(mockSubscribe).not.toHaveBeenCalled();
+    });
+
+    it('joins no topic for not_found', async () => {
+      mockRespond = () => Promise.resolve(raised('not_found', 404, { field: 'trip_id' }));
+      await renderWithI18n(<TripRoute />);
+      await waitFor(() => expect(mockPassenger).toHaveBeenCalled());
+      await act(() => mockFocus?.());
+      expect(mockSubscribe).not.toHaveBeenCalled();
+    });
+  });
+
   describe("the driver's Edit trip and Cancel trip (B36 part 4c)", () => {
     const lateTerms = {
       free: false,
@@ -291,21 +348,6 @@ describe('TripRoute (M26 wired)', () => {
       expect(mockCalls).toHaveLength(1);
       await act(() => mockFocus?.());
       await waitFor(() => expect(mockCalls).toHaveLength(2));
-    });
-
-    it("joins the trip's topic and reads the trip again when it says the trip changed", async () => {
-      await renderWithI18n(<TripRoute />);
-      await screen.findByRole('button', { name: 'Edit trip' });
-      await act(() => mockFocus?.());
-      expect(mockSubscribe).toHaveBeenCalledTimes(1);
-      expect(mockSubscribe.mock.calls[0]?.[0]).toBe(TRIP);
-      expect(mockCalls).toHaveLength(1);
-      const topic = mockSubscribe.mock.calls[0]?.[1];
-      await act(() => topic?.onUpdated({ tripId: TRIP, editSeq: 2, routeVersion: 0 }));
-      await waitFor(() => expect(mockCalls).toHaveLength(2));
-      await act(() => topic?.onStatus('joined'));
-      await waitFor(() => expect(mockCalls).toHaveLength(3));
-      expect(mockCalls.map(({ name }) => name)).toEqual(['get_trip', 'get_trip', 'get_trip']);
     });
 
     it("cancels with the server's terms: the reason and the late acknowledgement, then reads the trip again", async () => {

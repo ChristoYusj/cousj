@@ -111,4 +111,34 @@ describe('useTripTopic', () => {
     });
     expect(mockSubscribe).toHaveBeenLastCalledWith('client', OTHER, expect.any(Object));
   });
+
+  it('with join false it joins no topic, and still reads again when the screen comes back into view', async () => {
+    const onChanged = jest.fn();
+    await renderHook(() => useTripTopic(TRIP, onChanged, false));
+    await act(() => focus());
+    expect(mockSubscribe).not.toHaveBeenCalled();
+    expect(onChanged).not.toHaveBeenCalled();
+    await act(() => blur());
+    await act(() => focus());
+    expect(onChanged).toHaveBeenCalledTimes(1);
+    expect(mockSubscribe).not.toHaveBeenCalled();
+  });
+
+  it('joining later (the first read said who the member is) joins without a read of its own, then reads on the join', async () => {
+    const onChanged = jest.fn();
+    const { rerender } = await renderHook(
+      ({ join }: { join: boolean }) => useTripTopic(TRIP, onChanged, join),
+      { initialProps: { join: false } },
+    );
+    await act(() => focus());
+    await rerender({ join: true });
+    await act(() => {
+      blur();
+      focus();
+    });
+    expect(mockSubscribe).toHaveBeenCalledTimes(1);
+    expect(onChanged).not.toHaveBeenCalled();
+    await act(() => handlers().onStatus('joined'));
+    expect(onChanged).toHaveBeenCalledTimes(1);
+  });
 });
