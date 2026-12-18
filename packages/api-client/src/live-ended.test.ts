@@ -1,5 +1,5 @@
 // B38a client part 6 (02 §7.2; 08 L-5): openLiveChannel hands on the live.ended the database sends on the session's
-// own topic. The listener is added before the join (realtime-js refuses one after it); a payload that is not the
+// own topic. The listener is added before the join (the listener must be there before any message can arrive); a payload that is not the
 // topic's own session, or arrives after close, reaches nobody.
 import { describe, expect, it, vi } from 'vitest';
 import { openLiveChannel, type LiveChannelClient } from '../index.ts';
@@ -94,5 +94,19 @@ describe('openLiveChannel: live.ended', () => {
     await live.close();
     f.emit('live.ended', { session_id: SESSION, reason: 'ended' });
     expect(onEnded).toHaveBeenCalledTimes(1);
+  });
+
+  it('goes quiet when the join fails, even if the channel is not removed', async () => {
+    const f = fake();
+    f.channel.subscribe.mockImplementation((callback: (status: string) => void) => {
+      callback('TIMED_OUT');
+      return f.channel;
+    });
+    // realtime-js keeps a channel whose removal did not answer "ok": its listener could still fire
+    f.client.removeChannel.mockResolvedValue('timed out');
+    const onEnded = vi.fn();
+    await expect(openLiveChannel(f.client, TOPIC, onEnded)).rejects.toThrow('live_join_failed');
+    f.emit('live.ended', { session_id: SESSION, reason: 'ended' });
+    expect(onEnded).not.toHaveBeenCalled();
   });
 });

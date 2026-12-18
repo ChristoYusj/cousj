@@ -44,8 +44,8 @@ export interface LiveChannel {
  * `live_topic_invalid` before joining anything for another topic, and with `live_join_failed` (after leaving the
  * channel) when the join errors, times out or closes. The errors carry no coordinate, session or topic.
  *
- * With `onEnded` it also hands on the live.ended the database sends on this topic when the session ends. realtime-js
- * takes a listener only before the join, so it is added first. An event that is not exactly `{session_id, reason:
+ * With `onEnded` it also hands on the live.ended the database sends on this topic when the session ends. The
+ * listener is added before the join, so no message can arrive without it. An event that is not exactly `{session_id, reason:
  * 'ended'}` for this topic's own session, or arrives after `close()`, reaches nobody; a handler that throws is
  * swallowed (the channel stays up).
  */
@@ -81,6 +81,8 @@ export async function openLiveChannel(
       });
     });
   } catch (error) {
+    // realtime-js keeps a channel whose removal did not answer "ok": it must stay quiet whatever it holds
+    open = false;
     await Promise.resolve(client.removeChannel(channel)).catch(() => undefined);
     throw error;
   }
