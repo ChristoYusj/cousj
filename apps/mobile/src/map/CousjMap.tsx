@@ -82,6 +82,8 @@ export interface CousjMapProps {
   /** Where the map came to rest after a move (a pan, a zoom, or the camera's own move). */
   onMoveEnd?: (center: LatLng) => void;
   ref?: Ref<CousjMapHandle>;
+  /** Draws the position dot without asking: the OS permission was given earlier (Home, 04 §4.5 rule 2). */
+  showPosition?: boolean;
   /** The style loaded or failed to load, or its URLs are unusable: Home shows "Map unavailable" over a failure. */
   onLoadState?: (state: 'loaded' | 'failed') => void;
   /** Asks for the member's position on the first open (the pin picker only, 05 §10.1); off by default. */
@@ -115,6 +117,7 @@ export function CousjMap({
   onMoveEnd,
   ref,
   askLocation = false,
+  showPosition = false,
   onLoadState,
   onLocationGranted,
   attributionBottom,
@@ -233,10 +236,12 @@ export function CousjMap({
           <Camera
             ref={camera}
             initialViewState={
-              bounds ? { bounds: [...bounds], padding } : { center: [center.lng, center.lat], zoom }
+              bounds
+                ? { bounds: [...bounds], padding }
+                : { center: [center.lng, center.lat], zoom, ...(padding ? { padding } : {}) }
             }
           />
-          {access === 'granted' && <UserLocation />}
+          {(showPosition || access === 'granted') && <UserLocation />}
           {children}
         </Map>
       )}
