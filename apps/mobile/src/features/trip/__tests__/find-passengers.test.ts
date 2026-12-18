@@ -27,6 +27,8 @@ describe('detourMinutes', () => {
   it('rounds the bucketed estimate to whole minutes and never says less than one', () => {
     expect(detourMinutes(0)).toBe(1);
     expect(detourMinutes(29)).toBe(1);
+    expect(detourMinutes(89)).toBe(1);
+    expect(detourMinutes(90)).toBe(2);
     expect(detourMinutes(240)).toBe(4);
     expect(detourMinutes(630)).toBe(11);
   });

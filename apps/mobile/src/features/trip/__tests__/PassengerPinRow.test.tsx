@@ -85,10 +85,14 @@ describe('PassengerPinRow', () => {
     expect(screen.getByText('Two bags, please')).toBeOnTheScreen();
   });
 
-  it('draws no note line for an empty note', async () => {
-    await draw({ note: '' }, { showNote: true });
+  it('draws no note line for an empty or blank note', async () => {
+    await draw({ note: '   ' }, { showNote: true });
     expect(screen.queryByTestId('row-note')).toBeNull();
-    expect(screen.getAllByText(/./)).toHaveLength(3);
+  });
+
+  it('draws the note line for a real note (so the absence above can fail)', async () => {
+    await draw({ note: 'Two bags, please' }, { showNote: true });
+    expect(screen.getByTestId('row-note')).toBeOnTheScreen();
   });
 
   it('is one 48 dp button that is selected or not, and selects on a tap', async () => {

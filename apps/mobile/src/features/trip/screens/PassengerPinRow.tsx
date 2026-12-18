@@ -39,6 +39,7 @@ export function PassengerPinRow({
     pin.timeKind === 'arrive_by'
       ? t('trip.passengers.row.arriveBy', { area, time })
       : t('trip.passengers.row.departAt', { area, time });
+  const note = pin.note?.trim() ?? '';
   const detour = t('trip.passengers.detour', { minutes: detourMinutes(pin.estDetourS) });
   const label = [
     pin.passenger.verified ? t('person.row.verified.a11y', { name }) : name,
@@ -90,9 +91,14 @@ export function PassengerPinRow({
             </AppText>
           </View>
         ) : null}
-        {showNote && pin.note !== null && pin.note !== '' ? (
-          <AppText role="secondary" numberOfLines={2} style={{ color: theme.colors.onSurface }}>
-            {pin.note}
+        {showNote && note !== '' ? (
+          <AppText
+            testID={`${testID}-note`}
+            role="secondary"
+            numberOfLines={2}
+            style={{ color: theme.colors.onSurface }}
+          >
+            {note}
           </AppText>
         ) : null}
       </View>
