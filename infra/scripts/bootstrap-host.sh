@@ -9,7 +9,7 @@
 # firewall opens 22, 80 and 443: the host needs no iptables rule.
 # The deploy key file holds one `ssh-ed25519` public key line. `admin` gets the keys of --admin-key-file or of the
 # account that ran sudo, and with none the script stops first (SSH is then locked to deploy and admin).
-# It never writes /opt/cousj/.env, never reads it (the timer only checks that it exists) and prints no value.
+# It never writes /opt/cousj/.env, never reads it and prints no value.
 # Tests set COUSJ_ROOT and COUSJ_HOST_PREFIX (a folder standing for / in /etc and /home) with stub commands on PATH.
 set -euo pipefail
 shopt -s inherit_errexit
@@ -190,38 +190,21 @@ printf 'command="sudo -n %s/bin/deploy.sh \\"$SSH_ORIGINAL_COMMAND\\"",no-port-f
   "$COUSJ_ROOT" "$deploy_key" | put_keys deploy
 put_sudoers cousj-deploy "deploy ALL=(root) NOPASSWD: $BIN_DIR/deploy.sh"
 
-# --- The DuckDNS timer: every 5 minutes, as root, reading the environment file itself (no token here) ---
+# --- The DuckDNS timer: the repository's own units (infra/systemd, the ones deploy.sh keeps current from then on) ---
 log 'dns timer'
-units="$ETC/systemd/system"
-mkdir -p "$units"
-write_file 644 "$units/cousj-dns-update.service" <<EOF
-[Unit]
-Description=Point the DuckDNS name at this host (CoUSJ, 01 §5.6.3)
-ConditionPathExists=$COUSJ_ROOT/.env
-
-[Service]
-Type=oneshot
-User=root
-ExecStart=$BIN_DIR/dns-update.sh
-NoNewPrivileges=yes
-PrivateTmp=yes
-ProtectHome=yes
-ProtectSystem=strict
-EOF
-write_file 644 "$units/cousj-dns-update.timer" <<'EOF'
-[Unit]
-Description=Run the CoUSJ DuckDNS update every 5 minutes
-
-[Timer]
-OnBootSec=1min
-OnUnitActiveSec=5min
-AccuracySec=30s
-
-[Install]
-WantedBy=timers.target
-EOF
-systemctl daemon-reload
-systemctl enable --now cousj-dns-update.timer >/dev/null
+if [[ -L "$BIN_DIR" ]]; then
+  log 'the DuckDNS units are kept current by deploy.sh: not installing them again'
+else
+  units="$ETC/systemd/system"
+  mkdir -p "$units"
+  for unit in cousj-dns-update.service cousj-dns-update.timer; do
+    [[ -f "$SCRIPT_DIR/../systemd/$unit" && ! -L "$SCRIPT_DIR/../systemd/$unit" ]] ||
+      die "infra/systemd/$unit is missing: run this script from a checkout of main"
+    write_file 644 "$units/$unit" <"$SCRIPT_DIR/../systemd/$unit"
+  done
+  systemctl daemon-reload
+  systemctl enable --now cousj-dns-update.timer >/dev/null
+fi
 
 # --- 3. SSH last: it is tested before the reload, and the session that runs this stays open ---
 log 'step 3: ssh'

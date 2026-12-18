@@ -32,9 +32,9 @@
    cd ~/cousj && sudo infra/scripts/bootstrap-host.sh --deploy-key-file ~/cousj-deploy.pub --admin-key-file ~/cousj-admin.pub
    ```
 
-   It works on any checkout of `main`. The first deploy makes `bin` a link to its own copy and keeps it and the
-   timers current (`lib/host-install.sh`, B16b); running the script again leaves `bin` alone, but it writes its own
-   simpler DNS timer units again until the next deploy puts the deploy's units back. The script never writes `/opt/cousj/.env` and prints no value. It stops before it changes SSH if `admin` would
+   It works on any checkout of `main`. It installs the DuckDNS timer units of `infra/systemd` (the same files `deploy.sh`
+   keeps current from the first deploy on, when `bin` becomes a link; running the script again then leaves `bin` and the
+   units alone). The script never writes `/opt/cousj/.env` and prints no value. It stops before it changes SSH if `admin` would
    have no key, so always pass `--admin-key-file` (the console's "SSH in browser" keys expire, and the script ignores
    them). **Keep the browser window open** until you have signed in as `admin` from a second terminal
    (`ssh -i cousj-admin admin@<external IP of step 1>`). If you are locked out, use that button's gear menu, "Change Linux username",
@@ -90,9 +90,10 @@ AZURE_ACCOUNT_NAME AZURE_ACCOUNT_SAS AZURE_ACCOUNT_KEY`. It refuses to overwrite
     - `sudo infra/scripts/preflight.sh` must print `preflight: OK` before step 12. To change a plain value later,
       change `infra/compose/staging.plain.env` in a pull request and edit the host's file by hand to match.
 12. **The name stays current.** The script installed `cousj-dns-update.timer`: every 5 minutes, as root, it runs
-    `dns-update.sh`, which reads the token from `/opt/cousj/.env` itself (no token on any command line) and does
-    nothing until that file exists. Run `sudo infra/scripts/dns-update.sh` once by hand after the token is in the file,
-    to see its answer; `journalctl -u cousj-dns-update` shows the last timer run.
+    `dns-update.sh`, which reads the token from `/opt/cousj/.env` itself (no token on any command line). Until that
+    file holds `DUCKDNS_TOKEN` the runs fail and are only noise in the journal. Run `sudo infra/scripts/dns-update.sh`
+    once by hand after the token is in the file, to see its answer; `journalctl -u cousj-dns-update` shows the last timer
+    run.
 13. **The host keeps its own scripts current.** After a release's smoke test passes, `deploy.sh` copies the release's
     host scripts (`deploy.sh`, `lib/`, `dns-update.sh`, `backup.sh`, `restore.sh`, `restore-drill.sh`,
     `demo-reset.sh`, and nothing else) into a new folder `/opt/cousj/bin-releases/<sha>` and makes `/opt/cousj/bin` a

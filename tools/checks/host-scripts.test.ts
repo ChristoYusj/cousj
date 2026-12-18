@@ -1642,6 +1642,7 @@ if [ "$1" = -nG ]; then echo "\${FAKE_GROUPS:-deploy}"; exit 0; fi
     expect(out).toContain('is a link kept current by deploy.sh');
     expect(readFileSync(join(release, 'deploy.sh'), 'utf8')).toBe('from the deploy\n');
     expect(existsSync(join(release, 'lib'))).toBe(false);
+    expect(existsSync(join(b.prefix, 'etc/systemd/system/cousj-dns-update.timer'))).toBe(false);
     expect(b.calls().filter((c) => c.startsWith('chown -R root:root'))).toEqual([]);
   });
 
@@ -1665,20 +1666,17 @@ if [ "$1" = -nG ]; then echo "\${FAKE_GROUPS:-deploy}"; exit 0; fi
     );
   });
 
-  it('installs the DuckDNS timer: every 5 minutes, root, a oneshot with no token anywhere in it', () => {
+  it('installs the repository’s DuckDNS timer units as they are: every 5 minutes, no token in them', () => {
     const b = boot();
     expect(b.run(good(b)).status).toBe(0);
-    const service = b.read('etc/systemd/system/cousj-dns-update.service');
+    for (const unit of ['cousj-dns-update.service', 'cousj-dns-update.timer']) {
+      expect(b.read(`etc/systemd/system/${unit}`)).toBe(read(`infra/systemd/${unit}`));
+    }
     const timer = b.read('etc/systemd/system/cousj-dns-update.timer');
-    expect(service).toContain('Type=oneshot');
-    expect(service).toContain('User=root');
-    expect(service).toContain(`ExecStart=${b.root}/bin/dns-update.sh\n`);
-    expect(service).toContain(`ConditionPathExists=${b.root}/.env`);
-    expect(service).toContain('NoNewPrivileges=yes');
-    expect(service).not.toMatch(/token|curl|Environment|duckdns\.org/i);
     expect(timer).toContain('OnUnitActiveSec=5min');
-    expect(timer).toContain('OnBootSec=');
-    expect(timer).toContain('WantedBy=timers.target');
+    expect(b.read('etc/systemd/system/cousj-dns-update.service')).not.toMatch(
+      /token|curl|Environment|duckdns\.org/i,
+    );
     const calls = b.calls();
     expect(calls).toContain('systemctl daemon-reload');
     expect(calls).toContain('systemctl enable --now cousj-dns-update.timer');
@@ -1797,9 +1795,7 @@ if [ "$1" = -nG ]; then echo "\${FAKE_GROUPS:-deploy}"; exit 0; fi
     expect(code.filter((line) => /env_get|ENV_FILE|\bsource\b|set -x|xtrace/.test(line))).toEqual(
       [],
     );
-    expect(code.filter((line) => /\.env\b/.test(line))).toEqual([
-      expect.stringContaining('ConditionPathExists'),
-    ]);
+    expect(code.filter((line) => /\.env\b/.test(line))).toEqual([]);
   });
 
   it('is shellcheck clean', () => {
