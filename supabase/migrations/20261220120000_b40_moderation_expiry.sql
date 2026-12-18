@@ -13,6 +13,8 @@ declare
   v_errors text[] := '{}'::text[];
   v_uid uuid;
   v_until timestamptz;
+  v_current timestamptz;
+  v_status public.account_status;
 begin
   insert into private.job_runs (job, started_at) values ('moderation-expiry', pg_catalog.clock_timestamp())
   returning id into v_run;
@@ -22,8 +24,12 @@ begin
   loop
     begin
       -- 03 §1.8's order, as the apply takes it: the member's profile row, then their user lock.
-      perform 1 from public.profile_private as pp where pp.user_id = v_uid for update;
+      select pp.account_status, pp.suspended_until into v_status, v_current from public.profile_private as pp
+      where pp.user_id = v_uid for update;
       perform pg_catalog.pg_advisory_xact_lock(private.lock_key('user', v_uid));
+      -- Re-read under the lock (03 §1.5): a lift or a new suspension that committed since the scan has changed the row,
+      -- and it has told the member itself.
+      continue when v_status is distinct from 'suspended' or v_current is distinct from v_until;
       perform private.recompute_account_status(v_uid, p_now);
       -- Re-checked under the lock (03 §1.5): a suspension applied meanwhile keeps the account suspended and says nothing.
       if exists (select 1 from public.profile_private as pp where pp.user_id = v_uid and pp.account_status = 'active') then
