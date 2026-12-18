@@ -129,7 +129,7 @@ Column grants apply to every `authenticated` user, staff included; staff-only fi
 | 35 | `reliability_events` | public | Core | the subject | – | 12 months |
 | 36 | `disputes` *(new)* | public | Core | the parties | – | decision + 12 months |
 | 37 | `ratings` | public | X4 | rater; ratee once revealed | – | account life |
-| 38 | `live_sessions` | public | Core (S0-58) | driver; confirmed passengers while active | – | trip end + 30 days (hold) |
+| 38 | `live_sessions` | public | Core (S0-58) | driver; confirmed passengers while active, unless a block separates them from the driver (§6.10.1) | – | trip end + 30 days (hold) |
 | 39 | `arrival_events` | public | Core | driver; the booking's passenger; trip-level events to the trip's passengers | yes | trip end + 30 days (hold) |
 | 40 | `vehicle_models` | public | X1 | active rows | – | reference |
 | 41 | `vehicles` | public | X1 | owner; ride context (no `plate`) | – | archived + 12 months |
