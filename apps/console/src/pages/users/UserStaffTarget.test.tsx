@@ -9,7 +9,7 @@ import { UserDetailPage } from './UserDetailPage';
 
 const t = (key: string, options?: Record<string, unknown>) => consoleI18n.t(key, options);
 const ID = '00000000-0000-4000-8000-0000000000b2';
-const detail = (staffRoles: string[]) => ({
+const detail = (staffRoles: string[]): Record<string, unknown> => ({
   user_id: ID,
   display_name: 'Maya Khoury',
   faculty: null,
