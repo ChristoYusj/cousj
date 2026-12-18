@@ -55,12 +55,20 @@ const ROWS: SettingRow[] = [
 
 function setup(props: Partial<VersionedSettingsFormProps> = {}) {
   const onSave = vi.fn<(changes: SettingChange[], result: ReasonResult) => void>();
-  render(
+  const ui = (rows: SettingRow[], more: Partial<VersionedSettingsFormProps> = {}) => (
     <I18nextProvider i18n={consoleI18n}>
-      <VersionedSettingsForm rows={ROWS} canEdit pending={false} onSave={onSave} {...props} />
-    </I18nextProvider>,
+      <VersionedSettingsForm
+        rows={rows}
+        canEdit
+        pending={false}
+        onSave={onSave}
+        {...props}
+        {...more}
+      />
+    </I18nextProvider>
   );
-  return { onSave };
+  const view = render(ui(ROWS));
+  return { onSave, show: (rows: SettingRow[]) => view.rerender(ui(rows)) };
 }
 const FAILURE = 'Another admin saved first.';
 const type = (field: HTMLElement, value: string) => fireEvent.change(field, { target: { value } });
@@ -145,5 +153,58 @@ describe('VersionedSettingsForm', () => {
     expect(
       screen.getByText('You can read these settings. Only admins can change them.'),
     ).toBeTruthy();
+  });
+
+  it('drops a draft whose key was saved by someone else, so the old version is never sent', () => {
+    const { onSave, show } = setup();
+    type(screen.getByRole('spinbutton', { name: /cancel\.passenger_late_before/ }), '5');
+    expect(review().disabled).toBe(false);
+    show(
+      ROWS.map((r) =>
+        r.key === 'cancel.passenger_late_before' ? { ...r, value: 4, version: 4 } : r,
+      ),
+    );
+    const field = screen.getByRole<HTMLInputElement>('spinbutton', {
+      name: /cancel\.passenger_late_before/,
+    });
+    expect(field.value).toBe('4');
+    expect(review().disabled).toBe(true);
+    expect(onSave).not.toHaveBeenCalled();
+  });
+
+  it('closes the dialog once the saved values come back, so nothing empty can be confirmed', () => {
+    const { show } = setup();
+    fireEvent.click(screen.getByRole('checkbox', { name: /moderation\.ban_requires_admin/ }));
+    fireEvent.click(review());
+    expect(screen.getByRole('dialog')).toBeTruthy();
+    show(
+      ROWS.map((r) =>
+        r.key === 'moderation.ban_requires_admin' ? { ...r, value: false, version: 4 } : r,
+      ),
+    );
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(review().disabled).toBe(true);
+  });
+
+  it('counts an object typed in another key order as unchanged', () => {
+    setup({
+      rows: [row('trip.window', { a: 1, b: 2 }, { type: 'object' }, 'trip')],
+    });
+    type(screen.getByRole('textbox', { name: /trip\.window/ }), '{"b":2,"a":1}');
+    expect(review().disabled).toBe(true);
+  });
+
+  it('makes the whole switch row one touch target and links the bound to the field', () => {
+    setup();
+    const box = screen.getByRole('checkbox', { name: /moderation\.ban_requires_admin/ });
+    expect(box.closest('label')?.className).toMatch(/min-h-12/);
+    const field = screen.getByRole('spinbutton', { name: /cancel\.passenger_late_before/ });
+    type(field, '9000');
+    const describedBy = field.getAttribute('aria-describedby') ?? '';
+    const text = describedBy
+      .split(' ')
+      .map((id) => document.getElementById(id)?.textContent ?? '')
+      .join(' ');
+    expect(text).toContain('At most 8760.');
   });
 });

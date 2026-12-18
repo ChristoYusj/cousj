@@ -31,16 +31,18 @@ export function VersionedSettingsForm({
   onSave,
 }: VersionedSettingsFormProps) {
   const { t } = useTranslation();
-  const [drafts, setDrafts] = useState<Record<string, Draft>>({});
+  // A draft remembers the version of the row it was typed over. When the registry is read again and the key has a new
+  // version (another admin saved it, or this save landed), the draft is dropped and the new value shown, so a stale
+  // edit is never sent with a newer version (that would defeat `version_conflict`).
+  const [drafts, setDrafts] = useState<Record<string, { draft: Draft; version: number }>>({});
   const [open, setOpen] = useState(false);
 
   const groups = [...new Set(rows.map((row) => row.group))];
   const edits = rows.flatMap((row) => {
-    const draft = drafts[row.key];
-    if (draft === undefined) return [];
-    const parsed = parseDraft(row, draft);
-    if (parsed.issue === null && JSON.stringify(parsed.value) === JSON.stringify(row.value))
-      return [];
+    const entry = drafts[row.key];
+    if (entry === undefined || entry.version !== row.version) return [];
+    const parsed = parseDraft(row, entry.draft);
+    if (parsed.issue === null && canonical(parsed.value) === canonical(row.value)) return [];
     return [{ row, parsed }];
   });
   const valid = edits.length > 0 && edits.every((edit) => edit.parsed.issue === null);
@@ -49,6 +51,9 @@ export function VersionedSettingsForm({
       ? [{ key: row.key, value: parsed.value, expected_version: row.version }]
       : [],
   );
+
+  // The save came back (the rows carry new versions) or the edits were undone: nothing is left to confirm.
+  if (open && edits.length === 0) setOpen(false);
 
   if (!canEdit) {
     return (
@@ -89,8 +94,14 @@ export function VersionedSettingsForm({
                 <SettingField
                   key={row.key}
                   row={row}
-                  draft={drafts[row.key] ?? draftOf(row)}
-                  onChange={(draft) => setDrafts((all) => ({ ...all, [row.key]: draft }))}
+                  draft={
+                    drafts[row.key]?.version === row.version
+                      ? (drafts[row.key]?.draft ?? draftOf(row))
+                      : draftOf(row)
+                  }
+                  onChange={(draft) =>
+                    setDrafts((all) => ({ ...all, [row.key]: { draft, version: row.version } }))
+                  }
                 />
               ))}
           </div>
@@ -131,6 +142,15 @@ export function VersionedSettingsForm({
   );
 }
 
+/** JSON text with object keys sorted, so `{"b":1,"a":2}` equals what the database hands back for it. */
+function canonical(value: unknown): string {
+  return JSON.stringify(value, (_key, v: unknown) =>
+    v !== null && typeof v === 'object' && !Array.isArray(v)
+      ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)))
+      : v,
+  );
+}
+
 function GroupSection({ group, children }: { group: string; children: ReactNode }) {
   const { t } = useTranslation();
   const id = useId();
@@ -156,15 +176,16 @@ function SettingField({
   const { t, i18n } = useTranslation();
   const id = useId();
   const hintId = `${id}-hint`;
+  const alertId = `${id}-alert`;
   const parsed = parseDraft(row, draft);
   const schema = row.value_schema;
+  const issue = parsed.issue;
   const unit = typeof schema['unit'] === 'string' ? schema['unit'] : null;
   const help =
     row.description_key !== null && i18n.exists(row.description_key)
       ? t(row.description_key)
       : null;
   const disabled = !row.editable;
-  const issue = parsed.issue;
   const message =
     issue === null
       ? null
@@ -177,7 +198,7 @@ function SettingField({
     id,
     disabled,
     'aria-invalid': issue !== null,
-    'aria-describedby': hintId,
+    'aria-describedby': issue === null ? hintId : `${hintId} ${alertId}`,
   } as const;
 
   let control;
@@ -235,12 +256,25 @@ function SettingField({
     );
   }
 
+  const isSwitch = typeof draft === 'boolean';
   return (
     <div className="grid gap-1">
-      <label htmlFor={id} className="font-medium">
-        {row.key}
-      </label>
-      {control}
+      {isSwitch ? (
+        <label
+          htmlFor={id}
+          className="flex min-h-12 w-fit cursor-pointer items-center gap-3 font-medium"
+        >
+          {control}
+          {row.key}
+        </label>
+      ) : (
+        <>
+          <label htmlFor={id} className="font-medium">
+            {row.key}
+          </label>
+          {control}
+        </>
+      )}
       <p id={hintId} className="text-sm text-muted-foreground">
         {[
           unit === null ? null : t(`console.settings.unit.${unit}`, { defaultValue: unit }),
@@ -251,7 +285,7 @@ function SettingField({
           .join(' · ')}
       </p>
       {message === null ? null : (
-        <p role="alert" className="text-sm text-destructive">
+        <p id={alertId} role="alert" className="text-sm text-destructive">
           {message}
         </p>
       )}
