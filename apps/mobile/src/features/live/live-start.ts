@@ -12,6 +12,8 @@ import { checkLiveReadiness, type LiveReadiness } from './live-readiness';
 import { watchLiveRestart, type LiveRestartHooks } from './live-restart';
 import { startLiveSharing, stopLiveSharing, type LiveSession } from './live-task';
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
 /** The longest start_live_session may take before the driver is told sharing did not start. */
 const START_TIMEOUT_MS = 15_000;
 
@@ -60,8 +62,13 @@ let starting: { tripId: string; gen: number } | undefined;
 /** Counts ends and begins: a begin that finds it moved while it waited was stopped or replaced meanwhile. */
 let generation = 0;
 
-/** Ends what runs, quietly: the deadline, the restart listener and the task. Safe with nothing running. */
-async function end(ports: LiveStartPorts, always = true): Promise<void> {
+/**
+ * The synchronous half of an end: a new generation, and the deadline and the restart listener of what runs let go.
+ * It returns whether a sharing ran or a begin was still starting, i.e. whether the task needs stopping. It is
+ * synchronous on purpose: a begin takes its generation in the same turn, so no await lies between "the old one
+ * ended" and "this one is the newest".
+ */
+function reset(): boolean {
   generation += 1;
   const sharing = current;
   const wasStarting = starting !== undefined;
@@ -71,10 +78,19 @@ async function end(ports: LiveStartPorts, always = true): Promise<void> {
     clearTimeout(sharing.timer);
     sharing.watcher.stop();
   }
-  if (always || sharing !== undefined || wasStarting)
-    await Promise.resolve()
-      .then(ports.stopSharing)
-      .catch(() => undefined);
+  return sharing !== undefined || wasStarting;
+}
+
+async function stopTask(ports: LiveStartPorts): Promise<void> {
+  await Promise.resolve()
+    .then(ports.stopSharing)
+    .catch(() => undefined);
+}
+
+/** Ends what runs, quietly: the deadline, the restart listener and the task. Safe with nothing running. */
+async function end(ports: LiveStartPorts): Promise<void> {
+  reset();
+  await stopTask(ports);
 }
 
 /**
@@ -121,17 +137,20 @@ export async function beginLiveSharing(
   ports: LiveStartPorts = defaultPorts,
 ): Promise<LiveStartOutcome> {
   const unavailable: LiveStartOutcome = { kind: 'not_shared', reason: 'unavailable' };
-  await end(ports, false); // the old sharing, if any, ends first
+  // The old sharing, if any, is let go and this begin takes its generation in one turn (no await between).
+  const hadTask = reset();
   const mine = generation;
   starting = { tripId, gen: mine };
   try {
+    if (hadTask) await stopTask(ports);
+    if (generation !== mine) return { kind: 'superseded' };
     const readiness = await ports.readiness();
     if (generation !== mine) return { kind: 'superseded' };
     if (readiness !== 'ready') return { kind: 'not_shared', reason: readiness };
     const userId = await ports.userId();
     if (generation !== mine) return { kind: 'superseded' };
     // no id, no restart listener: sharing would go on for an ended session after a roster change
-    if (userId === null) return unavailable;
+    if (userId === null || !UUID.test(userId)) return unavailable;
 
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), START_TIMEOUT_MS);
@@ -152,9 +171,7 @@ export async function beginLiveSharing(
       // Superseded: the end or the newer begin that did it has already stopped the task, and a stop now would
       // stop the newer begin's own. Otherwise a half-started task must not stay.
       if (generation !== mine) return { kind: 'superseded' };
-      await Promise.resolve()
-        .then(ports.stopSharing)
-        .catch(() => undefined);
+      await stopTask(ports);
       return unavailable;
     }
     if (generation !== mine) return { kind: 'superseded' };

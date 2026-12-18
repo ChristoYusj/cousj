@@ -137,6 +137,14 @@ describe('beginLiveSharing', () => {
     expect(f.ports.startSharing).not.toHaveBeenCalled();
   });
 
+  it('shares nothing for a user id that is not a lowercase UUID, since no restart could be heard', async () => {
+    const f = fake();
+    f.state.uid = UID.toUpperCase();
+    const out = await beginLiveSharing(TRIP, () => undefined, f.ports);
+    expect(out).toEqual({ kind: 'not_shared', reason: 'unavailable' });
+    expect(f.ports.startSharing).not.toHaveBeenCalled();
+  });
+
   it('shares nothing when the session is already past its end', async () => {
     const f = fake();
     f.state.session = ok(started(S1, '2026-12-18T07:29:00+00:00'));
@@ -253,6 +261,34 @@ describe('an end or a newer begin while one is still starting', () => {
     uid.resolve(UID);
     expect(await begun).toEqual({ kind: 'superseded' });
     expect(f.ports.startSession).not.toHaveBeenCalled();
+  });
+
+  it('two begins while the old sharing is still being stopped: only the last one shares, and nothing leaks', async () => {
+    const f = fake();
+    await beginLiveSharing(TRIP, () => undefined, f.ports); // one is running
+    const slow = deferred<void>();
+    (f.ports.stopSharing as jest.Mock).mockReturnValue(slow.promise);
+    const first = beginLiveSharing(TRIP, () => undefined, f.ports);
+    const second = beginLiveSharing(TRIP, () => undefined, f.ports);
+    slow.resolve();
+    expect(await first).toEqual({ kind: 'superseded' });
+    expect(await second).toEqual({ kind: 'sharing' });
+    expect(f.watches).toHaveLength(2); // the running one and the last begin's
+    expect(f.watches[0]?.stop).toHaveBeenCalledTimes(1);
+    expect(f.watches[1]?.stop).not.toHaveBeenCalled();
+  });
+
+  it('an end for the trip while the old sharing is still being stopped starts nothing', async () => {
+    const f = fake();
+    await beginLiveSharing(TRIP, () => undefined, f.ports);
+    const slow = deferred<void>();
+    (f.ports.stopSharing as jest.Mock).mockReturnValue(slow.promise);
+    const begun = beginLiveSharing(TRIP, () => undefined, f.ports);
+    const ended = endLiveSharing(TRIP, f.ports); // its stop waits for the slow one, as the begin's does
+    slow.resolve();
+    await ended;
+    expect(await begun).toEqual({ kind: 'superseded' });
+    expect(f.ports.startSession).toHaveBeenCalledTimes(1); // only the first begin's
   });
 
   it("leaves another trip's start alone", async () => {
