@@ -3,7 +3,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(102);
+select plan(103);
 
 select ok((select c.relrowsecurity from pg_catalog.pg_class as c where c.oid = 'public.trips'::regclass), 'RLS is enabled on public.trips');
 select tests.check_select('anon', 'public.trips', 'true', false, 'anon reads no row of public.trips');
@@ -21,7 +21,8 @@ select tests.check_select('U-UNR', 'public.trips', 'id = ''a2800000-0000-4000-80
 select tests.check_select('U-BLK', 'public.trips', 'id = ''a2800000-0000-4000-8000-000000000001''', false, 'U-BLK reads nothing of t1 of public.trips');
 select tests.check_select('U-SUS', 'public.trips', 'id = ''a2800000-0000-4000-8000-000000000001''', false, 'U-SUS reads nothing of t1 of public.trips');
 select tests.check_select('U-PAST', 'public.trips', 'id = ''a2800000-0000-4000-8000-000000000001''', false, 'U-PAST reads nothing of t1 of public.trips');
-select tests.check_select('U-CXL', 'public.trips', 'id = ''a2800000-0000-4000-8000-000000000001''', false, 'U-CXL reads nothing of t1 of public.trips');
+select tests.persona_has_rows('public.trips', 'id = ''a2800000-0000-4000-8000-000000000001''', true, 'U-CXL owns a fixture row of t1 of public.trips, so its read is not "0 of 0" (pass 2)');
+select tests.check_select('U-CXL', 'public.trips', 'id = ''a2800000-0000-4000-8000-000000000001''', true, 'U-CXL reads t1 of public.trips');
 select tests.check_select('U-NEW', 'public.trips', 'id = ''a2800000-0000-4000-8000-000000000001''', false, 'U-NEW reads nothing of t1 of public.trips');
 select tests.check_select('U-BAN', 'public.trips', 'id = ''a2800000-0000-4000-8000-000000000001''', false, 'U-BAN reads nothing of t1 of public.trips');
 select tests.check_select('MOD', 'public.trips', 'id = ''a2800000-0000-4000-8000-000000000001''', false, 'MOD reads nothing of t1 of public.trips');

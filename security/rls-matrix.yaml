@@ -244,7 +244,7 @@ tables:
       t1: "id = 'a2800000-0000-4000-8000-000000000001'" # T1: to CST, tomorrow 07:30, 3 seats (02 §12.1)
       t2: "id = 'a2800000-0000-4000-8000-000000000002'" # T2: to CSM, in two days 07:30; U-BLK's booking, cancelled by the driver (B33 1a round 2)
     select:
-      t1: [U-DRV, U-REQ, U-ACC] # 02 §12.2: U-REQ through RQ1 (B31), U-ACC through B1 (B33 part 1b, rls_trip_participant); CXL (the 24 h branch) joins with the next B33 part, INV with B32's invite
+      t1: [U-DRV, U-REQ, U-ACC, U-CXL] # 02 §12.2: U-REQ through RQ1 (B31), U-ACC through B1 (B33 part 1b, rls_trip_participant), U-CXL through B2 cancelled 1 h ago (the 24 h branch, B33 part 1c); INV joins with B32's invite
       t2: [U-DRV] # no request and no live booking on T2 (02 §12.1 as built): U-BLK's cancelled one is across the block (no link); strangers reach trips through search_trips only
     columns:
       # B33 part 2b review round 1 (08 V-4, V-9): the line runs through every rider's exact pickup, so no member
