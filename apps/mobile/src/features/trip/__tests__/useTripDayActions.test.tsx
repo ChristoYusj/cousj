@@ -19,10 +19,29 @@ jest.mock('expo-crypto', () => ({
 type StopReason = 'expired' | 'restart_failed' | 'ended';
 let mockOutcome: { kind: 'sharing' } | { kind: 'not_shared'; reason: string } = { kind: 'sharing' };
 let mockBegun: Array<{ tripId: string; onStopped: (reason: StopReason) => void }> = [];
+// live-start's own state (live-start.test.ts), as a screen reads it through useLiveSharing
+let mockSharingTrip: string | undefined;
+let mockStop: StopReason | undefined;
+let mockGate: Promise<void> | undefined;
+let mockCleared: string[] = [];
+const mockListeners = new Set<() => void>();
+const mockChanged = () => mockListeners.forEach((listener) => listener());
 jest.mock('../../live/live-start', () => ({
   beginLiveSharing: (tripId: string, onStopped: (reason: StopReason) => void) => {
     mockBegun.push({ tripId, onStopped });
-    return Promise.resolve(mockOutcome);
+    return mockGate === undefined ? Promise.resolve(mockOutcome) : mockGate.then(() => mockOutcome);
+  },
+  liveSharingTripId: () => mockSharingTrip,
+  liveStopReason: (tripId: string) => (tripId === TRIP ? mockStop : undefined),
+  clearLiveStop: (tripId: string) => {
+    mockCleared.push(tripId);
+    mockStop = undefined;
+  },
+  subscribeLiveSharing: (listener: () => void) => {
+    mockListeners.add(listener);
+    return () => {
+      mockListeners.delete(listener);
+    };
   },
 }));
 jest.mock('../../../lib/supabase', () => ({
@@ -72,6 +91,11 @@ beforeEach(() => {
   mockKeys = 0;
   mockBegun = [];
   mockOutcome = { kind: 'sharing' };
+  mockSharingTrip = undefined;
+  mockStop = undefined;
+  mockGate = undefined;
+  mockCleared = [];
+  mockListeners.clear();
 });
 
 describe('useTripDayActions', () => {
@@ -554,6 +578,153 @@ describe('useTripDayActions', () => {
         await act(() => Promise.resolve());
         expect(mockBegun).toHaveLength(1);
       });
+    });
+  });
+  describe('sharing again after the app was closed in a started trip (04 §6.4, §5.1)', () => {
+    const names = () => mockCalls.map((call) => call.name);
+    const granted = ok({ purpose: 'live_location', action: 'grant', recorded: true });
+    const upToDate = ok([]);
+    const answerResume = (call: Call) =>
+      call.name === 'record_consent' ? granted : call.name === 'list_my_consents' ? upToDate : here;
+
+    it('Share my position shares for the trip, calls no start_trip and reads nothing again', async () => {
+      mockRespond = answerResume;
+      const { onChanged, result } = await setup();
+      expect(result.current.canResume).toBe(true);
+      await act(() => {
+        result.current.resume();
+      });
+      await waitFor(() => expect(mockBegun).toHaveLength(1));
+      expect(mockBegun[0]?.tripId).toBe(TRIP);
+      expect(names()).toEqual(['list_my_consents']);
+      expect(onChanged).not.toHaveBeenCalled();
+      expect(result.current.notice).toBeNull();
+    });
+
+    it('does nothing while the position is already shared, and offers nothing then', async () => {
+      mockRespond = answerResume;
+      mockSharingTrip = TRIP;
+      const { result } = await setup();
+      expect(result.current.sharing).toBe(true);
+      expect(result.current.canResume).toBe(false);
+      await act(() => {
+        result.current.resume();
+      });
+      expect(mockBegun).toEqual([]);
+      expect(names()).toEqual([]);
+    });
+
+    it('follows live-start: the offer goes when sharing starts and returns when it stops', async () => {
+      const { result } = await setup();
+      expect(result.current.canResume).toBe(true);
+      await act(() => {
+        mockSharingTrip = TRIP;
+        mockChanged();
+      });
+      expect(result.current.canResume).toBe(false);
+      await act(() => {
+        mockSharingTrip = undefined;
+        mockChanged();
+      });
+      expect(result.current.canResume).toBe(true);
+    });
+
+    it('a second tap while the first is still starting begins once, and the offer is gone meanwhile', async () => {
+      mockRespond = answerResume;
+      let open: () => void = () => undefined;
+      mockGate = new Promise<void>((resolve) => (open = resolve));
+      const { result } = await setup();
+      await act(() => {
+        result.current.resume();
+      });
+      await waitFor(() => expect(mockBegun).toHaveLength(1));
+      expect(result.current.canResume).toBe(false);
+      await act(() => {
+        result.current.resume();
+      });
+      expect(mockBegun).toHaveLength(1);
+      await act(async () => {
+        open();
+        await mockGate;
+      });
+      await waitFor(() => expect(result.current.canResume).toBe(true));
+    });
+
+    it.each([
+      ['permission_denied', 'live.notShared.permission_denied'],
+      ['services_off', 'live.notShared.services_off'],
+      ['unavailable', 'live.notShared.unavailable'],
+    ])('says why when sharing did not start (%s), and the offer stays', async (reason, key) => {
+      mockRespond = answerResume;
+      mockOutcome = { kind: 'not_shared', reason };
+      const { result } = await setup();
+      await act(() => {
+        result.current.resume();
+      });
+      await waitFor(() =>
+        expect(result.current.notice).toEqual({ kind: 'error', key, params: {} }),
+      );
+      expect(result.current.canResume).toBe(true);
+    });
+
+    it('a driver who left while the consents were read starts nothing', async () => {
+      let release: (value: Answer) => void = () => undefined;
+      mockRespond = (call) =>
+        call.name === 'list_my_consents'
+          ? (new Promise<Answer>((resolve) => {
+              release = resolve;
+            }) as unknown as Answer)
+          : answerResume(call);
+      const { result, unmount } = await setup();
+      await act(() => {
+        result.current.resume();
+      });
+      await waitFor(() => expect(names()).toContain('list_my_consents'));
+      await unmount();
+      release(upToDate);
+      await act(() => Promise.resolve());
+      expect(mockBegun).toEqual([]);
+    });
+  });
+
+  describe('the stop notice outlives the screen (04 §5.7)', () => {
+    it('a screen opened after sharing stopped by itself reads why', async () => {
+      mockStop = 'expired';
+      const { result } = await setup();
+      expect(result.current.notice).toEqual({ kind: 'error', key: 'live.ended.cap', params: {} });
+    });
+
+    it('a stop that comes while the screen is open shows too, once live-start tells', async () => {
+      const { result } = await setup();
+      expect(result.current.notice).toBeNull();
+      await act(() => {
+        mockStop = 'ended';
+        mockChanged();
+      });
+      expect(result.current.notice).toEqual({
+        kind: 'error',
+        key: 'live.ended.stopped',
+        params: {},
+      });
+    });
+
+    it('the next tap on the trip day clears it', async () => {
+      mockRespond = () => here;
+      mockStop = 'expired';
+      const { result } = await setup();
+      await act(() => {
+        result.current.here(BOOKING);
+      });
+      await waitFor(() => expect(mockCleared).toEqual([TRIP]));
+      await act(() => {
+        mockChanged();
+      });
+      expect(result.current.notice).toBeNull();
+    });
+
+    it('says nothing when the trip has no stop', async () => {
+      const { result } = await setup();
+      expect(result.current.notice).toBeNull();
     });
   });
 });

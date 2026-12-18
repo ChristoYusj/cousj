@@ -5,7 +5,11 @@ import type { RpcResult } from '@cousj/api-client';
 import type { LiveSessionStarted } from '@cousj/schemas';
 import {
   beginLiveSharing,
+  clearLiveStop,
   endLiveSharing,
+  liveSharingTripId,
+  liveStopReason,
+  subscribeLiveSharing,
   type LiveStartPorts,
   type LiveStopReason,
 } from '../live-start';
@@ -79,6 +83,10 @@ function fake() {
       return w;
     }),
     now: () => NOW,
+    resetAuth: jest.fn(() => {
+      calls.push('resetAuth');
+      return Promise.resolve();
+    }),
   };
   return { ports, calls, state, watches };
 }
@@ -393,5 +401,139 @@ describe('the end of a session', () => {
     jest.advanceTimersByTime(10 * 3_600_000);
     await flush();
     expect(stopped).toEqual([]);
+  });
+});
+
+describe('what a screen reads: the trip shared now, and why it stopped by itself', () => {
+  it('names the trip while it starts and while it shares, and none after an end', async () => {
+    const f = fake();
+    expect(liveSharingTripId()).toBeUndefined();
+    const begun = beginLiveSharing(TRIP, () => undefined, f.ports);
+    expect(liveSharingTripId()).toBe(TRIP);
+    await begun;
+    expect(liveSharingTripId()).toBe(TRIP);
+    await endLiveSharing(TRIP, f.ports);
+    expect(liveSharingTripId()).toBeUndefined();
+  });
+
+  it('tells a subscriber each change, and nothing after it left', async () => {
+    const f = fake();
+    const seen: Array<string | undefined> = [];
+    const leave = subscribeLiveSharing(() => seen.push(liveSharingTripId()));
+    await beginLiveSharing(TRIP, () => undefined, f.ports);
+    expect(seen).toContain(TRIP);
+    await endLiveSharing(TRIP, f.ports);
+    expect(seen[seen.length - 1]).toBeUndefined();
+    leave();
+    const before = seen.length;
+    await beginLiveSharing(TRIP, () => undefined, f.ports);
+    expect(seen).toHaveLength(before);
+  });
+
+  it.each([
+    ['the time limit', 'expired'],
+    ['a failed restart', 'restart_failed'],
+    ['an ended session', 'ended'],
+  ] as const)(
+    'keeps the stop by %s for the trip, though the screen that began it is gone',
+    async (_name, reason) => {
+      const f = fake();
+      await beginLiveSharing(TRIP, () => undefined, f.ports); // a caller that no longer listens
+      if (reason === 'expired') jest.advanceTimersByTime(2 * 3_600_000);
+      else if (reason === 'restart_failed') f.watches[0]?.hooks.stopped?.();
+      else f.watches[0]?.hooks.ended?.('ended');
+      await flush();
+      expect(liveStopReason(TRIP)).toBe(reason);
+      expect(liveStopReason(OTHER_TRIP)).toBeUndefined();
+      expect(liveSharingTripId()).toBeUndefined();
+    },
+  );
+
+  it('forgets the stop when it is cleared, and when a new begin starts', async () => {
+    const f = fake();
+    await beginLiveSharing(TRIP, () => undefined, f.ports);
+    f.watches[0]?.hooks.ended?.('ended');
+    await flush();
+    clearLiveStop(OTHER_TRIP);
+    expect(liveStopReason(TRIP)).toBe('ended');
+    clearLiveStop(TRIP);
+    expect(liveStopReason(TRIP)).toBeUndefined();
+    f.watches[0]?.hooks.ended?.('ended'); // an old watcher: nothing
+    await flush();
+    expect(liveStopReason(TRIP)).toBeUndefined();
+
+    await beginLiveSharing(TRIP, () => undefined, f.ports);
+    f.watches[1]?.hooks.ended?.('expired');
+    await flush();
+    expect(liveStopReason(TRIP)).toBe('expired');
+    await beginLiveSharing(TRIP, () => undefined, f.ports);
+    expect(liveStopReason(TRIP)).toBeUndefined();
+  });
+});
+
+describe('the realtime socket after an end (04 §5.3)', () => {
+  const tail = (calls: string[]) => calls.slice(-2);
+
+  it('gets the session token back once the task stopped, when the time limit ended it', async () => {
+    const f = fake();
+    await beginLiveSharing(TRIP, () => undefined, f.ports);
+    jest.advanceTimersByTime(2 * 3_600_000);
+    await flush();
+    expect(f.ports.resetAuth).toHaveBeenCalledTimes(1);
+    expect(tail(f.calls)).toEqual(['stopSharing', 'resetAuth']);
+  });
+
+  it('gets it back after a failed restart, an ended session and the trip being over', async () => {
+    const f = fake();
+    await beginLiveSharing(TRIP, () => undefined, f.ports);
+    f.watches[0]?.hooks.stopped?.();
+    await flush();
+    await beginLiveSharing(TRIP, () => undefined, f.ports);
+    f.watches[1]?.hooks.ended?.('ended');
+    await flush();
+    await beginLiveSharing(TRIP, () => undefined, f.ports);
+    await endLiveSharing(TRIP, f.ports);
+    expect(f.ports.resetAuth).toHaveBeenCalledTimes(3);
+  });
+
+  it("is not asked when nothing ran, and not by another trip's end", async () => {
+    const f = fake();
+    await endLiveSharing(TRIP, f.ports);
+    await beginLiveSharing(TRIP, () => undefined, f.ports);
+    await endLiveSharing(OTHER_TRIP, f.ports);
+    expect(f.ports.resetAuth).not.toHaveBeenCalled();
+  });
+
+  it('is not asked when a new begin replaces the sharing (its own session sets the socket)', async () => {
+    const f = fake();
+    await beginLiveSharing(TRIP, () => undefined, f.ports);
+    await beginLiveSharing(TRIP, () => undefined, f.ports);
+    expect(f.ports.resetAuth).not.toHaveBeenCalled();
+  });
+
+  it('is left alone when a newer begin took over while the task was stopping', async () => {
+    const f = fake();
+    await beginLiveSharing(TRIP, () => undefined, f.ports);
+    let release: () => void = () => undefined;
+    (f.ports.stopSharing as jest.Mock).mockImplementationOnce(
+      () => new Promise<void>((resolve) => (release = resolve)),
+    );
+    const ended = endLiveSharing(TRIP, f.ports);
+    await flush();
+    void beginLiveSharing(TRIP, () => undefined, f.ports);
+    release();
+    await ended;
+    await flush();
+    expect(f.ports.resetAuth).not.toHaveBeenCalled();
+  });
+
+  it('a refused reset never reaches the caller, and the driver is still told', async () => {
+    const f = fake();
+    (f.ports.resetAuth as jest.Mock).mockRejectedValueOnce(new Error('token refused'));
+    const stopped: LiveStopReason[] = [];
+    await beginLiveSharing(TRIP, (reason) => stopped.push(reason), f.ports);
+    jest.advanceTimersByTime(2 * 3_600_000);
+    await flush();
+    expect(stopped).toEqual(['expired']);
   });
 });
