@@ -119,6 +119,16 @@ else
   fail 'app.env does not match APP_ENV'
 fi
 
+# 01 §14.1, AR-7: both parameter limits are 0 in the running server (pg_settings reports the base unit, so a
+# value of 0 reads "0"), so no slow-query or error line prints a bind value such as a coordinate or a name.
+param_zero="$(sql "select count(*) from pg_settings
+  where name in ('log_parameter_max_length', 'log_parameter_max_length_on_error') and setting = '0'")"
+if [[ "$param_zero" == 2 ]]; then
+  pass 'Postgres logs no query parameters'
+else
+  fail 'Postgres logs query parameters (log_parameter_max_length*)'
+fi
+
 net_open="$(sql "select count(*) from (values ('anon'), ('authenticated')) r(role)
   where has_schema_privilege(r.role, 'net', 'usage')
      or has_table_privilege(r.role, 'net.http_request_queue', 'select,insert,update,delete')

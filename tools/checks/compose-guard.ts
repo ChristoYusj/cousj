@@ -44,6 +44,8 @@ export interface Service {
   /** `privileged: true` and the namespace keys set to `host` (network_mode, pid, ipc, userns_mode). */
   hostPowers: string[];
   capAdd: string[];
+  /** The `command` list, one word per item; empty when the service sets none or writes a shell string. */
+  command: string[];
 }
 
 const HOST_NAMESPACES = ['network_mode', 'pid', 'ipc', 'userns_mode'];
@@ -84,8 +86,32 @@ export function services(text: string): Map<string, Service> {
         ...HOST_NAMESPACES.filter((key) => map.get(key) === 'host').map((key) => `${key}: host`),
       ],
       capAdd: strings(map.get('cap_add', true)),
+      command: strings(map.get('command', true)),
     });
   }
+  return out;
+}
+
+/** The database service, and the Postgres log settings that must be 0 on its command line (01 §14.1, AR-7). */
+const DB_SERVICE = 'db';
+export const DB_ZERO_SETTINGS = ['log_parameter_max_length', 'log_parameter_max_length_on_error'];
+
+/**
+ * The server settings a Postgres command line sets, the last one winning as Postgres reads it:
+ * `-c name=value`, `-cname=value` and `--name=value`.
+ */
+export function commandSettings(command: string[]): Map<string, string> {
+  const out = new Map<string, string>();
+  const set = (text: string | undefined): void => {
+    const at = text?.indexOf('=') ?? -1;
+    if (text === undefined || at < 1) return;
+    out.set(text.slice(0, at).trim().toLowerCase().replaceAll('-', '_'), text.slice(at + 1).trim());
+  };
+  command.forEach((word, index) => {
+    if (word === '-c') set(command[index + 1]);
+    else if (word.startsWith('-c') && word.length > 2) set(word.slice(2));
+    else if (word.startsWith('--')) set(word.slice(2));
+  });
   return out;
 }
 
@@ -167,6 +193,17 @@ export function checkStack(
     for (const volume of [...(up?.volumes ?? []), ...ours.volumes]) {
       if (/docker\.sock|DOCKER_SOCKET/.test(volume)) {
         findings.push(`${name}: ${volume} mounts the Docker socket (01 §5.4.3)`);
+      }
+    }
+    if (name === DB_SERVICE) {
+      // Compose replaces a command, never merges it: the override's wins when it sets one.
+      const settings = commandSettings(
+        ours.command.length > 0 ? ours.command : (up?.command ?? []),
+      );
+      for (const setting of DB_ZERO_SETTINGS) {
+        if (settings.get(setting) !== '0') {
+          findings.push(`${name}: ${setting} is not 0 on the command line (01 §14.1, AR-7)`);
+        }
       }
     }
     const ports = [...(ours.portsReplaced ? [] : (up?.ports ?? [])), ...ours.ports];
