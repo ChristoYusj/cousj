@@ -1,5 +1,88 @@
 # 09 · Backups and restore
 
-> Sources: design 01 §13. Written at: B52 (core draft: backups and restore as run on staging), B100 (the restore runbook), B108 (final; the DG rehearsal runs the restore drill).
+> Sources: design 01 §13.1 to §13.3; ADR 0021; `infra/scripts/backup.sh`, `restore.sh`, `restore-drill.sh`; the staging runbook `docs/runbooks/backups.md` (the commands, walked on staging). Written at: B52 (core draft: backups and restore as run on staging), B100 (the restore runbook), B108 (final; the DG rehearsal runs the restore drill).
 
-TODO(docs): backups and restore, with the tested drill.
+**Draft status.** This chapter describes the backups as built for staging (B17) and states, apart, what production adds by design. No restore time is quoted yet: the drill records it, and the figure goes in here once a drill has run on a real host (B108). A line marked UNVERIFIED has no run behind it.
+
+## What is backed up
+
+| Item              | Staging, as built                                                                                                      | Production, by design (STI's target)                                                                                                                                                                                             |
+| ----------------- | ---------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The database      | A nightly `pg_dump -Fc` plus the roles file (`pg_dumpall --globals-only`), taken inside the `db` container             | Continuous WAL archiving with WAL-G (the aim: at most 5 minutes of data lost), a nightly base backup and a nightly logical dump. UNVERIFIED: whether the WAL-G binary ships in the database image is checked in the backup step. |
+| The storage files | A nightly `restic` snapshot of `data/storage/`                                                                         | The same, or the object store's own versioning.                                                                                                                                                                                  |
+| Configuration     | Not backed up by the job. `/opt/cousj/.env` lives in the password manager; compose files and the realm file are in git | STI's secret vault.                                                                                                                                                                                                              |
+| Never             | Live positions (the app never stores them), secrets in logs, TLS private keys (they are reissued)                      | The same.                                                                                                                                                                                                                        |
+
+The database dump is checked with `pg_restore --list` before it is saved. A manifest of row-count ranges travels with each dump; the drill compares against it.
+
+## Encryption, destination and retention
+
+- **Encryption.** `restic` encrypts every snapshot (AES-256) with a repository password. **A lost password means every backup is unreadable:** keep it in two places, the host's `.env` and STI's password manager or vault.
+- **Destination (staging).** An Azure Blob container, `cousj-backups`, in a storage account on the student's own Azure for Students subscription, reached with a container-scoped SAS token (or the account key as a fallback). No Microsoft Entra object is created for it. The target is off the host, so losing the host does not lose the backups.
+- **Destination (production).** STI chooses the target (design 01 §5.5). Any `restic`-supported target works: the script reads `RESTIC_REPOSITORY` and the credential names of chapter 03.
+- **Retention.** Staging keeps 7 daily and 4 weekly snapshots, about 28 days, and prunes the rest. Production keeps 30 days of point-in-time recovery plus 12 monthly logical dumps, a period set with USJ's legal service (design 01 §13.1).
+- **Deleted accounts and backups.** An account deleted today still exists in older backups until they rotate out: up to 30 days on staging, and the production period in the privacy notice. After a restore, the accounts deleted since the backup must be deleted again (see "After a restore"). USJ's own backup tapes (5 years, no single-record purge) are outside the CoUSJ backups; design 01 §13.1 says how to handle them if STI puts the VM on the tapes.
+
+## The scripts
+
+| Script                  | What it does                                                                                                                                                                                                                          |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `backup.sh`             | Dump, verify, `restic backup`, apply the retention, and on Sundays check a 5 % sample of the repository. It writes `/opt/cousj/backups/backup_ok` last, so a stale time there means a step failed.                                    |
+| `restore.sh <snapshot>` | Restores the database into a new scratch database beside the live one, to look inside. `--live` replaces the live database after a typed phrase and keeps a dump of the old one. `--storage` restores the storage files the same way. |
+| `restore-drill.sh`      | Restores the latest snapshot into a scratch database, checks the migrations, the manifest's row counts and two of the smoke test's database checks, drops the scratch database and prints how long it took.                           |
+
+The nightly backup and the monthly drill run from systemd timers that each deploy installs (`infra/systemd`; the maintenance calendar of chapter 15 will list them). The nightly run is at 00:30 UTC (02:30 in Beirut in winter, 03:30 in summer).
+
+## Setting it up
+
+The commands, in order, are in `docs/runbooks/backups.md` (written for staging; STI adapts the storage steps to its own target). In short:
+
+1. Create the off-site storage and a credential limited to it.
+2. Put the repository name and the credential into `/opt/cousj/.env` (chapter 03 lists the names). The script refuses a missing or badly shaped value and names the variable, never the value.
+3. Run `backup.sh` once and check that it ends with `backup: done`.
+4. Run `restore-drill.sh` once and note the time it prints: that is the restore-time evidence for the targets below.
+5. Keep the timers on.
+
+## Targets
+
+| Target             | Staging                                                         | Production                          |
+| ------------------ | --------------------------------------------------------------- | ----------------------------------- |
+| Data loss (RPO)    | 24 hours (nightly), plus the dump taken before a deploy         | At most 5 minutes                   |
+| Rebuild time (RTO) | At most 2 hours: rebuild the host from this guide, then restore | At most 4 hours                     |
+| Proof              | The monthly drill and the DG rehearsal (a full host rebuild)    | STI's quarterly point-in-time drill |
+
+These are design targets (design 01 §13.3). The measured times replace them here when B108 has run.
+
+## Restoring
+
+Always restore into something new first, and look before you replace.
+
+1. **A look inside.** `sudo /opt/cousj/current/infra/scripts/restore.sh latest` (or a snapshot id) makes a scratch database and tells you its name. Check what you need, then drop it.
+2. **Replace the live database** (a disaster, or a bad migration that the pre-deploy dump cannot fix): `restore.sh <snapshot> --live`, type the phrase it shows, then run `deploy.sh <sha of the current release>` to start everything. The script saves the live database to `/opt/cousj/backups/pre-restore/` first, and refuses while a deploy runs.
+3. **The storage files.** `restore.sh <snapshot> --storage` unpacks them beside the live folder. With `--live` and its typed phrase it swaps the folder in and keeps the old one until you remove it. Do the database first, then the storage, from the same snapshot.
+4. **The roles file.** It is copied aside (mode 0600) and never applied: applying its password hashes could lock the services out of the database. Apply a single statement by hand only if a role is really missing.
+5. **A rebuilt host.** Follow chapter 02 and chapter 03, deploy once (chapter 06a), then restore the database and the storage.
+
+If a `--live` restore fails, its message says which state it left: the database untouched (run `deploy.sh` to start the services again), or gone or partly restored (the copy from before is under `pre-restore/`; the runbook has the exact recovery commands).
+
+### After a restore
+
+Re-run the account deletions newer than the backup. The deletion routine of the privacy centre (B43) is not built into the restore script yet, so for now list the `account.deleted` entries in `audit_log` newer than the snapshot and delete those accounts again by hand. This is a known gap until the script does it.
+
+## Verification
+
+- `sudo cat /opt/cousj/backups/backup_ok` shows last night's time.
+- `journalctl -u cousj-backup --since yesterday` shows a failed run's reason and holds no secret.
+- The monthly drill ends with `drill: OK`, and its duration is recorded.
+
+## When it fails
+
+- **"restic cannot open the repository":** a wrong repository password, an expired or wrong credential, a wrong container or bucket name, or no network. Fix the value in `/opt/cousj/.env` and run `backup.sh` again.
+- **A stale `backup_ok`:** read the journal for the failed step; none of its messages holds a secret.
+- **A drill `FAIL`:** the line names the check. The scratch database is dropped anyway. Do not rely on that backup until the cause is found; take a new one.
+
+## Rollback
+
+- Stop backups: `sudo systemctl disable --now cousj-backup.timer`. Nothing else changes.
+- Replace the credential: make a new one at the target, put it in `/opt/cousj/.env`, run `backup.sh`, then revoke the old one.
+- Start a new repository (for a new password): empty the container and run `backup.sh`; the first run creates the repository.
