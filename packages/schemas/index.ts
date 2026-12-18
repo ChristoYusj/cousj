@@ -10,6 +10,7 @@ export * from './src/consents.ts';
 export * from './src/first-run-writes.ts';
 export * from './src/push-tokens.ts';
 export * from './src/inbox.ts';
+export * from './src/live-ended.ts';
 export * from './src/live-pos.ts';
 export * from './src/live-session.ts';
 export * from './src/legal-document.ts';
