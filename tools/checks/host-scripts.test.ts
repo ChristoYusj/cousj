@@ -764,6 +764,15 @@ describe('deploy.sh: the whole run, with a stub Docker (01 §5.4.5)', { timeout:
     expect(h.run('deploy.sh', [a], env).status).toBe(0);
     expect(current()).toBe(join(h.root, 'releases', a));
     expect(calls()).toContain(`releases/${a}/infra/compose/docker-compose.yml exec -T db pg_dump`);
+    // 01 §14.1: log_min_messages is raised for the postgres database after the db is up (its init scripts hold the
+    // database password, so the db command itself keeps fatal), before any migration runs as postgres.
+    const raise =
+      "-U supabase_admin -d postgres -c alter database postgres set log_min_messages = 'log'";
+    expect(calls()).toContain(raise);
+    expect(
+      calls().indexOf(`releases/${a}/infra/compose/docker-compose.yml up -d --wait db`),
+    ).toBeLessThan(calls().indexOf(raise));
+    expect(calls().indexOf(raise)).toBeLessThan(calls().indexOf('-U postgres'));
     expect(version()).toBe('A');
     expect(calls()).toContain(
       `releases/${a}/infra/compose/docker-compose.yml restart realtime auth functions`,
@@ -1399,8 +1408,9 @@ case "$sql" in
   *private_only*) echo t ;;
   *app.env*) echo staging ;;
   *has_schema_privilege*) echo 0 ;;
+  # The log-settings query also names auto_explain.log_parameter_max_length, so it is matched first.
+  *log_min_duration_statement*) [[ "$*" == *"-U postgres"* ]] && echo "\${FAKE_LOG_SETTINGS:-4,0}" || exit 1 ;;
   *log_parameter_max_length*) echo "\${FAKE_PARAM_LIMITS_ZERO:-2,0}" ;;
-  *log_min_duration_statement*) [[ "$*" == *"-U postgres"* ]] && echo "\${FAKE_LOG_SETTINGS:-3,0}" || exit 1 ;;
   *) exit 1 ;;
 esac`;
 
@@ -1442,14 +1452,14 @@ esac`;
     expect(healthy.out).toContain('PASS Postgres logs no query parameters');
   });
 
-  // 01 §14.1: slow queries from 1 s, DDL statements and LOG lines are really on in the running server, as the
-  // role the migrations use (the image sets log_statement=none for its own three internal roles), and nothing
-  // overrides them per role or database.
+  // 01 §14.1: slow queries from 1 s, DDL statements, session-level LOG lines and auto_explain's parameter limit
+  // are really set in the running server, as the role the migrations use (the image sets log_statement=none for
+  // its own three internal roles), and nothing else overrides them per role or database.
   it('fails when Postgres does not log slow queries and DDL (a setting off, or overridden for a role or database)', () => {
-    for (const settings of ['2,0', '3,1', '0,0', '3', '']) {
+    for (const settings of ['3,0', '4,1', '0,0', '4', '']) {
       const h = host(stagingEnv(), {
         curl: healthyCurl(),
-        docker: healthyDocker.replace('"${FAKE_LOG_SETTINGS:-3,0}"', `"${settings}"`),
+        docker: healthyDocker.replace('"${FAKE_LOG_SETTINGS:-4,0}"', `"${settings}"`),
       });
       const { status, out } = h.run('smoke.sh');
       expect(status).toBe(1);

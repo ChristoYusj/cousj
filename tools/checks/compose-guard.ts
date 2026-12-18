@@ -8,11 +8,23 @@
 //   bypass ufw, 01 §5.4.3);
 // - our override mounts a file of the release checkout read-write (state lives under COUSJ_DATA_DIR);
 // - either file uses a YAML merge key (<<), an alias (other than the shared `logging` block), `extends`, or a
-//   service that is not a plain mapping: Compose follows them, this reader does not, so a rule could be hidden;
-// - the db command does not set the Postgres log settings of 01 §14.1 (DB_SETTINGS below).
+//   service that is not a plain mapping, a second YAML document or `include`: Compose follows them, this reader
+//   does not, so a rule could be hidden;
+// - the db command does not set the Postgres log settings of 01 §14.1 (DB_SETTINGS below), or sets log_statement
+//   to anything but ddl.
 // Usage: node tools/checks/compose-guard.ts
 import { dirname, join } from 'node:path';
-import { isMap, isNode, isPair, isScalar, isSeq, parseDocument, visit, type Document } from 'yaml';
+import {
+  isMap,
+  isNode,
+  isPair,
+  isScalar,
+  isSeq,
+  parseAllDocuments,
+  parseDocument,
+  visit,
+  type Document,
+} from 'yaml';
 import { exists, read } from './lib/repo.ts';
 
 export const UPSTREAM = 'infra/supabase-docker/docker-compose.yml';
@@ -108,17 +120,21 @@ export function services(text: string): Map<string, Service> {
 
 /**
  * The database service, and the Postgres log settings that must hold on its command line (01 §14.1, AR-7).
- * log_min_messages is `log`, not upstream's `fatal`: slow-query and DDL lines are written at level LOG, which
- * `fatal` hides, so the other two settings would do nothing (shown on the pinned image).
+ * log_min_messages stays upstream's `fatal` here: the entrypoint starts the temporary init server with these flags,
+ * and the init scripts run as postgres with `ALTER USER ... PASSWORD '...'`, which the image's log_statement=ddl would
+ * write at any level below fatal (shown on the pinned image). deploy.sh raises it to `log` for the postgres database
+ * after the init. auto_explain is preloaded by the image and prints bind values on its own setting.
  */
 const DB_SERVICE = 'db';
 export const DB_SETTINGS: ReadonlyArray<readonly [name: string, value: string, why: string]> = [
-  ['log_min_messages', 'log', '01 §14.1'],
+  ['log_min_messages', 'fatal', 'the init scripts hold the database password; 01 §14.1'],
   ['log_min_duration_statement', '1000', '01 §14.1'],
-  ['log_statement', 'ddl', '01 §14.1'],
   ['log_parameter_max_length', '0', '01 §14.1, AR-7'],
   ['log_parameter_max_length_on_error', '0', '01 §14.1, AR-7'],
+  ['auto_explain.log_parameter_max_length', '0', '01 §14.1, AR-7'],
 ];
+/** Set on the command line only to this value (the image's postgresql.conf already has it). */
+const DB_LOG_STATEMENT = 'ddl';
 
 /**
  * The server settings a Postgres command line sets, the last one winning as Postgres reads it:
@@ -185,6 +201,13 @@ export function unseenYaml(text: string, file: string): string[] {
       );
     },
   });
+  // Compose reads a file with several documents, or loads other files with `include`; this reader sees one file.
+  if (parseAllDocuments(text).length > 1) {
+    findings.push(`${file}: has more than one YAML document, which compose-guard cannot read`);
+  }
+  if (isMap(doc.contents) && doc.has('include')) {
+    findings.push(`${file}: uses include, which compose-guard cannot read through`);
+  }
   const root = doc.get('services', true);
   if (isMap(root)) {
     for (const pair of root.items) {
@@ -305,6 +328,10 @@ export function checkStack(
         if (ours.commandReadable && settings.get(setting) !== value) {
           findings.push(`${name}: ${setting} is not ${value} on the command line (${why})`);
         }
+      }
+      const logStatement = settings.get('log_statement');
+      if (ours.commandReadable && logStatement !== undefined && logStatement !== DB_LOG_STATEMENT) {
+        findings.push(`${name}: log_statement is not ddl on the command line (01 §14.1)`);
       }
       // Upstream's own flags stay: a new vendored flag the override leaves out would be dropped silently.
       // The settings above are the one place the override differs on purpose (log_min_messages).

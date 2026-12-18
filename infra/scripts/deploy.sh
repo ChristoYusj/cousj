@@ -536,6 +536,11 @@ dump="$COUSJ_ROOT/backups/pre-deploy/$(date -u +%Y%m%dT%H%M%SZ)-$sha.dump"
 )
 mv "$dump.partial" "$dump"
 compose "$release" up -d --wait db
+# 01 §14.1: slow queries and DDL statements are logged by the sessions of the postgres database. Raised here, after
+# the image's init scripts have run: they run as postgres with the database password in ALTER USER statements, and
+# the db command keeps log_min_messages=fatal so that none of them is written. A database setting holds from the
+# next connection and across restarts; the server's own LOG lines (checkpoints, workers) stay off.
+psql_as supabase_admin -c "alter database postgres set log_min_messages = 'log'"
 # shellcheck disable=SC2012
 ls -1t "$COUSJ_ROOT/backups/pre-deploy/"*.dump 2>/dev/null | tail -n +$((KEEP_DUMPS + 1)) | xargs -r rm -f
 log 'pre-deploy dump written'

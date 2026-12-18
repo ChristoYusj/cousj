@@ -15,9 +15,12 @@ import { read } from './lib/repo.ts';
 
 const pin = (image: string): string => `${image}@sha256:${'a'.repeat(64)}`;
 
-/** The Postgres log settings of 01 §14.1: no bind values, slow queries from 1 s, DDL statements, LOG lines kept. */
+/**
+ * The Postgres log settings of 01 §14.1: no bind values (auto_explain's own limit too), slow queries from 1 s,
+ * and upstream's fatal kept so that the init scripts' passwords are not logged.
+ */
 const LOG_FLAGS =
-  "'-c', 'log_min_messages=log', '-c', 'log_min_duration_statement=1000', '-c', 'log_statement=ddl', '-c', 'log_parameter_max_length=0', '-c', 'log_parameter_max_length_on_error=0'";
+  "'-c', 'log_min_messages=fatal', '-c', 'log_min_duration_statement=1000', '-c', 'log_parameter_max_length=0', '-c', 'log_parameter_max_length_on_error=0', '-c', 'auto_explain.log_parameter_max_length=0'";
 /** A db command that keeps 01 §14.1. */
 const DB_COMMAND = `['postgres', ${LOG_FLAGS}]`;
 
@@ -119,6 +122,15 @@ services:
     ]);
   });
 
+  it('refuses include and a second YAML document, which Compose reads and this guard does not', () => {
+    expect(unseenYaml('include:\n  - other.yml\nservices: {}\n', file)).toEqual([
+      'x.yml: uses include, which compose-guard cannot read through',
+    ]);
+    expect(unseenYaml('services: {}\n---\nservices:\n  a:\n    ports: [5432]\n', file)).toEqual([
+      'x.yml: has more than one YAML document, which compose-guard cannot read',
+    ]);
+  });
+
   it('passes the stack files as they are', () => {
     expect(unseenYaml(read(UPSTREAM), UPSTREAM)).toEqual([]);
     expect(unseenYaml(read(OVERRIDE), OVERRIDE)).toEqual([]);
@@ -186,31 +198,46 @@ services:
 `);
     const run = (ours: Map<string, Service>): string[] =>
       checkStack(bareUpstream, new Map([...good, ...ours]), lock, dockerfiles);
-    // Neither setting: upstream's command, kept because the override says nothing.
+    // No setting: upstream's command, kept because the override says nothing.
     expect(run(withCommand(''))).toEqual([
-      'db: log_min_messages is not log on the command line (01 §14.1)',
+      'db: log_min_messages is not fatal on the command line (the init scripts hold the database password; 01 §14.1)',
       'db: log_min_duration_statement is not 1000 on the command line (01 §14.1)',
-      'db: log_statement is not ddl on the command line (01 §14.1)',
       'db: log_parameter_max_length is not 0 on the command line (01 §14.1, AR-7)',
       'db: log_parameter_max_length_on_error is not 0 on the command line (01 §14.1, AR-7)',
+      'db: auto_explain.log_parameter_max_length is not 0 on the command line (01 §14.1, AR-7)',
     ]);
-    // Only the first parameter limit set (the other three settings are in place).
-    const noLimit = (rest: string): string =>
-      `command: ['postgres', '-c', 'log_min_messages=log', '-c', 'log_min_duration_statement=1000', '-c', 'log_statement=ddl'${rest}]`;
-    expect(run(withCommand(noLimit(", '-c', 'log_parameter_max_length=0'")))).toEqual([
-      'db: log_parameter_max_length_on_error is not 0 on the command line (01 §14.1, AR-7)',
-    ]);
-    // A non-zero value, and a value set in the joined form "-clog_...".
+    // Each setting wrong in turn: a hidden slow query, a password logged at init, bind values printed.
+    const flag = (name: string, value: string): string =>
+      LOG_FLAGS.replace(new RegExp(`'${name.replaceAll('.', '\\.')}=[^']*'`), `'${name}=${value}'`);
+    for (const [name, value, want, why] of [
+      ['log_min_messages', 'log', 'fatal', 'the init scripts hold the database password; 01 §14.1'],
+      [
+        'log_min_messages',
+        'warning',
+        'fatal',
+        'the init scripts hold the database password; 01 §14.1',
+      ],
+      ['log_min_duration_statement', '-1', '1000', '01 §14.1'],
+      ['log_min_duration_statement', '5000', '1000', '01 §14.1'],
+      ['log_parameter_max_length', '-1', '0', '01 §14.1, AR-7'],
+      ['log_parameter_max_length_on_error', '64', '0', '01 §14.1, AR-7'],
+      ['auto_explain.log_parameter_max_length', '-1', '0', '01 §14.1, AR-7'],
+    ] as const) {
+      expect(run(withCommand(`command: ['postgres', ${flag(name, value)}]`))).toEqual([
+        `db: ${name} is not ${want} on the command line (${why})`,
+      ]);
+    }
+    // A setting missing altogether (auto_explain's limit): the shape of the old command, one flag short.
     expect(
       run(
         withCommand(
-          noLimit(
-            ", '-c', 'log_parameter_max_length=-1', '-c', 'log_parameter_max_length_on_error=0'",
-          ),
+          "command: ['postgres', '-c', 'log_min_messages=fatal', '-c', 'log_min_duration_statement=1000', '-c', 'log_parameter_max_length=0', '-c', 'log_parameter_max_length_on_error=0']",
         ),
       ),
-    ).toEqual(['db: log_parameter_max_length is not 0 on the command line (01 §14.1, AR-7)']);
-    // A later "-c" that turns it back on wins in Postgres, so the last one counts.
+    ).toEqual([
+      'db: auto_explain.log_parameter_max_length is not 0 on the command line (01 §14.1, AR-7)',
+    ]);
+    // A later "-c" that turns one back on wins in Postgres, so the last one counts.
     expect(
       run(withCommand(`command: ['postgres', ${LOG_FLAGS}, '-c', 'log_parameter_max_length=-1']`)),
     ).toEqual(['db: log_parameter_max_length is not 0 on the command line (01 §14.1, AR-7)']);
@@ -218,24 +245,15 @@ services:
     expect(
       run(withCommand('command: postgres -c log_parameter_max_length=0')).length,
     ).toBeGreaterThan(0);
-    // The three other settings, each wrong in turn: a hidden slow query, an unlogged DDL, a suppressed LOG line.
-    const flag = (name: string, value: string): string =>
-      LOG_FLAGS.replace(new RegExp(`'${name}=[^']*'`), `'${name}=${value}'`);
-    for (const [name, value, want] of [
-      ['log_min_messages', 'fatal', 'log'],
-      ['log_min_duration_statement', '-1', '1000'],
-      ['log_min_duration_statement', '5000', '1000'],
-      ['log_statement', 'none', 'ddl'],
-      ['log_statement', 'all', 'ddl'],
-    ] as const) {
-      expect(run(withCommand(`command: ['postgres', ${flag(name, value)}]`))).toEqual([
-        `db: ${name} is not ${want} on the command line (01 §14.1)`,
-      ]);
+    // log_statement may be set here only to ddl (the image's own value); anything else hides or floods the log.
+    for (const value of ['none', 'all', 'mod']) {
+      expect(
+        run(withCommand(`command: ['postgres', ${LOG_FLAGS}, '-c', 'log_statement=${value}']`)),
+      ).toEqual(['db: log_statement is not ddl on the command line (01 §14.1)']);
     }
-    // The last -c wins, as in Postgres.
     expect(
-      run(withCommand(`command: ['postgres', ${LOG_FLAGS}, '-c', 'log_statement=none']`)),
-    ).toEqual(['db: log_statement is not ddl on the command line (01 §14.1)']);
+      run(withCommand(`command: ['postgres', ${LOG_FLAGS}, '-c', 'log_statement=ddl']`)),
+    ).toEqual([]);
     expect(run(withCommand(`command: ${DB_COMMAND}`))).toEqual([]);
     // Upstream's own command is enough when it carries both limits and the override sets none.
     expect(checkStack(upstream, new Map([...good, ...withCommand('')]), lock, dockerfiles)).toEqual(
@@ -264,10 +282,8 @@ services:
 services:
   db:
     image: supabase/postgres:17
-    command: ['postgres', '-c', 'config_file=/etc/postgresql/postgresql.conf', '-c', 'log_min_messages=fatal', ${LOG_FLAGS.replace("'-c', 'log_min_messages=log', ", '')}]
+    command: ['postgres', '-c', 'config_file=/etc/postgresql/postgresql.conf', ${LOG_FLAGS}]
 `);
-    // The override raises upstream's log_min_messages=fatal to log on purpose (fatal hides every slow-query and
-    // DDL line), so the rule that upstream's flags stay does not apply to that one name.
     const flags = `'-c', 'config_file=/etc/postgresql/postgresql.conf', ${LOG_FLAGS}`;
     // A shell string, and \`!reset\`: Compose would use them, the guard cannot read them, so even an upstream
     // command that carries both limits must not stand in for them.
@@ -491,16 +507,16 @@ describe('the repository stack (B16a)', () => {
   it("keeps upstream's db flags and sets the Postgres log settings of 01 §14.1, AR-7", () => {
     const command = services(read(OVERRIDE)).get('db')?.command ?? [];
     expect(command).toContain('config_file=/etc/postgresql/postgresql.conf');
-    // Upstream's own settings are all kept (checkStack enforces it on the real files too), except that
-    // log_min_messages=fatal is raised to log: at fatal no slow-query or DDL line is written at all.
+    // Upstream's own settings are all kept (checkStack enforces it on the real files too). log_min_messages stays
+    // fatal: the init scripts run as postgres with the database password, and any lower level would write them.
     const upstreamDb = services(read(UPSTREAM)).get('db')?.command ?? [];
     expect(upstreamDb).toContain('log_min_messages=fatal');
-    expect(command).toContain('log_min_messages=log');
-    expect(command).not.toContain('log_min_messages=fatal');
+    expect(command).toContain('log_min_messages=fatal');
     expect(command).toContain('log_min_duration_statement=1000');
-    expect(command).toContain('log_statement=ddl');
+    expect(command.some((word) => word.startsWith('log_statement'))).toBe(false);
     expect(command).toContain('log_parameter_max_length=0');
     expect(command).toContain('log_parameter_max_length_on_error=0');
+    expect(command).toContain('auto_explain.log_parameter_max_length=0');
   });
 
   it("turns off the self-host router's JWT check only while every function opts out of it", () => {
