@@ -5,7 +5,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(15);
+select plan(19);
 set local search_path = "$user", public, extensions;
 
 create function pg_temp.uid(p_code text) returns uuid
@@ -67,6 +67,19 @@ select is((select n.ctx from public.notifications as n where n.user_id = pg_temp
 select is(private.job_moderation_expiry(now() + interval '9 days'), 0, 'a second run finds nothing');
 select is(pg_temp.notes('U-NEW'), 1::bigint, 'and tells nobody twice');
 
+-- The boundary: a suspension ending exactly at p_now has ended (the scan's <= and the recompute's > are opposites), and the
+-- notice's dedupe key (the member and the end second) makes a second send for the same end a no-op.
+select is(pg_temp.apply('MOD', 'U-REQ', 'suspend_7d') ->> 'status', 'suspended', 'U-REQ is suspended for 7 days');
+select is(private.job_moderation_expiry((select m.ends_at from public.moderation_actions as m
+    where m.target_user_id = pg_temp.uid('U-REQ') and m.action = 'suspend')), 1, 'a suspension ending exactly at p_now has ended');
+select is(pg_temp.notes('U-REQ'), 1::bigint, 'and the member is told once');
+select pg_temp.reset(format($q$ update public.profile_private set account_status = 'suspended',
+  suspended_until = (select m.ends_at from public.moderation_actions as m where m.target_user_id = %1$L and m.action = 'suspend')
+  where user_id = %1$L $q$, pg_temp.uid('U-REQ')));
+select private.job_moderation_expiry((select m.ends_at from public.moderation_actions as m
+  where m.target_user_id = pg_temp.uid('U-REQ') and m.action = 'suspend'));
+select is(pg_temp.notes('U-REQ'), 1::bigint, 'a second send for the same end second is a no-op');
+
 -- The job's re-check under its lock (03 §1.5): a profile row that still says "ended" while a suspension is in force
 -- (as when one is applied between the job's scan and its lock) stays suspended, and nobody is told it has ended.
 select pg_temp.reset(format($q$ update public.profile_private set account_status = 'suspended',
@@ -75,7 +88,7 @@ select is(private.job_moderation_expiry(now()), 0, 'a suspension applied meanwhi
 select is(pg_temp.notes('U-UNR'), 0::bigint, 'and the member is not told it has ended');
 select is(pg_temp.acct('U-UNR') ->> 'status', 'suspended', 'the account stays suspended');
 select cmp_ok((select count(*) from private.job_runs as j where j.job = 'moderation-expiry' and j.error is null
-    and j.started_at >= clock_timestamp() - interval '10 minutes'), '>=', 4::bigint, 'each of our four runs is recorded');
+    and j.started_at >= clock_timestamp() - interval '10 minutes'), '>=', 6::bigint, 'each of our runs is recorded');
 select is((select count(*) from cron.job as j where j.jobname = 'moderation-expiry' and j.schedule = '4-59/5 * * * *'), 1::bigint,
   'and it is scheduled every five minutes');
 
