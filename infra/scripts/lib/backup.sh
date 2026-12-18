@@ -67,11 +67,13 @@ status_put() {
 record_disk() {
   local dir="$1" data="$2" pct
   pct="$(df --output=pcent "$data" 2>/dev/null | tail -n 1 | tr -dc '0-9' || true)"
-  if [[ "$pct" =~ ^[0-9]{1,3}$ ]] && ((10#$pct <= 100)); then
-    status_put "$dir" disk "$(date -u +%Y-%m-%dT%H:%M:%SZ) $((10#$pct))" || log 'backup: the disk use could not be written'
-  else
-    log 'backup: the disk use could not be read'
-  fi
+  # 0 to 100 as df prints it (no leading zero); anything else is left out
+  case "$pct" in
+    [0-9] | [1-9][0-9] | 100)
+      status_put "$dir" disk "$(date -u +%Y-%m-%dT%H:%M:%SZ) $pct" || log 'backup: the disk use could not be written'
+      ;;
+    *) log 'backup: the disk use could not be read' ;;
+  esac
 }
 
 # restic_run [DOCKER OPTIONS...] -- RESTIC ARGUMENTS...  (the subshell's `export` keeps the values off every command line)
