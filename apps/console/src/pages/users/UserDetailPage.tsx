@@ -1,0 +1,171 @@
+// C05 Users, detail (design 06 §9.5): one member as label and value blocks: identity (faculty only if the member gave
+// it, the account state, member since, last sign-in, the e-mail only in an admin's answer), the earned Verified mark
+// with its date, attestations, reports (counts), reliability (the counts of the 12-month window), blocks (a count,
+// never who was blocked) and the staff roles. One read through admin_get_user, which the server audits as user.view,
+// so it is not repeated by a refocus. Never shown: a member role, a place, a trip list, a chat, a list of blocks.
+// Warn, suspend and ban are on the Sanctions page, which this page links to; the Sanctions block, the Decide panel,
+// "Manage roles" and the X blocks (vehicle, ratings, wallet) are later parts. The server decides who may read.
+import { adminGetUser, type UserDetail } from '@cousj/api-client';
+import { useQuery } from '@tanstack/react-query';
+import { useId, useState, type ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
+import { Link, useParams } from 'react-router';
+import { useConsoleClient } from '../../api/client-context';
+import { ReadFailure, unwrap } from '../../api/read-failure';
+import { DateTime } from '../../components/DateTime';
+import { ErrorMessage } from '../../components/ErrorMessage';
+import { statusLabel } from '../sanctions/labels';
+import { roleLabel } from '../staff/labels';
+import { formatDay } from './dates';
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export function UserDetailPage() {
+  const { t } = useTranslation();
+  const client = useConsoleClient();
+  const { id = '' } = useParams();
+  const valid = UUID.test(id);
+  const [reference] = useState(() => crypto.randomUUID().slice(0, 8));
+  const member = useQuery({
+    queryKey: ['user', 'detail', id.toLowerCase()],
+    enabled: valid,
+    staleTime: Infinity,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+    retry: false,
+    queryFn: async ({ signal }) => unwrap(await adminGetUser(client, id.toLowerCase(), signal)),
+  });
+
+  let body: ReactNode;
+  if (
+    !valid ||
+    (member.isError && member.error instanceof ReadFailure && member.error.code === 'not_found')
+  ) {
+    body = <p role="alert">{t('console.users.detail.notFound')}</p>;
+  } else if (member.isError) {
+    const code = member.error instanceof ReadFailure ? member.error.code : 'unknown';
+    body = <ErrorMessage code={code} reference={reference} />;
+  } else if (member.data === undefined) {
+    body = <p role="status">{t('console.users.detail.loading')}</p>;
+  } else {
+    body = <Detail member={member.data} />;
+  }
+  return (
+    <div className="grid gap-6">
+      <Link
+        to="/users"
+        className="min-h-12 w-fit underline focus-visible:outline-2 focus-visible:outline-ring"
+      >
+        {t('console.users.detail.back')}
+      </Link>
+      {body}
+    </div>
+  );
+}
+
+function Detail({ member }: { member: UserDetail }) {
+  const { t } = useTranslation();
+  const notGiven = t('console.users.notGiven');
+  const { attestations, reliability } = member;
+  return (
+    <>
+      <h1 className="text-2xl font-semibold">{member.display_name}</h1>
+      <Link
+        to={`/sanctions?user=${member.user_id}`}
+        className="min-h-12 w-fit underline focus-visible:outline-2 focus-visible:outline-ring"
+      >
+        {t('console.users.detail.sanction')}
+      </Link>
+      <Block title={t('console.users.block.identity')}>
+        <Row label={t('console.users.row.faculty')}>{member.faculty ?? notGiven}</Row>
+        <Row label={t('console.users.row.account')}>
+          <span>{statusLabel(t, member.account_status)}</span>
+          {member.suspended_until === null ? null : (
+            <>
+              {' '}
+              {t('console.users.row.until')} <DateTime at={member.suspended_until} />
+            </>
+          )}
+        </Row>
+        <Row label={t('console.users.row.since')}>{formatDay(member.member_since)}</Row>
+        <Row label={t('console.users.row.signIn')}>
+          {member.last_sign_in === null
+            ? t('console.users.row.never')
+            : formatDay(member.last_sign_in)}
+        </Row>
+        {member.email === undefined || member.email === null ? null : (
+          <Row label={t('console.users.row.email')}>{member.email}</Row>
+        )}
+      </Block>
+      <Block title={t('console.users.block.verified')}>
+        <p>
+          {member.verified && member.verified_on !== null
+            ? t('console.users.verified.since', { date: formatDay(member.verified_on) })
+            : t('console.users.verified.none')}
+        </p>
+      </Block>
+      <Block title={t('console.users.block.attestations')}>
+        <Row label={t('console.users.attestation.age')}>
+          {attestations.age_18_plus === null ? notGiven : formatDay(attestations.age_18_plus)}
+        </Row>
+        <Row label={t('console.users.attestation.driving')}>
+          {attestations.driving === null ? notGiven : formatDay(attestations.driving)}
+        </Row>
+        <Row label={t('console.users.attestation.charter')}>
+          {attestations.charter === null
+            ? notGiven
+            : t('console.users.attestation.charterValue', {
+                version: attestations.charter.version,
+                date: formatDay(attestations.charter.on),
+              })}
+        </Row>
+      </Block>
+      <Block title={t('console.users.block.reports')}>
+        <Row label={t('console.users.reports.received')}>{member.reports.received}</Row>
+        <Row label={t('console.users.reports.filed')}>{member.reports.filed}</Row>
+      </Block>
+      <Block title={t('console.users.block.reliability')}>
+        <p className="text-muted-foreground">
+          {t('console.users.reliability.window', { months: reliability.window_months })}
+        </p>
+        <Row label={t('console.users.reliability.noShows')}>{reliability.no_shows}</Row>
+        <Row label={t('console.users.reliability.late')}>{reliability.late_cancellations}</Row>
+      </Block>
+      <Block title={t('console.users.block.blocks')}>
+        <Row label={t('console.users.blocks.system')}>{member.blocks.system_cancellations}</Row>
+      </Block>
+      <Block title={t('console.users.block.roles')}>
+        {member.staff_roles.length === 0 ? (
+          <p>{t('console.users.roles.none')}</p>
+        ) : (
+          <ul>
+            {member.staff_roles.map((role) => (
+              <li key={role}>{roleLabel(t, role)}</li>
+            ))}
+          </ul>
+        )}
+      </Block>
+    </>
+  );
+}
+
+function Block({ title, children }: { title: string; children: ReactNode }) {
+  const heading = useId();
+  return (
+    <section aria-labelledby={heading} className="grid max-w-xl gap-2">
+      <h2 id={heading} className="text-lg font-semibold">
+        {title}
+      </h2>
+      {children}
+    </section>
+  );
+}
+
+function Row({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <dl className="flex flex-wrap gap-x-3">
+      <dt className="font-medium">{label}</dt>
+      <dd>{children}</dd>
+    </dl>
+  );
+}

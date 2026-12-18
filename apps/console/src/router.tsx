@@ -59,6 +59,12 @@ export function createRoutes(appEnv: AppEnv): RouteObject[] {
           }),
         },
         {
+          path: 'users/:id',
+          lazy: async () => ({
+            Component: (await import('./pages/users/UserDetailPage')).UserDetailPage,
+          }),
+        },
+        {
           path: 'users',
           lazy: async () => ({
             Component: (await import('./pages/users/UsersPage')).UsersPage,
