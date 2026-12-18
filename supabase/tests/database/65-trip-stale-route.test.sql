@@ -9,7 +9,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(10);
+select plan(14);
 set local search_path = "$user", public, extensions;
 
 create function pg_temp.uid(p_code text) returns uuid
@@ -116,6 +116,22 @@ update public.trips set route_status = 'ready' where id = 'a2800000-0000-4000-80
 select ok((pg_temp.t1('U-ACC') #>> '{ok,route}') is not null and
   pg_temp.n('U-ACC', $q$select count(*)::text from public.trip_stops where trip_id = 'a2800000-0000-4000-8000-000000000001'$q$) = '3',
   'route ready again (recomputed without the removed stop): the line and the three rows are given');
+
+-- 5. An interrupted trip (report_arrival's interrupt path) cancels the trip first and releases the seats after, so
+-- the route stays 'ready' although the stored line was never recomputed without the removed stop: the status says
+-- nothing about the line, so a removed stop of a rider the passenger may not see holds the line and the rows back on
+-- a trip that is no longer running, whatever the route's status.
+update public.trips set status = 'cancelled', cancelled_at = now() where id = 'a2800000-0000-4000-8000-000000000001';
+select is((select route_status::text from public.trips where id = 'a2800000-0000-4000-8000-000000000001'), 'ready',
+  'a cancelled trip with its route still ready (the interrupt path)');
+select is((pg_temp.t1('U-ACC') #> '{ok,route}'), 'null'::jsonb,
+  'cancelled trip, hidden rider removed: no route, whatever the route status');
+select is(pg_temp.n('U-ACC', $q$select count(*)::text from public.trip_stops where trip_id = 'a2800000-0000-4000-8000-000000000001'$q$), '0',
+  'cancelled trip, hidden rider removed: no stop row');
+delete from public.blocks where blocker_id = pg_temp.uid('U-ACC') and blocked_id = pg_temp.uid('U-PIN');
+select ok((pg_temp.t1('U-ACC') #>> '{ok,route}') is not null and
+  pg_temp.n('U-ACC', $q$select count(*)::text from public.trip_stops where trip_id = 'a2800000-0000-4000-8000-000000000001'$q$) = '3',
+  'cancelled trip, a rider the passenger may see: the line and the three rows are given');
 
 select * from finish();
 rollback;
