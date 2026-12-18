@@ -412,7 +412,7 @@ host_stage "$release"
 
 data_dir="$(env_get COUSJ_DATA_DIR)"
 [[ "$data_dir" == /* ]] || die 'COUSJ_DATA_DIR must be an absolute path'
-mkdir -p "$data_dir"/{db,storage,functions,snippets,caddy,caddy-config,console,tiles,www} \
+mkdir -p "$data_dir"/{db,storage,functions,snippets,caddy,caddy-config,console,tiles,www,status} \
   "$COUSJ_ROOT/backups/pre-deploy"
 
 # write_console_config: the console's public values, one file the console loads before it starts (design 06

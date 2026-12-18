@@ -52,7 +52,7 @@ There is no error-tracking server, so a crash of the app is seen only when a tes
 
 `version` is the commit the host runs (`COUSJ_RELEASE`, which the host scripts' compose calls set from the release folder's name), and the smoke test checks that it is the release just deployed. A scheduled job shows as stale unless it writes its success under its own name (design 03 §6); a new job that forgets this goes red three periods after it was added.
 
-**What it does not check yet.** The design also asks for the age of the last backup (red above 26 hours), the disk use (red above 80 %), whether the routing service answers a known route, and, on the host option that has one, the idle-memory margin. In the code, `backup_age_h`, `disk_used_pct` and `osrm` are **always `null`** today and never turn `ok` false; the idle margin does not apply to the staging host (the Google Cloud VM of ADR 0017). Until the backup age is wired in, **read the backup time by hand** (chapter 09, and the weekly check below), and treat a `null` as "not checked", not as "fine".
+**What it checks about the host.** The age of the last backup (red above 26 hours) and the disk use (red above 80 %) come from two small files the nightly backup job leaves in `/opt/cousj/data/status`; a host that has never made a backup, or whose files are missing or old, shows red until the first backup runs (that is the point). Whether the routing service answers a short known route is checked once the routing service is deployed; until then `osrm` is `null`, meaning "not checked", not "fine". The idle-memory margin does not apply to the staging host (the Google Cloud VM of ADR 0017). In the answer, `backup_fresh` and `disk_ok` are the booleans the alert names.
 
 ## The watchdog probe
 

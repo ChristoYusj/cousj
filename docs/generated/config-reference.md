@@ -159,3 +159,4 @@ Caddyfile template variables, the EAS build profiles and the `features.*` defaul
 | `OPS_HEALTH_TOKEN` | Header token the watchdog probe sends to ops-health (01 §14.5; B16a); 32 characters or more |
 | `INTERNAL_FUNCTIONS_SECRET` | Shared secret for internal function calls and pg_net callers |
 | `OSRM_URL` | The OSRM routing engine's origin on the Docker network, e.g. http://osrm:5000 (trip-quote; B15, 04 §3.1); unset, every quote is the straight-line estimate of 04 §3.7 |
+| `COUSJ_STATUS_DIR` | The folder where the backup job leaves its two status files for ops-health (01 §14.5; B17); the host's compose file sets it, local runs leave it unset (the backup and disk checks are then null) |
