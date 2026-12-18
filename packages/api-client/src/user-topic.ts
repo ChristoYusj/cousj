@@ -40,6 +40,8 @@ interface Entry {
   /** The server let the channel in, and no loss since. */
   joined: boolean;
   bound: Set<UserTopicEvent>;
+  /** open() has run once: a channel still missing then was refused, and the next listener tries again. */
+  attempted: boolean;
 }
 
 interface Hub {
@@ -67,7 +69,8 @@ function bind(entry: Entry, event: UserTopicEvent): void {
   channel.on('broadcast', { event }, (message) => {
     if (message.event !== event) return;
     for (const listener of [...entry.listeners]) {
-      if (listener.events.includes(event))
+      // a listener an earlier handler of this very event unsubscribed hears nothing more
+      if (entry.listeners.has(listener) && listener.events.includes(event))
         safely(() => {
           listener.onEvent(event, message.payload);
         });
@@ -77,6 +80,7 @@ function bind(entry: Entry, event: UserTopicEvent): void {
 
 function open(client: UserTopicClient, topic: string, entry: Entry): void {
   if (entry.listeners.size === 0) return;
+  entry.attempted = true;
   try {
     entry.channel = client.channel(topic, { config: { private: true } });
     for (const listener of entry.listeners) for (const event of listener.events) bind(entry, event);
@@ -84,16 +88,20 @@ function open(client: UserTopicClient, topic: string, entry: Entry): void {
       if (entry.listeners.size === 0) return;
       if (status === 'SUBSCRIBED') {
         entry.joined = true;
-        for (const listener of [...entry.listeners])
+        for (const listener of [...entry.listeners]) {
+          if (!entry.listeners.has(listener)) continue;
           safely(() => {
             listener.onJoined();
           });
+        }
       } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
         entry.joined = false;
       }
     });
   } catch {
-    entry.channel = undefined; // no socket: nothing is joined, and nothing is logged
+    // no socket: nothing is joined, and nothing is logged; the next listener of the topic tries again
+    entry.channel = undefined;
+    entry.bound.clear();
   }
 }
 
@@ -123,6 +131,7 @@ function joinUserTopic(
       channel: undefined,
       joined: false,
       bound: new Set(),
+      attempted: false,
     };
     entry = made;
     entries.set(topic, made);
@@ -134,7 +143,8 @@ function joinUserTopic(
       });
   } else {
     entry.listeners.add(listener);
-    for (const event of listener.events) bind(entry, event);
+    if (entry.attempted && entry.channel === undefined) open(client, topic, entry);
+    else for (const event of listener.events) bind(entry, event);
     if (entry.joined) {
       const now = entry;
       queueMicrotask(() => {

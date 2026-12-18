@@ -259,4 +259,47 @@ describe('one channel for every listener of the user: topic', () => {
     subscribeNotifications(another.client, uid, quiet());
     expect(another.made).toHaveLength(1);
   });
+
+  it('a listener that an earlier handler of the same event unsubscribed hears nothing more, nor is told of the join', () => {
+    const fake = topicClient();
+    const second = vi.fn();
+    const secondJoined = vi.fn();
+    let later: { unsubscribe(): void } | null = null;
+    subscribeNotifications(fake.client, uid, {
+      onCreated: () => later?.unsubscribe(),
+      onJoined: () => later?.unsubscribe(),
+    });
+    later = subscribeNotifications(fake.client, uid, { onCreated: second, onJoined: secondJoined });
+    fake.status('SUBSCRIBED');
+    expect(secondJoined).not.toHaveBeenCalled();
+    later = subscribeNotifications(fake.client, uid, { onCreated: second, onJoined: vi.fn() });
+    fake.send({ event: 'notification.created', payload: { notification_id: notification } });
+    expect(second).not.toHaveBeenCalled();
+  });
+
+  it('a topic whose channel could not be made is tried again by the next listener, for both', () => {
+    const fake = topicClient();
+    const real = fake.client.channel.bind(fake.client);
+    let broken = true;
+    const client: UserTopicClient = {
+      channel(topic, options) {
+        if (broken) throw new Error('no socket');
+        return real(topic, options);
+      },
+      removeChannel: fake.client.removeChannel.bind(fake.client),
+    };
+    const first = vi.fn();
+    const firstJoined = vi.fn();
+    subscribeNotifications(client, uid, { onCreated: first, onJoined: firstJoined });
+    expect(fake.made).toHaveLength(0);
+    broken = false;
+    const onRestart = vi.fn();
+    subscribeLiveRestart(client, uid, { onRestart, onJoined: vi.fn() });
+    expect(fake.made).toHaveLength(1);
+    expect(fake.made[0]?.events).toEqual(['notification.created', 'live.restart']);
+    fake.status('SUBSCRIBED');
+    expect(firstJoined).toHaveBeenCalledTimes(1);
+    fake.send({ event: 'notification.created', payload: { notification_id: notification } });
+    expect(first).toHaveBeenCalledTimes(1);
+  });
 });
