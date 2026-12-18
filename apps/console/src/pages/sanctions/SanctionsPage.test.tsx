@@ -148,6 +148,46 @@ describe('the member read', () => {
     expect(named('admin_preview_sanction')).toHaveLength(1);
   });
 
+  const refocus = async () => {
+    for (let i = 0; i < 2; i++) {
+      act(() => focusManager.setFocused(false));
+      act(() => focusManager.setFocused(true));
+    }
+    await act(() => new Promise((done) => setTimeout(done, 30)));
+  };
+
+  it('does not send a refused member read again when the window regains focus', async () => {
+    const { named } = setup({ admin_get_user: () => refused('rate_limited', 429) }, memberPath);
+    await screen.findByRole('alert');
+    await refocus();
+    expect(named('admin_get_user')).toHaveLength(1);
+  });
+
+  it('does not send a refused preview again when the window regains focus', async () => {
+    const { named } = setup(
+      { ...base, admin_preview_sanction: () => refused('rate_limited', 429) },
+      memberPath,
+    );
+    await screen.findByText('Maya Khoury');
+    await waitFor(() => expect(named('admin_preview_sanction')).toHaveLength(1));
+    await refocus();
+    expect(named('admin_preview_sanction')).toHaveLength(1);
+  });
+
+  it('does not send a refused search again when the window regains focus', async () => {
+    const { named } = setup(
+      { admin_search_users: () => refused('rate_limited', 429) },
+      '/sanctions',
+    );
+    fireEvent.change(screen.getByRole('textbox', { name: t('console.sanctions.search.query') }), {
+      target: { value: 'Maya' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: t('console.sanctions.search.submit') }));
+    await screen.findByRole('alert');
+    await refocus();
+    expect(named('admin_search_users')).toHaveLength(1);
+  });
+
   it('starts each member on the warning and shows the end of a suspension', async () => {
     const { router } = setup(
       {
