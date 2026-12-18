@@ -6,7 +6,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(13);
+select plan(19);
 set local search_path = "$user", public, extensions;
 
 create function pg_temp.uid(p_code text) returns uuid
@@ -91,6 +91,34 @@ update public.app_settings set value = '60'::jsonb where key = 'moderation.invol
 select is(pg_temp.msg(pg_temp.preview('MOD', 'U-DRV', 'warn')), 'involved_party', 'the window is the setting: at 60 days it counts again');
 select pg_temp.reset($q$ update public.bookings set status = 'cancelled_by_passenger', cancelled_at = now() where id = 'a3300000-0000-4000-8000-000000000001' $q$);
 select is(pg_temp.msg(pg_temp.preview('MOD', 'U-DRV', 'warn')), null, 'a seat that was cancelled is no shared trip');
+
+-- ================================================================================================================
+-- (c) the other ways to share a trip, and what does not count
+-- ================================================================================================================
+-- T1 is tomorrow again, U-DRV drives it, B1 is U-ACC's confirmed seat and B2 MOD's confirmed seat.
+select pg_temp.reset($q$ update public.trips set departure_at = now() + interval '1 day', latest_arrival_at = now() + interval '1 day 20 minutes'
+  where id = 'a2800000-0000-4000-8000-000000000001' $q$);
+select pg_temp.reset($q$ update public.bookings set passenger_id = (select p.user_id from tests.personas as p where p.code = 'U-ACC'),
+  status = 'confirmed', cancelled_at = null where id = 'a3300000-0000-4000-8000-000000000001' $q$);
+select pg_temp.reset($q$ update public.bookings set passenger_id = (select p.user_id from tests.personas as p where p.code = 'MOD'),
+  status = 'confirmed', cancelled_at = null where id = 'a3300000-0000-4000-8000-000000000002' $q$);
+select is(pg_temp.msg(pg_temp.preview('MOD', 'U-ACC', 'warn')), 'involved_party', 'two passengers of one trip are parties to each other');
+select pg_temp.reset($q$ update public.bookings set status = 'cancelled_by_passenger', cancelled_at = now() where id = 'a3300000-0000-4000-8000-000000000002' $q$);
+select is(pg_temp.msg(pg_temp.preview('MOD', 'U-ACC', 'warn')), null, 'the moderator''s own cancelled seat is no shared trip');
+select pg_temp.reset($q$ update public.bookings set status = 'confirmed', cancelled_at = null where id = 'a3300000-0000-4000-8000-000000000002' $q$);
+select pg_temp.reset($q$ update public.bookings set status = 'cancelled_by_passenger', cancelled_at = now() where id = 'a3300000-0000-4000-8000-000000000001' $q$);
+select is(pg_temp.msg(pg_temp.preview('MOD', 'U-ACC', 'warn')), null, 'nor is the target''s own cancelled seat');
+select pg_temp.reset($q$ update public.bookings set status = 'confirmed', cancelled_at = null where id = 'a3300000-0000-4000-8000-000000000001' $q$);
+select pg_temp.reset($q$ update public.trips set status = 'cancelled', cancelled_at = now(), cancelled_by = 'system', cancel_reason_code = 'moderation',
+  late_cancel = false where id = 'a2800000-0000-4000-8000-000000000001' $q$);
+select is(pg_temp.msg(pg_temp.preview('MOD', 'U-ACC', 'warn')), null, 'a cancelled trip is no shared trip');
+select pg_temp.reset($q$ update public.trips set status = 'scheduled', cancelled_at = null, cancelled_by = null, cancel_reason_code = null,
+  late_cancel = null where id = 'a2800000-0000-4000-8000-000000000001' $q$);
+select pg_temp.reset($q$ update public.bookings set status = 'cancelled_by_passenger', cancelled_at = now() where id = 'a3300000-0000-4000-8000-000000000002' $q$);
+select pg_temp.reset(format($q$ update public.trips set driver_id = %L where id = 'a2800000-0000-4000-8000-000000000001' $q$, pg_temp.uid('MOD')));
+select is(pg_temp.msg(pg_temp.preview('MOD', 'U-ACC', 'warn')), 'involved_party', 'the driver is a party to a passenger of the trip');
+select pg_temp.old_report(2, 'MOD', 'U-NEW', 10);
+select is(pg_temp.msg(pg_temp.preview('MOD', 'U-DRV', 'warn')), null, 'a report about another member makes the moderator no party to this one');
 
 select * from finish();
 rollback;

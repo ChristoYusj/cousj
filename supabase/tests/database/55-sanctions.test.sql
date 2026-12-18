@@ -157,11 +157,11 @@ select is(pg_temp.apply('MOD', 'U-UNR', 'warn', p_reports => '{a3900000-0000-400
 select is(pg_temp.apply('MOD', 'U-UNR', 'warn', p_reports => '{a3900000-0000-4000-8000-000000000302}') ->> 'message', 'invalid_state',
   'an open report is not in review yet');
 select pg_temp.rep(3, 'in_review', 'MOD');
+-- L1 (58-sanction-involved) refuses a moderator who filed a report in the last 90 days on any sanction; this one is aged past
+-- that window, so the refusal below can only come from the report-level guard (private.refuse_report_party).
+update public.reports set created_at = now() - interval '91 days' where id = 'a3900000-0000-4000-8000-000000000303';
 select is(pg_temp.apply('MOD', 'U-UNR', 'warn', p_reports => '{a3900000-0000-4000-8000-000000000303}') ->> 'message', 'involved_party',
   'the moderator who filed the report is a party');
--- L1 (58-sanction-involved): the moderator's own report about U-UNR would now make every later sanction by MOD on U-UNR
--- `involved_party`, so the report is deleted once this refusal is proven.
-delete from public.reports where id = 'a3900000-0000-4000-8000-000000000303';
 select is(pg_temp.apply('MOD', 'U-UNR', 'warn', p_reports => '{a3900000-0000-4000-8000-000000000304}') ->> 'message', 'forbidden',
   'an escalated report is an admin''s');
 select is(pg_temp.apply('MOD', 'U-UNR', 'warn', p_reports => '{a3900000-0000-4000-8000-0000000003ff}') ->> 'message', 'not_found',
