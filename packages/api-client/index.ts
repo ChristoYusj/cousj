@@ -230,6 +230,8 @@ export {
   type RideRequestClient,
   type RideRequestReadsClient,
 } from './src/ride-requests.ts';
+export type { PassengerPin, PassengerPinTimeKind } from '@cousj/schemas';
+export { searchPassengerRequests, type PassengerPinsClient } from './src/passenger-pins.ts';
 export type { PinQuotePlace } from '@cousj/schemas';
 export {
   quoteInsert,
@@ -277,7 +279,12 @@ export {
 } from './src/live-session.ts';
 
 // B25: the member's own user: topic, shared by its listeners (live.restart now, notification.created next).
-export { type UserTopicChannel, type UserTopicClient } from './src/user-topic.ts';
+export {
+  subscribeNotifications,
+  type NotificationHandlers,
+  type UserTopicChannel,
+  type UserTopicClient,
+} from './src/user-topic.ts';
 
 /** What bindRealtimeAuth needs of a client: its auth events and its socket (a SupabaseClient has both). */
 export interface RealtimeAuthTarget {
