@@ -12,7 +12,13 @@ import { spawn, execFileSync, type ChildProcessWithoutNullStreams } from 'node:c
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { join as joinPath } from 'node:path';
 import { afterAll, afterEach, beforeAll, describe, expect, it, onTestFinished } from 'vitest';
-import { REALTIME_VSN, createClient, type RealtimeChannel } from '@cousj/api-client';
+import {
+  REALTIME_VSN,
+  createClient,
+  openLiveChannel,
+  subscribeLiveRestart,
+  type RealtimeChannel,
+} from '@cousj/api-client';
 import { repoRoot } from '../checks/lib/repo.ts';
 import { PERSONA_PASSWORD } from '../keycloak/realm.ts';
 import {
@@ -1090,4 +1096,70 @@ describe('the live: topic, open channels when the session ends (M1; 08 L-5, L-6,
       await maya.removeChannel(passenger.channel);
     });
   }
+});
+
+// B38a client part 6c: what the DRIVER'S APP does with the real events. The case above reads the raw payloads; this one
+// hands the same server events to the app's own functions (openLiveChannel with its live.ended handler,
+// subscribeLiveRestart), which parse them strictly ({session_id, reason} and {session_id}). Realtime adds the message's
+// own id to the payload it delivers: a parser that refuses that field would never fire in the app, whatever its unit
+// tests with hand-written payloads say.
+describe('the live: topic, what the app hears of the real live.ended and live.restart (B38a part 6c)', () => {
+  const sql = (text: string): void => {
+    execFileSync('docker', [...PSQL, '-v', 'ON_ERROR_STOP=1'], {
+      input: text,
+      stdio: ['pipe', 'ignore', 'pipe'],
+    });
+  };
+
+  it("a block: the app's own listeners are called once each, with the session that ended", async () => {
+    const { sessionId, undo } = plantLiveSession(karimId, mayaId);
+    onTestFinished(undo);
+    onTestFinished(() => {
+      sql(`delete from realtime.messages where event in ('live.ended', 'live.restart')
+        and topic in ('live:${sessionId}', 'user:${karimId}');\n`);
+    });
+    const ended: string[] = [];
+    const restarts: string[] = [];
+    let joined = 0;
+    const live = await openLiveChannel(karim, `live:${sessionId}`, (e) => ended.push(e.sessionId));
+    const watcher = subscribeLiveRestart(karim, karimId, {
+      onRestart: (r) => restarts.push(r.sessionId),
+      onJoined: () => (joined += 1),
+    });
+    await until(() => joined === 1, 'the join of the driver topic');
+    sql(`insert into public.blocks (blocker_id, blocked_id) values ('${mayaId}', '${karimId}');\n`);
+    await until(() => ended.length > 0, "live.ended reaching the app's handler");
+    await until(() => restarts.length > 0, "live.restart reaching the app's handler");
+    expect(ended).toEqual([sessionId]);
+    expect(restarts).toEqual([sessionId]);
+    watcher?.unsubscribe();
+    await live.close();
+  });
+
+  it("the kill switch: the app's live.ended handler is called, and no live.restart reaches it", async () => {
+    const { sessionId, undo } = plantLiveSession(karimId, mayaId);
+    onTestFinished(undo);
+    onTestFinished(() => {
+      sql(`delete from realtime.messages where event in ('live.ended', 'live.restart')
+        and topic in ('live:${sessionId}', 'user:${karimId}');\n`);
+    });
+    const ended: string[] = [];
+    const restarts: string[] = [];
+    let joined = 0;
+    const live = await openLiveChannel(karim, `live:${sessionId}`, (e) => ended.push(e.sessionId));
+    const watcher = subscribeLiveRestart(karim, karimId, {
+      onRestart: (r) => restarts.push(r.sessionId),
+      onJoined: () => (joined += 1),
+    });
+    await until(() => joined === 1, 'the join of the driver topic');
+    sql(
+      `update public.app_settings set value = 'false'::jsonb where key = 'features.live_location';\n`,
+    );
+    await until(() => ended.length > 0, "live.ended reaching the app's handler");
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    expect(ended).toEqual([sessionId]);
+    expect(restarts).toEqual([]);
+    watcher?.unsubscribe();
+    await live.close();
+  });
 });
