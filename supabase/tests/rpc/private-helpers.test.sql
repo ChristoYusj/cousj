@@ -3,7 +3,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(542);
+select plan(545);
 
 select ok(not has_function_privilege('anon', 'private.is_active_member(uuid)', 'execute'), 'anon may not execute private.is_active_member(uuid)');
 select ok(not has_function_privilege('authenticated', 'private.is_active_member(uuid)', 'execute'), 'authenticated may not execute private.is_active_member(uuid)');
@@ -464,6 +464,9 @@ select ok(not has_function_privilege('service_role', 'private.recompute_account_
 select ok(not has_function_privilege('anon', 'private.moderation_cancel_trip(uuid, timestamp with time zone)', 'execute'), 'anon may not execute private.moderation_cancel_trip(uuid, timestamp with time zone)');
 select ok(not has_function_privilege('authenticated', 'private.moderation_cancel_trip(uuid, timestamp with time zone)', 'execute'), 'authenticated may not execute private.moderation_cancel_trip(uuid, timestamp with time zone)');
 select ok(not has_function_privilege('service_role', 'private.moderation_cancel_trip(uuid, timestamp with time zone)', 'execute'), 'service_role may not execute private.moderation_cancel_trip(uuid, timestamp with time zone)');
+select ok(not has_function_privilege('anon', 'private.job_moderation_expiry(timestamp with time zone)', 'execute'), 'anon may not execute private.job_moderation_expiry(timestamp with time zone)');
+select ok(not has_function_privilege('authenticated', 'private.job_moderation_expiry(timestamp with time zone)', 'execute'), 'authenticated may not execute private.job_moderation_expiry(timestamp with time zone)');
+select ok(not has_function_privilege('service_role', 'private.job_moderation_expiry(timestamp with time zone)', 'execute'), 'service_role may not execute private.job_moderation_expiry(timestamp with time zone)');
 select ok(not has_function_privilege('anon', 'private.sanction_notify(text, uuid, jsonb, text)', 'execute'), 'anon may not execute private.sanction_notify(text, uuid, jsonb, text)');
 select ok(not has_function_privilege('authenticated', 'private.sanction_notify(text, uuid, jsonb, text)', 'execute'), 'authenticated may not execute private.sanction_notify(text, uuid, jsonb, text)');
 select ok(not has_function_privilege('service_role', 'private.sanction_notify(text, uuid, jsonb, text)', 'execute'), 'service_role may not execute private.sanction_notify(text, uuid, jsonb, text)');
