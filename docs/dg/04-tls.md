@@ -38,13 +38,13 @@ The layout is always one name per service under one base domain (`PUBLIC_HOST_MO
 
 ## Staging: Let's Encrypt on a DuckDNS name
 
-Staging is one Google Cloud VM with the free name `cousj-staging.duckdns.org` (ADR 0017). Every label (`api.`, `console.`, `tiles.`, `www.`, `idp.`) is a sub-name of it, so DuckDNS answers all of them with the one record, and Caddy asks for five certificates. `duckdns.org` is on the Public Suffix List, so Let's Encrypt counts the certificates against this one name, not against every DuckDNS user (design 01 §7.1).
+Staging is one Google Cloud VM with the free name `cousj-staging.duckdns.org` (ADR 0017). Every label (`api.`, `console.`, `tiles.`, `www.`, `idp.`) is a sub-name of it, so DuckDNS answers all of them with the one record, and Caddy asks for five certificates. `duckdns.org` is on the Public Suffix List, so Let's Encrypt should count the certificates against this one name, not against every DuckDNS user (design 01 §7.1: inferred from Let's Encrypt's per-registered-domain limit; UNVERIFIED).
 
 To get certificates on a new host, in this order:
 
 1. **The name points at the host.** The student sets the DuckDNS record to the VM's external IP (staging runbook, step 10). The host keeps it right after that: `cousj-dns-update.timer` runs `dns-update.sh`, which calls DuckDNS with `DUCKDNS_TOKEN` and an empty `ip=` so DuckDNS takes the address the request comes from. The script refuses any `PUBLIC_BASE_DOMAIN` that is not `<name>.duckdns.org` (chapter 03 explains why the timer runs on every host).
-2. **Ports 80 and 443 reach the host.** Both are open in the provider's firewall, and `host-audit.sh` confirms Caddy is the only thing listening (chapter 02).
-3. **`ACME_EMAIL` is filled in.** It is one of the names the operator types by hand (chapter 03), and `preflight.sh` refuses an empty one. Let's Encrypt uses it only for expiry notices.
+2. **Ports 80 and 443 reach the host.** Both are open in the provider's firewall, and `host-audit.sh` confirms that no container but Caddy publishes a port beyond `127.0.0.1`, and Caddy only 80 and 443 (chapter 02; it does not look at host processes).
+3. **`ACME_EMAIL` is filled in.** It is one of the names the operator types by hand (chapter 03), and `preflight.sh` refuses an empty one. Caddy gives it to Let's Encrypt when it registers its account; no file of the repository says more (UNVERIFIED what the CA does with it).
 4. **Deploy.** The first `deploy.sh` run starts Caddy with the rest of the stack; Caddy fetches the certificates then. `smoke.sh` waits up to two minutes for `/healthz` for exactly this reason, and it checks through Caddy with the real certificate, not around it (chapter 06a).
 
 A name that does not answer after that is almost always one of: the record points at an old IP (run `sudo infra/scripts/dns-update.sh`; `journalctl -u cousj-dns-update` shows the timer's last runs), a firewall blocks 80 or 443, or Let's Encrypt has rate-limited the name after repeated failed attempts. In the last case wait; do not keep restarting Caddy. Caddy's own log says which (`docker compose … logs caddy` from the current release, as chapter 10 describes; chapter 13, the incident steps, is a stub at this draft's date).
