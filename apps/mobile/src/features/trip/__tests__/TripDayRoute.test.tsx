@@ -67,7 +67,19 @@ const stop = (seq: number, kind: string, label: string, eta: string) => ({
   promised_at: null,
   status: 'pending',
 });
-const seat = (id: string, pickupSeq: number, here: string, absent: string) => ({
+const person = (first: string, last: string, verified: boolean) => ({
+  id: '5b000000-0000-4000-8000-000000000003',
+  first_name: first,
+  last_name: last,
+  verified,
+});
+const seat = (
+  id: string,
+  pickupSeq: number,
+  here: string,
+  absent: string,
+  rider: ReturnType<typeof person> | null = null,
+) => ({
   booking_id: id,
   status: 'confirmed',
   pickup_seq: pickupSeq,
@@ -75,6 +87,7 @@ const seat = (id: string, pickupSeq: number, here: string, absent: string) => ({
   boarded_at: null,
   here_opens_at: T(here),
   absent_opens_at: T(absent),
+  rider,
 });
 
 function page(over: Record<string, unknown> = {}) {
@@ -112,7 +125,10 @@ function page(over: Record<string, unknown> = {}) {
     boarding_at: T('07:10'),
     started_at: null,
     arrived_at: null,
-    seats: [seat(BOOKING, 1, '07:31', '07:51'), seat(OTHER, 2, '07:43', '08:03')],
+    seats: [
+      seat(BOOKING, 1, '07:31', '07:51', person('Jad', 'Tannous', true)),
+      seat(OTHER, 2, '07:43', '08:03'),
+    ],
     ...over,
   };
 }
@@ -145,8 +161,21 @@ describe('TripDayRoute', () => {
     await renderWithI18n(<TripDayRoute />);
     expect(await screen.findByText('Next stop · 07:46')).toBeOnTheScreen();
     expect(screen.getByText('Jdeideh bridge')).toBeOnTheScreen();
+    // The passenger the buttons act on: the full name, and the mark said once, in the name (S0-35).
+    expect(screen.getByLabelText('Jad Tannous, Verified')).toBeOnTheScreen();
+    expect(screen.getByText('Jad Tannous')).toBeOnTheScreen();
     expect(screen.getByRole('button', { name: "I'm here" })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Absent · 07:51' })).toBeDisabled();
+  });
+
+  it('shows the name with no mark and no gap when the server gives no rider', async () => {
+    current = page({
+      seats: [seat(BOOKING, 1, '07:31', '07:51'), seat(OTHER, 2, '07:43', '08:03')],
+    });
+    await renderWithI18n(<TripDayRoute />);
+    expect(await screen.findByText('Jdeideh bridge')).toBeOnTheScreen();
+    expect(screen.queryByText('Jad Tannous')).not.toBeOnTheScreen();
+    expect(screen.queryByLabelText(/Verified/)).not.toBeOnTheScreen();
   });
 
   it("« I'm here » opens from the server's instant and sends one fresh event id per tap", async () => {

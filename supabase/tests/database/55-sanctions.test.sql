@@ -1,13 +1,13 @@
 -- B40 part 3, first half (FC1a): public.admin_preview_sanction and public.admin_apply_sanction (design 06 §9.3; 03 §3.17,
 -- §4.9; 02 §6.7.3). Who may execute them is the generated matrix (supabase/tests/rpc/admin_*_sanction); this file proves
 -- what they do: the preview's counts and the ladder's hint, a warning (one action row, one audit row, the notice), who is
--- refused (the actor, staff for a moderator, a banned member, a ban), the reports a sanction closes, the retry key, and
--- that a suspension waits for FC1b (it is refused and writes nothing). Fictitious people only; everything rolls back.
+-- refused (the actor, staff for a moderator, a banned member, a ban), the reports a sanction closes and the retry key.
+-- Suspensions and the lift are 56-sanctions-suspend. Fictitious people only; everything rolls back.
 -- T1 and T2 are U-DRV's trips, B1 U-ACC's seat on T1, S1 U-DRV's series.
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(44);
+select plan(42);
 set local search_path = "$user", public, extensions;
 
 create function pg_temp.uid(p_code text) returns uuid
@@ -87,8 +87,8 @@ select is(pg_temp.preview('MOD', 'U-DRV', 'warn'),
 select is(pg_temp.preview('MOD', 'U-ACC', 'suspend_30d') - 'suggested',
   jsonb_build_object('trips_cancelled', 0, 'bookings_cancelled', 1, 'passengers_affected', 0, 'series_affected', 0,
     'held_amount_returned_minor', 0), 'a passenger''s suspension cancels their own seat only');
-select is(pg_temp.run_as('MOD', format('select public.admin_preview_sanction(%L::uuid, ''ban'')', pg_temp.uid('U-DRV'))) ->> 'message',
-  'invalid_input', 'a ban is not available yet');
+select cmp_ok((pg_temp.preview('MOD', 'U-DRV', 'ban') ->> 'trips_cancelled')::int, '>=',
+  (pg_temp.preview('MOD', 'U-DRV', 'suspend_30d') ->> 'trips_cancelled')::int, 'a ban''s preview counts at least a 30-day suspension''s trips');
 select is(pg_temp.preview('MOD', 'U-DRV', 'suspend_90d') ->> 'message', 'invalid_input', 'an unknown step is refused');
 select is(pg_temp.preview('MOD', 'MOD', 'warn') ->> 'message', 'self_action_forbidden', 'never one''s own account');
 select is(pg_temp.preview('MOD', 'U-PIN', 'warn') ->> 'message', 'forbidden', 'a moderator cannot sanction staff');
@@ -135,8 +135,8 @@ select is(pg_temp.apply('MOD', 'U-NEW', 'warn', 'Another reason entirely.', p_ke
 -- ================================================================================================================
 -- 3. Who is refused
 -- ================================================================================================================
-select is(pg_temp.apply('MOD', 'U-DRV', 'ban') ->> 'message', 'invalid_input', 'a ban is not available in this part');
-select is(pg_temp.apply('ADM', 'U-DRV', 'ban') ->> 'message', 'invalid_input', 'not even for an admin');
+select is(pg_temp.apply('MOD', 'U-DRV', 'ban') ->> 'message', 'forbidden', 'a moderator cannot ban (60-sanction-ban has the admin''s)');
+select is(pg_temp.apply('ADM', 'ADM', 'ban') ->> 'message', 'self_action_forbidden', 'not even an admin, oneself');
 select is(pg_temp.apply('MOD', 'U-PIN', 'warn') ->> 'message', 'forbidden', 'a moderator cannot warn an admin');
 select is(pg_temp.apply('MOD', 'U-PAST', 'warn') ->> 'message', 'forbidden', 'nor a moderator');
 select is(pg_temp.apply('ADM', 'U-PAST', 'warn') ->> 'action', 'warn', 'an admin can warn staff');
@@ -150,13 +150,16 @@ select is(pg_temp.apply('MOD', 'U-NEW', 'jail') ->> 'message', 'invalid_input', 
 -- ================================================================================================================
 select pg_temp.rep(1, 'in_review', 'U-REQ', 'U-NEW');
 select pg_temp.rep(2, 'open');
-select pg_temp.rep(3, 'in_review', 'MOD');
 select pg_temp.rep(4, 'escalated');
 select pg_temp.rep(5, 'in_review');
 select is(pg_temp.apply('MOD', 'U-UNR', 'warn', p_reports => '{a3900000-0000-4000-8000-000000000301}') ->> 'message', 'invalid_input',
   'a report about someone else is refused');
 select is(pg_temp.apply('MOD', 'U-UNR', 'warn', p_reports => '{a3900000-0000-4000-8000-000000000302}') ->> 'message', 'invalid_state',
   'an open report is not in review yet');
+select pg_temp.rep(3, 'in_review', 'MOD');
+-- L1 (58-sanction-involved) refuses a moderator who filed a report in the last 90 days on any sanction; this one is aged past
+-- that window, so the refusal below can only come from the report-level guard (private.refuse_report_party).
+update public.reports set created_at = now() - interval '91 days' where id = 'a3900000-0000-4000-8000-000000000303';
 select is(pg_temp.apply('MOD', 'U-UNR', 'warn', p_reports => '{a3900000-0000-4000-8000-000000000303}') ->> 'message', 'involved_party',
   'the moderator who filed the report is a party');
 select is(pg_temp.apply('MOD', 'U-UNR', 'warn', p_reports => '{a3900000-0000-4000-8000-000000000304}') ->> 'message', 'forbidden',
@@ -168,16 +171,6 @@ select is((select count(*) from public.reports as r where r.id::text like 'a3900
 select is(pg_temp.apply('ADM', 'U-UNR', 'warn', p_reports => '{a3900000-0000-4000-8000-000000000304,a3900000-0000-4000-8000-000000000305}')
     ->> 'reports_actioned', '2', 'an admin closes an escalated report and an in-review one together');
 select is(pg_temp.notes('U-REQ', 'report.closed'), 2::bigint, 'the reporter is told of each');
-
--- ================================================================================================================
--- 4. A suspension waits for FC1b
--- ================================================================================================================
-select is(pg_temp.apply('MOD', 'U-DRV', 'suspend_7d', p_reports => '{a3900000-0000-4000-8000-000000000001}') ->> 'message',
-  'invalid_input', 'a suspension is refused until its effects exist');
-select is((select count(*) from public.moderation_actions as m where m.target_user_id = pg_temp.uid('U-DRV'))
-    + pg_temp.audits('moderation.suspend', 'U-DRV') + pg_temp.notes('U-DRV', 'moderation.suspended')
-    + (select count(*) from public.reports as r where r.id = 'a3900000-0000-4000-8000-000000000001' and r.status = 'actioned'),
-  0::bigint, 'and nothing is written: no row, no audit, no notice, the report stays open');
 
 -- ================================================================================================================
 -- 10. T-VER-6: no sanction touches the Verified mark

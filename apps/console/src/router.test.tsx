@@ -2,6 +2,8 @@
 import { describe, expect, it } from 'vitest';
 import { ContestDetailPage } from './pages/contests/ContestDetailPage';
 import { ContestsPage } from './pages/contests/ContestsPage';
+import { OverviewPage } from './pages/overview/OverviewPage';
+import { ReportDetailPage } from './pages/reports/ReportDetailPage';
 import { createRoutes } from './router';
 
 describe('createRoutes', () => {
@@ -19,5 +21,20 @@ describe('createRoutes', () => {
     const lazy = shell?.children?.find((route) => route.path === 'contests/:id')?.lazy;
     if (typeof lazy !== 'function') throw new Error('the contest route is not lazy');
     expect((await lazy()).Component).toBe(ContestDetailPage);
+  });
+
+  it('has the Overview as the index under the shell, loaded lazily', async () => {
+    const shell = createRoutes('local')[0];
+    const index = shell?.children?.find((route) => route.index === true);
+    const lazy = index?.lazy;
+    if (typeof lazy !== 'function') throw new Error('the Overview route is not lazy');
+    expect((await lazy()).Component).toBe(OverviewPage);
+  });
+
+  it('has one report under /reports/:id, loaded lazily', async () => {
+    const shell = createRoutes('local')[0];
+    const lazy = shell?.children?.find((route) => route.path === 'reports/:id')?.lazy;
+    if (typeof lazy !== 'function') throw new Error('the report route is not lazy');
+    expect((await lazy()).Component).toBe(ReportDetailPage);
   });
 });

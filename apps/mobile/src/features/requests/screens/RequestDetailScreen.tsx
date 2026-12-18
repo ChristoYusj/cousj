@@ -5,13 +5,13 @@
 // to me, the pickup range; the note as a quote. The bar holds Decline (outlined) beside Accept (filled, a
 // little wider); declining asks no reason; a late risk asks "Accept anyway?" in a ConfirmSheet first, and
 // only that sends the late risk acknowledged. While the sheet is open the screen behind is hidden from the
-// reader (a11y-annotations P9). A pure screen fed by typed props; the map, the back button, the X3 price and
-// the closed states come later (decisions log, B33). A request on my trip whose insert quote is not in yet
+// reader (a11y-annotations P9). A pure screen fed by typed props; the map band comes from the caller (S0-108); the
+// back button, the X3 price and the closed states come later (decisions log, B33). A request on my trip whose insert quote is not in yet
 // (B33, RequestAnswer) shows the stop, then "Working out your detour" or the quote's error with Try again, in
 // place of the effect lines, and Accept waits for the quote; after S-STALE a line says the trip changed.
 import type { AppIconName } from '@cousj/design-tokens/icons';
 import { tokens } from '@cousj/design-tokens';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ScrollView, View } from 'react-native';
 import { useAppTheme } from '../../../theme/theme';
@@ -39,6 +39,8 @@ const ACCEPT_REF = 'M29-accept';
 
 export interface RequestDetailScreenProps {
   detail: RequestDetail | AwaitingQuote;
+  /** The map band above the answer (05 M29, S0-108): the current route, the new one dashed, the request point. */
+  map?: ReactNode;
   /** Asks for the insert quote again, after its error. */
   onRetryQuote?: () => void;
   /** The trip changed while the driver looked (S-STALE): the numbers shown are new. */
@@ -91,6 +93,7 @@ function Line(props: {
 
 export function RequestDetailScreen({
   detail,
+  map,
   onRetryQuote,
   stale = false,
   acceptError,
@@ -185,6 +188,7 @@ export function RequestDetailScreen({
   return (
     <View style={{ flex: 1, backgroundColor: theme.colors.surface }}>
       <View style={{ flex: 1 }} {...(confirming ? HIDDEN : {})}>
+        {map}
         <ScrollView
           contentContainerStyle={{
             paddingHorizontal: tokens.layout.gutter,

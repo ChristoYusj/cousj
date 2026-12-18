@@ -5,6 +5,8 @@
 import { describe, expect, it } from 'vitest';
 import { read } from './lib/repo.ts';
 
+const indexHtml = read('apps/console/index.html');
+
 const code = (text: string): string =>
   text
     .split('\n')
@@ -80,5 +82,28 @@ describe('the local prod-like site (06 §7.1)', () => {
     expect(local).toMatch(/^\s*admin off$/m);
     expect(local).toMatch(/^:8088 \{/m);
     expect(local).toContain('import sites/console.caddy {$API_ORIGIN}');
+  });
+});
+
+describe("the host's runtime config, /config.js (06 §7.2; B18c)", () => {
+  it('is never cached, so a deploy that changes a value is seen at once', () => {
+    expect(site).toMatch(/@config path \/config\.js/);
+    expect(site).toMatch(/header @config Cache-Control "no-store"/);
+  });
+
+  it('is loaded by index.html as an external classic script before the app, with no inline script', () => {
+    const tags = [...indexHtml.matchAll(/<script\b[^>]*>/g)].map((match) => match[0]);
+    expect(tags).toHaveLength(2);
+    expect(tags[0]).toBe('<script src="/config.js">');
+    expect(tags[1]).toContain('type="module"');
+    expect(indexHtml).not.toMatch(/<script(?![^>]*\bsrc=)[^>]*>/);
+  });
+
+  it('ships as an empty stub that holds no value (the host overwrites it at deploy)', () => {
+    const stub = read('apps/console/public/config.js')
+      .split('\n')
+      .filter((line) => !/^\s*\/\//.test(line))
+      .join('\n');
+    expect(stub.trim()).toBe('');
   });
 });
