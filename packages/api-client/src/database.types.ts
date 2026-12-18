@@ -2096,6 +2096,7 @@ export type Database = {
       };
       admin_search_users: { Args: { p_mode: string; p_query: string }; Returns: Json };
       admin_session_start: { Args: Record<PropertyKey, never>; Returns: Json };
+      admin_settings_history: { Args: { p_key: string }; Returns: Json };
       admin_update_settings: { Args: { p_changes: Json; p_reason: string }; Returns: Json };
       admin_whoami: { Args: Record<PropertyKey, never>; Returns: Json };
       attest_driver: {

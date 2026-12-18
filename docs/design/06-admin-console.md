@@ -770,6 +770,8 @@ Admin only. `VersionedSettingsForm` groups, plus read-only system facts.
 | Traffic provider | `traffic.provider` = `none` · `mapbox` (04 D4-7; Google and TomTom were rejected, 04 §3.6); `traffic.monthly_cap` (integer ≥ 0, default 9,000) and the other `traffic.*` keys of 04 §9 (no live-interval key: the periodic live call was removed by the critic pass); read-only calls this month (from `private.traffic_api_usage`) and `key_configured` | The API key itself is an Edge Function secret, never shown or edited here; choosing a provider whose key is missing → `invalid_input` (`rule: key_missing`) | X2 |
 | Emergency numbers | `urgence.numbers`: ordered list of `{number: "^[0-9]{3,8}$", label (3–40), service (3–60), source_url (https), checked_on (date)}`; seed 112 police (ISF), 140 Lebanese Red Cross, 125 Civil Defence with their sources (research 09 §7.1 [V]) | **112 must stay first and cannot be removed** (`required_112`); every row needs `source_url` and `checked_on` | X5 |
 
+*As built Fri 18 Dec 2026, B45 part 2c:* `admin_update_settings` refuses `auth.provider = keycloak`, `profile = demo` and an empty `support.contact_email` when the database setting `app.env` (written by `deploy.sh`, 01 §8) is `production` (`invalid_input`, rule `non_production_only`); an unset `app.env` counts as not production. `eta.tod_factors`, `notify.quiet_hours`, `trip.local_time_window` and `trip.pin_distance_km` have their shape rules in `private.check_setting_rules` and are editable again: quiet hours are `{start, end, low_priority_only}` (an end before the start wraps midnight; equal times are refused), the local time window is `{start, end}` with `start < end` (no `24:00`), the pin distance is `{min, max}` in km with `0 <= min < max <= 300` and two decimals at most. The shared bounds fixture file of §11 is not built yet.
+
 **Acceptance:** [ ] removing 112 returns `required_112`; [ ] `profile = demo` is refused when `app.env = 'production'`; [ ] the traffic key never appears in any RPC response (grep of the response).
 
 ### 9.11 Audit log (Core, admin)
@@ -935,7 +937,7 @@ All in `public`, POST only, `security definer`, `set search_path = ''`, `revoke 
 | `admin_publish_legal_document` | admin | `p_kind` (02 `legal_document_kind`), `p_version`, `p_body_md`, `p_reason` | row | `legal_document.publish` | Core (reference data group of C10; a new charter or privacy version makes members re-accept, 03 §4.1) |
 | `admin_list_settings` | moderator (rules groups), admin (all) | `p_group text null` | registry rows (§11) | — | Core |
 | `admin_update_settings` | admin | `p_changes jsonb` (`[{key, value, expected_version}]`), `p_reason` | new versions | `settings.update` (one row per key) | Core |
-| `admin_settings_history` | admin | `p_key` | versions | — | Core |
+| `admin_settings_history` | admin | `p_key` | versions (*as built Fri 18 Dec 2026, B45 part 2c:* the 100 newest `settings.update` audit rows of the key as `{version, old, new, reason, at}`, newest first, never who saved; a value the audit log withheld stays `withheld`; the seed value (version 1) has no row; `not_found` for an unknown key) | — | Core |
 | `admin_list_audit` | admin | `p_filter`, `p_cursor`, `p_limit` | rows | — | Core |
 | `admin_entity_audit` | moderator (entities they can open) | `p_entity`, `p_entity_id` | ≤ 20 rows | — | Core |
 | `admin_list_fuel_prices` | admin | `p_status`, `p_cursor` | rows + diff + notes | — | X3 |

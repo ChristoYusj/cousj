@@ -104,6 +104,20 @@ rpcs:
       stale_expected_version: version_conflict
       value_outside_the_schema_or_a_console_rule_or_unchanged_or_a_failed_pair: invalid_input
     audit: settings.update
+  admin_settings_history: # B45 part 2c (06 §10): the saved versions of one key; admin only, never who saved
+    call: "public.admin_settings_history('app.maintenance')"
+    allow: [ADM]
+    deny:
+      anon: '42501'
+      U-UNR: forbidden
+      U-NEW: forbidden
+      U-SUS: forbidden
+      MOD: forbidden # the history is for admins; a moderator reads the rules page without it (06 §9.9)
+      ADM_aal1: mfa_required
+      svc: '42501'
+    others: forbidden
+    rules:
+      unknown_key: not_found
   # B19 (06 §4.2, §4.5, §5.2, §10; 08 §23 P1.3): the console's sign-in pair, drafted by Claude from 06 §10's
   # rows (cells that follow the design are Claude's, the hand-over of Tue 15 Dec 2026).
   admin_whoami: # 06 §4.2 step 4: who the caller is, so the console can route; before MFA, about no one else
@@ -1765,6 +1779,8 @@ private:
     - private.rl_hit(text, text, integer, interval)
     - private.check_settings_registry()
     - private.check_setting_rules(text, jsonb) # B45 part 1, 06 §9.10, §11: the per-key rules of a settings save (e-mail, label length, x.y.z, https)
+    - private.check_eta_tod_factors(text, jsonb) # B45 part 2c, 06 §9.10: the shape rule of eta.tod_factors (windows, factors, overlap)
+    - private.hhmm_seconds(jsonb, boolean) # B45 part 2c: "HH:MM" (or "24:00" as an end) in seconds, for the time rules of a settings save
     # B12, 03 §1.7, 02 §7.2, 08 §6.8 (drafted by Claude from 03 §1.7 and 02 §5.1's internal-helper family): the
     # status-only Realtime send; SECURITY DEFINER RPCs call it, never a client.
     - private.broadcast(text, text, jsonb)
