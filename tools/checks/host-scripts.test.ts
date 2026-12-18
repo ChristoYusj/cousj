@@ -1400,6 +1400,7 @@ case "$sql" in
   *app.env*) echo staging ;;
   *has_schema_privilege*) echo 0 ;;
   *log_parameter_max_length*) echo "\${FAKE_PARAM_LIMITS_ZERO:-2,0}" ;;
+  *log_min_duration_statement*) [[ "$*" == *"-U postgres"* ]] && echo "\${FAKE_LOG_SETTINGS:-3,0}" || exit 1 ;;
   *) exit 1 ;;
 esac`;
 
@@ -1439,6 +1440,25 @@ esac`;
       'smoke.sh',
     );
     expect(healthy.out).toContain('PASS Postgres logs no query parameters');
+  });
+
+  // 01 §14.1: slow queries from 1 s, DDL statements and LOG lines are really on in the running server, as the
+  // role the migrations use (the image sets log_statement=none for its own three internal roles), and nothing
+  // overrides them per role or database.
+  it('fails when Postgres does not log slow queries and DDL (a setting off, or overridden for a role or database)', () => {
+    for (const settings of ['2,0', '3,1', '0,0', '3', '']) {
+      const h = host(stagingEnv(), {
+        curl: healthyCurl(),
+        docker: healthyDocker.replace('"${FAKE_LOG_SETTINGS:-3,0}"', `"${settings}"`),
+      });
+      const { status, out } = h.run('smoke.sh');
+      expect(status).toBe(1);
+      expect(out).toContain('FAIL Postgres does not log slow queries and DDL (01 §14.1)');
+    }
+    const healthy = host(stagingEnv(), { curl: healthyCurl(), docker: healthyDocker }).run(
+      'smoke.sh',
+    );
+    expect(healthy.out).toContain('PASS Postgres logs slow queries and DDL statements');
   });
 
   it('fails when PostgREST or the functions runtime is down behind a healthy gateway', () => {
