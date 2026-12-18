@@ -125,6 +125,18 @@ describe('createLiveRestart', () => {
     expect(f.calls).toEqual(['start']);
   });
 
+  it('does not stop a task that started on another trip while the switch was joining and then failed', async () => {
+    const f = fake();
+    f.next.push(started(S2));
+    (f.ports.switchTopic as jest.Mock).mockImplementationOnce(() => {
+      f.calls.push(`switch:${S2}`);
+      f.state.current = S3; // trip B began sharing while the switch joined; the join then failed
+      return Promise.reject(new Error('live_join_failed'));
+    });
+    await createLiveRestart(f.ports)({ sessionId: S1 });
+    expect(f.calls).toEqual(['start', `switch:${S2}`]);
+  });
+
   it('runs two restarts one after the other, the second for the session the first started', async () => {
     const f = fake();
     f.next.push(started(S2), started(S3));

@@ -59,6 +59,9 @@ export function createLiveRestart(
       if (next === null) throw new Error('live_start_failed');
       await ports.switchTopic({ sessionId: next.sessionId, topic: next.topic });
     } catch {
+      // a failed start or switch leaves the old channel on an ended session: stop it, but only while that is still
+      // this restart's task (a switch that was joining while sharing moved to another trip must not end the new one)
+      if (!isCurrent(ports, restart)) return;
       await ports.stop().catch(() => undefined);
     }
   }
