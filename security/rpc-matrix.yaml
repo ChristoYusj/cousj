@@ -1843,6 +1843,7 @@ private:
     - private.suspend_effects(uuid, timestamp with time zone, timestamp with time zone) # a suspension's effects on rides, series, live sharing and the account
     - private.recompute_account_status(uuid, timestamp with time zone) # 02 §6.7.3 status rule, from the unlifted suspensions
     - private.moderation_cancel_trip(uuid, timestamp with time zone) # TR-5 for moderation: the trip, its seats and requests
+    - private.job_moderation_expiry(timestamp with time zone) # 03 §6 moderation-expiry
     - private.sanction_notify(text, uuid, jsonb, text) # a notice sent as the system's own (no acting member)
     - private.is_dispute_party(uuid, uuid, uuid, uuid) # audit L2, 06 R-11: the contester, the other side, the driver or a passenger of the trip
     - private.report_context(uuid, uuid)

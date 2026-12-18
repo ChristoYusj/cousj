@@ -1,0 +1,23 @@
+# b40-moderation-expiry
+
+B40 part 3, last piece (FC1c): the `moderation-expiry` job (03 §3.17, §6), database only. Split off from the effects and lift
+part (the 600-line rule).
+
+## CHANGELOG
+
+### Added
+
+- B40 (part 3, last piece): a suspension now ends by itself. `moderation-expiry`, every five minutes, returns an account
+  to active when its suspension ends (or keeps it suspended for the later one that remains) and tells the member once.
+
+## AI-USAGE
+
+| Date            | Step | What was done                                                                                                                                 |
+| --------------- | ---- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| Fri 18 Dec 2026 | B40  | Cloud thread (Claude Sonnet): test first, then the expiry job; critique by an Opus subagent, Round 2 and /security-review with a cross-check. |
+
+## decisions-log
+
+| Date            | Id  | Decision                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                | Source                                                                     |
+| --------------- | --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| Fri 18 Dec 2026 | B40 | Decided by Claude (technical; B40 part 3, last piece; found by the Opus Round 2 and the security review of the effects part). The expiry job takes its locks in design 03 §1.8's order, as the apply does (the member's profile row, then their user lock), and re-checks under them (03 §1.5): it tells the member that the suspension has ended, and counts the row, only when the account is active after `private.recompute_account_status`. A suspension applied between the job's scan and its lock keeps the account suspended and says nothing. | migration `20261220120000_b40_moderation_expiry.sql`, 57-moderation-expiry |
