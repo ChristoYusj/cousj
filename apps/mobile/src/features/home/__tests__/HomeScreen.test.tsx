@@ -30,6 +30,7 @@ let mockFocus: HomeFocusQuery = { status: 'ready', focus: null, position: false 
 jest.mock('../home-focus', () => ({ useHomeFocus: () => mockFocus }));
 const mockZoomBy = jest.fn();
 let mockMapProps: { focus?: unknown; showPosition?: boolean } = {};
+let mockAttributionBottom: number | undefined;
 let mockOnLoadState: ((state: 'loaded' | 'failed') => void) | undefined;
 jest.mock('../../../map', () => {
   const { View } = jest.requireActual<typeof import('react-native')>('react-native');
@@ -41,6 +42,7 @@ jest.mock('../../../map', () => {
       onLoadState,
       focus,
       showPosition,
+      attributionBottom,
       ref,
     }: {
       campuses: CampusPoint[];
@@ -48,11 +50,13 @@ jest.mock('../../../map', () => {
       onLoadState: (state: 'loaded' | 'failed') => void;
       focus: unknown;
       showPosition: boolean;
+      attributionBottom?: number;
       ref: Ref<unknown>;
     }) => {
       useImperativeHandle(ref, () => ({ zoomBy: mockZoomBy }));
       mockOnLoadState = onLoadState;
       mockMapProps = { focus, showPosition };
+      mockAttributionBottom = attributionBottom;
       return (
         <View
           testID="home.map"
@@ -134,7 +138,18 @@ const driving: Home = {
   attention: none,
 };
 
-const render = () => renderWithI18n(<HomeScreen now={NOW} />);
+const CARD_HEIGHT = 240;
+/** The card's layout event, as the device sends it once the card is drawn. */
+const measureCard = () =>
+  fireEvent(screen.getByTestId('home.cardFrame', { includeHiddenElements: true }), 'layout', {
+    nativeEvent: { layout: { x: 0, y: 0, width: 360, height: CARD_HEIGHT } },
+  });
+const renderUnmeasured = () => renderWithI18n(<HomeScreen now={NOW} />);
+/** Draws Home and gives its card its measured height, as the first layout pass does. */
+const render = async () => {
+  await renderUnmeasured();
+  await measureCard();
+};
 
 describe('HomeScreen (M11)', () => {
   beforeEach(() => {
@@ -144,6 +159,7 @@ describe('HomeScreen (M11)', () => {
     mockPoints = { status: 'loading' };
     mockFocus = { status: 'ready', focus: null, position: false };
     mockMapProps = {};
+    mockAttributionBottom = undefined;
     mockZoomBy.mockReset();
     mockOnLoadState = undefined;
   });
@@ -183,6 +199,18 @@ describe('HomeScreen (M11)', () => {
     expect(
       screen.getByTestId('home.map', { includeHiddenElements: true }).props.accessibilityLabel,
     ).toBe('CST,CSH');
+  });
+
+  it('draws the map and the zoom buttons only once the card is measured, so the credit never starts low', async () => {
+    mockPoints = { status: 'ready', points: [CST_POINT, CSH_POINT] };
+    await renderUnmeasured();
+    expect(screen.queryByTestId('home.map', { includeHiddenElements: true })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Zoom in' })).toBeNull();
+    await measureCard();
+    expect(screen.getByTestId('home.map', { includeHiddenElements: true })).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: 'Zoom in' })).toBeOnTheScreen();
+    // 8 dp above the card
+    expect(mockAttributionBottom).toBe(CARD_HEIGHT + 8);
   });
 
   it('says "Map unavailable" where the points cannot be read or there is no campus, with the card working', async () => {
