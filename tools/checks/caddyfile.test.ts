@@ -34,7 +34,6 @@ describe('global options (01 §7.2)', () => {
   const global = code(caddyfile).slice(0, code(caddyfile).indexOf('(headers)'));
 
   it('trusts no proxy but the configured ones, reads X-Forwarded-For strictly, and has no admin API', () => {
-    expect(global).toContain('trusted_proxies static {$TRUSTED_PROXY_CIDRS}');
     expect(global).toContain('trusted_proxies_strict');
     expect(global).toContain('client_ip_headers X-Forwarded-For');
     expect(global).toContain('admin off');
@@ -44,6 +43,36 @@ describe('global options (01 §7.2)', () => {
     expect(global).toMatch(/read_header \d+s/);
     expect(global).toMatch(/read_body \d+s/);
     expect(global).toContain('protocols h1 h2');
+  });
+});
+
+describe('the trusted-proxies line exists only when a proxy is named (01 §7.2, client-IP chain)', () => {
+  const global = code(caddyfile).slice(0, code(caddyfile).indexOf('(headers)'));
+  const none = read('infra/caddy/sites/trusted-proxies.caddy');
+  const named = read('infra/caddy/sites/trusted-proxies-on.caddy');
+  const compose = read('infra/compose/docker-compose.cousj.yml');
+  const caddy = compose.slice(compose.indexOf('\n  caddy:'), compose.indexOf('\n  keycloak:'));
+
+  it('has no trusted_proxies line of its own: the Caddyfile imports it from a file inside `servers`', () => {
+    expect(global).not.toMatch(/^\s*trusted_proxies\s/m);
+    expect(global).toMatch(
+      /servers \{[^}]*^\s*import sites\/trusted-proxies\{\$CADDY_TRUSTED_PROXIES\}\.caddy$/ms,
+    );
+  });
+
+  it('imports nothing when no proxy is named, and the named list when one is', () => {
+    expect(code(none).trim()).toBe('');
+    expect(code(named).trim()).toBe('trusted_proxies static {$TRUSTED_PROXY_CIDRS}');
+  });
+
+  it('is switched on by compose only when TRUSTED_PROXY_CIDRS is not empty', () => {
+    expect(caddy).toContain('      CADDY_TRUSTED_PROXIES: ${TRUSTED_PROXY_CIDRS:+-on}\n');
+    expect(caddy).toContain('      TRUSTED_PROXY_CIDRS: ${TRUSTED_PROXY_CIDRS:-}\n');
+  });
+
+  it('is a derived name: empty in the example and in the staging values, since compose ignores a typed one', () => {
+    expect(read('infra/compose/.env.example')).toMatch(/^CADDY_TRUSTED_PROXIES=$/m);
+    expect(read('infra/compose/staging.plain.env')).toMatch(/^CADDY_TRUSTED_PROXIES=$/m);
   });
 });
 
@@ -206,6 +235,8 @@ describe('the Caddy container gets every name the Caddyfile reads', () => {
         'infra/caddy/sites/console.caddy',
         'infra/caddy/sites/idp.off.caddy',
         'infra/caddy/sites/idp.on.caddy',
+        'infra/caddy/sites/trusted-proxies-on.caddy',
+        'infra/caddy/sites/trusted-proxies.caddy',
       ]),
     );
     expect(read('infra/compose/docker-compose.cousj.yml')).toContain(

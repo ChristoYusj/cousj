@@ -10,8 +10,11 @@
 	admin off
 	servers {
 		# The client-IP chain (01 §7.2): no proxy is trusted unless TRUSTED_PROXY_CIDRS names one, so
-		# {client_ip} is the TCP peer; with one, X-Forwarded-For is read from the right (strict).
-		trusted_proxies static {$TRUSTED_PROXY_CIDRS}
+		# {client_ip} is the TCP peer; with one, X-Forwarded-For is read from the right (strict). The
+		# `trusted_proxies static` line comes from sites/trusted-proxies-on.caddy only when compose sets
+		# CADDY_TRUSTED_PROXIES=-on (the list is not empty); otherwise the empty file is imported and the
+		# block has no such line at all.
+		import sites/trusted-proxies{$CADDY_TRUSTED_PROXIES}.caddy
 		trusted_proxies_strict
 		client_ip_headers X-Forwarded-For
 		# Slow headers and slow bodies are closed (08 PT-EDGE-01); 60 s still fits a 2 MB photo at 0.3 Mbit/s.

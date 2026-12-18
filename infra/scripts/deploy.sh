@@ -536,6 +536,11 @@ dump="$COUSJ_ROOT/backups/pre-deploy/$(date -u +%Y%m%dT%H%M%SZ)-$sha.dump"
 )
 mv "$dump.partial" "$dump"
 compose "$release" up -d --wait db
+# 01 §14.1: slow queries and DDL statements are logged by the sessions of the postgres database. Raised here, after
+# the image's init scripts have run: they run as postgres with the database password in ALTER USER statements, and
+# the db command keeps log_min_messages=fatal so that none of them is written. A database setting holds from the
+# next connection and across restarts; the server's own LOG lines (checkpoints, workers) stay off.
+psql_as supabase_admin -c "alter database postgres set log_min_messages = 'log'"
 # shellcheck disable=SC2012
 ls -1t "$COUSJ_ROOT/backups/pre-deploy/"*.dump 2>/dev/null | tail -n +$((KEEP_DUMPS + 1)) | xargs -r rm -f
 log 'pre-deploy dump written'
@@ -548,10 +553,13 @@ if [[ ",$(env_get COMPOSE_PROFILES)," == *,idp-dev,* ]]; then
   kc_sets="$(secret_sets kc_password KC_DB_PASSWORD "$(env_get KC_DB_PASSWORD)")"
   {
     printf '%s\n' "$kc_sets"
-    # A failed statement is never logged with its text, which would hold the password.
+    # A failed or slow statement is never logged with its text, which would hold the password (01 §14.1: slow
+    # statements are logged from 1 s, and log_statement=none does not stop that).
     cat <<'SQL'
 set log_min_error_statement = panic;
 set log_statement = none;
+set log_min_duration_statement = -1;
+set auto_explain.log_min_duration = -1;
 select format('create role %I login', :'kc_user')
   where not exists (select 1 from pg_roles where rolname = :'kc_user') \gexec
 select format('alter role %I with login password %L', :'kc_user', :'kc_password') \gexec
@@ -613,6 +621,8 @@ vault_sets="$(secret_sets fn_secret INTERNAL_FUNCTIONS_SECRET "$(env_get INTERNA
   cat <<'SQL'
 set log_min_error_statement = panic;
 set log_statement = none;
+set log_min_duration_statement = -1;
+set auto_explain.log_min_duration = -1;
 create temporary table wanted (name text primary key, secret text not null);
 insert into wanted values
   ('internal_functions_url', :'fn_url'),
