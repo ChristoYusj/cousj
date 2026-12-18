@@ -8,7 +8,7 @@ This chapter takes a new member from the first launch to the first screen they c
 
 ## 1.1 Who can use CoUSJ
 
-CoUSJ is a closed carpool for the USJ community. All members are 18 or over. Only signed-in members can see or offer a ride. The welcome page says it in one line: _Only USJ members can see and offer rides._
+CoUSJ is a closed carpool for the USJ community. Every member confirms they are 18 or over. Only signed-in members can see or offer a ride. The welcome page says it in one line: _Only USJ members can see and offer rides._
 
 ## 1.2 Sign in
 
