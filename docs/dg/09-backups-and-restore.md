@@ -67,7 +67,7 @@ If a `--live` restore fails, its message says which state it left: the database 
 
 ### After a restore
 
-Re-run the account deletions newer than the backup. The deletion routine of the privacy centre (B43) is not built into the restore script yet, the plan is to list the `account.deleted` entries in `audit_log` newer than the snapshot and delete those accounts again. The deletion itself is built in B43 (in progress), so until it lands there is nothing to replay and the gap is only on paper. This is a known gap until the script does it.
+Re-run the account deletions newer than the backup: list the `account.deleted` entries in `audit_log` newer than the snapshot and delete those accounts again. The deletion routine of the privacy centre (B43) is in progress and the restore script does not call it yet, so until both exist there is nothing to replay and this is a known gap.
 
 ## Verification
 
