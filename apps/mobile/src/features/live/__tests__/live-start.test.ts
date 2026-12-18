@@ -38,7 +38,11 @@ const flush = async () => {
 
 interface Watch {
   stop: jest.Mock;
-  hooks: { switched?: (s: LiveSessionStarted) => void; stopped?: () => void };
+  hooks: {
+    switched?: (s: LiveSessionStarted) => void;
+    stopped?: () => void;
+    ended?: (reason: 'expired' | 'ended') => void;
+  };
 }
 
 function fake() {
@@ -347,6 +351,22 @@ describe('the end of a session', () => {
     expect(stopped).toEqual(['restart_failed']);
   });
 
+  it.each(['ended', 'expired'] as const)(
+    'tells the driver, and leaves the topic, when the session check found the session over (%s)',
+    async (reason) => {
+      const f = fake();
+      const stopped: LiveStopReason[] = [];
+      await beginLiveSharing(TRIP, (r) => stopped.push(r), f.ports);
+      f.watches[0]?.hooks.ended?.(reason);
+      await flush();
+      expect(stopped).toEqual([reason]);
+      expect(f.watches[0]?.stop).toHaveBeenCalledTimes(1);
+      jest.advanceTimersByTime(10 * 3_600_000);
+      await flush();
+      expect(stopped).toEqual([reason]);
+    },
+  );
+
   it('endLiveSharing stops it quietly for its own trip only, and twice is harmless', async () => {
     const f = fake();
     const stopped: LiveStopReason[] = [];
@@ -369,6 +389,7 @@ describe('the end of a session', () => {
     await endLiveSharing(TRIP, f.ports);
     f.watches[0]?.hooks.switched?.(started(S2));
     f.watches[0]?.hooks.stopped?.();
+    f.watches[0]?.hooks.ended?.('ended');
     jest.advanceTimersByTime(10 * 3_600_000);
     await flush();
     expect(stopped).toEqual([]);
