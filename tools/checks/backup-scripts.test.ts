@@ -6,6 +6,7 @@
 import { spawnSync } from 'node:child_process';
 import {
   chmodSync,
+  statSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -444,6 +445,252 @@ describe('restore.sh: what a hostile snapshot, a failure or a deploy must not ca
     expect(status).not.toBe(0);
     expect(out).toContain('live database is gone');
     expect(out).toContain('backups/pre-restore/');
+  });
+});
+
+describe('restore.sh --storage: the storage files and the roles of a snapshot', () => {
+  /** A host whose live storage holds one file, and whose snapshot holds another. */
+  function withStorage(): Host {
+    const h = host();
+    writeFileSync(join(h.root, 'data/storage/live.txt'), 'live');
+    mkdirSync(join(h.root, 'snapshot-storage/bucket'), { recursive: true });
+    writeFileSync(join(h.root, 'snapshot-storage/bucket/photo.txt'), 'from the snapshot');
+    return h;
+  }
+  const folders = (h: Host): string[] => readdirSync(join(h.root, 'data')).sort();
+
+  it('restores into a new folder beside the live one, and copies the roles without applying them', () => {
+    const h = withStorage();
+    const { status, out } = h.run('restore.sh', ['abcd1234', '--storage']);
+    expect(status, out).toBe(0);
+    const side = folders(h).filter((name) => name.startsWith('storage.restored-'));
+    expect(side).toHaveLength(1);
+    expect(readFileSync(join(h.root, 'data', side[0] ?? '', 'bucket/photo.txt'), 'utf8')).toBe(
+      'from the snapshot',
+    );
+    expect(readFileSync(join(h.root, 'data/storage/live.txt'), 'utf8')).toBe('live');
+    const roles = readdirSync(join(h.root, 'backups')).filter((name) =>
+      name.startsWith('restored-globals-'),
+    );
+    expect(roles).toHaveLength(1);
+    expect(readFileSync(join(h.root, 'backups', roles[0] ?? ''), 'utf8')).toBe('-- fake globals');
+    const calls = h.calls();
+    expect(calls).not.toMatch(/ stop |drop database|create database|psql/);
+    expect(folders(h).filter((name) => name.startsWith('.restore-storage'))).toEqual([]);
+    expect(secretsIn(out + calls)).toEqual([]);
+  });
+
+  it('--storage --live needs the phrase for storage, stops the services, swaps, and keeps the old folder', () => {
+    const wrong = withStorage();
+    for (const phrase of ['yes\n', 'restore live abcd1234\n']) {
+      expect(wrong.run('restore.sh', ['abcd1234', '--storage', '--live'], phrase).status).toBe(1);
+    }
+    expect(wrong.calls()).not.toMatch(/ stop /);
+    expect(readFileSync(join(wrong.root, 'data/storage/live.txt'), 'utf8')).toBe('live');
+
+    const h = withStorage();
+    const { status, out } = h.run(
+      'restore.sh',
+      ['abcd1234', '--storage', '--live'],
+      'restore storage abcd1234\n',
+    );
+    expect(status, out).toBe(0);
+    const calls = h.calls().split('\n');
+    expect(calls.some((line) => / stop auth rest$/.test(line))).toBe(true);
+    expect(h.calls()).not.toMatch(/drop database|pg_dump |pg_restore -U/);
+    expect(readFileSync(join(h.root, 'data/storage/bucket/photo.txt'), 'utf8')).toBe(
+      'from the snapshot',
+    );
+    const old = folders(h).filter((name) => name.startsWith('storage.pre-restore-'));
+    expect(old).toHaveLength(1);
+    expect(readFileSync(join(h.root, 'data', old[0] ?? '', 'live.txt'), 'utf8')).toBe('live');
+    expect(out).toContain('deploy.sh');
+  });
+
+  it('refuses --db with --storage, and a snapshot whose storage holds a link, before anything is stopped', () => {
+    const h = withStorage();
+    expect(h.run('restore.sh', ['latest', '--storage', '--db', 'restore_x']).status).toBe(1);
+    const victim = join(h.root, 'victim.txt');
+    writeFileSync(victim, 'keep');
+    symlinkSync(victim, join(h.root, 'snapshot-storage/bucket/link'));
+    const { status, out } = h.run(
+      'restore.sh',
+      ['abcd1234', '--storage', '--live'],
+      'restore storage abcd1234\n',
+    );
+    expect(status).not.toBe(0);
+    expect(out).toContain('link');
+    expect(h.calls()).not.toMatch(/ stop /);
+    expect(readFileSync(victim, 'utf8')).toBe('keep');
+    expect(readFileSync(join(h.root, 'data/storage/live.txt'), 'utf8')).toBe('live');
+    expect(folders(h)).toEqual(['storage']);
+  });
+
+  it('puts the old storage back, and says so, when the restored folder cannot be moved in', () => {
+    const h = withStorage();
+    // A stub `mv` that refuses the second move of the swap (the restored folder into place).
+    writeFileSync(
+      join(h.root, 'bin/mv'),
+      '#!/usr/bin/env bash\n[[ "$*" == *".restore-storage"* && "$*" == */storage ]] && exit 1\nexec /usr/bin/mv "$@"\n',
+    );
+    chmodSync(join(h.root, 'bin/mv'), 0o755);
+    const { status, out } = h.run(
+      'restore.sh',
+      ['abcd1234', '--storage', '--live'],
+      'restore storage abcd1234\n',
+    );
+    expect(status).toBe(1);
+    expect(out).toContain('the old one was put back');
+    expect(readFileSync(join(h.root, 'data/storage/live.txt'), 'utf8')).toBe('live');
+  });
+});
+
+describe('restore.sh --storage: failures say what state they left', () => {
+  function withStorage(): Host {
+    const h = host();
+    writeFileSync(join(h.root, 'data/storage/live.txt'), 'live');
+    mkdirSync(join(h.root, 'snapshot-storage/bucket'), { recursive: true });
+    writeFileSync(join(h.root, 'snapshot-storage/bucket/photo.txt'), 'from the snapshot');
+    return h;
+  }
+  const phrase = 'restore storage abcd1234\n';
+  const stubMv = (h: Host, condition: string): void => {
+    writeFileSync(
+      join(h.root, 'bin/mv'),
+      `#!/usr/bin/env bash\n${condition} && exit 1\nexec /usr/bin/mv "$@"\n`,
+    );
+    chmodSync(join(h.root, 'bin/mv'), 0o755);
+  };
+
+  it('names the old folder, and does not say it was put back, when the put-back fails too', () => {
+    const h = withStorage();
+    stubMv(
+      h,
+      '[[ "$*" == *".restore-storage"* && "$*" == */storage ]] || [[ "$*" == *"pre-restore-"* && "$*" == */storage ]]',
+    );
+    const { status, out } = h.run('restore.sh', ['abcd1234', '--storage', '--live'], phrase);
+    expect(status).toBe(1);
+    expect(out).toContain('data/storage is MISSING');
+    expect(out).toMatch(/data\/storage\.pre-restore-\d{14}/);
+    expect(out).not.toContain('the old one was put back');
+    expect(out).not.toContain('database was touched');
+    expect(existsSync(join(h.root, 'data/storage'))).toBe(false);
+  });
+
+  it('says the storage is untouched, not the database, when the first move fails after the stop', () => {
+    const h = withStorage();
+    stubMv(h, '[[ "$*" == *"pre-restore-"* ]]');
+    const { status, out } = h.run('restore.sh', ['abcd1234', '--storage', '--live'], phrase);
+    expect(status).toBe(1);
+    expect(out).toContain('the live storage is untouched');
+    expect(out).not.toContain('database was touched');
+    expect(readFileSync(join(h.root, 'data/storage/live.txt'), 'utf8')).toBe('live');
+  });
+
+  it('refuses a snapshot with a set-user-ID or a world-writable file, before anything is stopped', () => {
+    for (const mode of [0o4755, 0o2755, 0o666]) {
+      const h = withStorage();
+      const file = join(h.root, 'snapshot-storage/bucket/photo.txt');
+      chmodSync(file, mode);
+      const { status, out } = h.run('restore.sh', ['abcd1234', '--storage', '--live'], phrase);
+      expect(status, out).toBe(1);
+      expect(out).toContain('set-user-ID');
+      expect(h.calls()).not.toMatch(/ stop /);
+      expect(readdirSync(join(h.root, 'data')).sort()).toEqual(['storage']);
+    }
+  });
+
+  it('refuses --storage --live while a deploy runs, and when storage is a mount point', () => {
+    const h = withStorage();
+    const wrapper = join(h.root, 'hold-deploy.sh');
+    writeFileSync(
+      wrapper,
+      `exec 7>"$COUSJ_ROOT/deploy.lock"\nflock -n 7\nexec bash "${join(SCRIPTS, 'restore.sh')}" "$@"\n`,
+    );
+    const busy = h.run(wrapper, ['abcd1234', '--storage', '--live'], phrase);
+    expect(busy.status).toBe(1);
+    expect(busy.out).toContain('deploy is running');
+    expect(h.calls()).not.toMatch(/ stop /);
+
+    writeFileSync(join(h.root, 'bin/mountpoint'), '#!/usr/bin/env bash\nexit 0\n');
+    chmodSync(join(h.root, 'bin/mountpoint'), 0o755);
+    const mounted = h.run('restore.sh', ['abcd1234', '--storage', '--live'], phrase);
+    expect(mounted.status).toBe(1);
+    expect(mounted.out).toContain('mount point');
+    expect(h.calls()).not.toMatch(/ stop /);
+  });
+
+  it('keeps the copy of the roles private (0600)', () => {
+    const h = withStorage();
+    expect(h.run('restore.sh', ['abcd1234', '--storage']).status).toBe(0);
+    const roles = readdirSync(join(h.root, 'backups')).filter((name) =>
+      name.startsWith('restored-globals-'),
+    );
+    expect(statSync(join(h.root, 'backups', roles[0] ?? '')).mode & 0o777).toBe(0o600);
+  });
+
+  it('a stop that arrives while the folder moves still names where the live files are', () => {
+    for (const signal of ['TERM', 'HUP', 'INT']) {
+      const h = withStorage();
+      // The stub does the real first move, then sends the signal to the script and exits.
+      writeFileSync(
+        join(h.root, 'bin/mv'),
+        `#!/usr/bin/env bash\n/usr/bin/mv "$@" || exit 1\n[[ "$*" == *"pre-restore-"* ]] && kill -${signal} $PPID\nexit 0\n`,
+      );
+      chmodSync(join(h.root, 'bin/mv'), 0o755);
+      const { status, out } = h.run('restore.sh', ['abcd1234', '--storage', '--live'], phrase);
+      expect(status, out).toBeGreaterThan(128);
+      expect(out).toContain('data/storage is MISSING');
+      expect(
+        readdirSync(join(h.root, 'data')).some((n) => n.startsWith('storage.pre-restore-')),
+      ).toBe(true);
+    }
+  });
+
+  it('a stop that arrives after the swap says the live storage WAS replaced', () => {
+    const h = withStorage();
+    // The stub does the real move, and sends the signal only on the second one (restored folder into place).
+    writeFileSync(
+      join(h.root, 'bin/mv'),
+      `#!/usr/bin/env bash\n/usr/bin/mv "$@" || exit 1\n[[ "$*" != *"pre-restore-"* ]] && kill -TERM $PPID\nexit 0\n`,
+    );
+    chmodSync(join(h.root, 'bin/mv'), 0o755);
+    const { status, out } = h.run('restore.sh', ['abcd1234', '--storage', '--live'], phrase);
+    expect(status, out).toBeGreaterThan(128);
+    expect(out).toContain('the live storage WAS replaced');
+    expect(out).toContain('data/storage.pre-restore-');
+    expect(out).not.toContain('untouched');
+  });
+
+  it('a second stop during the cleanup does not cut the MISSING message short', () => {
+    const h = withStorage();
+    writeFileSync(
+      join(h.root, 'bin/mv'),
+      `#!/usr/bin/env bash\n/usr/bin/mv "$@" || exit 1\n[[ "$*" == *"pre-restore-"* ]] && kill -INT $PPID\nexit 0\n`,
+    );
+    // The cleanup removes the work folder: a second stop arrives then.
+    writeFileSync(
+      join(h.root, 'bin/rm'),
+      `#!/usr/bin/env bash\nkill -INT $PPID\nexec /usr/bin/rm "$@"\n`,
+    );
+    chmodSync(join(h.root, 'bin/mv'), 0o755);
+    chmodSync(join(h.root, 'bin/rm'), 0o755);
+    const { status, out } = h.run('restore.sh', ['abcd1234', '--storage', '--live'], phrase);
+    expect(status, out).toBeGreaterThan(128);
+    expect(out).toContain('data/storage is MISSING');
+  });
+
+  it('refuses --storage --live when mountpoint is not installed, before anything is stopped', () => {
+    const h = withStorage();
+    const wrapper = join(h.root, 'no-mountpoint.sh');
+    writeFileSync(
+      wrapper,
+      `command() { if [[ "$1" == -v && "$2" == mountpoint ]]; then return 1; fi; builtin command "$@"; }\nexport -f command\nexec bash "${join(SCRIPTS, 'restore.sh')}" "$@"\n`,
+    );
+    const { status, out } = h.run(wrapper, ['abcd1234', '--storage', '--live'], phrase);
+    expect(status).toBe(1);
+    expect(out).toContain('mountpoint is not installed');
+    expect(h.calls()).not.toMatch(/ stop /);
   });
 });
 

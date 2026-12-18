@@ -108,6 +108,21 @@ restore_snapshot() {
     die 'the snapshot holds no postgres.dump and manifest.txt'
 }
 
+# restore_storage SNAPSHOT DIR: unpacks the storage files of a snapshot into DIR/storage-snap; sets STORAGE_RESTORED.
+# As for the dump, what restic unpacks is data from the repository: a link or special file refuses the restore.
+restore_storage() {
+  mkdir -p "$2/storage-snap"
+  restic_run --cap-add CHOWN --cap-add FOWNER --cap-add DAC_OVERRIDE -v "$2/storage-snap:/restore" -- \
+    restore "$1" --target /restore --host "$RESTIC_HOSTNAME" --path /data/storage --include /data/storage >&2
+  STORAGE_RESTORED="$2/storage-snap/data/storage"
+  [[ -z "$(find "$2/storage-snap" ! -type d ! -type f -print -quit)" ]] ||
+    die 'the snapshot holds a link or a special file in its storage files: refusing to restore it'
+  # restic restores owners and modes as root: a set-user-ID file or a world-writable one would be served from data/.
+  [[ -z "$(find "$2/storage-snap" \( -perm /6000 -o -perm -o+w \) -print -quit)" ]] ||
+    die 'the snapshot holds a set-user-ID, set-group-ID or world-writable file in its storage files: refusing to restore it'
+  [[ -d "$STORAGE_RESTORED" ]] || die 'the snapshot holds no storage files'
+}
+
 # verify_dump: the table of contents of the restored dump (TOC), refused when pg_restore cannot read it.
 verify_dump() {
   TOC="$(db pg_restore --list <"$STAGE_RESTORED/postgres.dump")" || die 'the dump of the snapshot does not verify'
