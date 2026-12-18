@@ -388,17 +388,15 @@ describe('the fetch and send steps (run for real, with a stub gh and ssh)', () =
     expect(out).not.toContain('ssh ');
   });
 
-  it.each([
-    ['2026121', DATE],
-    ['20261318', DATE],
-    ['20261218; id', DATE],
-  ])('refuses the date %s, and a digest that is not 64 hex digits, before any ssh', (badDate) => {
+  it('refuses a date that is not a real day and a digest that is not 64 hex digits, before any ssh', () => {
     const dir = mkdtempSync(join(tmpdir(), 'cousj-map-date-'));
-    const bytes = artifact(dir, 'x');
+    const good = sha256(artifact(dir, 'x'));
     for (const [date, digest] of [
-      [badDate, sha256(bytes)],
+      ['2026121', good],
+      ['20261318', good],
+      ['20261218; id', good],
       [DATE, 'abc'],
-      [DATE, `${sha256(bytes)}; id`],
+      [DATE, `${good}; id`],
     ] as const) {
       const { status, out } = runSend(dir, digest, date);
       expect(status).toBe(1);
