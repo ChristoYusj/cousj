@@ -87,7 +87,7 @@ export function BanControl({
 
   const title = t('console.sanctions.ban.title');
   return (
-    <section aria-label={title} className="grid gap-2">
+    <div className="grid gap-2">
       <div>
         <Button
           variant="outline"
@@ -131,6 +131,6 @@ export function BanControl({
         }
         onConfirm={confirm}
       />
-    </section>
+    </div>
   );
 }

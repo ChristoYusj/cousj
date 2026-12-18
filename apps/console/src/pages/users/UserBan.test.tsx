@@ -178,6 +178,21 @@ describe('banning a member', () => {
     expect(named('admin_apply_sanction')).toHaveLength(1);
   });
 
+  it('forgets a refusal when the dialog is closed and opened again', async () => {
+    setup({ ...base, admin_apply_sanction: () => refused('forbidden', 403) });
+    await openBan();
+    fireEvent.change(reasonBox(), { target: { value: REASON } });
+    fireEvent.change(wordBox(), { target: { value: 'BAN' } });
+    fireEvent.click(confirm(banTitle(), 'console.sanctions.ban.confirm'));
+    await within(dialog(banTitle())).findByText(t('errors.forbidden'));
+    fireEvent.click(
+      within(dialog(banTitle())).getByRole('button', { name: t('console.reason.cancel') }),
+    );
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    fireEvent.click(banButton());
+    expect(within(dialog(banTitle())).queryByText(t('errors.forbidden'))).toBeNull();
+  });
+
   it('sends one request however fast Confirm is pressed twice', async () => {
     const { named } = setup({ ...base, admin_apply_sanction: () => ok(applied) });
     await openBan();
