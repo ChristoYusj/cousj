@@ -55,6 +55,24 @@ begin
 end;
 $$;
 
+-- 06 §9.3 preview: a ban also ends the series a driver or an earlier suspension paused.
+create or replace function private.sanction_impact(p_uid uuid, p_until timestamptz) returns jsonb
+language sql stable set search_path = ''
+as $$
+  with live as (
+    select b.passenger_id from public.bookings as b
+    where b.trip_id in (select private.sanction_trips(p_uid, p_until)) and b.status in ('confirmed', 'boarded')
+  )
+  select jsonb_build_object(
+    'trips_cancelled', (select count(*) from private.sanction_trips(p_uid, p_until)),
+    'bookings_cancelled', (select count(*) from live) + (select count(*) from private.sanction_seats(p_uid, p_until)),
+    'passengers_affected', (select count(distinct l.passenger_id) from live as l),
+    'series_affected', case when p_until is null then 0
+      when p_until = 'infinity' then (select count(*) from public.trip_series as s where s.driver_id = p_uid and s.status in ('active', 'paused'))
+      else (select count(*) from public.trip_series as s where s.driver_id = p_uid and s.status = 'active') end,
+    'held_amount_returned_minor', 0)
+$$;
+
 -- 03 §3.17: what a suspension ending at p_until (a ban: 'infinity') does to the member's rides, requests, series, live sharing and account.
 create or replace function private.suspend_effects(p_uid uuid, p_until timestamptz, p_now timestamptz) returns void
 language plpgsql volatile set search_path = ''
@@ -170,6 +188,13 @@ begin
       raise exception using errcode = 'PT403', message = 'forbidden', hint = 'errors.forbidden';
     end if;
     perform private.assert_recent_sso(interval '10 minutes');
+    -- 06 §5.7: at least one admin stays active. Every ban takes the admin rows first, as admin_grant_role and
+    -- admin_revoke_role do, then asks again whether the actor is still an active admin: two admins banning each other, or
+    -- a ban racing a revoke, run one after the other, and the second finds itself refused.
+    perform 1 from public.user_roles as ur where ur.role = 'admin' order by ur.user_id for update;
+    if not private.has_role(v_actor, 'admin') then
+      raise exception using errcode = 'PT403', message = 'forbidden', hint = 'errors.forbidden';
+    end if;
   end if;
   if p_user_message is not null and not private.is_clean_text(p_user_message, 300) then
     perform private.invalid_input('user_message', 'clean_text_300');
@@ -257,6 +282,7 @@ revoke all on function public.admin_preview_sanction(uuid, text) from public, an
 revoke all on function public.admin_apply_sanction(uuid, text, text, text, uuid[], uuid) from public, anon, service_role;
 revoke all on function private.sanction_days(text) from public, anon, authenticated, service_role;
 revoke all on function private.suspend_effects(uuid, timestamptz, timestamptz) from public, anon, authenticated, service_role;
+revoke all on function private.sanction_impact(uuid, timestamptz) from public, anon, authenticated, service_role;
 revoke all on function private.audit_catalogue() from public, anon, authenticated, service_role;
 comment on function public.admin_apply_sanction(uuid, text, text, text, uuid[], uuid) is
   'Warns, suspends or bans a member (06 §9.3, 03 §3.17): moderator with MFA (a ban: admin with a step-up), a reason of 10 to 500 characters, never oneself, staff only by an admin; ends what the suspension or ban covers, closes the reports it names, tells the member and the reporters; one audit row.';

@@ -7,7 +7,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(30);
+select plan(36);
 set local search_path = "$user", public, extensions;
 
 create function pg_temp.uid(p_code text) returns uuid
@@ -110,8 +110,12 @@ select vault.create_secret('fictitious-test-key-fc2', 'ban_hash_key', 'FC2 pgTAP
 -- ================================================================================================================
 -- 2. A driver's ban
 -- ================================================================================================================
+-- S1 is the driver's own pause (a series a suspension paused is the same to a ban): the ban ends it, and the preview counts it.
+select pg_temp.reset($q$ update public.trip_series set status = 'paused', paused_until = current_date + 30
+  where id = 'a2900000-0000-4000-8000-000000000001' $q$);
 select cmp_ok((pg_temp.preview('MOD', 'U-DRV', 'ban') ->> 'trips_cancelled')::int, '>=', 2,
   'the preview shows a moderator the trips a ban would cancel, all of them');
+select is((pg_temp.preview('MOD', 'U-DRV', 'ban') ->> 'series_affected')::int, 1, 'and the series it ends, a paused one too');
 select is(pg_temp.apply('ADM', 'U-DRV', 'ban', p_message => 'Your account is closed.',
     p_reports => '{a3900000-0000-4000-8000-000000000301}') ->> 'status', 'banned', 'an admin bans the driver');
 select pg_temp.settle();
@@ -122,12 +126,12 @@ select is((select jsonb_build_object('action', m.action, 'days', m.suspend_days,
 select is(pg_temp.acct('U-DRV'), jsonb_build_object('status', 'banned', 'until', null), 'the account is banned, with no end');
 select is((select count(*) from public.trips as t where t.id in ('a2800000-0000-4000-8000-000000000001', 'a2800000-0000-4000-8000-000000000002')
     and t.status = 'cancelled' and t.cancelled_by = 'system' and t.cancel_reason_code = 'moderation'), 2::bigint,
-  'his future trips are cancelled by the system for moderation');
+  'their future trips are cancelled by the system for moderation');
 select is((select jsonb_build_object('status', s.status, 'ended', s.ended_at is not null, 'paused', s.paused_until)
     from public.trip_series as s where s.id = 'a2900000-0000-4000-8000-000000000001'),
-  jsonb_build_object('status', 'ended', 'ended', true, 'paused', null), 'his series ends for good');
+  jsonb_build_object('status', 'ended', 'ended', true, 'paused', null), 'their series end for good');
 select is((select b.status::text from public.bookings as b where b.id = 'a3300000-0000-4000-8000-000000000001'), 'cancelled_by_system',
-  'a passenger on his trip is cancelled by the system');
+  'a passenger on their trip is cancelled by the system');
 select is((select r.status::text from public.reports as r where r.id = 'a3900000-0000-4000-8000-000000000301'), 'actioned',
   'the report is closed as actioned');
 select is((select count(*) from private.banned_subjects as b join private.identity_links as l on l.user_id = pg_temp.uid('U-DRV')
@@ -137,11 +141,24 @@ select is(pg_temp.notes('U-DRV', 'moderation.banned'), 1::bigint, 'the member is
 select is((select n.ctx ->> 'user_message' from public.notifications as n
     where n.user_id = pg_temp.uid('U-DRV') and n.type = 'moderation.banned'), 'Your account is closed.', 'with the staff''s message, never the reason');
 select is(pg_temp.audits('moderation.ban', 'U-DRV'), 1::bigint, 'one audit row');
+select is(pg_temp.apply('ADM', 'U-DRV', 'ban', p_key => 'a4400000-0000-4000-8000-000000000001') ->> 'message', 'invalid_state',
+  'a banned member is refused again, whatever the retry key');
+
 select is(pg_temp.apply('ADM', 'U-DRV', 'ban') ->> 'message', 'invalid_state', 'a banned member cannot be banned again');
 select is(pg_temp.lift('ADM', (pg_temp.act('U-DRV', 'ban')).id::text) ->> 'message', 'invalid_state',
   'lifting a ban is the next part: it is refused for now');
 select private.recompute_account_status(pg_temp.uid('U-DRV'), now() + interval '60 days');
 select is(pg_temp.acct('U-DRV') ->> 'status', 'banned', 'a recompute leaves a banned account alone');
+
+-- A retry with the same key answers the same, and an admin banned by another admin is no admin any more (the order a
+-- mutual ban runs in, one after the other: the second finds itself refused).
+select pg_temp.apply('ADM', 'U-CXL', 'ban', p_key => 'a4400000-0000-4000-8000-000000000002');
+select is(pg_temp.apply('ADM', 'U-CXL', 'ban', p_key => 'a4400000-0000-4000-8000-000000000002') ->> 'action', 'ban',
+  'a retry with the same key answers the same');
+select is((select count(*) from public.moderation_actions as m where m.target_user_id = pg_temp.uid('U-CXL') and m.action = 'ban'), 1::bigint,
+  'and there is still one ban row');
+select is(pg_temp.apply('ADM', 'U-PIN', 'ban') ->> 'status', 'banned', 'an admin bans another admin');
+select is(pg_temp.apply('U-PIN', 'U-ACC', 'ban') ->> 'message', 'forbidden', 'who can then ban nobody');
 
 -- ================================================================================================================
 -- 3. A passenger, a requester and a member with a pin; staff; the retry key
@@ -153,7 +170,7 @@ select is(pg_temp.apply('ADM', 'U-INV', 'ban') ->> 'action', 'ban', 'a member wi
 select is((select p.status::text from public.passenger_requests as p where p.id = 'a3200000-0000-4000-8000-000000000001'), 'cancelled',
   'their pin is cancelled');
 select is(pg_temp.apply('ADM', 'U-PAST', 'ban') ->> 'status', 'banned', 'an admin bans a moderator');
-select is((select count(*) from public.user_roles as r where r.user_id = pg_temp.uid('U-PAST')), 0::bigint, 'his staff role is gone');
+select is((select count(*) from public.user_roles as r where r.user_id = pg_temp.uid('U-PAST')), 0::bigint, 'their staff role is gone');
 select is(pg_temp.audits('role.revoke', 'U-PAST'), 1::bigint, 'audited as role.revoke');
 select is(private.job_moderation_expiry(now() + interval '90 days'), (select count(*)::int from public.profile_private as pp
     where pp.account_status = 'suspended' and pp.suspended_until <= now() + interval '90 days'),
