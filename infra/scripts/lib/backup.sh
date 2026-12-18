@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# lib/backup.sh (design 01 §13; B17): what backup.sh (and, in part 2, restore.sh and restore-drill.sh) share.
+# lib/backup.sh (design 01 §13; B17): what backup.sh, restore.sh and restore-drill.sh share.
 # Sourced after lib/common.sh, never run. restic runs as a container pinned by digest in
 # infra/compose/images.lock. Its settings (the repository, the password, the Azure account name and one of a
 # container SAS or the account key) are read with env_get, held in shell variables and handed to the container
@@ -8,6 +8,15 @@
 # shellcheck disable=SC2034 # the names below are read by the scripts that source this file
 
 RELEASE="$(cd "$SCRIPT_DIR/../.." && pwd)"
+# The timers run /opt/cousj/bin/<script>, a link to a folder of the host scripts alone: two folders above it is not a
+# release. Then the release is the one the `current` link names (the one the last deploy made live).
+if [[ ! -f "$RELEASE/infra/compose/images.lock" && -e "$COUSJ_ROOT/current" ]]; then
+  RELEASE="$(readlink -f "$COUSJ_ROOT/current")"
+fi
+MAINT_DB=template1                      # where scratch databases are made and dropped; never the live one
+SCRATCH_RE='^restore_[a-z0-9_]{1,40}$'
+SCRATCH_CREATED=''
+RESTORE_LIST=''
 STAGE_DIR="$COUSJ_ROOT/backups/staging" # the dumps restic pushes off the host (01 §5.4.2, §13)
 
 # backup_config: reads and checks the settings and the pinned image; names the variable, never a value.
@@ -82,4 +91,46 @@ migrations_line() {
     return 0
   fi
   pg_sql "$1" "select count(*) || '|' || coalesce(max(version), '') from supabase_migrations.schema_migrations"
+}
+
+# restore_snapshot SNAPSHOT DIR: unpacks the dump files of a snapshot into DIR/snap; sets STAGE_RESTORED. What restic
+# unpacks is data from the repository: it is searched for links and special files before anything reads it, and
+# nothing of ours is written inside it (the TOC list goes to DIR/restore.list).
+restore_snapshot() {
+  mkdir -p "$2/snap"
+  restic_run --cap-add CHOWN --cap-add FOWNER --cap-add DAC_OVERRIDE -v "$2/snap:/restore" -- \
+    restore "$1" --target /restore --host "$RESTIC_HOSTNAME" --path /data/stage --include /data/stage >&2
+  STAGE_RESTORED="$2/snap/data/stage"
+  RESTORE_LIST="$2/restore.list"
+  [[ -z "$(find "$2/snap" ! -type d ! -type f -print -quit)" ]] ||
+    die 'the snapshot holds a link or a special file: refusing to restore it'
+  [[ -s "$STAGE_RESTORED/postgres.dump" && -s "$STAGE_RESTORED/manifest.txt" ]] ||
+    die 'the snapshot holds no postgres.dump and manifest.txt'
+}
+
+# verify_dump: the table of contents of the restored dump (TOC), refused when pg_restore cannot read it.
+verify_dump() {
+  TOC="$(db pg_restore --list <"$STAGE_RESTORED/postgres.dump")" || die 'the dump of the snapshot does not verify'
+  grep -qv '^;' <<<"$TOC" || die 'the dump of the snapshot is empty'
+}
+
+# restore_scratch DB: a new database DB (a name made of validated characters only) from the verified dump.
+# Entries of pg_cron are left out: it can be created in the database named by cron.database_name only.
+# Every step ends in `|| return 1`: restore-drill.sh runs without `set -e` and must not report a restore that failed.
+# SCRATCH_CREATED names the database this call made, so a caller drops only what it created (never a name that
+# already existed).
+restore_scratch() {
+  [[ "$1" =~ $SCRATCH_RE ]] || die 'bad scratch database name'
+  SCRATCH_CREATED=''
+  grep -vE 'pg_cron|[[:space:]]cron[[:space:]]' <<<"$TOC" >"$RESTORE_LIST" || return 1
+  pg_sql "$MAINT_DB" "create database $1" || return 1
+  SCRATCH_CREATED="$1"
+  compose "$RELEASE" cp "$RESTORE_LIST" db:/tmp/restore.list || return 1
+  db pg_restore -U supabase_admin -d "$1" --no-owner --exit-on-error -L /tmp/restore.list \
+    <"$STAGE_RESTORED/postgres.dump" || return 1
+  db rm -f /tmp/restore.list || true
+}
+
+drop_scratch() { # DB: best effort, only a name made of validated characters
+  [[ "$1" =~ $SCRATCH_RE ]] && pg_sql "$MAINT_DB" "drop database if exists $1 with (force)" || true
 }

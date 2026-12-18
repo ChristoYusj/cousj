@@ -150,13 +150,16 @@ select is(pg_temp.apply('MOD', 'U-NEW', 'jail') ->> 'message', 'invalid_input', 
 -- ================================================================================================================
 select pg_temp.rep(1, 'in_review', 'U-REQ', 'U-NEW');
 select pg_temp.rep(2, 'open');
-select pg_temp.rep(3, 'in_review', 'MOD');
 select pg_temp.rep(4, 'escalated');
 select pg_temp.rep(5, 'in_review');
 select is(pg_temp.apply('MOD', 'U-UNR', 'warn', p_reports => '{a3900000-0000-4000-8000-000000000301}') ->> 'message', 'invalid_input',
   'a report about someone else is refused');
 select is(pg_temp.apply('MOD', 'U-UNR', 'warn', p_reports => '{a3900000-0000-4000-8000-000000000302}') ->> 'message', 'invalid_state',
   'an open report is not in review yet');
+select pg_temp.rep(3, 'in_review', 'MOD');
+-- L1 (58-sanction-involved) refuses a moderator who filed a report in the last 90 days on any sanction; this one is aged past
+-- that window, so the refusal below can only come from the report-level guard (private.refuse_report_party).
+update public.reports set created_at = now() - interval '91 days' where id = 'a3900000-0000-4000-8000-000000000303';
 select is(pg_temp.apply('MOD', 'U-UNR', 'warn', p_reports => '{a3900000-0000-4000-8000-000000000303}') ->> 'message', 'involved_party',
   'the moderator who filed the report is a party');
 select is(pg_temp.apply('MOD', 'U-UNR', 'warn', p_reports => '{a3900000-0000-4000-8000-000000000304}') ->> 'message', 'forbidden',

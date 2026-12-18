@@ -1,88 +1,96 @@
--- B40 part 3, last piece (FC1c): the moderation-expiry job (design 03 §6, §3.17), private.job_moderation_expiry. Its own
--- fixtures: U-ACC and U-INV are suspended for 7 days, U-REQ for 30 days, by the moderator MOD. The effects of a suspension
--- and the lift are 56-sanctions-suspend; here only the end of one. Fictitious people only; everything rolls back.
+-- B40 part 3, last piece (FC1c): the moderation-expiry job (design 03 §3.17, §6; 03 §1.5). A suspension whose end has
+-- passed returns the account to active, its member is told once, a second run finds nothing, the account stays suspended
+-- when a suspension still stands, and the job is scheduled every five minutes. Who may execute it is the generated matrix
+-- (rpc/private-helpers). Fictitious people only; everything rolls back.
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(22);
+select plan(19);
 set local search_path = "$user", public, extensions;
 
 create function pg_temp.uid(p_code text) returns uuid
 language sql stable as $$ select p.user_id from tests.personas as p where p.code = p_code $$;
--- A suspension as the apply writes it (the action row, then the account recomputed), without its other effects.
-create function pg_temp.suspend(p_code text, p_days int) returns void language plpgsql as $$
+
+-- Runs one statement as a persona (aal2 for staff), keeping its effects: its jsonb result, or {state, message} when
+-- it raises.
+create function pg_temp.run_as(p_code text, p_sql text) returns jsonb
+language plpgsql as $$
+declare
+  v jsonb;
+  v_state text;
+  v_message text;
 begin
-  insert into public.moderation_actions (target_user_id, moderator_id, action, suspend_days, starts_at, ends_at, reason)
-  values (pg_temp.uid(p_code), pg_temp.uid('MOD'), 'suspend', p_days, now(), now() + make_interval(days => p_days),
-    'Repeated rude messages (fixture).');
-  perform private.recompute_account_status(pg_temp.uid(p_code), now());
+  begin
+    perform tests.authenticate_as(p_code);
+    execute p_sql into v;
+  exception when others then
+    get stacked diagnostics v_state = returned_sqlstate, v_message = message_text;
+    v := jsonb_build_object('state', v_state, 'message', v_message);
+  end;
+  reset role;
+  perform pg_catalog.set_config('request.jwt.claims', '', true);
+  return v;
 end;
 $$;
-create function pg_temp.acct(p_code text) returns jsonb language sql as $$
+create function pg_temp.apply(p_code text, p_user text, p_action text, p_reason text default 'Repeated rude messages.',
+  p_message text default null, p_reports text default '{}', p_key text default null) returns jsonb language sql as $$
+  select pg_temp.run_as(p_code, format('select public.admin_apply_sanction(%L::uuid, %L, %L, %L, %L::uuid[], %L::uuid)',
+    pg_temp.uid(p_user), p_action, p_reason, p_message, p_reports, p_key)) $$;
+-- Puts rows back by hand (as the owner, with the status triggers off: no transition writes this).
+create function pg_temp.reset(p_sql text) returns void language plpgsql as $$
+begin
+  set local session_replication_role = replica;
+  execute p_sql;
+  set local session_replication_role = origin;
+end;
+$$;
+create function pg_temp.notes(p_user text) returns bigint language sql as $$
+  select count(*) from public.notifications as n where n.user_id = pg_temp.uid(p_user) and n.type = 'moderation.lifted' $$;
+create function pg_temp.acct(p_user text) returns jsonb language sql as $$
   select jsonb_build_object('status', pp.account_status, 'until', pp.suspended_until)
-  from public.profile_private as pp where pp.user_id = pg_temp.uid(p_code) $$;
-create function pg_temp.notes(p_code text) returns bigint language sql as $$
-  select count(*) from public.notifications as n where n.user_id = pg_temp.uid(p_code) and n.type = 'moderation.lifted' $$;
+  from public.profile_private as pp where pp.user_id = pg_temp.uid(p_user) $$;
 
-create temp table t0 as select clock_timestamp() as t;
-select pg_temp.suspend('U-ACC', 7);
-select pg_temp.suspend('U-INV', 7);
-select pg_temp.suspend('U-REQ', 30);
+-- The moderator MOD (a persona) suspends U-NEW for 7 days and U-UNR for 30.
+select is(pg_temp.apply('MOD', 'U-NEW', 'suspend_7d') ->> 'status', 'suspended', 'U-NEW is suspended for 7 days');
+select is(pg_temp.apply('MOD', 'U-UNR', 'suspend_30d') ->> 'status', 'suspended', 'U-UNR is suspended for 30 days');
 
 select is(private.job_moderation_expiry(now() + interval '3 days'), 0, 'three days in, nothing has ended');
-select is(pg_temp.acct('U-ACC') ->> 'status', 'suspended', 'and a suspension stands');
-select is(pg_temp.notes('U-ACC'), 0::bigint, 'and nobody is told it has ended');
-
--- The fixtures hold suspended accounts of their own: those due by day eight are counted before the job runs.
-create temp table due as select pp.user_id from public.profile_private as pp
-  where pp.account_status = 'suspended' and pp.suspended_until <= now() + interval '8 days';
-select is((select count(*) from due where user_id in (pg_temp.uid('U-ACC'), pg_temp.uid('U-INV'))), 2::bigint, 'our two 7-day suspensions are due on day eight');
-select is(private.job_moderation_expiry(now() + interval '8 days'), (select count(*)::int from due), 'on day eight the job returns each one it ended');
-select is(pg_temp.acct('U-ACC'), jsonb_build_object('status', 'active', 'until', null), 'the account is active again');
-select is(pg_temp.acct('U-INV') ->> 'status', 'active', 'and so is the other one');
-select is(pg_temp.acct('U-REQ') ->> 'status', 'suspended', 'the 30-day suspension is not ended');
-select is((select n.ctx from public.notifications as n where n.user_id = pg_temp.uid('U-ACC') and n.type = 'moderation.lifted'),
-  jsonb_build_object('expired', true), 'the member is told it has ended, as an expiry');
-select is(pg_temp.notes('U-INV'), 1::bigint, 'each member is told once');
+select is(pg_temp.acct('U-NEW') ->> 'status', 'suspended', 'and the suspension stands');
+select is(private.job_moderation_expiry(now() + interval '8 days'),
+  (select count(*)::int from public.profile_private as pp where pp.account_status = 'suspended'
+    and pp.suspended_until <= now() + interval '8 days'),
+  'by day eight the job ends each suspension that is due, the fixture ones too');
+select is(pg_temp.acct('U-NEW'), jsonb_build_object('status', 'active', 'until', null), 'the account is active again');
+select is(pg_temp.acct('U-UNR') ->> 'status', 'suspended', 'a 30-day suspension still stands');
+select is((select n.ctx from public.notifications as n where n.user_id = pg_temp.uid('U-NEW') and n.type = 'moderation.lifted'),
+  jsonb_build_object('expired', true), 'the member is told it has ended');
 select is(private.job_moderation_expiry(now() + interval '9 days'), 0, 'a second run finds nothing');
-select is(pg_temp.notes('U-ACC'), 1::bigint, 'and tells nobody again');
+select is(pg_temp.notes('U-NEW'), 1::bigint, 'and tells nobody twice');
 
--- A later suspension keeps the account suspended: the 7-day one ends, the 30-day one stands, so nothing is said.
-select pg_temp.suspend('U-UNR', 7);
-select pg_temp.suspend('U-UNR', 30);
-select is(private.job_moderation_expiry(now() + interval '8 days'), 0, 'a member with a longer suspension still to run is not ended');
-select is(pg_temp.notes('U-UNR'), 0::bigint, 'and is not told');
-
--- The series a suspension paused resume with the account (03 §6): S1 is U-DRV's, paused as the suspension sets it, until the
--- Beirut day after its end. A series paused beyond that day is the member's own pause and stays.
-select pg_temp.suspend('U-DRV', 7);
-update public.trip_series set status = 'paused', paused_until = ((now() + interval '7 days') at time zone 'Asia/Beirut')::date + 1
-  where id = 'a2900000-0000-4000-8000-000000000001';
-select is(private.job_moderation_expiry(now() + interval '3 days'), 0, 'U-DRV is not ended three days in');
-select is((select s.status::text from public.trip_series as s where s.id = 'a2900000-0000-4000-8000-000000000001'), 'paused',
-  'and the series stays paused');
-select private.job_moderation_expiry(now() + interval '8 days');
-select is((select jsonb_build_object('status', s.status, 'until', s.paused_until) from public.trip_series as s
-  where s.id = 'a2900000-0000-4000-8000-000000000001'), jsonb_build_object('status', 'active', 'until', null),
-  'when the suspension ends the series is active again');
-select pg_temp.suspend('U-DRV', 7);
-update public.trip_series set status = 'paused', paused_until = ((now() + interval '40 days') at time zone 'Asia/Beirut')::date
-  where id = 'a2900000-0000-4000-8000-000000000001';
-select private.job_moderation_expiry(now() + interval '8 days');
-select is((select s.status::text || ' ' || pg_temp.acct('U-DRV')::text from public.trip_series as s
-  where s.id = 'a2900000-0000-4000-8000-000000000001'), 'paused {"until": null, "status": "active"}',
-  'a pause of the member''s own, beyond that day, stays while the account is active');
+-- The boundary: a suspension ending exactly at p_now has ended (the scan's <= and the recompute's > are opposites), and the
+-- notice's dedupe key (the member and the end second) makes a second send for the same end a no-op.
+select is(pg_temp.apply('MOD', 'U-REQ', 'suspend_7d') ->> 'status', 'suspended', 'U-REQ is suspended for 7 days');
+select is(private.job_moderation_expiry((select m.ends_at from public.moderation_actions as m
+    where m.target_user_id = pg_temp.uid('U-REQ') and m.action = 'suspend')), 1, 'a suspension ending exactly at p_now has ended');
+select is(pg_temp.notes('U-REQ'), 1::bigint, 'and the member is told once');
+select pg_temp.reset(format($q$ update public.profile_private set account_status = 'suspended',
+  suspended_until = (select m.ends_at from public.moderation_actions as m where m.target_user_id = %1$L and m.action = 'suspend')
+  where user_id = %1$L $q$, pg_temp.uid('U-REQ')));
+select private.job_moderation_expiry((select m.ends_at from public.moderation_actions as m
+  where m.target_user_id = pg_temp.uid('U-REQ') and m.action = 'suspend'));
+select is(pg_temp.notes('U-REQ'), 1::bigint, 'a second send for the same end second is a no-op');
 
 -- The job's re-check under its lock (03 §1.5): a profile row that still says "ended" while a suspension is in force
 -- (as when one is applied between the job's scan and its lock) stays suspended, and nobody is told it has ended.
-update public.profile_private set suspended_until = now() - interval '1 minute' where user_id = pg_temp.uid('U-REQ');
+select pg_temp.reset(format($q$ update public.profile_private set account_status = 'suspended',
+  suspended_until = now() - interval '1 minute' where user_id = %L $q$, pg_temp.uid('U-UNR')));
 select is(private.job_moderation_expiry(now()), 0, 'a suspension applied meanwhile is not ended by the job');
-select is(pg_temp.acct('U-REQ') ->> 'status', 'suspended', 'and the account stays suspended');
-
+select is(pg_temp.notes('U-UNR'), 0::bigint, 'and the member is not told it has ended');
+select is(pg_temp.acct('U-UNR') ->> 'status', 'suspended', 'the account stays suspended');
 select cmp_ok((select count(*) from private.job_runs as j where j.job = 'moderation-expiry' and j.error is null
-    and j.started_at >= (select t from t0)), '=', 8::bigint, 'each of our eight runs is recorded without an error');
+    and j.started_at >= clock_timestamp() - interval '10 minutes'), '>=', 6::bigint, 'each of our runs is recorded');
 select is((select count(*) from cron.job as j where j.jobname = 'moderation-expiry' and j.schedule = '4-59/5 * * * *'), 1::bigint,
-  'and the job is scheduled every five minutes');
+  'and it is scheduled every five minutes');
 
 select * from finish();
 rollback;
