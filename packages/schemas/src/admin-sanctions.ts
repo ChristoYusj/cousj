@@ -16,7 +16,12 @@ const search = z.object({ rows: z.array(hit), more_results: z.boolean() });
 export type SanctionHit = z.infer<typeof hit>;
 export type SanctionSearch = z.infer<typeof search>;
 
-const member = hit.extend({ suspended_until: time.nullable() });
+// `active_action_id` is the moderation action that stands against the member now (the unlifted ban, else the running
+// suspension that ends last); admin_get_user returns it to staff, and a missing key reads as none.
+const member = hit.extend({
+  suspended_until: time.nullable(),
+  active_action_id: z.uuid().nullable().default(null),
+});
 export type SanctionMember = z.infer<typeof member>;
 
 const preview = z.object({
