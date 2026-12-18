@@ -8,6 +8,7 @@
 // body and no code (03 §3.15): the app shows its own string. Timestamps stay ISO 8601 strings; a message id is a
 // whole number (a bigint identity, below 2^53 for the life of the app).
 import { z } from 'zod';
+import { realtimeMessageId } from './realtime-id.ts';
 
 /** 05 §13.4's quick replies (messages_quick_reply_code_chk). */
 export const QUICK_REPLY_CODES = [
@@ -218,8 +219,9 @@ const page = z.object({
 
 const sent = z.object({ message_id: messageId, created_at: timestamp });
 const read = z.object({ read_at: timestamp });
-// private.broadcast's row_id: the event carries the id and nothing else.
-const created = z.strictObject({ message_id: messageId });
+// private.broadcast's row_id: the event carries the id and nothing else (Realtime's own `id` is let through and
+// dropped, realtime-id.ts).
+const created = z.strictObject({ id: realtimeMessageId, message_id: messageId });
 
 function toConversation(c: z.infer<typeof thread>): Conversation {
   const m = c.last_message;

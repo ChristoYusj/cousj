@@ -1,7 +1,9 @@
 // The trip: topic's trip.updated event (B38 part 1d; 02 §7.2; 05 §8; 20261216017000_b35_conversation_topic.sql's
-// private.broadcast): the trip's id and its two counters (digits only, at most 2^31 - 1), nothing else. The event
-// says only that the trip changed; the app reads get_trip again. A malformed or padded payload is null.
+// private.broadcast): the trip's id and its two counters (digits only, at most 2^31 - 1), nothing else, bar Realtime's
+// own `id`, which is let through and dropped (realtime-id.ts). The event says only that the trip changed; the app
+// reads get_trip again. A malformed or padded payload is null.
 import { z } from 'zod';
+import { realtimeMessageId } from './realtime-id.ts';
 
 /** A trip: topic's trip.updated: which trip, and its edit and route counters. Never a name, a stop or a position. */
 export interface TripTopicUpdated {
@@ -12,6 +14,7 @@ export interface TripTopicUpdated {
 
 const counter = z.number().int().min(0).max(2_147_483_647);
 const updated = z.strictObject({
+  id: realtimeMessageId,
   trip_id: z.uuid(),
   edit_seq: counter,
   route_version: counter,
