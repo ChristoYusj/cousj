@@ -5,7 +5,7 @@
 -- on ended, and the account suspended (private.recompute_account_status). public.admin_lift_sanction ends a suspension
 -- early and private.job_moderation_expiry returns an account to active when its end passes (every five minutes).
 -- Decided by Claude (B40 FC1b), logged in docs/notes/b40-sanctions-suspend.md: a trip that goes on loses its session with
--- `switched_off` (the driver's) or `roster_changed` (a passenger's live seat) (02 has no value for a sanction); a lift does not resume paused series (no pause reason is recorded).
+-- `switched_off` (the driver's) or `roster_changed` (a passenger's live seat) (02 has no value for a sanction); a lift resumes only the series its own suspension paused (found by the date it set).
 
 -- 02 §6.7.3 "Status rule": the account's status from its unlifted suspensions: suspended until the latest end that
 -- lies ahead, else active. A banned or deleting account is left alone. Tells the member's devices when it changed.
@@ -33,7 +33,8 @@ end;
 $$;
 
 -- 03 TR-5 for moderation (BK-11): one trip not yet started is cancelled by the system for 'moderation', its live bookings
--- are ended by the system (no fee, no mark, the seat and stop given back) and its pending requests cancelled; the
+-- are ended by the system with no reason code (no fee, no mark, the seat and stop given back; a booking's reason is readable
+-- by the other party, so it never says 'moderation', as B39's block keeps it null, 08 AZ-9) and its pending requests cancelled; the
 -- passengers and requesters are told in neutral words. Locks in 03 §1.8's order: the trip, its passengers, requests, bookings.
 create function private.moderation_cancel_trip(p_trip_id uuid, p_now timestamptz) returns void
 language plpgsql volatile set search_path = ''
@@ -64,7 +65,7 @@ begin
     select b.id, b.passenger_id from public.bookings as b
     where b.trip_id = p_trip_id and b.status in ('confirmed', 'boarded') order by b.id
   loop
-    perform private.end_booking(v_id, 'cancelled_by_system', 'moderation', null, false, p_now);
+    perform private.end_booking(v_id, 'cancelled_by_system', null::public.cancel_reason, null, false, p_now);
     if v_who is not null then
       perform private.sanction_notify('booking.cancelled_by_system', v_who, v_ctx || jsonb_build_object('booking_id', v_id),
         'booking.cancelled_by_system:' || v_id::text);
@@ -102,7 +103,7 @@ begin
     select s.booking_id from private.sanction_seats(p_uid, p_until) as s order by s.booking_id
   loop
     perform 1 from public.bookings as b where b.id = v_id for update;
-    perform private.end_booking(v_id, 'cancelled_by_system', 'moderation', null, false, p_now);
+    perform private.end_booking(v_id, 'cancelled_by_system', null::public.cancel_reason, null, false, p_now);
     perform private.sanction_notify('booking.cancelled_by_system', t.driver_id,
       jsonb_build_object('booking_id', v_id, 'trip_id', t.id, 'campus_id', t.campus_id, 'direction', t.direction,
         'departure_at', t.departure_at), 'booking.cancelled_by_system:' || v_id::text)
@@ -180,12 +181,26 @@ begin
   values (v_target.target_user_id, v_actor, 'lift', v_now, v_target.id, v_reason, p_client_request_id)
   returning id into v_lift;
   perform private.recompute_account_status(v_target.target_user_id, v_now);
-  perform private.audit(v_actor, 'moderation.lift', 'user', v_target.target_user_id::text,
-    jsonb_build_object('lifts_action_id', v_target.id), v_reason);
-  perform private.sanction_notify('moderation.lifted', v_target.target_user_id, jsonb_build_object('action_id', v_lift),
-    'moderation.lifted:' || v_lift::text);
   select pp.account_status, pp.suspended_until into v_status, v_until from public.profile_private as pp
   where pp.user_id = v_target.target_user_id;
+  -- 03 §3.17: the series this suspension paused (paused until the day after its end, Beirut) resume, or, while another
+  -- suspension still stands, wait for that one's end. A series paused for another reason has another date and stays.
+  if v_status = 'active' then
+    update public.trip_series as s set status = 'active', paused_until = null
+    where s.driver_id = v_target.target_user_id and s.status = 'paused'
+      and s.paused_until = ((v_target.ends_at at time zone 'Asia/Beirut')::date + 1);
+  elsif v_until is not null then
+    update public.trip_series as s set paused_until = ((v_until at time zone 'Asia/Beirut')::date + 1)
+    where s.driver_id = v_target.target_user_id and s.status = 'paused'
+      and s.paused_until = ((v_target.ends_at at time zone 'Asia/Beirut')::date + 1);
+  end if;
+  perform private.audit(v_actor, 'moderation.lift', 'user', v_target.target_user_id::text,
+    jsonb_build_object('lifts_action_id', v_target.id), v_reason);
+  -- Told only once the account is active again: a lift that leaves another suspension standing says nothing new.
+  if v_status = 'active' then
+    perform private.sanction_notify('moderation.lifted', v_target.target_user_id, jsonb_build_object('action_id', v_lift),
+      'moderation.lifted:' || v_lift::text);
+  end if;
   return private.idem_finish(v_actor, p_client_request_id, jsonb_build_object('action_id', v_lift,
     'lifts_action_id', v_target.id, 'status', v_status, 'suspended_until', v_until));
 end;
@@ -214,6 +229,8 @@ begin
     where pp.account_status = 'suspended' and pp.suspended_until <= p_now order by pp.user_id
   loop
     begin
+      -- 03 §1.8's order, as the apply takes it: the member's profile row, then their user lock.
+      perform 1 from public.profile_private as pp where pp.user_id = v_uid for update;
       perform pg_catalog.pg_advisory_xact_lock(private.lock_key('user', v_uid));
       perform private.recompute_account_status(v_uid, p_now);
       perform private.emit('moderation.lifted', v_uid, jsonb_build_object('expired', true),

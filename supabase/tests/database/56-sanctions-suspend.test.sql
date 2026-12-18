@@ -8,7 +8,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(71);
+select plan(75);
 set local search_path = "$user", public, extensions;
 
 create function pg_temp.uid(p_code text) returns uuid
@@ -118,7 +118,8 @@ select is((select count(*) from public.trips as t where t.id in ('a2800000-0000-
   2::bigint, 'both trips are cancelled by the system for moderation, never late');
 select is((select jsonb_build_object('status', b.status, 'reason', b.cancel_reason_code, 'late', b.late_cancel)
     from public.bookings as b where b.id = 'a3300000-0000-4000-8000-000000000001'),
-  jsonb_build_object('status', 'cancelled_by_system', 'reason', 'moderation', 'late', false), 'the seat is cancelled by the system');
+  jsonb_build_object('status', 'cancelled_by_system', 'reason', null, 'late', false),
+  'the seat is cancelled by the system, with no reason code the other member could read');
 select is((select t.seats_booked from public.trips as t where t.id = 'a2800000-0000-4000-8000-000000000001'), 0::smallint, 'and its seat given back');
 select is((select jsonb_build_object('status', r.status, 'reason', r.closed_reason)
     from public.ride_requests as r where r.id = 'a3100000-0000-4000-8000-000000000001'),
@@ -174,14 +175,22 @@ select is((select jsonb_build_object('action', m.action, 'by', m.moderator_id, '
   jsonb_build_object('action', 'lift', 'by', pg_temp.uid('MOD'), 'reason', 'The appeal was upheld.', 'ends', null),
   'a lift is a new row that points at the first');
 select is(pg_temp.acct('U-DRV') ->> 'status', 'suspended', 'the 7-day suspension still stands');
+select is((select jsonb_build_object('status', s.status, 'until', s.paused_until) from public.trip_series as s
+    where s.id = 'a2900000-0000-4000-8000-000000000001'),
+  jsonb_build_object('status', 'paused', 'until', ((pg_temp.act('U-DRV', 'suspend', 7)).ends_at at time zone 'Asia/Beirut')::date + 1),
+  'the series pause falls back to the remaining suspension''s end');
 select is(pg_temp.acct('U-DRV'), jsonb_build_object('status', 'suspended', 'until', (pg_temp.act('U-DRV', 'suspend', 7)).ends_at),
   'until its own end');
-select is(pg_temp.notes('U-DRV', 'moderation.lifted') + pg_temp.audits('moderation.lift', 'U-DRV'), 2::bigint,
-  'the member is told and one moderation.lift audit row is written');
+select is(pg_temp.notes('U-DRV', 'moderation.lifted') + pg_temp.audits('moderation.lift', 'U-DRV'), 1::bigint,
+  'one moderation.lift audit row is written and the member is not told while still suspended');
 select is(pg_temp.lift('MOD', (select m.lifts_action_id::text from public.moderation_actions as m
     where m.target_user_id = pg_temp.uid('U-DRV') and m.action = 'lift')) ->> 'message', 'invalid_state', 'a lifted suspension is not lifted twice');
 select is(pg_temp.lift('MOD', (pg_temp.act('U-DRV', 'suspend', 7)).id::text) ->> 'status', 'active', 'lifting the last one returns the account to active');
 select is(pg_temp.acct('U-DRV'), jsonb_build_object('status', 'active', 'until', null), 'with no end date');
+select is(pg_temp.notes('U-DRV', 'moderation.lifted'), 1::bigint, 'the member is told once the account is active again');
+select is((select jsonb_build_object('status', s.status, 'until', s.paused_until) from public.trip_series as s
+    where s.id = 'a2900000-0000-4000-8000-000000000001'),
+  jsonb_build_object('status', 'active', 'until', null), 'the lift resumes the series its suspension paused');
 select is((select t.status::text from public.trips as t where t.id = 'a2800000-0000-4000-8000-000000000001'), 'cancelled',
   'cancelled trips are not restored');
 select is((select count(*) from public.moderation_actions as m where m.target_user_id = pg_temp.uid('U-DRV')),
@@ -210,7 +219,9 @@ select is(pg_temp.apply('MOD', 'U-ACC', 'suspend_7d') - 'action_id' - 'ends_at' 
   'a moderator suspends a passenger');
 select is((select jsonb_build_object('status', b.status, 'reason', b.cancel_reason_code)
     from public.bookings as b where b.id = 'a3300000-0000-4000-8000-000000000001'),
-  jsonb_build_object('status', 'cancelled_by_system', 'reason', 'moderation'), 'their seat is cancelled');
+  jsonb_build_object('status', 'cancelled_by_system', 'reason', null), 'their seat is cancelled, with no reason code the driver could read');
+select is((select count(*) from public.bookings as b where b.cancel_reason_code::text = 'moderation'), 0::bigint,
+  'no booking ever tells the other party that moderation ended it (08 AZ-9)');
 select is((select t.status::text from public.trips as t where t.id = 'a2800000-0000-4000-8000-000000000001'), 'scheduled',
   'the trip goes on');
 select is(pg_temp.notes('U-DRV', 'booking.cancelled_by_system'), 1::bigint, 'the driver is told, neutrally');
