@@ -35,10 +35,18 @@ const preview = {
   suggested: 'warn',
 };
 
-function setup(staffRoles: string[], roles: string[]) {
+const ACTION = '9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d';
+const suspended = (staffRoles: string[]) => ({
+  ...detail(staffRoles),
+  account_status: 'suspended',
+  suspended_until: '2026-12-30T10:00:00Z',
+  active_action_id: ACTION,
+});
+
+function setup(staffRoles: string[], roles: string[], member = detail(staffRoles)) {
   const { client, calls } = fakeClient(
     asStaff(roles, (call: Call) => {
-      if (call.name === 'admin_get_user') return ok(detail(staffRoles));
+      if (call.name === 'admin_get_user') return ok(member);
       if (call.name === 'admin_preview_sanction') return ok(preview);
       throw new Error(`unexpected call ${call.name}`);
     }),
@@ -76,6 +84,25 @@ describe('warn and suspend on a staff member', () => {
       await screen.findByRole('radio', { name: t('console.sanctions.step.warn') }),
     ).toBeTruthy();
     expect(note()).toBeNull();
+  });
+
+  it('hides the lift of a suspension on a staff member from a moderator, and keeps it for an admin', async () => {
+    setup(['moderator'], ['moderator'], suspended(['moderator']));
+    await screen.findByRole('heading', { level: 1, name: 'Maya Khoury' });
+    expect(await screen.findByText(t('console.sanctions.staffTarget.adminOnly'))).toBeTruthy();
+    expect(screen.queryByRole('button', { name: t('console.sanctions.lift.button') })).toBeNull();
+    cleanup();
+    setup(['moderator'], ['admin'], suspended(['moderator']));
+    expect(
+      await screen.findByRole('button', { name: t('console.sanctions.lift.button') }),
+    ).toBeTruthy();
+  });
+
+  it('keeps the lift of a suspension for a moderator on a member who is not staff', async () => {
+    setup([], ['moderator'], suspended([]));
+    expect(
+      await screen.findByRole('button', { name: t('console.sanctions.lift.button') }),
+    ).toBeTruthy();
   });
 
   it('shows no step on a staff member while the role loads, nor when it cannot be read', async () => {

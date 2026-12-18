@@ -63,8 +63,9 @@ export function DecideControls({
   // True from the click to the answer: the mutation's own pending flag reaches the screen a tick later.
   const inFlight = useRef(false);
 
-  // Warn and suspend on a staff member are an admin's alone (06 §5.3): the step is offered only once the caller is known
-  // to be an admin, so it stays hidden while the role loads and when it cannot be read; the server refuses the rest.
+  // Warn, suspend and the lift of a suspension on a staff member are an admin's alone (06 §5.3; the server's
+  // sanction_target): they are offered only once the caller is known to be an admin, so they stay hidden while the role
+  // loads and when it cannot be read; the server refuses the rest.
   const staffTarget = member.staffTarget === true;
   const stepAllowed = !staffTarget || admin;
   const sanctionable = SANCTIONABLE.includes(member.accountStatus);
@@ -157,7 +158,8 @@ export function DecideControls({
     );
   return (
     <div className="grid gap-4">
-      {standingId !== null && (member.accountStatus === 'suspended' || (isBan && admin)) ? (
+      {standingId !== null &&
+      ((member.accountStatus === 'suspended' && stepAllowed) || (isBan && admin)) ? (
         <div>
           <Button
             variant="outline"
