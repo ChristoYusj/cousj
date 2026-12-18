@@ -173,6 +173,17 @@ export function TripDayScreen({ trip, now, actions, onBack, onNavigate }: TripDa
             ) : (
               <StatusStrip kind="error" text={t(notice.key, notice.params)} />
             )}
+            {day.bar === 'navigate' && actions.canResume ? (
+              // The app was closed in a started trip, or sharing stopped: only the driver's tap shares again (04 §5.1)
+              <StatusStrip
+                kind="warning"
+                icon="mapOff"
+                text={t('live.resume.text')}
+                detail={t('live.resume.detail')}
+                onPress={actions.resume}
+                testID="tripday.share"
+              />
+            ) : null}
             {day.bar === 'start_blocked' ? (
               <AppText role="secondary">{t('tripday.noSeat')}</AppText>
             ) : null}

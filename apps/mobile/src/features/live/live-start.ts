@@ -36,6 +36,8 @@ export interface LiveStartPorts {
   stopSharing: () => Promise<void>;
   watch: (userId: string, tripId: string, hooks: LiveRestartHooks) => { stop(): void };
   now: () => number;
+  /** Hands the realtime socket back to the signed-in session once sharing ended (see `end`); optional for tests. */
+  resetAuth?: () => Promise<void>;
 }
 
 const defaultPorts: LiveStartPorts = {
@@ -49,6 +51,8 @@ const defaultPorts: LiveStartPorts = {
   stopSharing: stopLiveSharing,
   watch: (userId, tripId, hooks) => watchLiveRestart(userId, tripId, undefined, hooks),
   now: () => Date.now(),
+  // No token: the socket asks the client for the session's own again, and stops holding the one live-task handed it
+  resetAuth: () => getSupabase().realtime.setAuth(),
 };
 
 interface Sharing {
@@ -62,6 +66,44 @@ let current: Sharing | undefined;
 let starting: { tripId: string; gen: number } | undefined;
 /** Counts ends and begins: a begin that finds it moved while it waited was stopped or replaced meanwhile. */
 let generation = 0;
+/** Why sharing last stopped by itself, kept so a screen opened later can still tell the driver (04 §5.7). */
+let lastStop: { tripId: string; reason: LiveStopReason } | undefined;
+const listeners = new Set<() => void>();
+
+function notify(): void {
+  for (const listener of [...listeners]) {
+    try {
+      listener();
+    } catch {
+      // a listener's own fault harms neither the others nor the sharing
+    }
+  }
+}
+
+/** Tells `listener` when what `liveSharingTripId` or `liveStopReason` answer may have changed. Returns the way out. */
+export function subscribeLiveSharing(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
+
+/** The trip the position is shared for, or being started for, now; undefined when nothing is. */
+export function liveSharingTripId(): string | undefined {
+  return current?.tripId ?? starting?.tripId;
+}
+
+/** Why sharing for the trip stopped by itself (the time limit, a failed restart, an ended session), if it did. */
+export function liveStopReason(tripId: string): LiveStopReason | undefined {
+  return lastStop?.tripId === tripId ? lastStop.reason : undefined;
+}
+
+/** The driver has read it, or acts again: forget the stop of that trip. */
+export function clearLiveStop(tripId: string): void {
+  if (lastStop?.tripId !== tripId) return;
+  lastStop = undefined;
+  notify();
+}
 
 /**
  * The synchronous half of an end: a new generation, and the deadline and the restart listener of what runs let go.
@@ -79,6 +121,7 @@ function reset(): boolean {
     clearTimeout(sharing.timer);
     sharing.watcher.stop();
   }
+  notify();
   return sharing !== undefined || wasStarting;
 }
 
@@ -88,10 +131,22 @@ async function stopTask(ports: LiveStartPorts): Promise<void> {
     .catch(() => undefined);
 }
 
-/** Ends what runs, quietly: the deadline, the restart listener and the task. Safe with nothing running. */
+/**
+ * Ends what runs, quietly: the deadline, the restart listener and the task. Safe with nothing running. When
+ * something ran, the realtime socket then gets the session's own token back (04 §5.3): live-task handed it one by
+ * hand, and a socket that keeps it would stop following the app's own refresh. A newer begin that took over while
+ * the task stopped owns the socket now, so it is left alone. It runs on its own, and a failure is no one's business.
+ */
 async function end(ports: LiveStartPorts): Promise<void> {
-  reset();
+  const ran = reset();
+  const mine = generation;
   await stopTask(ports);
+  if (ran && generation === mine && ports.resetAuth !== undefined) {
+    // not awaited: the driver is told, and a caller is released, without waiting for the network
+    void Promise.resolve()
+      .then(ports.resetAuth)
+      .catch(() => undefined);
+  }
 }
 
 /**
@@ -109,16 +164,16 @@ export async function endLiveSharing(
 /** The deadline: at `expiresAt` the task stops and the driver is told (a past instant stops it at once). */
 function deadline(
   expiresAt: string,
-  ports: LiveStartPorts,
   mine: number,
-  onStopped: (reason: LiveStopReason) => void,
+  stopBy: (reason: LiveStopReason) => void,
+  ports: LiveStartPorts,
 ): ReturnType<typeof setTimeout> {
   // A wait past what setTimeout holds (about 24 days) fires at once: the server caps a session at 2 h, so that only
   // ever fails closed.
   const wait = Math.max(0, Date.parse(expiresAt) - ports.now());
   return setTimeout(() => {
     if (generation !== mine) return;
-    void end(ports).then(() => onStopped('expired'));
+    stopBy('expired');
   }, wait);
 }
 
@@ -142,6 +197,8 @@ export async function beginLiveSharing(
   const hadTask = reset();
   const mine = generation;
   starting = { tripId, gen: mine };
+  lastStop = undefined; // a new tap: the earlier stop is old news
+  notify();
   try {
     if (hadTask) await stopTask(ports);
     if (generation !== mine) return { kind: 'superseded' };
@@ -177,33 +234,45 @@ export async function beginLiveSharing(
     }
     if (generation !== mine) return { kind: 'superseded' };
 
+    // Sharing stopped by itself: kept for a screen opened later (`liveStopReason`), then the driver is told.
+    const stopBy = (reason: LiveStopReason): void => {
+      lastStop = { tripId, reason };
+      void end(ports).then(() => {
+        notify();
+        onStopped(reason);
+      });
+    };
     const watcher = ports.watch(userId, tripId, {
       switched: (next) => {
         const sharing = current;
         if (generation !== mine || sharing === undefined) return;
         clearTimeout(sharing.timer);
-        sharing.timer = deadline(next.expiresAt, ports, mine, onStopped);
+        sharing.timer = deadline(next.expiresAt, mine, stopBy, ports);
       },
       stopped: () => {
         if (generation !== mine) return;
-        void end(ports).then(() => onStopped('restart_failed'));
+        stopBy('restart_failed');
       },
       ended: (reason) => {
         if (generation !== mine) return;
-        void end(ports).then(() => onStopped(reason));
+        stopBy(reason);
       },
     });
     current = {
       tripId,
       watcher,
-      timer: deadline(session.expiresAt, ports, mine, onStopped),
+      timer: deadline(session.expiresAt, mine, stopBy, ports),
     };
+    notify();
     return { kind: 'sharing' };
   } catch {
     // no fault of a port reaches the caller, and nothing it threw is kept
     if (generation === mine) await end(ports);
     return unavailable;
   } finally {
-    if (starting?.gen === mine) starting = undefined; // an end or a newer begin has cleared it already
+    if (starting?.gen === mine) {
+      starting = undefined; // an end or a newer begin has cleared it already
+      notify();
+    }
   }
 }

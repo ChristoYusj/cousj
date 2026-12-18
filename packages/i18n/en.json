@@ -495,6 +495,8 @@
   "live.notShared.precise_required": "Turn on precise location to share your position with your passengers.",
   "live.notShared.services_off": "Location is off, so your position isn't shared with your passengers.",
   "live.notShared.unavailable": "Couldn't start sharing your position. Your trip still runs.",
+  "live.resume.detail": "Tap to share it with your passengers",
+  "live.resume.text": "You're not sharing your position",
   "live.service.body": "Until you arrive (2 hours at most). Tap to open the trip.",
   "live.service.title": "Sharing your location with your passengers",
   "person.actions.block": "Block",
