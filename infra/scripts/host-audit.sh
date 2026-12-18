@@ -64,7 +64,8 @@ check 'the environment file is root:root 0600' bash -c "[[ \$(stat -c '%U:%G %a'
 
 # The deploy user runs one root-owned script through sudo and nothing else (docs/runbooks/staging-host.md).
 bin_dir="${COUSJ_BIN_DIR:-/opt/cousj/bin}"
-writable="$(find "$bin_dir" \( ! -user root -o -perm /022 \) -print 2>/dev/null || echo "$bin_dir")"
+# bin is a link to the current script folder (B16b), so find follows the one on its command line (-H).
+writable="$(find -H "$bin_dir" \( ! -user root -o -perm /022 \) -print 2>/dev/null || echo "$bin_dir")"
 if [[ -z "$writable" ]]; then pass "$bin_dir is root's and no one else can write to it"; else fail "writable by others or not root's: $(tr '\n' ' ' <<<"$writable")"; fi
 check 'deploy is not in the docker group' bash -c '! id -nG deploy | tr " " "\n" | grep -qx docker'
 check 'sudo lets deploy run deploy.sh only' bash -c \
