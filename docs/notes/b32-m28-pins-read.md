@@ -1,6 +1,6 @@
 # b32-m28-pins-read
 
-B32, M28 part 1: the driver's pin search read in the app (parser, client call, hook).
+B32, M28 part 1: the driver's pin search read in the app (parser and client call; the hook is part 2).
 
 ## CHANGELOG
 
@@ -10,12 +10,12 @@ B32, M28 part 1: the driver's pin search read in the app (parser, client call, h
 
 ## AI-USAGE
 
-| Date            | Step | What was done                                                                                                                                                                                 |
-| --------------- | ---- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Fri 18 Dec 2026 | B32  | Cloud thread (Claude Sonnet): tests first, then the `search_passenger_requests` parser in `@cousj/schemas`, `searchPassengerRequests` in `@cousj/api-client` and the `usePassengerPins` hook. |
+| Date            | Step | What was done                                                                                                                                                |
+| --------------- | ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Fri 18 Dec 2026 | B32  | Cloud thread (Claude Sonnet): tests first, then the `search_passenger_requests` parser in `@cousj/schemas`, `searchPassengerRequests` in `@cousj/api-client` |
 
 ## decisions-log
 
-| Date            | Id  | Decision                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 | Source                       |
-| --------------- | --- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------- |
-| Fri 18 Dec 2026 | B32 | Decided by Claude (technical; M28 part 1). M28 did not exist on main, so the "Invited" row has no sheet yet: this part ships only the read. The parsed row keeps `id`, name, mark, the 08 V-9 area (never a point), time, note, `estDetourS`, `timeDeltaS` and `invited`; unknown keys are dropped; a list over 20 or a repeated pin makes the whole answer null. The hook reads once per trip and not on each focus, because the call is rate-limited (08 §14.2); `markInvited` flips the flag locally. | 03 §4.4; 05 M28; 08 V-3, V-9 |
+| Date            | Id  | Decision                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | Source                       |
+| --------------- | --- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------- |
+| Fri 18 Dec 2026 | B32 | Decided by Claude (technical; M28 part 1, parser and client). M28 did not exist on main, so the "Invited" row has no sheet yet: this part ships only the read. The parsed row keeps `id`, name, mark, the 08 V-9 area (never a point), time, note, `estDetourS`, `timeDeltaS` and `invited`; unknown keys are dropped; a list over 20 or a repeated pin makes the whole answer null. The call is rate-limited by the server (08 §14.2), so the hook of part 2 reads once and not on each focus. | 03 §4.4; 05 M28; 08 V-3, V-9 |
