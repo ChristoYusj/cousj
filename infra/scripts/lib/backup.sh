@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# lib/backup.sh (design 01 §13; B17): what backup.sh (and, in part 2, restore.sh and restore-drill.sh) share.
+# lib/backup.sh (design 01 §13; B17): what backup.sh, restore.sh and restore-drill.sh share.
 # Sourced after lib/common.sh, never run. restic runs as a container pinned by digest in
 # infra/compose/images.lock. Its settings (the repository, the password, the Azure account name and one of a
 # container SAS or the account key) are read with env_get, held in shell variables and handed to the container
@@ -13,6 +13,8 @@ RELEASE="$(cd "$SCRIPT_DIR/../.." && pwd)"
 if [[ ! -f "$RELEASE/infra/compose/images.lock" && -e "$COUSJ_ROOT/current" ]]; then
   RELEASE="$(readlink -f "$COUSJ_ROOT/current")"
 fi
+MAINT_DB=template1                      # where scratch databases are made and dropped; never the live one
+SCRATCH_RE='^restore_[a-z0-9_]{1,40}$'
 STAGE_DIR="$COUSJ_ROOT/backups/staging" # the dumps restic pushes off the host (01 §5.4.2, §13)
 
 # backup_config: reads and checks the settings and the pinned image; names the variable, never a value.
@@ -87,4 +89,36 @@ migrations_line() {
     return 0
   fi
   pg_sql "$1" "select count(*) || '|' || coalesce(max(version), '') from supabase_migrations.schema_migrations"
+}
+
+# restore_snapshot SNAPSHOT DIR: unpacks the dump files of a snapshot into DIR; sets STAGE_RESTORED.
+restore_snapshot() {
+  restic_run --cap-add CHOWN --cap-add FOWNER --cap-add DAC_OVERRIDE -v "$2:/restore" -- \
+    restore "$1" --target /restore --host "$RESTIC_HOSTNAME" --path /data/stage --include /data/stage >&2
+  STAGE_RESTORED="$2/data/stage"
+  [[ -s "$STAGE_RESTORED/postgres.dump" && -s "$STAGE_RESTORED/manifest.txt" ]] ||
+    die 'the snapshot holds no postgres.dump and manifest.txt'
+}
+
+# verify_dump: the table of contents of the restored dump (TOC), refused when pg_restore cannot read it.
+verify_dump() {
+  TOC="$(db pg_restore --list <"$STAGE_RESTORED/postgres.dump")" || die 'the dump of the snapshot does not verify'
+  grep -qv '^;' <<<"$TOC" || die 'the dump of the snapshot is empty'
+}
+
+# restore_scratch DB: a new database DB (a name made of validated characters only) from the verified dump.
+# Entries of pg_cron are left out: it can be created in the database named by cron.database_name only.
+restore_scratch() {
+  [[ "$1" =~ $SCRATCH_RE ]] || die 'bad scratch database name'
+  local list="$STAGE_RESTORED/restore.list"
+  grep -vE 'pg_cron|[[:space:]]cron[[:space:]]' <<<"$TOC" >"$list"
+  pg_sql "$MAINT_DB" "create database $1"
+  compose "$RELEASE" cp "$list" db:/tmp/restore.list
+  db pg_restore -U supabase_admin -d "$1" --no-owner --exit-on-error -L /tmp/restore.list \
+    <"$STAGE_RESTORED/postgres.dump"
+  db rm -f /tmp/restore.list || true
+}
+
+drop_scratch() { # DB: best effort, only a name made of validated characters
+  [[ "$1" =~ $SCRATCH_RE ]] && pg_sql "$MAINT_DB" "drop database if exists $1 with (force)" || true
 }
