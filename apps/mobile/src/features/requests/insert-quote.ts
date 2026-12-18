@@ -5,7 +5,7 @@
 // again, for S-STALE (accept's route_changed or quote_expired); once the screen has gone neither asks. A quoter
 // that throws is `unknown`. The quoter is a port: RequestAnswer passes @cousj/api-client's quoteInsert, the
 // tests a fake. quotedDetail() writes the quote's numbers into what M29 shows.
-import type { InsertQuote, ReadError, RpcResult } from '@cousj/api-client';
+import type { InsertQuote, InviteQuote, ReadError, RpcResult } from '@cousj/api-client';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { AppError } from '../../lib/errors';
 import type { InviteOnMyRide, InviteToQuote, RequestOnMyTrip, RequestToQuote } from './types';
@@ -15,11 +15,7 @@ export type RequestQuoter<Q> = (requestId: string, signal: AbortSignal) => Promi
 export type InsertQuoter = RequestQuoter<InsertQuote>;
 
 /** What M29 needs of a passenger's invite quote (trip-quote's invite mode): its id and the pickup window. */
-export interface InviteQuoteView {
-  quoteId: string;
-  /** The 4-minute pickup range (03 §3.7); null from a campus. */
-  pickupWindow: { from: string; to: string } | null;
-}
+export type InviteQuoteView = Pick<InviteQuote, 'quoteId' | 'pickupWindow'>;
 export type InviteQuoter = RequestQuoter<InviteQuoteView>;
 
 export type RequestQuoteState<Q> =

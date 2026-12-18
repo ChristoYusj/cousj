@@ -88,7 +88,7 @@ The answer should contain `127.0.0.1`. If it says the name does not exist, or gi
 pnpm idp:test
 ```
 
-It sets the allow-lists first. A failure here, with Keycloak healthy, usually means the issuer seen by GoTrue differs from the one the browser sees: check that the compose file's `KC_HOSTNAME` and `GOTRUE_CALLBACK_URL` were not overridden in your shell (`docker-compose.dev.yml` takes both from the environment and defaults to the `127.0.0.1.sslip.io` names). Do not set them unless chapter 06 (to be written) tells you to (a phone on the LAN).
+It sets the allow-lists first. A failure here, with Keycloak healthy, usually means the issuer seen by GoTrue differs from the one the browser sees: check that the compose file's `KC_HOSTNAME` and `GOTRUE_CALLBACK_URL` were not overridden in your shell (`docker-compose.dev.yml` takes both from the environment and defaults to the `127.0.0.1.sslip.io` names). Do not set them: chapter 06, section 6.8 explains why a phone on the LAN is not supported yet.
 
 ## 9.4 Keycloak is slow, or never becomes healthy
 

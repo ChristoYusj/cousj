@@ -162,6 +162,17 @@ describe('subscribeLiveRestart', () => {
     expect(onRestart.mock.calls).toEqual([[{ sessionId: session }]]);
   });
 
+  it('hears the event as Realtime delivers it, with the message id it adds', () => {
+    const fake = topicClient();
+    const onRestart = vi.fn();
+    subscribeLiveRestart(fake.client, uid, { ...quiet(), onRestart });
+    fake.send({
+      event: 'live.restart',
+      payload: { id: 'f6c6d68a-749b-492a-a10f-f4afcf86e844', session_id: session },
+    });
+    expect(onRestart.mock.calls).toEqual([[{ sessionId: session }]]);
+  });
+
   it('tells when the topic is joined, the first time and after each loss, and only then', () => {
     const fake = topicClient();
     const onJoined = vi.fn();

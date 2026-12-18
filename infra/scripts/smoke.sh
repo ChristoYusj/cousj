@@ -30,7 +30,8 @@ request() {
 }
 status_of() { head -n 1 <<<"$1" | tr -d '\r' | awk '{print $2}'; }
 has_header() { grep -qi "^$2:" <<<"$1"; }
-sql() { compose "$RELEASE" exec -T db psql -X -At -U supabase_admin -d postgres -c "$1" 2>/dev/null; }
+sql() { sql_as supabase_admin "$1"; }
+sql_as() { compose "$RELEASE" exec -T db psql -X -At -U "$1" -d postgres -c "$2" 2>/dev/null; }
 
 # Caddy may still be fetching a certificate on a first deploy: wait for /healthz, two minutes by default.
 health="$(request "api.$domain" /healthz)"
@@ -131,6 +132,33 @@ if [[ "$param_check" == 2,0 ]]; then
   pass 'Postgres logs no query parameters'
 else
   fail 'Postgres logs query parameters (log_parameter_max_length*)'
+fi
+
+# 01 §14.1: in the running server slow queries are logged from 1 s (log_min_duration_statement), DDL statements are
+# logged (log_statement, the image's own value), the sessions of the postgres database log at level LOG (the
+# database setting deploy.sh makes; the server itself keeps upstream's fatal, so the init scripts' passwords are
+# never written), and auto_explain is off (its plans show bound values). Asked as the role the migrations run as: the image sets
+# log_statement=none for supabase_admin, supabase_auth_admin and supabase_storage_admin (their statements may hold
+# a password), so supabase_admin's session would show none. The only role or database overrides of these settings
+# allowed are that log_statement=none on those three roles and log_min_messages=log on the postgres database. The
+# answer is "<settings right>,<other overrides>", wanted "5,0".
+log_check="$(sql_as postgres "select (select count(*) from pg_settings
+    where (name = 'log_min_duration_statement' and setting = '1000')
+       or (name = 'log_statement' and setting = 'ddl')
+       or (name = 'log_min_messages' and setting = 'log')
+       or (name = 'auto_explain.log_parameter_max_length' and setting = '0')
+       or (name = 'auto_explain.log_min_duration' and setting = '-1'))
+  || ',' || (select count(*) from pg_db_role_setting s
+    left join pg_roles r on r.oid = s.setrole
+    left join pg_database d on d.oid = s.setdatabase, unnest(s.setconfig) c
+    where c ~* '^(log_statement|log_min_duration_statement|log_min_messages|auto_explain\\.log_parameter_max_length|auto_explain\\.log_min_duration)='
+      and not (c = 'log_statement=none'
+        and coalesce(r.rolname, '') in ('supabase_admin', 'supabase_auth_admin', 'supabase_storage_admin'))
+      and not (c = 'log_min_messages=log' and s.setrole = 0 and coalesce(d.datname, '') = 'postgres'))")"
+if [[ "$log_check" == 5,0 ]]; then
+  pass 'Postgres logs slow queries and DDL statements'
+else
+  fail 'Postgres does not log slow queries and DDL (01 §14.1)'
 fi
 
 net_open="$(sql "select count(*) from (values ('anon'), ('authenticated')) r(role)

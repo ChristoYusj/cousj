@@ -18,7 +18,14 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { errorText, type AppError } from '../../lib/errors';
 import { getSupabase } from '../../lib/supabase';
 import { formatTime } from '../../lib/time';
-import { beginLiveSharing, type LiveNotShared, type LiveStopReason } from '../live/live-start';
+import {
+  beginLiveSharing,
+  clearLiveStop,
+  liveSharingTripId,
+  type LiveNotShared,
+  type LiveStopReason,
+} from '../live/live-start';
+import { useLiveSharing } from '../live/useLiveSharing';
 import { appError, useWrite } from './request-mutations';
 
 /** The longest the grant may take (05 §4.4: a call that hears nothing for 10 s is `timeout`). */
@@ -73,6 +80,15 @@ export interface TripDayActions {
   acceptConsent: (version: string) => void;
   /** Not now: the trip runs without sharing. */
   declineConsent: () => void;
+  /** The position is shared for this trip now (or being started): the offer to share below is not made then. */
+  sharing: boolean;
+  /**
+   * Whether to offer « Share my position » (04 §6.4): nothing is shared, nothing is starting and no consent sheet is
+   * open. The screen shows it only in a started trip; Start trip itself shares before the trip is started.
+   */
+  canResume: boolean;
+  /** The driver's fresh tap after the app was closed in a started trip: asks for the consent if due, then shares. */
+  resume: () => void;
   start: () => void;
   here: (bookingId: string) => void;
   absent: (bookingId: string) => void;
@@ -83,6 +99,16 @@ export interface TripDayActions {
 export function useTripDayActions(tripId: string, onChanged: () => void): TripDayActions {
   const { submitting, run } = useWrite();
   const [notice, setNotice] = useState<DayNotice | null>(null);
+  // Why sharing last stopped by itself, from live-start: it outlives this screen, so a driver who left and came
+  // back (or whose app was closed and opened) still reads it (04 §5.7). A tap clears it, as it clears `notice`, except the time limit's, which goes with the trip.
+  const live = useLiveSharing(tripId);
+  const stopped: DayNotice | null =
+    live.stopReason === undefined
+      ? null
+      : { kind: 'error', key: STOPPED[live.stopReason], params: {} };
+  // True from the tap until begin has answered, so a second tap cannot start a second read of the consents.
+  const [sharingBusy, setSharingBusy] = useState(false);
+  const sharingNow = useRef(false);
   const mounted = useRef(true);
   useEffect(() => {
     mounted.current = true;
@@ -125,9 +151,9 @@ export function useTripDayActions(tripId: string, onChanged: () => void): TripDa
     }
   }, []);
 
-  /** Start trip's second half (04 §5.2): share the position, or say why it is not shared. Never throws. */
-  const shareLive = useCallback(
-    async (checkConsent = true) => {
+  /** The share itself: the consent first if it is due, then begin. Never throws. */
+  const shareNow = useCallback(
+    async (checkConsent: boolean) => {
       if (checkConsent) {
         const due = await consentDue();
         // The driver left the screen while the read ran: no sheet, no location prompt over another screen.
@@ -151,6 +177,30 @@ export function useTripDayActions(tripId: string, onChanged: () => void): TripDa
     },
     [tripId, consentDue, openSheet],
   );
+
+  /** Start trip's second half (04 §5.2), and the driver's tap on « Share my position »: one at a time. */
+  const shareLive = useCallback(
+    async (checkConsent = true) => {
+      sharingNow.current = true;
+      setSharingBusy(true);
+      try {
+        await shareNow(checkConsent);
+      } finally {
+        sharingNow.current = false;
+        if (mounted.current) setSharingBusy(false);
+      }
+    },
+    [shareNow],
+  );
+
+  const resume = useCallback(() => {
+    // Only a tap starts sharing (04 §5.1): nothing runs while a share, a sheet or a sharing is already there.
+    if (sharingNow.current || sheetOpen.current || liveSharingTripId() === tripId) return;
+    setNotice(null);
+    clearLiveStop(tripId);
+    askedConsent.current = false;
+    void shareLive();
+  }, [tripId, shareLive]);
 
   const acceptConsent = useCallback(
     (version: string) => {
@@ -202,6 +252,8 @@ export function useTripDayActions(tripId: string, onChanged: () => void): TripDa
       afterOk?: () => Promise<void>,
     ) => {
       setNotice(null);
+      // the time limit's stop stays: it is what keeps the offer to share again away (04 §5.2)
+      if (live.stopReason !== 'expired') clearLiveStop(tripId);
       let answer: RpcResult<unknown> | null;
       try {
         answer = await run(asked, call, (result) => result.error === null);
@@ -217,12 +269,16 @@ export function useTripDayActions(tripId: string, onChanged: () => void): TripDa
       onChanged();
       await afterOk?.();
     },
-    [run, onChanged],
+    [run, onChanged, tripId, live.stopReason],
   );
 
   return {
     busy: submitting,
-    notice,
+    notice: notice ?? stopped,
+    sharing: live.sharing,
+    // the time limit was just used up: no second window (04 §5.2, the consent text says 2 hours at most)
+    canResume: !live.sharing && !sharingBusy && consent === null && live.stopReason !== 'expired',
+    resume,
     consent,
     acceptConsent,
     declineConsent,

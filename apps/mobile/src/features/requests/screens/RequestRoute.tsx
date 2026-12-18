@@ -7,7 +7,7 @@
 // closed text. Closed states (05 M29 States): a request or invite no longer pending, not_found, accept's expired,
 // unavailable and invite_stale outcomes, and invalid_state, trip_full or not_found from either write. route_changed and quote_expired stay S-STALE in RequestAnswer. get_ride_request carries no role:
 // only To answer cards open this route, and a passenger on a sent request's id gets a refused quote.
-import { quoteInsert, quoteInvite } from '@cousj/api-client';
+import { quoteInsert, quoteInviteForRequest } from '@cousj/api-client';
 import type { RideRequestDetail } from '@cousj/schemas';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
@@ -22,7 +22,6 @@ import { useTrip } from '../../trip/useTrip';
 import { useRideRequest } from '../request-query';
 import { useAnswerRequest } from '../request-mutations';
 import type { InviteToQuote, RequestToQuote } from '../types';
-import { pickupRange } from '../../../lib/time';
 import type { InviteQuoter } from '../insert-quote';
 import { InviteAnswer } from './InviteAnswer';
 import { RequestAnswer, type AcceptWithQuote } from './RequestAnswer';
@@ -37,20 +36,7 @@ const CLOSED_CODES: ReadonlySet<AppError['code']> = new Set([
 
 const quoter = (id: string, signal: AbortSignal) => quoteInsert(getSupabase(), id, signal);
 /** The passenger's own quote for an invite (03 §4.3 invite): the accept's DL-13 re-quote. */
-// TEMPORARY until the invite-quote PR lands (quoteInviteForRequest, narrowed InviteQuote): the stand-in answer is
-// mapped to the view InviteAnswer reads.
-const inviteQuoter: InviteQuoter = async (id, signal) => {
-  const { data, error } = await quoteInvite(getSupabase(), id, signal);
-  if (error !== null) return { data: null, error };
-  const { from, to } = pickupRange(new Date(data.newStopEtaAt));
-  return {
-    data: {
-      quoteId: data.quoteId,
-      pickupWindow: { from: from.toISOString(), to: to.toISOString() },
-    },
-    error: null,
-  };
-};
+const inviteQuoter: InviteQuoter = (id, signal) => quoteInviteForRequest(getSupabase(), id, signal);
 
 /** The request on my trip as RequestAnswer takes it; null for an invite or a request no longer pending. */
 export function toRequestToQuote(request: RideRequestDetail): RequestToQuote | null {

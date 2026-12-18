@@ -23,6 +23,7 @@ import { ReadFailure, unwrap } from '../../api/read-failure';
 import { ErrorMessage } from '../../components/ErrorMessage';
 import { ReasonDialog, type ReasonResult } from '../../components/ReasonDialog';
 import { Button } from '../../components/ui/Button';
+import { useStaff } from '../../auth/useStaff';
 import { BanControl } from './BanControl';
 import { CALL_LIMIT_MS, CallFailed, Impact, type DecideMember } from './decide-shared';
 
@@ -56,14 +57,22 @@ export function DecideControls({
   const [outcome, setOutcome] = useState<Outcome | null>(null);
   const [reference, setReference] = useState(() => crypto.randomUUID().slice(0, 8));
   const queryClient = useQueryClient();
+  // The caller's role only decides which admin-only controls show (ban, lift of a ban); the server refuses the rest.
+  const staff = useStaff();
+  const admin = staff?.admin === true;
   // True from the click to the answer: the mutation's own pending flag reaches the screen a tick later.
   const inFlight = useRef(false);
 
+  // Warn, suspend and the lift of a suspension on a staff member are an admin's alone (06 §5.3; the server's
+  // sanction_target): they are offered only once the caller is known to be an admin, so they stay hidden while the role
+  // loads and when it cannot be read; the server refuses the rest.
+  const staffTarget = member.staffTarget === true;
+  const stepAllowed = !staffTarget || admin;
   const sanctionable = SANCTIONABLE.includes(member.accountStatus);
   const { userId, displayName } = member;
   const preview = useQuery({
     queryKey: ['sanction', 'preview', userId, action],
-    enabled: sanctionable,
+    enabled: sanctionable && stepAllowed,
     staleTime: Infinity,
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
@@ -149,7 +158,8 @@ export function DecideControls({
     );
   return (
     <div className="grid gap-4">
-      {(member.accountStatus === 'suspended' || isBan) && standingId !== null ? (
+      {standingId !== null &&
+      ((member.accountStatus === 'suspended' && stepAllowed) || (isBan && admin)) ? (
         <div>
           <Button
             variant="outline"
@@ -161,6 +171,9 @@ export function DecideControls({
             {isBan ? t('console.sanctions.ban.lift.button') : t('console.sanctions.lift.button')}
           </Button>
         </div>
+      ) : null}
+      {isBan && staff !== null && staff !== undefined && !admin ? (
+        <p>{t('console.sanctions.ban.lift.adminOnly')}</p>
       ) : null}
 
       {outcome === null ? null : (
@@ -188,6 +201,10 @@ export function DecideControls({
 
       {!sanctionable ? (
         <p>{t('console.sanctions.member.closed')}</p>
+      ) : !stepAllowed ? (
+        staff === null || staff === undefined ? null : (
+          <p>{t('console.sanctions.staffTarget.adminOnly')}</p>
+        )
       ) : (
         <section aria-label={t('console.sanctions.step.legend')} className="grid gap-3">
           <fieldset className="grid gap-1">
@@ -234,7 +251,7 @@ export function DecideControls({
         </section>
       )}
 
-      {sanctionable ? (
+      {sanctionable && admin ? (
         <BanControl
           member={member}
           reportIds={reportIds}

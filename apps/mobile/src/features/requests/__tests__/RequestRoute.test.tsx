@@ -426,6 +426,26 @@ describe('RequestRoute (M29)', () => {
   });
 
   describe('an invite to me', () => {
+    // trip-quote's answer in mode invite: the numbers of the card and nothing to draw (S0-96).
+    beforeEach(() => {
+      mockQuote = () =>
+        Promise.resolve({
+          data: {
+            quote_id: QUOTE_ID,
+            expires_at: FUTURE,
+            route_version: 1,
+            detour_s: 240,
+            pickup_window: { from: '2026-12-18T05:29:00.000Z', to: '2026-12-18T05:33:00.000Z' },
+            arrival_at: '2026-12-18T06:20:00.000Z',
+            latest_arrival_at: '2026-12-18T06:30:00.000Z',
+            breaks_promise: false,
+            late_by_s: 0,
+            estimated: false,
+          },
+          error: null,
+        });
+    });
+
     it("asks the passenger's invite quote, accepts with its id and never the late-risk answer, then opens the trip", async () => {
       mockRespond = reads(INVITE, () => ok({ outcome: 'accepted', booking_id: BOOKING_ID }));
       const rendered = renderRequest();
@@ -436,7 +456,7 @@ describe('RequestRoute (M29)', () => {
       const accept = await readyAccept();
       expect(mockQuotes).toHaveLength(1);
       expect(mockQuotes[0]?.body).toEqual({ mode: 'invite', request_id: REQUEST_ID });
-      // 05:31 UTC is 07:31 in Beirut (UTC+2 in December): the range is 07:29 – 07:33, the promise 08:30.
+      // The server's window, 05:29 – 05:33 UTC, is 07:29 – 07:33 in Beirut (UTC+2 in December); the promise is 08:30.
       expect(screen.getByText(/Pickup 07:29.+07:33 · arrives by 08:30/u)).toBeOnTheScreen();
       await fireEvent.press(accept);
       await fireEvent.press(accept);
