@@ -19,6 +19,7 @@ export * from './src/public-config.ts';
 export * from './src/rpc-error.ts';
 export * from './src/trip-quote.ts';
 export * from './src/insert-quote.ts';
+export * from './src/invite-quote.ts';
 export * from './src/pin-quote.ts';
 export * from './src/places.ts';
 export * from './src/my-profile.ts';
