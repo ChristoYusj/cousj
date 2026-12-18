@@ -836,33 +836,36 @@ describe('restore.sh --storage: the free space (a snapshot must fit beside the l
     expect(ok.status, ok.out).toBe(0);
   });
 
-  it('reads a size with a leading zero as a decimal number, never as octal (a failed sum would let it pass)', () => {
-    const h = withStorage();
-    writeFileSync(
-      join(h.root, 'stats.json'),
-      '{"total_size":099,"total_file_count":009,"snapshots_count":1}',
-    );
-    stubFree(h, need(99, 9) - 1);
-    const refused = h.run('restore.sh', ['abcd1234', '--storage']);
-    expect(refused.status, refused.out).toBe(1);
-    expect(refused.out).toContain('not enough free space');
-    expect(refused.out).not.toContain('value too great');
-    stubFree(h, need(99, 9));
-    const ok = h.run('restore.sh', ['abcd1234', '--storage']);
-    expect(ok.status, ok.out).toBe(0);
-    expect(ok.out).not.toContain('value too great');
+  it('refuses a size or a count with a leading zero (bash would read it as octal and carry on)', () => {
+    for (const body of [
+      '{"total_size":099,"total_file_count":9,"snapshots_count":1}',
+      '{"total_size":99,"total_file_count":009,"snapshots_count":1}',
+    ]) {
+      const h = withStorage();
+      writeFileSync(join(h.root, 'stats.json'), body);
+      const { status, out } = h.run('restore.sh', ['abcd1234', '--storage']);
+      expect(status, out).toBe(1);
+      expect(out).toContain('could not read the size of the snapshot');
+      expect(out).not.toContain('value too great');
+      expect(h.calls()).not.toMatch(/ restore abcd1234/);
+    }
   });
 
-  it('reads the free space with a leading zero as a decimal number, so it still refuses what does not fit', () => {
-    const h = withStorage();
-    stubSize(h, 5 * GIB);
-    const short = String(need(5 * GIB) - 1);
-    expect(short).toMatch(/[89]/); // not an octal number: bash would fail the sum and let the check pass
-    writeFileSync(join(h.root, 'df-avail'), `0${short}`);
-    const { status, out } = h.run('restore.sh', ['abcd1234', '--storage']);
+  it('refuses free bytes or inodes with a leading zero, and reads a plain zero as zero', () => {
+    for (const file of ['df-avail', 'df-iavail']) {
+      const h = withStorage();
+      stubFree(h, 9e12);
+      writeFileSync(join(h.root, file), '0999999999999');
+      const { status, out } = h.run('restore.sh', ['abcd1234', '--storage']);
+      expect(status, out).toBe(1);
+      expect(out).toContain('could not read the free space');
+      expect(out).not.toContain('value too great');
+    }
+    const empty = withStorage();
+    stubFree(empty, 0);
+    const { status, out } = empty.run('restore.sh', ['abcd1234', '--storage']);
     expect(status, out).toBe(1);
     expect(out).toContain('not enough free space');
-    expect(out).not.toContain('value too great');
   });
 
   it('does not ask for the size of a database restore', () => {
