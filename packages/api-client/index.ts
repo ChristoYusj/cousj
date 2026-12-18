@@ -497,5 +497,12 @@ export {
 export type { AdminOverview, OverviewCampus } from '@cousj/schemas';
 export { adminOverview, type OverviewClient } from './src/admin-overview.ts';
 // B41: the console's Staff list.
-export type { StaffMember } from '@cousj/schemas';
-export { adminListStaff, type ListStaffClient } from './src/admin-staff.ts';
+export type { RoleGranted, RoleRevoked, StaffMember } from '@cousj/schemas';
+export {
+  adminGrantRole,
+  adminListStaff,
+  adminRevokeRole,
+  type ListStaffClient,
+  type RoleClient,
+  type RoleInput,
+} from './src/admin-staff.ts';
