@@ -300,7 +300,8 @@ export function MemberPanel({
       )}
 
       <ReasonDialog
-        open={dialog === 'apply'}
+        // Closed if the caller's role is read again and the chosen step is no longer theirs (a ban never turns into a warning).
+        open={dialog === 'apply' && action === picked}
         onOpenChange={(open) => setDialog(open ? 'apply' : null)}
         title={step}
         confirmLabel={

@@ -506,7 +506,8 @@ describe('banning and lifting a ban (admin only)', () => {
   it('offers no ban to a moderator, and never asks the server for one', async () => {
     const { named } = setup(base, memberPath);
     await screen.findByText(/Suggested next step/);
-    await act(() => new Promise((done) => setTimeout(done, 30)));
+    await waitFor(() => expect(named('admin_whoami')).toHaveLength(1));
+    await act(() => new Promise((done) => setTimeout(done, 0)));
     expect(screen.queryByRole('radio', { name: t('console.sanctions.step.ban') })).toBeNull();
     expect(
       named('admin_preview_sanction').every(
@@ -631,19 +632,21 @@ describe('banning and lifting a ban (admin only)', () => {
   });
 
   it('offers no lift of a ban to a moderator, or without a standing action', async () => {
-    setup({ ...base, admin_get_user: () => ok(banned) }, `/sanctions?user=${USER}`);
+    const first = setup({ ...base, admin_get_user: () => ok(banned) }, `/sanctions?user=${USER}`);
     await screen.findByText(t('console.sanctions.member.closed'));
-    await act(() => new Promise((done) => setTimeout(done, 30)));
+    await waitFor(() => expect(first.named('admin_whoami')).toHaveLength(1));
+    await act(() => new Promise((done) => setTimeout(done, 0)));
     expect(
       screen.queryByRole('button', { name: t('console.sanctions.lift.ban.button') }),
     ).toBeNull();
     cleanup();
-    setup(
+    const second = setup(
       { ...base, ...admin, admin_get_user: () => ok({ ...banned, active_action_id: null }) },
       `/sanctions?user=${USER}`,
     );
     await screen.findByText(t('console.sanctions.member.closed'));
-    await act(() => new Promise((done) => setTimeout(done, 30)));
+    await waitFor(() => expect(second.named('admin_whoami')).toHaveLength(1));
+    await act(() => new Promise((done) => setTimeout(done, 0)));
     expect(
       screen.queryByRole('button', { name: t('console.sanctions.lift.ban.button') }),
     ).toBeNull();
