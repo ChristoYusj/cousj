@@ -49,7 +49,7 @@ export function MemberPanel({
 }) {
   const { t } = useTranslation();
   const client = useConsoleClient();
-  const [action, setAction] = useState<SanctionAction>('warn');
+  const [chosen, setAction] = useState<SanctionAction>('warn');
   const [dialog, setDialog] = useState<'apply' | 'lift' | null>(null);
   const [outcome, setOutcome] = useState<Outcome | null>(null);
   const [reference, setReference] = useState(() => crypto.randomUUID().slice(0, 8));
@@ -74,6 +74,8 @@ export function MemberPanel({
     queryFn: async ({ signal }) => unwrap(await adminWhoami(client, signal)),
   });
   const admin = whoami.data?.roles.includes('admin') ?? false;
+  // A ban chosen while the admin hint drops (a refetch) falls back to the warning: the hint is never the authority.
+  const action: SanctionAction = chosen === 'ban' && !admin ? 'warn' : chosen;
   const sanctionable =
     member.data !== undefined && SANCTIONABLE.includes(member.data.account_status);
   const preview = useQuery({
@@ -375,7 +377,11 @@ function Impact({
             </li>
           )}
           {counts.series_affected === undefined ? null : (
-            <li>{t('console.sanctions.impact.series', { count: counts.series_affected })}</li>
+            <li>
+              {ban
+                ? t('console.sanctions.impact.seriesEnded', { count: counts.series_affected })
+                : t('console.sanctions.impact.series', { count: counts.series_affected })}
+            </li>
           )}
         </>
       ) : (

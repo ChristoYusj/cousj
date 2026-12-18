@@ -512,6 +512,8 @@ describe('the ban', () => {
     fireEvent.click(await waitFor(() => banStep()));
     await screen.findByText(t('console.sanctions.impact.trips', { count: 2 }));
     expect(screen.getByText(t('console.sanctions.impact.ban'))).toBeTruthy();
+    expect(screen.getByText(t('console.sanctions.impact.seriesEnded', { count: 1 }))).toBeTruthy();
+    expect(screen.queryByText(t('console.sanctions.impact.series', { count: 1 }))).toBeNull();
     fireEvent.click(button('console.sanctions.button.ban'));
     const title = t('console.sanctions.button.ban');
     fireEvent.change(reasonBox(), { target: { value: REASON } });
