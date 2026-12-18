@@ -167,6 +167,23 @@ describe('the Sanctions block', () => {
     expect(within(only).getByRole('heading', { level: 3 }).textContent).toBe('Another step');
   });
 
+  it('names the content-removal and security-cancellation steps, not "Another step"', async () => {
+    setup(() =>
+      ok({
+        ...detail,
+        sanctions: [
+          row({ id: S_WARN, action: 'remove_content' }),
+          row({ id: S_BAN, action: 'security_cancel' }),
+        ],
+      }),
+    );
+    const rows = within(await block('Sanctions')).getAllByRole('listitem');
+    expect(rows.map((r) => within(r).getByRole('heading', { level: 3 }).textContent)).toEqual([
+      'Content removed',
+      'Security cancellation',
+    ]);
+  });
+
   it('says the list is the newest 50 when it is that long', async () => {
     const many = Array.from({ length: 50 }, (_unused, i) =>
       row({ id: `00000000-0000-4000-8000-${String(i + 1).padStart(12, '0')}`, action: 'warn' }),

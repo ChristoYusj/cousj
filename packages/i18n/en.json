@@ -417,6 +417,8 @@
   "console.sanctions.step.ban": "Ban",
   "console.sanctions.step.legend": "Step",
   "console.sanctions.step.lift": "Lift",
+  "console.sanctions.step.remove_content": "Content removed",
+  "console.sanctions.step.security_cancel": "Security cancellation",
   "console.sanctions.step.suspend_30d": "Suspension, 30 days",
   "console.sanctions.step.suspend_7d": "Suspension, 7 days",
   "console.sanctions.step.unknown": "Another step",
