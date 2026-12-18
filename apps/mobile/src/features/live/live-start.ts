@@ -18,7 +18,8 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const START_TIMEOUT_MS = 15_000;
 
 export type LiveNotShared = Exclude<LiveReadiness, 'ready'> | 'consent_required' | 'unavailable';
-export type LiveStopReason = 'expired' | 'restart_failed';
+/** `ended`: the server ended the session (the check on a join of the restart topic found it over). */
+export type LiveStopReason = 'expired' | 'restart_failed' | 'ended';
 export type LiveStartOutcome =
   | { kind: 'sharing' }
   | { kind: 'not_shared'; reason: LiveNotShared }
@@ -186,6 +187,10 @@ export async function beginLiveSharing(
       stopped: () => {
         if (generation !== mine) return;
         void end(ports).then(() => onStopped('restart_failed'));
+      },
+      ended: (reason) => {
+        if (generation !== mine) return;
+        void end(ports).then(() => onStopped(reason));
       },
     });
     current = {

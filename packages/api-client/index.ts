@@ -266,6 +266,7 @@ export {
 
 // B38a client part 4: the driver's session restart after a roster change.
 export {
+  getOwnLiveSession,
   startLiveSession,
   subscribeLiveRestart,
   type LiveRestartChannel,

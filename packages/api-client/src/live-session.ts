@@ -8,10 +8,13 @@
 // the handler instead of joining the topic a second time.
 import {
   parseLiveRestart,
+  parseLiveSessionCheck,
   parseLiveSessionStarted,
   type LiveRestart,
+  type LiveSessionCheck,
   type LiveSessionStarted,
 } from '@cousj/schemas';
+import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from './database.types.ts';
 import { settle, type Pending, type RpcResult } from './first-run-reads.ts';
 
@@ -40,6 +43,30 @@ export async function startLiveSession(
   return settle(answer, signal, parseLiveSessionStarted);
 }
 
+/**
+ * The driver's own live_sessions row of one session (live_sessions_select lets the driver read it, 02 §6.10.1): a
+ * read that never makes a session, which start_live_session would after a cap or a last drop-off (08 L-1, L-5). It
+ * is how the app learns, on each join of its user: topic, of a live.restart or an end it never heard. A table read
+ * takes the real client (a narrow interface of the query builder is too deep for TypeScript, TS2589). No row the
+ * driver can see is `missing`; a fault on the way is an error, never a state.
+ */
+export async function getOwnLiveSession(
+  client: SupabaseClient<Database>,
+  input: { sessionId: string; driverId: string },
+  signal: AbortSignal,
+): Promise<RpcResult<LiveSessionCheck>> {
+  const answer = await client
+    .from('live_sessions')
+    .select('id,driver_id,expires_at,ended_at,end_reason')
+    .eq('id', input.sessionId)
+    .eq('driver_id', input.driverId)
+    .limit(1)
+    .abortSignal(signal);
+  return settle(answer, signal, (rows) =>
+    parseLiveSessionCheck(rows, input.sessionId, input.driverId),
+  );
+}
+
 /** The part of a realtime-js channel subscribeLiveRestart uses. */
 export interface LiveRestartChannel {
   on(
@@ -66,7 +93,8 @@ export interface LiveRestartHandlers {
   onRestart(restart: LiveRestart): void;
   /**
    * The topic is joined, the first time and after each loss. An event sent while it was not joined is never
-   * replayed, so the caller checks its session again then (start_live_session returns the one in use).
+   * replayed, so the caller reads its own session row again then (getOwnLiveSession; never start_live_session, which MAKES a
+   * session after a cap or a last drop-off).
    */
   onJoined(): void;
 }

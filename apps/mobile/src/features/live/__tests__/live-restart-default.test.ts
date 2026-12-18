@@ -5,10 +5,12 @@ import * as task from '../live-task';
 
 const mockStart = jest.fn<Promise<unknown>, unknown[]>();
 const mockSubscribe = jest.fn<unknown, unknown[]>();
-type Heard = { onRestart: (restart: { sessionId: string }) => void };
+const mockRead = jest.fn<Promise<unknown>, unknown[]>();
+type Heard = { onRestart: (restart: { sessionId: string }) => void; onJoined: () => void };
 jest.mock('@cousj/api-client', () => ({
   startLiveSession: (...args: unknown[]) => mockStart(...args),
   subscribeLiveRestart: (...args: unknown[]) => mockSubscribe(...args),
+  getOwnLiveSession: (...args: unknown[]) => mockRead(...args),
 }));
 jest.mock('../../../lib/supabase', () => ({ getSupabase: () => ({ marker: 'client' }) }));
 jest.mock('../live-task', () => ({
@@ -83,5 +85,79 @@ describe('watchLiveRestart with its real ports', () => {
     for (let i = 0; i < 10; i += 1) await Promise.resolve();
     expect(signal?.aborted).toBe(true);
     expect(task.stopLiveSharing).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('watchLiveRestart with its real session check', () => {
+  async function join() {
+    let onJoined: (() => void) | undefined;
+    mockSubscribe.mockImplementation((_client, _uid, handlers) => {
+      onJoined = (handlers as Heard).onJoined;
+      return { unsubscribe: jest.fn() };
+    });
+    watchLiveRestart(UID, TRIP);
+    onJoined?.();
+    for (let i = 0; i < 10; i += 1) await Promise.resolve();
+  }
+  const ended = {
+    status: 'ended',
+    sessionId: S1,
+    expiresAt: '2026-12-19T09:30:00+00:00',
+    endReason: 'cap',
+  };
+
+  it("reads the driver's own row of the session the task shares on, and never calls start_live_session", async () => {
+    mockRead.mockResolvedValue({
+      data: {
+        status: 'active',
+        sessionId: S1,
+        expiresAt: new Date(Date.now() + 3_600_000).toISOString(),
+      },
+      error: null,
+    });
+    await join();
+    expect(mockRead).toHaveBeenCalledWith(
+      { marker: 'client' },
+      { sessionId: S1, driverId: UID },
+      expect.any(AbortSignal),
+    );
+    expect(mockStart).not.toHaveBeenCalled();
+    expect(task.stopLiveSharing).not.toHaveBeenCalled();
+  });
+
+  it('stops sharing when the row says the session ended', async () => {
+    mockRead.mockResolvedValue({ data: ended, error: null });
+    await join();
+    expect(task.stopLiveSharing).toHaveBeenCalledTimes(1);
+    expect(mockStart).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['an error answer', Promise.resolve({ data: null, error: { code: 'timeout' } })],
+    ['a rejected read', Promise.reject(new Error('network'))],
+  ])('keeps sharing on %s', async (_name, answer) => {
+    mockRead.mockReturnValue(answer);
+    await join();
+    expect(task.stopLiveSharing).not.toHaveBeenCalled();
+  });
+
+  it('aborts a read that takes over 10 s, and keeps sharing', async () => {
+    let signal: AbortSignal | undefined;
+    mockRead.mockImplementation(
+      (...args: unknown[]) =>
+        new Promise((resolve) => {
+          const given = args[2] as AbortSignal;
+          signal = given;
+          given.addEventListener('abort', () =>
+            resolve({ data: null, error: { code: 'timeout' } }),
+          );
+        }),
+    );
+    await join();
+    expect(signal?.aborted).toBe(false);
+    jest.advanceTimersByTime(10_000);
+    for (let i = 0; i < 10; i += 1) await Promise.resolve();
+    expect(signal?.aborted).toBe(true);
+    expect(task.stopLiveSharing).not.toHaveBeenCalled();
   });
 });
