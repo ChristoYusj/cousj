@@ -5,6 +5,7 @@ import { ContestsPage } from './pages/contests/ContestsPage';
 import { OverviewPage } from './pages/overview/OverviewPage';
 import { ReportDetailPage } from './pages/reports/ReportDetailPage';
 import { StaffPage } from './pages/staff/StaffPage';
+import { UsersPage } from './pages/users/UsersPage';
 import { createRoutes } from './router';
 
 describe('createRoutes', () => {
@@ -44,5 +45,12 @@ describe('createRoutes', () => {
     const lazy = shell?.children?.find((route) => route.path === 'staff')?.lazy;
     if (typeof lazy !== 'function') throw new Error('the staff route is not lazy');
     expect((await lazy()).Component).toBe(StaffPage);
+  });
+
+  it('has the member search under /users, loaded lazily', async () => {
+    const shell = createRoutes('local')[0];
+    const lazy = shell?.children?.find((route) => route.path === 'users')?.lazy;
+    if (typeof lazy !== 'function') throw new Error('the users route is not lazy');
+    expect((await lazy()).Component).toBe(UsersPage);
   });
 });
