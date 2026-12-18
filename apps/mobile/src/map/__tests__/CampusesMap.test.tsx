@@ -2,10 +2,12 @@
 // them all. A tap on a pin gives that campus's id (M22 opens with it chosen). It draws no other member's point,
 // route or position (05 M11 P1, P5), and, like every map, it is hidden from screen readers.
 import { fireEvent, screen } from '@testing-library/react-native';
+import { createRef } from 'react';
 import { renderWithI18n } from '../../test/render';
 import type { MapLocationPorts } from '../map-location';
 import type { MapUrls } from '../map-style';
 import { CampusesMap } from '../CampusesMap';
+import type { CousjMapHandle } from '../CousjMap';
 
 jest.mock('@react-native-async-storage/async-storage', () =>
   jest.requireActual<object>('@react-native-async-storage/async-storage/jest/async-storage-mock'),
@@ -113,6 +115,28 @@ describe('CampusesMap', () => {
       nativeEvent: { features: [{ properties: { code: 'CST' } }] },
     });
     expect(onSelect.mock.calls).toEqual([['csh-id']]);
+  });
+
+  it('gives the screen the camera handle, for the zoom buttons', async () => {
+    const handle = createRef<CousjMapHandle>();
+    await render({ ref: handle });
+    expect(handle.current?.zoomBy).toEqual(expect.any(Function));
+  });
+
+  it('tells when the style loaded or failed, and when the URLs cannot make one', async () => {
+    const onLoadState = jest.fn();
+    await render({ onLoadState });
+    const map = screen.getByTestId('maplibre-map', HIDDEN);
+    await fireEvent(map, 'didFailLoadingMap');
+    await fireEvent(map, 'didFinishLoadingMap');
+    expect(onLoadState.mock.calls).toEqual([['failed'], ['loaded']]);
+    await screen.unmount();
+    const unusable = jest.fn();
+    await render({
+      onLoadState: unusable,
+      urls: { ...URLS, tilesUrl: 'ftp://tiles.example.test' },
+    });
+    expect(unusable.mock.calls).toEqual([['failed']]);
   });
 
   it('is hidden from screen readers', async () => {
