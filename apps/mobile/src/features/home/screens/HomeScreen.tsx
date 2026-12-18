@@ -5,18 +5,20 @@
 // flow ('/publish', which sends a member who has not attested to M08 itself). The bell sits at the top end and
 // opens the inbox (M43); it reads again when Home regains focus. The map behind the card shows every active campus
 // (B14b, JD2 part 2): a tap on a pin opens M22 with that campus chosen ('/find?campus='); it is left out while the
-// points are read or when they cannot be. Notes as built: the camera frames every campus (04 §4.5's last step; the
-// pin and position steps, the zoom buttons and "Map unavailable" are owed), the next ride's skeleton, offline strip
-// and trip-day line come with S0-88's states and B38. Right after
+// points are read. The zoom buttons sit at the end side above the credit; and where the points cannot be read, or
+// the map's style fails, the map's place is the plain "Map unavailable" with the card working over it (S0-88).
+// Notes as built: the camera frames every campus (04 §4.5's last step; the pin and position steps are owed), the
+// next ride's skeleton, offline strip and trip-day line come with S0-88's states and B38. Right after
 // the first run, Home opens with "How CoUSJ works" up (05 M11 S0-88; B24): Got it alone closes it, the screen
 // behind is hidden from the screen reader while it is up, and focus moves to its title once it is open
 // (a11y-annotations P9).
+import { tokens } from '@cousj/design-tokens';
 import { useRouter } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
 import { AccessibilityInfo, View } from 'react-native';
-import { CampusesMap } from '../../../map';
+import { CampusesMap, type CousjMapHandle } from '../../../map';
 import { useAppTheme } from '../../../theme/theme';
-import { MandatorySheet, WhereToCard } from '../../../ui';
+import { MandatorySheet, MapControls, MapUnavailable, WhereToCard } from '../../../ui';
 import { hiddenFromAccessibility } from '../../../ui/state';
 import { AttentionLine, type AttentionKind } from '../components/AttentionLine';
 import { useCampusPoints } from '../../campuses';
@@ -38,6 +40,9 @@ const ATTENTION_HREF = {
 // eslint-disable-next-line no-restricted-syntax
 const MAP_PADDING = { top: 96, bottom: 320, left: 48, right: 48 } as const;
 
+// The credit sits 8 dp above the card and is 24 dp high; the buttons sit 16 dp above that, clear of its touch slop (05 §4.9, S0-66).
+const ABOVE_CREDIT = tokens.space['2'] + tokens.space['2'] + tokens.space['6'] + tokens.space['2'];
+
 export interface HomeScreenProps {
   /** The clock, for "Today" and "Tomorrow"; the current time when left out. */
   now?: Date;
@@ -50,6 +55,8 @@ export function HomeScreen({ now: fixed }: HomeScreenProps = {}) {
   const bell = useHomeBell();
   const points = useCampusPoints();
   const [cardHeight, setCardHeight] = useState(0);
+  const [styleFailed, setStyleFailed] = useState(false);
+  const map = useRef<CousjMapHandle>(null);
   const intro = useHowItWorksIntro();
   const title = useRef<View>(null);
   const focusTitle = useCallback(() => {
@@ -58,6 +65,11 @@ export function HomeScreen({ now: fixed }: HomeScreenProps = {}) {
   const home = query.status === 'ready' ? query.home : null;
   const now = fixed ?? (query.status === 'ready' ? query.readAt : new Date());
   const next = home?.next ?? null;
+  // The map is drawn once the campus points are read; where they cannot be (or there is no campus), its place is
+  // "Map unavailable". While they are read, nothing is drawn.
+  const drawn = points.status === 'ready' && points.points.length > 0;
+  const missing =
+    points.status === 'error' || (points.status === 'ready' && points.points.length === 0);
   return (
     <View style={{ flex: 1 }}>
       <View
@@ -65,13 +77,31 @@ export function HomeScreen({ now: fixed }: HomeScreenProps = {}) {
         {...(intro.visible ? hiddenFromAccessibility : {})}
         style={{ flex: 1, justifyContent: 'flex-end', backgroundColor: theme.colors.background }}
       >
-        {points.status === 'ready' && points.points.length > 0 ? (
+        {drawn ? (
           <CampusesMap
+            ref={map}
             campuses={points.points}
             padding={MAP_PADDING}
             attributionBottom={cardHeight + theme.space['2']}
+            onLoadState={(state) => setStyleFailed(state === 'failed')}
             onSelect={(campus) => router.push({ pathname: '/find', params: { campus } })}
           />
+        ) : null}
+        {missing || (drawn && styleFailed) ? <MapUnavailable bottomInset={cardHeight} /> : null}
+        {drawn && !styleFailed ? (
+          <View
+            pointerEvents="box-none"
+            style={{
+              position: 'absolute',
+              end: theme.space['4'],
+              bottom: cardHeight + ABOVE_CREDIT,
+            }}
+          >
+            <MapControls
+              onZoomIn={() => map.current?.zoomBy(1)}
+              onZoomOut={() => map.current?.zoomBy(-1)}
+            />
+          </View>
         ) : null}
         <HomeBell count={bell} onOpen={() => router.push('/notifications')} />
         <View onLayout={(event) => setCardHeight(event.nativeEvent.layout.height)}>

@@ -2,7 +2,8 @@
 // ('/publish', which sends a member who has not attested to M08 itself). On top of the field, from get_home: the
 // attention line when something waits, then the next ride. The reads are faked; the map is a stub (CampusesMap has its own test).
 import type { CampusPoint, Home } from '@cousj/api-client';
-import { fireEvent, screen } from '@testing-library/react-native';
+import { act, fireEvent, screen } from '@testing-library/react-native';
+import type { Ref } from 'react';
 import { renderWithI18n } from '../../../test/render';
 import type { HomeQuery } from '../home-queries';
 import { HomeScreen } from '../screens/HomeScreen';
@@ -23,22 +24,33 @@ let mockPoints:
   status: 'loading',
 };
 jest.mock('../../campuses', () => ({ useCampusPoints: () => mockPoints }));
+const mockZoomBy = jest.fn();
+let mockOnLoadState: ((state: 'loaded' | 'failed') => void) | undefined;
 jest.mock('../../../map', () => {
   const { View } = jest.requireActual<typeof import('react-native')>('react-native');
+  const { useImperativeHandle } = jest.requireActual<typeof import('react')>('react');
   return {
     CampusesMap: ({
       campuses,
       onSelect,
+      onLoadState,
+      ref,
     }: {
       campuses: CampusPoint[];
       onSelect: (id: string) => void;
-    }) => (
-      <View
-        testID="home.map"
-        accessibilityLabel={campuses.map((c) => c.code).join()}
-        onTouchEnd={() => onSelect(campuses[1]?.id ?? '')}
-      />
-    ),
+      onLoadState: (state: 'loaded' | 'failed') => void;
+      ref: Ref<unknown>;
+    }) => {
+      useImperativeHandle(ref, () => ({ zoomBy: mockZoomBy }));
+      mockOnLoadState = onLoadState;
+      return (
+        <View
+          testID="home.map"
+          accessibilityLabel={campuses.map((c) => c.code).join()}
+          onTouchEnd={() => onSelect(campuses[1]?.id ?? '')}
+        />
+      );
+    },
   };
 });
 
@@ -120,6 +132,8 @@ describe('HomeScreen (M11)', () => {
     mockQuery = { status: 'loading' };
     mockBell = 0;
     mockPoints = { status: 'loading' };
+    mockZoomBy.mockReset();
+    mockOnLoadState = undefined;
   });
 
   it('draws the bell named Notifications, opens the inbox, and shows no badge at 0', async () => {
@@ -157,6 +171,41 @@ describe('HomeScreen (M11)', () => {
     expect(
       screen.getByTestId('home.map', { includeHiddenElements: true }).props.accessibilityLabel,
     ).toBe('CST,CSH');
+  });
+
+  it('says "Map unavailable" where the points cannot be read or there is no campus, with the card working', async () => {
+    await render();
+    expect(screen.queryByText('Map unavailable')).toBeNull(); // still reading the points
+    await screen.unmount();
+    mockPoints = { status: 'error' };
+    await render();
+    expect(screen.getByText('Map unavailable')).toBeOnTheScreen();
+    expect(screen.queryByRole('button', { name: 'Zoom in' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Where to?' })).toBeOnTheScreen();
+    await screen.unmount();
+    mockPoints = { status: 'ready', points: [] };
+    await render();
+    expect(screen.getByText('Map unavailable')).toBeOnTheScreen();
+  });
+
+  it('says "Map unavailable" over a map whose style failed, hides the zoom buttons, and clears when it loads', async () => {
+    mockPoints = { status: 'ready', points: [CST_POINT, CSH_POINT] };
+    await render();
+    expect(screen.queryByText('Map unavailable')).toBeNull();
+    await act(() => mockOnLoadState?.('failed'));
+    expect(screen.getByText('Map unavailable')).toBeOnTheScreen();
+    expect(screen.queryByRole('button', { name: 'Zoom in' })).toBeNull();
+    await act(() => mockOnLoadState?.('loaded'));
+    expect(screen.queryByText('Map unavailable')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Zoom in' })).toBeOnTheScreen();
+  });
+
+  it('steps the zoom from two buttons named Zoom in and Zoom out', async () => {
+    mockPoints = { status: 'ready', points: [CST_POINT, CSH_POINT] };
+    await render();
+    await fireEvent.press(screen.getByRole('button', { name: 'Zoom in' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Zoom out' }));
+    expect(mockZoomBy.mock.calls).toEqual([[1], [-1]]);
   });
 
   it('a tap on a campus pin opens M22 with that campus chosen', async () => {

@@ -1048,6 +1048,7 @@
   "map.controls.myLocation.a11y": "My location",
   "map.controls.zoomIn.a11y": "Zoom in",
   "map.controls.zoomOut.a11y": "Zoom out",
+  "map.unavailable": "Map unavailable",
   "promise.line": "Promise: at {{campus}} by {{time}}",
   "trip.stop.campus.a11y": "{{campus}}, about {{time}}",
   "trip.stop.departure.a11y": "Departure, {{place}}, about {{time}}",

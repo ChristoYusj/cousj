@@ -12,10 +12,10 @@ import {
   type ViewPadding,
 } from '@maplibre/maplibre-react-native';
 import type { CampusPoint } from '@cousj/api-client';
-import { useMemo } from 'react';
+import { useMemo, type Ref } from 'react';
 import type { NativeSyntheticEvent } from 'react-native';
 import { useAppTheme } from '../theme/theme';
-import { CousjMap } from './CousjMap';
+import { CousjMap, type CousjMapHandle } from './CousjMap';
 import { MARKER_IMAGES } from './marker-images';
 import type { MapLocationPorts } from './map-location';
 import type { MapUrls } from './map-style';
@@ -30,6 +30,10 @@ export interface CampusesMapProps {
   /** Where the card covers the map, so the framed box stays in the part left free. */
   padding?: ViewPadding;
   attributionBottom?: number;
+  /** The map's style loaded or failed: a failure is Home's "Map unavailable". */
+  onLoadState?: (state: 'loaded' | 'failed') => void;
+  /** The camera's handle, for the zoom buttons. */
+  ref?: Ref<CousjMapHandle>;
   urls?: MapUrls;
   locationPorts?: MapLocationPorts;
   testID?: string;
@@ -40,6 +44,8 @@ export function CampusesMap({
   onSelect,
   padding,
   attributionBottom,
+  onLoadState,
+  ref,
   urls,
   locationPorts,
   testID = 'campuses-map',
@@ -65,8 +71,10 @@ export function CampusesMap({
   const first = campuses[0]?.at ?? { lat: 33.89, lng: 35.5 };
   return (
     <CousjMap
+      ref={ref}
       center={first}
       bounds={bounds}
+      onLoadState={onLoadState}
       padding={padding}
       urls={urls}
       attributionBottom={attributionBottom}
