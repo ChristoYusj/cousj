@@ -244,7 +244,8 @@ rpcs:
       report_not_actioned_or_dismissed: invalid_state
     audit: report.reopen
   # B40 part 3 (06 §9.3, §10; 03 §4.9): the sanctions, drafted by Claude from those rows. What each does is proven by
-  # supabase/tests/database/55-sanctions.test.sql.
+  # supabase/tests/database/55-sanctions.test.sql (the preview and the warning) and 56-sanctions-suspend.test.sql (the
+  # suspensions, the lift and the expiry).
   admin_preview_sanction: # 06 §9.3 Preview: moderator or admin with MFA; nothing is written, so nothing is audited
     call: "public.admin_preview_sanction(:U-UNR, 'suspend_7d')"
     allow: [MOD, ADM]
@@ -261,7 +262,7 @@ rpcs:
       unknown_member: not_found
       banned_or_deleting_member: invalid_state
       a_moderator_previews_staff: forbidden
-  admin_apply_sanction: # 06 §9.3: warn (suspend and ban are the next parts); moderator, staff targets an admin's
+  admin_apply_sanction: # 06 §9.3: warn, suspend_7d, suspend_30d (ban is the next part); moderator, staff targets an admin's
     call: "public.admin_apply_sanction(:U-UNR, 'warn', 'matrix check of the warning')"
     allow: [MOD, ADM]
     deny:
@@ -281,6 +282,23 @@ rpcs:
       the_staff_member_filed_the_report_or_drives_or_rides_its_trip: involved_party
       same_key_other_arguments: idempotency_key_reused
     audit: moderation.warn
+  admin_lift_sanction: # 06 §9.3: a suspension early (MA1, U-SUS's); a ban is an admin's and the next part's
+    call: "public.admin_lift_sanction('a4000000-0000-4000-8000-000000000001', 'matrix check of the lift')"
+    allow: [MOD, ADM]
+    deny:
+      anon: '42501'
+      U-SUS: forbidden
+      MOD_aal1: mfa_required
+      ADM_aal1: mfa_required
+      svc: '42501'
+    others: forbidden
+    rules:
+      reason_outside_10_to_500: reason_required
+      unknown_action: not_found
+      action_not_a_suspension_or_already_lifted_or_ended: invalid_state
+      a_moderator_lifts_a_ban: forbidden
+      same_key_other_arguments: idempotency_key_reused
+    audit: moderation.lift
   # B42 part 1 (06 §9.4, §10): the contests' two reads, drafted by Claude from 06 §10's rows (cells that follow
   # the design are Claude's, the hand-over of Tue 15 Dec 2026). What each answers is proven by the hand-written
   # supabase/tests/database/51-console-disputes.test.sql.
@@ -1822,7 +1840,10 @@ private:
     - private.sanction_trips(uuid, timestamp with time zone) # the trips a suspension ending then cancels
     - private.sanction_seats(uuid, timestamp with time zone) # the seats it cancels
     - private.sanction_impact(uuid, timestamp with time zone) # the preview's counts
-    - private.suspend_effects(uuid, timestamp with time zone, timestamp with time zone) # a suspension's effects on rides, series, live sharing and the account (FC1b; refuses until then)
+    - private.suspend_effects(uuid, timestamp with time zone, timestamp with time zone) # a suspension's effects on rides, series, live sharing and the account
+    - private.recompute_account_status(uuid, timestamp with time zone) # 02 §6.7.3 status rule, from the unlifted suspensions
+    - private.moderation_cancel_trip(uuid, timestamp with time zone) # TR-5 for moderation: the trip, its seats and requests
+    - private.job_moderation_expiry(timestamp with time zone) # 03 §6 moderation-expiry
     - private.sanction_notify(text, uuid, jsonb, text) # a notice sent as the system's own (no acting member)
     - private.is_dispute_party(uuid, uuid, uuid, uuid) # audit L2, 06 R-11: the contester, the other side, the driver or a passenger of the trip
     - private.report_context(uuid, uuid)
