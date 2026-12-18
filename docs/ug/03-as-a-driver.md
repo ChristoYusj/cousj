@@ -38,7 +38,7 @@ A badge on the **Requests** tab counts the requests to answer; Home says "2 requ
 
 Open a request to see who asks (name, **✓ Verified** mark if earned, their optional note), the map with the new stop, the detour in minutes and the new arrival time. Then **Accept** or **Decline**. The numbers come from a fresh calculation when the page opens; if the trip changed while you looked, the page says _This trip changed while you were looking_ and recalculates, so you answer on current numbers. Unanswered requests expire on their own before departure.
 
-When you accept, the passenger is booked, a chat opens, and any other request they had open is withdrawn.
+When you accept, the passenger is booked, a chat opens, and the passenger's other requests for the same day and direction are withdrawn.
 
 > **Built on `main`:** the Requests tab, the request page with its numbers, **Accept**, **Decline**, **Accept anyway**. **Not built yet:** invites (you inviting a passenger whose posted request matches your trip, B32), and the stop list as a map band of "Maya K." chips (B14b).
 
@@ -46,10 +46,10 @@ When you accept, the passenger is booked, a chat opens, and any other request th
 
 Open your trip from **Trips** (the **Driving** filter). The driver's page lists the passengers and seats left, a **requests waiting** row, **Edit trip** and **Cancel trip**.
 
-- **Edit trip:** change **Leave at**, **At <campus> by**, **Seats** and add a **Note for passengers**. The page says how many passengers "will be told and can cancel for free". A trip can no longer be edited once it has started.
-- **Cancel trip:** choose a reason (car problem, emergency, illness, schedule change, other) and, if you like, add a few words (passengers see them). The sheet says how many passengers will be told, and whether the cancellation counts as late on your record. Tap **Cancel trip** to confirm or **Keep my trip**. A cancellation less than 12 hours before departure with passengers booked counts as late, except for a holiday.
+- **Edit trip:** change **Leave at**, **At <campus> by**, **Seats** and add a **Note for passengers**. The page says how many passengers "will be told and can cancel for free". Editing closes when the trip is no longer scheduled: with a passenger booked, that is 15 minutes before departure (the page then says _This trip can no longer be edited._).
+- **Cancel trip:** the sheet says how many passengers will be told, and whether the cancellation counts as late on your record. If it is late, you must choose a reason (car problem, emergency, illness, schedule change, other) and may add a few words that passengers see. Tap **Cancel trip** to confirm or **Keep my trip**. A cancellation less than 12 hours before departure with passengers booked counts as late.
 
-> **Built on `main`:** both screens. The money lines ("fully refunded") apply only when the wallet is on, in TEST MODE; they are the design's and not seen here.
+> **Built on `main`:** both screens. The cancel sheet says passengers "will be notified and fully refunded" today, even though no money moves while the wallet is off (it is an extra, in TEST MODE); read that line as the design's. It may need rewording before release.
 
 ## 3.5 Navigate
 

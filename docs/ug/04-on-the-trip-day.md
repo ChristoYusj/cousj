@@ -13,7 +13,7 @@ Two notifications help: one an hour before departure and one 15 minutes before. 
 When a seat is accepted, a chat opens between the driver and the passenger. It lives in the **Chats** tab (**Active**, then **Past**). Phone numbers are never shown.
 
 - Tap the box (**Message**) and type, up to 1,000 characters. A message shows **Sending**, **Sent** or **Read**; a failed one shows **Not sent** with **Retry**. **Show earlier messages** loads older ones.
-- From the first hour before departure, **quick replies** save typing. Passengers: _On my way_, _I'm at the pickup_, _5 min late_, _10 min late_, _I'm in the car_. Drivers: _I'm at the pickup point_, _On my way_, _I can't find you_, and the same two delay replies.
+- From the first hour before departure, **quick replies** save typing. Passengers: _On my way_, _I'm at the pickup_, _5 min late_, _10 min late_, _I'm in the car_, _I can't find you_. Drivers: _I'm at the pickup point_, _On my way_, _I can't find you_, and the same two delay replies.
 - After the trip, and after a cancellation, the chat becomes **read-only** for a while and is then deleted, unless a report keeps it.
 - The top of the chat opens the trip (**Show the trip**).
 
@@ -35,13 +35,15 @@ Open the trip from **Trips** (or the notification). The screen shows the map and
 
 Open the trip from **Trips**.
 
-1. The screen shows **Your pickup** with its time range, the driver, **Promise: at the campus by …**, and a status line: _Ride hasn't started yet_, then _On the way_.
+1. The screen shows **Your pickup** with its time range, the driver, **Promise: at the campus by …**, and a status line: _Ride hasn't started yet_, then _On the way · live_ (the word "live" shows although the live car is not built, see below).
 2. At the pickup, use the quick replies, or **Message** the driver.
 3. When you get in the car, tap **I'm on board**.
 4. If the driver has not come 15 minutes after the pickup time, **Driver didn't come** opens (greyed with its time before that). Tap it to report it.
 5. At the campus, **I've arrived** closes your ride.
 
-> **Not built yet:** the live car on your map, the live pickup range, depend on live sharing (above), and so does the notification "Your driver set off" (design: sent when sharing starts). The trip page still shows the planned times.
+> **Built on `main`:** when the driver taps **Start trip**, you get the notification "Your driver set off".
+>
+> **Not built yet:** the live car on your map and the live pickup range depend on live sharing (above). The trip page still shows the planned times.
 
 ## 4.5 When something goes wrong
 

@@ -8,9 +8,9 @@ CoUSJ looks like a taxi app but works as a carpool: you join a trip a driver alr
 
 ## 2.1 Find a ride
 
-1. On **Home**, tap **Where to?** (or **Find a ride**).
+1. On **Home**, tap **Where to?** .
 2. Pick the campus. The list has a search box, your recent campuses and **All campuses**. The list comes from the server, so a campus we open or close appears or disappears without an app update.
-3. Set the direction: the card shows your starting point and the campus, with a swap control. For a trip to a campus you give the time you must **Arrive at the campus by**; for a trip from a campus, the time you want to **Leave** it.
+3. Set the direction: the card shows your starting point and the campus, with a swap control. For a trip to a campus you give the time you must **Arrive at <campus> by**; for a trip from a campus, **Leave <campus> at**.
 4. Choose the day (today and the next seven days) and tap **Search**.
 
 ### The pickup pin
@@ -33,15 +33,15 @@ A **✓ Verified** mark next to a name means that member has completed a ride (a
 2. The sheet shows your pickup range (for example "7:40 – 7:44, adds 3 min for the driver"), your drop-off, and an optional **Note to the driver** (200 characters).
 3. Tap **Request a seat** again to send it.
 
-You may have up to five requests open at once. When one is accepted, the others are withdrawn for you ("Withdrawn automatically: another request was accepted"). A request closes by itself after 12 hours, or 15 minutes before the trip leaves, whichever is first, and you cannot request a trip that leaves in less than 15 minutes.
+You may have up to five requests open at once. When one is accepted, your other requests for the same day and direction are withdrawn for you ("Withdrawn automatically: another request was accepted"). A request closes by itself after 12 hours, or 15 minutes before the trip leaves, whichever is first, and you cannot request a trip that leaves in less than 15 minutes.
 
-Follow it in the **Requests** tab, under **Sent**. Each request is **Pending**, **Expired** or answered; a pending one can be taken back with **Withdraw request**. Accepted, declined and expired answers also come as notifications (2.5).
+Follow it in the **Requests** tab, under **Sent**. Each request is **Pending**, **Expired** or answered; a pending one can be taken back with **Withdraw** (on the trip page the button is **Withdraw request**). Accepted, declined and expired answers also come as notifications (2.5).
 
 > **Built on `main`:** the request sheet, the send, the withdrawal and the Requests tab. The trip page for a requester reads the latest version of the trip.
 
 ## 2.4 After the driver accepts
 
-- You are **booked**: the trip shows in **Trips** (Upcoming) as _You're booked_ and a **chat** with the driver opens (chapter 04).
+- You are **booked**: the trip shows in **Trips** (Upcoming) as _Confirmed_ (the trip page says _You're booked_) and a **chat** with the driver opens (chapter 04).
 - If the driver changes the trip later, the row says _Changed · review_ and you are told, and the design lets you cancel for free after a driver's edit (see 2.6: that button is not built yet).
 - On the day, the trip page turns into the trip-day view (chapter 04).
 
@@ -49,11 +49,11 @@ Follow it in the **Requests** tab, under **Sent**. Each request is **Pending**, 
 
 Push notifications and the inbox (the bell on Home) tell you when a request is accepted, declined or expired, when a trip is edited or cancelled, when you have a new message, and the reminders one hour and 15 minutes before departure.
 
-> **Built on `main`:** the inbox, its texts, and the code that registers the phone for push. **Not seen:** a real push on a phone. The push test on our test server is a student step, so do not rely on push in this draft.
+> **Built on `main`:** the inbox, its texts, and the code that registers the phone for push. **Not seen:** a real push on a phone. The push test on our test server is a step for the project owner, so do not rely on push in this draft.
 
 ## 2.6 Cancel
 
-- **Before you are accepted:** **Withdraw request** (Requests tab or the trip page).
+- **Before you are accepted:** **Withdraw** in the Requests tab, or **Withdraw request** on the trip page.
 - **After you are accepted:** cancelling your seat is free until 2 hours before departure; later it is a late cancellation, the driver is told, and (only if the wallet is switched on, in TEST MODE) half the price goes to the driver. A cancellation that is not late costs you nothing.
 
 > **Not built yet:** the **Cancel my seat** button on the booked passenger's trip page. The server call exists (`cancel_booking`) and the rules above are the design's (03, BK-9); there is no button for it in the app on `main` today. This section is completed when it lands.
