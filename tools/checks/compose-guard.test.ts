@@ -6,6 +6,7 @@ import {
   lockLines,
   OVERRIDE,
   portBinding,
+  type Service,
   services,
   UPSTREAM,
 } from './compose-guard.ts';
@@ -13,12 +14,22 @@ import { read } from './lib/repo.ts';
 
 const pin = (image: string): string => `${image}@sha256:${'a'.repeat(64)}`;
 
+/** A db command that keeps 01 §14.1: no bind values in any Postgres log line. */
+const DB_COMMAND =
+  "['postgres', '-c', 'log_parameter_max_length=0', '-c', 'log_parameter_max_length_on_error=0']";
+
 const upstream = services(`
 services:
   api-gw:
     image: envoyproxy/envoy:v1
     ports:
       - \${API_GW_HTTP_PORT:-8000}:8000/tcp
+  db:
+    image: supabase/postgres:17
+    command: ${DB_COMMAND}
+`);
+const bareUpstream = services(`
+services:
   db:
     image: supabase/postgres:17
 `);
@@ -42,7 +53,20 @@ services:
       volumes: [],
       hostPowers: [],
       capAdd: [],
+      command: [],
+      commandReadable: true,
+      entrypoint: false,
     });
+  });
+
+  it('reads a service command, one word per list item', () => {
+    const ours = services(`
+services:
+  db:
+    image: ${pin('supabase/postgres:17')}
+    command: ['postgres', '-c', 'log_parameter_max_length=0']
+`);
+    expect(ours.get('db')?.command).toEqual(['postgres', '-c', 'log_parameter_max_length=0']);
   });
 });
 
@@ -78,6 +102,7 @@ services:
   db:
     image: ${pin('supabase/postgres:17')}
     profiles: [core]
+    command: ${DB_COMMAND}
     volumes:
       - \${COUSJ_DATA_DIR:?}/db:/var/lib/postgresql/data:Z
   caddy:
@@ -93,6 +118,108 @@ services:
 
   it('passes a stack that keeps every rule', () => {
     expect(checkStack(upstream, good, lock, dockerfiles)).toEqual([]);
+  });
+
+  it('refuses a db that does not switch parameter logging off (01 §14.1, AR-7)', () => {
+    const withCommand = (command: string): Map<string, Service> =>
+      services(`
+services:
+  db:
+    image: ${pin('supabase/postgres:17')}
+    profiles: [core]
+    ${command}
+`);
+    const run = (ours: Map<string, Service>): string[] =>
+      checkStack(bareUpstream, new Map([...good, ...ours]), lock, dockerfiles);
+    // Neither setting: upstream's command, kept because the override says nothing.
+    expect(run(withCommand(''))).toEqual([
+      'db: log_parameter_max_length is not 0 on the command line (01 §14.1, AR-7)',
+      'db: log_parameter_max_length_on_error is not 0 on the command line (01 §14.1, AR-7)',
+    ]);
+    // Only the first one set.
+    expect(run(withCommand("command: ['postgres', '-c', 'log_parameter_max_length=0']"))).toEqual([
+      'db: log_parameter_max_length_on_error is not 0 on the command line (01 §14.1, AR-7)',
+    ]);
+    // A non-zero value, and a value set in the joined form "-clog_...".
+    expect(
+      run(
+        withCommand(
+          "command: ['postgres', '-c', 'log_parameter_max_length=-1', '-c', 'log_parameter_max_length_on_error=0']",
+        ),
+      ),
+    ).toEqual(['db: log_parameter_max_length is not 0 on the command line (01 §14.1, AR-7)']);
+    // A later "-c" that turns it back on wins in Postgres, so the last one counts.
+    expect(
+      run(
+        withCommand(
+          "command: ['postgres', '-c', 'log_parameter_max_length=0', '-c', 'log_parameter_max_length_on_error=0', '-c', 'log_parameter_max_length=-1']",
+        ),
+      ),
+    ).toEqual(['db: log_parameter_max_length is not 0 on the command line (01 §14.1, AR-7)']);
+    // A shell string (not a list) cannot be read, so it is refused rather than guessed at.
+    expect(
+      run(withCommand('command: postgres -c log_parameter_max_length=0')).length,
+    ).toBeGreaterThan(0);
+    expect(run(withCommand(`command: ${DB_COMMAND}`))).toEqual([]);
+    // Upstream's own command is enough when it carries both limits and the override sets none.
+    expect(checkStack(upstream, new Map([...good, ...withCommand('')]), lock, dockerfiles)).toEqual(
+      [],
+    );
+  });
+
+  it('refuses a db command the guard cannot read, or one that drops an upstream flag', () => {
+    const run = (command: string, up = upstream): string[] =>
+      checkStack(
+        up,
+        new Map([
+          ...good,
+          ...services(`
+services:
+  db:
+    image: ${pin('supabase/postgres:17')}
+    profiles: [core]
+    ${command}
+`),
+        ]),
+        lock,
+        dockerfiles,
+      );
+    const withFlag = services(`
+services:
+  db:
+    image: supabase/postgres:17
+    command: ['postgres', '-c', 'config_file=/etc/postgresql/postgresql.conf', '-c', 'log_parameter_max_length=0', '-c', 'log_parameter_max_length_on_error=0']
+`);
+    const flags =
+      "'-c', 'config_file=/etc/postgresql/postgresql.conf', '-c', 'log_parameter_max_length=0', '-c', 'log_parameter_max_length_on_error=0'";
+    // A shell string, and \`!reset\`: Compose would use them, the guard cannot read them, so even an upstream
+    // command that carries both limits must not stand in for them.
+    for (const command of ['command: postgres -c x=1', 'command: !reset []']) {
+      expect(run(command, withFlag)).toEqual([
+        'db: the command in infra/compose/docker-compose.cousj.yml is not a plain list of words, so its settings cannot be read (01 §14.1, AR-7)',
+      ]);
+    }
+    // Grouped getopt flags: Postgres reads "-Fc NAME=VALUE" as "-F -c NAME=VALUE".
+    expect(run(`command: ['postgres', ${flags}, '-Fc', 'log_parameter_max_length=-1']`)).toEqual([
+      'db: command word -Fc cannot be read (use -c NAME=VALUE)',
+    ]);
+    // A wrapper: an entrypoint, or a command that starts with something other than postgres.
+    expect(run(`command: ['postgres', ${flags}]\n    entrypoint: ['sh', '-c', 'exec x']`)).toEqual([
+      "db: an entrypoint on the database could drop the command's settings",
+    ]);
+    expect(
+      run(`command: ['sh', '-c', 'exec postgres -c log_parameter_max_length=-1 #', ${flags}]`),
+    ).toEqual(['db: the command must start with postgres (not sh)']);
+    // An upstream flag the override leaves out (a vendored bump) is a finding; one kept is not.
+    expect(
+      run(
+        `command: ['postgres', '-c', 'log_parameter_max_length=0', '-c', 'log_parameter_max_length_on_error=0']`,
+        withFlag,
+      ),
+    ).toEqual([
+      "db: upstream's command sets config_file=/etc/postgresql/postgresql.conf and the override's command does not (Compose replaces a command)",
+    ]);
+    expect(run(`command: ['postgres', ${flags}]`, withFlag)).toEqual([]);
   });
 
   it('refuses an upstream service the override leaves out, and one with no profile', () => {
@@ -191,6 +318,7 @@ services:
       - /var/run/docker.sock:/var/run/docker.sock:ro
   db:
     image: supabase/postgres:17
+    command: ${DB_COMMAND}
 `);
     const ours = services(`
 services:
@@ -286,6 +414,17 @@ describe('the repository stack (B16a)', () => {
     expect(byProfile('studio')).toEqual(['studio']);
     expect(byProfile('pooler')).toEqual(['supavisor']);
     expect(byProfile('edge')).toEqual(['caddy']);
+  });
+
+  it("keeps upstream's db flags and adds the two parameter-logging limits (01 §14.1, AR-7)", () => {
+    const command = services(read(OVERRIDE)).get('db')?.command ?? [];
+    expect(command).toContain('config_file=/etc/postgresql/postgresql.conf');
+    expect(command).toContain('log_min_messages=fatal');
+    // Upstream's own settings are all kept (checkStack enforces it on the real files too).
+    const upstreamDb = services(read(UPSTREAM)).get('db')?.command ?? [];
+    expect(upstreamDb).toContain('log_min_messages=fatal');
+    expect(command).toContain('log_parameter_max_length=0');
+    expect(command).toContain('log_parameter_max_length_on_error=0');
   });
 
   it("turns off the self-host router's JWT check only while every function opts out of it", () => {
