@@ -1,5 +1,5 @@
 // The trip day's live refresh (B38 part 1d; 05 §8, D7): the screen joins trip:<id> while it is in view and reads
-// the trip again on each trip.updated, after a lost topic that joined again, and when it comes back into view.
+// the trip again on each trip.updated, each time the topic joins, and when it comes back into view.
 // subscribeTrip itself is tested in @cousj/api-client; here it is replaced by one the test drives.
 import { act, renderHook } from '@testing-library/react-native';
 import { useEffect as mockUseEffect } from 'react';
@@ -67,18 +67,17 @@ describe('useTripTopic', () => {
     expect(onChanged).toHaveBeenCalledTimes(2);
   });
 
-  it('reads the gap once when a lost topic joins again, and not on the first join', async () => {
+  it('reads the trip again each time the topic joins: the first join and every join after a loss', async () => {
     const onChanged = jest.fn();
     await renderHook(() => useTripTopic(TRIP, onChanged));
     await act(() => focus());
-    await act(() => handlers().onStatus('joined'));
     expect(onChanged).not.toHaveBeenCalled();
-    await act(() => handlers().onStatus('lost'));
-    await act(() => handlers().onStatus('lost'));
-    expect(onChanged).not.toHaveBeenCalled();
-    await act(() => handlers().onStatus('joined'));
     await act(() => handlers().onStatus('joined'));
     expect(onChanged).toHaveBeenCalledTimes(1);
+    await act(() => handlers().onStatus('lost'));
+    expect(onChanged).toHaveBeenCalledTimes(1);
+    await act(() => handlers().onStatus('joined'));
+    expect(onChanged).toHaveBeenCalledTimes(2);
   });
 
   it('reads the trip again when the screen comes back into view, not on its first view', async () => {

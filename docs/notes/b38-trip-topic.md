@@ -6,7 +6,7 @@ B38 part 1d: the trip day (M36) reads the trip again when the trip topic says it
 
 ### Added
 
-- B38 (05 M36, §8): the trip day refreshes without a pull. While it is in view, the driver's and the booked passenger's day join the trip's private topic and read the trip again on each change (a booking, a cancel, an edit, a start, an arrival), after a lost topic joins again, and when the screen comes back into view. Typed `subscribeTrip` call and `parseTripTopicUpdated` parser.
+- B38 (05 M36, §8): the trip day refreshes without a pull. While it is in view, the driver's and the booked passenger's day join the trip's private topic and read the trip again on each change (a booking, a cancel, an edit, a start, an arrival), each time the topic joins (a change between the first read and the join is never sent), and when the screen comes back into view. Typed `subscribeTrip` call and `parseTripTopicUpdated` parser.
 
 ## AI-USAGE
 

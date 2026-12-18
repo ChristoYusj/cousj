@@ -2,7 +2,8 @@
 // trip again (`onChanged`) on each trip.updated, so a booking, a cancel, an edit or an arrival shows without a pull.
 // The topic carries no data, so nothing is lost by a missed event as long as the trip is read again after a gap:
 // that is when a lost topic joins again, and when the screen comes back into view after being away (the channel
-// is removed on blur). The first view and the first join read nothing: useTrip has just read.
+// is removed on blur), and when the topic first joins, since a change made after useTrip's read and before the join
+// was never sent to this client (Opus critique round 1, finding 1).
 import { subscribeTrip } from '@cousj/api-client';
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useRef } from 'react';
@@ -20,16 +21,10 @@ export function useTripTopic(tripId: string, onChanged: () => void): void {
     useCallback(() => {
       if (seen.current) latest.current();
       seen.current = true;
-      let lost = false;
       const topic = subscribeTrip(getSupabase(), tripId, {
         onUpdated: () => latest.current(),
         onStatus: (status) => {
-          if (status === 'lost') {
-            lost = true;
-          } else if (lost) {
-            lost = false;
-            latest.current();
-          }
+          if (status === 'joined') latest.current();
         },
       });
       return () => topic?.unsubscribe();
