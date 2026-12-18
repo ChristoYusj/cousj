@@ -111,6 +111,6 @@ compose() {
   # a value in the environment file (preflight refuses a typed one): Caddy's template reads it, compose passes it.
   local scheme=''
   [[ "$(env_get EDGE_TLS_MODE)" == http ]] && scheme='http://'
-  COUSJ_RELEASE="${release##*/}" EDGE_SITE_SCHEME="$scheme" docker compose --project-name cousj \
+  EDGE_SITE_SCHEME="$scheme" COUSJ_RELEASE="${release##*/}" docker compose --project-name cousj \
     --env-file "$ENV_FILE" -f "$release/infra/compose/docker-compose.yml" "$@"
 }
