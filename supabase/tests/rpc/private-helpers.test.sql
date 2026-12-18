@@ -524,9 +524,9 @@ select ok(not has_function_privilege('service_role', 'private.rls_conversation_m
 select ok(has_function_privilege('authenticated', 'private.rls_trip_passenger(uuid)', 'execute'), 'authenticated may execute private.rls_trip_passenger(uuid)');
 select ok(not has_function_privilege('anon', 'private.rls_trip_passenger(uuid)', 'execute'), 'anon may not execute private.rls_trip_passenger(uuid)');
 select ok(not has_function_privilege('service_role', 'private.rls_trip_passenger(uuid)', 'execute'), 'service_role may not execute private.rls_trip_passenger(uuid)');
-select ok(has_function_privilege('authenticated', 'private.rls_stop_shown(uuid)', 'execute'), 'authenticated may execute private.rls_stop_shown(uuid)');
-select ok(not has_function_privilege('anon', 'private.rls_stop_shown(uuid)', 'execute'), 'anon may not execute private.rls_stop_shown(uuid)');
-select ok(not has_function_privilege('service_role', 'private.rls_stop_shown(uuid)', 'execute'), 'service_role may not execute private.rls_stop_shown(uuid)');
+select ok(has_function_privilege('authenticated', 'private.rls_trip_stops_shown(uuid)', 'execute'), 'authenticated may execute private.rls_trip_stops_shown(uuid)');
+select ok(not has_function_privilege('anon', 'private.rls_trip_stops_shown(uuid)', 'execute'), 'anon may not execute private.rls_trip_stops_shown(uuid)');
+select ok(not has_function_privilege('service_role', 'private.rls_trip_stops_shown(uuid)', 'execute'), 'service_role may not execute private.rls_trip_stops_shown(uuid)');
 select ok(has_function_privilege('authenticated', 'private.rls_can_watch_live(uuid)', 'execute'), 'authenticated may execute private.rls_can_watch_live(uuid)');
 select ok(not has_function_privilege('anon', 'private.rls_can_watch_live(uuid)', 'execute'), 'anon may not execute private.rls_can_watch_live(uuid)');
 select ok(not has_function_privilege('service_role', 'private.rls_can_watch_live(uuid)', 'execute'), 'service_role may not execute private.rls_can_watch_live(uuid)');

@@ -8,7 +8,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(47);
+select plan(48);
 set local search_path = "$user", public, extensions;
 
 create function pg_temp.uid(p_code text) returns uuid
@@ -197,17 +197,19 @@ select is(pg_temp.n('U-ACC', $q$select count(*)::text from public.trip_stops whe
 select is(pg_temp.n('U-PIN', $q$select count(*)::text from public.trip_stops where trip_id = 'a2800000-0000-4000-8000-000000000001'$q$), '4',
   'and U-PIN reads the same four');
 insert into public.blocks (blocker_id, blocked_id) values (pg_temp.uid('U-ACC'), pg_temp.uid('U-PIN'));
-select is(pg_temp.n('U-ACC', $q$select count(*)::text from public.trip_stops where trip_id = 'a2800000-0000-4000-8000-000000000001'$q$), '3',
-  'T-BLK-02: across a block between riders, U-ACC reads no stop of U-PIN''s (get_trip hides it too)');
-select is(pg_temp.n('U-PIN', $q$select count(*)::text from public.trip_stops where trip_id = 'a2800000-0000-4000-8000-000000000001'$q$), '3',
+select is(pg_temp.n('U-ACC', $q$select count(*)::text from public.trip_stops where trip_id = 'a2800000-0000-4000-8000-000000000001'$q$), '0',
+  'T-BLK-02: across a block between riders, U-ACC reads no stop row at all: the legs of the stops around a hidden pickup place it (get_trip drops the route for the same reason; Opus round 1)');
+select is(pg_temp.n('U-ACC', $q$select count(*)::text from public.trip_stops where trip_id = 'a2800000-0000-4000-8000-000000000001' and (leg_distance_m is not null or leg_duration_s is not null)$q$), '0',
+  'T-BLK-02: and no leg length or time of any stop');
+select is(pg_temp.n('U-PIN', $q$select count(*)::text from public.trip_stops where trip_id = 'a2800000-0000-4000-8000-000000000001'$q$), '0',
   'T-BLK-02: and the other way');
 select is(pg_temp.n('U-DRV', $q$select count(*)::text from public.trip_stops where trip_id = 'a2800000-0000-4000-8000-000000000001'$q$), '5',
   'the driver still reads every stop');
 delete from public.blocks where blocker_id = pg_temp.uid('U-ACC') and blocked_id = pg_temp.uid('U-PIN');
 update public.profile_private set account_status = 'suspended', suspended_until = now() + interval '1 day'
   where user_id = pg_temp.uid('U-PIN');
-select is(pg_temp.n('U-ACC', $q$select count(*)::text from public.trip_stops where trip_id = 'a2800000-0000-4000-8000-000000000001'$q$), '3',
-  'a suspended rider''s stop is hidden from U-ACC (private.person)');
+select is(pg_temp.n('U-ACC', $q$select count(*)::text from public.trip_stops where trip_id = 'a2800000-0000-4000-8000-000000000001'$q$), '0',
+  'a suspended rider hides the car''s stop rows from U-ACC (private.person), as get_trip hides that rider''s stop');
 update public.profile_private set account_status = 'active', suspended_until = null where user_id = pg_temp.uid('U-PIN');
 
 -- 6. Nothing else widens: the arrival events helper is as it was, a passenger still reads no column kept back from

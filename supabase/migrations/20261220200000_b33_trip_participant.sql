@@ -10,10 +10,13 @@
 -- private.rls_trip_linked, the trip's stops and the trip-level disputes. The 24 h branch of rls_trip_linked for a seat
 -- cancelled under a day ago and in_ride_context's bookings branch are the next parts', not widened here.
 --
--- trip_stops: a passenger reads the car's stops (V-4: after acceptance everyone in the car sees every stop), but never
--- one that get_trip hides from them, so the table shows nothing the RPC does not. A stop of a rider whom
--- private.person hides from the caller (a block either way, a suspended, banned or deleting rider: DM-7) and a removed
--- stop (a seat that was cancelled) are the driver's alone. owner_id, booking_id and the route line stay ungranted.
+-- trip_stops: a passenger reads the car's stops (V-4: after acceptance everyone in the car sees every stop), but only
+-- while get_trip shows them every rider. Once any rider is hidden from the caller (private.person: a block either way,
+-- a suspended, banned or deleting rider; DM-7), get_trip drops that stop and the route line, since the line and the
+-- legs run through the exact pickup; the legs the table grants (leg_distance_m, leg_duration_s) of the stops around a
+-- hidden pickup place it just as well (Opus critique, round 1), so the passenger then reads no stop row at all and
+-- takes the car from get_trip. A removed stop (a cancelled seat) is the driver's alone. owner_id, booking_id and the
+-- route line stay ungranted. Residual, the student's (08 V-9, doc item 19 (f)): trips' route totals, as for a requester.
 -- Expand only: one function re-created with its grants kept, one helper, one policy re-created.
 
 create or replace function private.rls_trip_participant(p_trip uuid) returns boolean
@@ -28,21 +31,21 @@ $$;
 revoke all on function private.rls_trip_participant(uuid) from public, anon, service_role;
 grant execute on function private.rls_trip_participant(uuid) to authenticated;
 
--- The stop's rider as the caller may see them: no booking (the two ends), the caller's own seat, or a rider
--- private.person shows. An RLS helper, since authenticated executes only private.rls_* (T-FN-2).
-create function private.rls_stop_shown(p_booking uuid) returns boolean
+-- Every rider of the trip's live stops is one private.person shows the caller (or is the caller): the two ends have no
+-- booking. An RLS helper, since authenticated executes only private.rls_* (T-FN-2).
+create function private.rls_trip_stops_shown(p_trip uuid) returns boolean
 language sql stable security definer set search_path = ''
 as $$
-  select p_booking is null
-    or exists (select 1 from public.bookings as b
-               where b.id = p_booking
-                 and (b.passenger_id = (select auth.uid())
-                      or private.person((select auth.uid()), b.passenger_id) is not null))
+  select not exists (select 1 from public.trip_stops as s
+                     join public.bookings as b on b.id = s.booking_id
+                     where s.trip_id = p_trip and s.status <> 'removed'
+                       and b.passenger_id is distinct from (select auth.uid())
+                       and private.person((select auth.uid()), b.passenger_id) is null)
 $$;
-revoke all on function private.rls_stop_shown(uuid) from public, anon, service_role;
-grant execute on function private.rls_stop_shown(uuid) to authenticated;
+revoke all on function private.rls_trip_stops_shown(uuid) from public, anon, service_role;
+grant execute on function private.rls_trip_stops_shown(uuid) to authenticated;
 
 drop policy trip_stops_select on public.trip_stops;
 create policy trip_stops_select on public.trip_stops for select to authenticated using (
   private.rls_trip_driver(trip_id)
-  or (private.rls_trip_participant(trip_id) and status <> 'removed' and private.rls_stop_shown(booking_id)));
+  or (private.rls_trip_participant(trip_id) and status <> 'removed' and private.rls_trip_stops_shown(trip_id)));

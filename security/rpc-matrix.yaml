@@ -1879,9 +1879,9 @@ private:
     # B38 part 1c, 02 §5.3: a live seat of the caller on the trip (no awaiting_funds before X6); arrival_events_select
     # only until B33 part 1b wires it into rls_trip_participant.
     - private.rls_trip_passenger(uuid)
-    # B33 part 1b, 02 §5.3 (drafted by Claude from 02 §5.1's RLS-helper family): the stop's rider as the caller may see
-    # them (no booking, their own seat, or a rider private.person shows); the passenger branch of trip_stops_select.
-    - private.rls_stop_shown(uuid)
+    # B33 part 1b, 02 §5.3 (drafted by Claude from 02 §5.1's RLS-helper family): every rider of the trip's live stops is the
+    # caller or one private.person shows them; the passenger branch of trip_stops_select.
+    - private.rls_trip_stops_shown(uuid)
     # B38a part 1, 02 §5.3 (drafted by Claude from 02 §5.1's RLS-helper family): an active session the caller may
     # watch (a confirmed or boarded seat on its trip); live_sessions_select.
     - private.rls_can_watch_live(uuid)
