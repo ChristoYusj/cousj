@@ -200,7 +200,7 @@ describe('UserDetailPage', () => {
   describe('the Decide panel', () => {
     const ACTION = '9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d';
     const REASON = 'Asked a rider for cash twice.';
-    const active = { ...detail, account_status: 'active', suspended_until: null };
+    const active = { ...detail, account_status: 'active', suspended_until: null, staff_roles: [] };
     const preview = {
       trips_cancelled: 2,
       bookings_cancelled: 3,
