@@ -76,7 +76,8 @@ export interface RouteMapProps {
   requestPin?: LatLng;
   /**
    * The passenger requests the driver is choosing among (M28), each as the area the passenger chose, never the exact
-   * point (08 V-9): a disc and a badge, the selected one larger with a navy ring. Left out, none is drawn.
+   * point (08 V-9): a disc and a badge, the selected one larger with a navy ring. Left out, none is drawn. Pass a
+   * memoized array: a new one each render rebuilds every ring.
    */
   requestAreas?: readonly PinArea[];
   /** A tap on an area's badge or disc: the area's id. */
@@ -176,10 +177,9 @@ export function RouteMap({
     [requestPin],
   );
   const areaStyles = useMemo(() => areaLayerStyles(theme.map), [theme.map]);
-  const areaData = useMemo(
-    () => (requestAreas.length === 0 ? null : areaFeatures(requestAreas)),
-    [requestAreas],
-  );
+  // Always mounted, empty when there is no area: MapLibre adds a layer that arrives later on top of the style, so
+  // a disc added after the route would cover it (the same reason the route and marker sources never unmount).
+  const areaData = useMemo(() => areaFeatures(requestAreas), [requestAreas]);
   const badgeData = useMemo(
     () => (requestAreas.length === 0 ? null : areaBadgeFeatures(requestAreas)),
     [requestAreas],
@@ -222,11 +222,9 @@ export function RouteMap({
       testID={testID}
     >
       <Images images={MARKER_IMAGES} />
-      {areaData === null ? null : (
-        <GeoJSONSource id="cousj-areas" data={areaData} onPress={onPressArea}>
-          {areaLayersOf('cousj-areas', areaStyles)}
-        </GeoJSONSource>
-      )}
+      <GeoJSONSource id="cousj-areas" data={areaData} onPress={onPressArea}>
+        {areaLayersOf('cousj-areas', areaStyles)}
+      </GeoJSONSource>
       <GeoJSONSource id="cousj-route" data={routeData}>
         {layersOf('cousj-route', styles)}
       </GeoJSONSource>
