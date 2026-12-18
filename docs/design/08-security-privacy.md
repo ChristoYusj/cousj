@@ -590,7 +590,7 @@ Where provisioning should live (C3 in the hook, or a trigger on `auth.identities
 | `consents` | public | self | admins (proof, audited) | append-only |
 | `ratings` | public | the rater (what they gave); the ratee only **revealed** ratings | `get_rating_summary(user_id)` = average after ≥ 3 revealed ratings, tag counts | double-blind (§13.5) |
 | `reliability_events` | public | the subject | `get_reliability_counts(user_id)` = counts only, shown on ride cards | raw events never shown to others; no mark, not even a `confirmed` no-show, removes the subject's Verified mark (S0-38) |
-| `live_sessions` | public | the driver and the confirmed or boarded passengers of that trip while active, a passenger loses it once a block separates them from the driver, whichever of them blocked (no row, so no topic, start or expiry); the driver always reads their own session (student decision 17 Dec 2026, 02 §6.10.1) | — | metadata only; the topic id is a secret for others |
+| `live_sessions` | public | the driver and the confirmed or boarded passengers of that trip while active, a passenger loses it once a block separates them from the driver, whichever of them blocked (no row, so no topic, start or expiry); the driver always reads their own session (student decision 17 Dec 2026, 02 §6.10.1) | staff, as dispute metadata only, through `admin_get_dispute` (02 §6.10.1) | metadata only; the topic id is a secret for others |
 | `arrival_events` | public | the driver and the passenger of the booking | moderators in a dispute (console RPC, audited) | evidence buckets only (§12.3) |
 | `disputes` | public | the parties | moderators | — |
 | `fuel_prices`, `electricity_prices` | public | approved rows to all authenticated | pending rows: admins | writes: admin RPCs |
@@ -649,7 +649,7 @@ Realtime runs with **private channels only** ("allow public access" off) and RLS
 | `user:<uid>` | that user | nobody (server sends) | status changes, inbox badge: ids and states only |
 | `trip:<trip_id>` | participants | nobody (server sends) | trip status, ETA refresh signal: ids and states only |
 | `conversation:<conversation_id>` | the two participants while the conversation is not purged | nobody (server sends after `send_message`) | the new message id; the body is fetched under RLS |
-| `live:<session_uuid>` (core since S0-58) | confirmed or boarded passengers of that trip while the session is active | the trip's driver while the session is active | section 04 §5.4 payload v2 `{v, seq, ts, status, lat, lng, acc, hdg, eta}`, whose `eta` carries every remaining stop's ETA (`eta.stops`, at most 4) (no coordinates while `starting`) (§8) |
+| `live:<session_uuid>` (core since S0-58) | confirmed or boarded passengers of that trip while the session is active, and no block separates them from the driver (`private.rls_live_topic`) | the trip's driver while the session is active | section 04 §5.4 payload v2 `{v, seq, ts, status, lat, lng, acc, hdg, eta}`, whose `eta` carries every remaining stop's ETA (`eta.stops`, at most 4) (no coordinates while `starting`) (§8) |
 
 - Presence is not used (no presence policy).
 - Database-originated broadcasts are stored in `realtime.messages` for up to 4 days [V, 09 §3.1], which is why they carry only ids and states, never message bodies or coordinates.
@@ -1449,7 +1449,7 @@ The law has no breach-notification duty, no DPO duty and no explicit transfer ru
 | `blocks` | who blocked whom | Safety | the blocker | until unblocked | deleted |
 | `ratings` (X4) | stars, tags | Trust | rater; revealed to ratee; aggregate | account lifetime | rater link removed; aggregate kept |
 | `reliability_events` (X4 counts) | late cancellations, no-shows, late arrivals | Reliability counts (no input to the Verified mark since S0-38) | the subject; counts on ride cards | 12 months rolling | deleted |
-| `live_sessions` (core since S0-58) | start/stop times, reason (no positions) | Live map, evidence | the driver; confirmed or boarded passengers while the session is active, unless a block separates them from the driver in either direction (§6.3, §8.2) | trip + 30 days unless a dispute holds it | pseudonymised |
+| `live_sessions` (core since S0-58) | start/stop times, reason (no positions) | Live map, evidence | the driver; confirmed or boarded passengers while the session is active, unless a block separates them from the driver in either direction; staff, as dispute metadata only, through `admin_get_dispute` (§6.3, §8.2) | trip + 30 days unless a dispute holds it | pseudonymised |
 | `arrival_events` | event kind, times, evidence buckets (no coordinates) | Arrival, penalties, release | the two parties; moderator in a dispute | trip + 30 days unless a dispute holds it; the money outcome stays on the ledger | pseudonymised |
 | `disputes` | claim, note, decision | Contests | parties; moderators | decision + 12 months | pseudonymised |
 | `notifications` | in-app inbox texts | Inbox | recipient | 90 days | deleted |
