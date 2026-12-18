@@ -16,6 +16,7 @@ import {
   REALTIME_VSN,
   createClient,
   openLiveChannel,
+  subscribeConversation,
   subscribeLiveRestart,
   subscribeTrip,
   type RealtimeChannel,
@@ -694,6 +695,26 @@ function removeTrip(tripId: string): void {
   });
 }
 
+/**
+ * The payload Realtime delivered on a topic, read from the socket's own frames: the app's parsers see it after
+ * the Realtime server has added its own `id` (the message's id) to it, which a hand-written payload never carries.
+ */
+function deliveredPayloads(
+  client: string,
+  topic: string,
+  event: string,
+): Record<string, unknown>[] {
+  return frames
+    .filter((f) => f.client === client && f.direction === 'in' && f.topic === `realtime:${topic}`)
+    .flatMap((f) => {
+      const message = JSON.parse(f.text ?? 'null') as {
+        payload?: { event?: string; payload?: Record<string, unknown> };
+      };
+      const inner = message.payload;
+      return f.event === 'broadcast' && inner?.event === event ? [inner.payload ?? {}] : [];
+    });
+}
+
 describe('the trip: topic, live (B28; 02 §7.2; 08 §6.8, PT-RT-01 trip part)', () => {
   it("the driver receives trip.updated on their trip's topic; another member is refused and receives none", async () => {
     const tripId = randomUUID();
@@ -727,6 +748,38 @@ describe('the trip: topic, live (B28; 02 §7.2; 08 §6.8, PT-RT-01 trip part)', 
     ).toHaveLength(0);
     await karim.removeChannel(driver.channel);
     await maya.removeChannel(other.channel);
+  });
+
+  it("the app's own subscribeTrip hands on the trip.updated Realtime delivers, message id and all", async () => {
+    const tripId = randomUUID();
+    plantTrip(tripId, karimId);
+    onTestFinished(() => {
+      removeTrip(tripId);
+    });
+    const updates: unknown[] = [];
+    const statuses: string[] = [];
+    const subscription = subscribeTrip(karim, tripId, {
+      onUpdated: (update) => updates.push(update),
+      onStatus: (status) => statuses.push(status),
+    });
+    expect(subscription).not.toBeNull();
+    onTestFinished(() => subscription?.unsubscribe());
+    await until(() => statuses.includes('joined'), 'the app joins the trip topic');
+    sender.sendTrip(tripId, 1, 0);
+    await until(
+      () => deliveredPayloads('karim', `trip:${tripId}`, 'trip.updated').length === 1,
+      'the trip broadcast reaches the socket',
+    );
+    // The premise: what arrived carries a field of Realtime's own besides the three of the event.
+    const delivered = deliveredPayloads('karim', `trip:${tripId}`, 'trip.updated')[0];
+    expect(Object.keys(delivered ?? {}).sort()).toEqual([
+      'edit_seq',
+      'id',
+      'route_version',
+      'trip_id',
+    ]);
+    await until(() => updates.length === 1, "the app's handler fires");
+    expect(updates[0]).toEqual({ tripId, editSeq: 1, routeVersion: 0 });
   });
 });
 
@@ -853,6 +906,35 @@ describe('the conversation: topic, live (B35; 02 §7.2; 08 §6.8 :650, PT-RT-01 
     await expect(join(maya, `conversation:${conversationId}`)).rejects.toThrow(
       /^CHANNEL_ERROR: .*Unauthorized/,
     );
+  });
+
+  it("the app's own subscribeConversation hands on the message.created Realtime delivers, message id and all", async () => {
+    const { conversationId, undo } = plantConversation(karimId, mayaId);
+    onTestFinished(undo);
+    const topic = `conversation:${conversationId}`;
+    const seen: number[] = [];
+    const statuses: string[] = [];
+    const subscription = subscribeConversation(karim, conversationId, {
+      onMessageCreated: (id) => seen.push(id),
+      onStatus: (status) => statuses.push(status),
+    });
+    expect(subscription).not.toBeNull();
+    onTestFinished(() => subscription?.unsubscribe());
+    await until(() => statuses.includes('joined'), 'the app joins the conversation topic');
+    const messageId = writeMessage(
+      conversationId,
+      mayaId,
+      'A fictitious line for the parser test.',
+    );
+    await until(
+      () => deliveredPayloads('karim', topic, 'message.created').length === 1,
+      'the message broadcast reaches the socket',
+    );
+    // The premise: what arrived carries a field of Realtime's own besides message_id.
+    const delivered = deliveredPayloads('karim', topic, 'message.created')[0];
+    expect(Object.keys(delivered ?? {}).sort()).toEqual(['id', 'message_id']);
+    await until(() => seen.length === 1, "the app's handler fires");
+    expect(seen).toEqual([Number(messageId)]);
   });
 });
 
