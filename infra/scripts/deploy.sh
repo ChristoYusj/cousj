@@ -4,7 +4,8 @@
 # sudo runs it as root (it reads the root-only environment file and drives Docker) with a clean environment:
 #   command="sudo -n /opt/cousj/bin/deploy.sh \"$SSH_ORIGINAL_COMMAND\"",no-port-forwarding,no-agent-forwarding,no-X11-forwarding,no-pty
 #   (sudoers: deploy ALL=(root) NOPASSWD: /opt/cousj/bin/deploy.sh; docs/runbooks/staging-host.md)
-# so the request arrives as one argument, "deploy <40-hex sha>". An administrator may run `deploy.sh <sha>`.
+# so the request arrives as one argument, "deploy <40-hex sha>" (or "push-test <persona> <run id>", below). An
+# administrator may run `deploy.sh <sha>`.
 # One more request uses the same key and line (B18c): "console-rollback" puts the previous console back. The console
 # itself is built by a deploy, on the host, from the commit (see build_console below).
 # The same key may also send "mapdata tiles <yyyymmdd> <sha256>" with a tar on standard input: the monthly map files
@@ -168,6 +169,49 @@ PY
   log "the app reads it once the setting map.tiles_url is pmtiles://https://tiles.$domain/lebanon-$date.pmtiles"
 }
 
+# push-test (B13c): the one other request the forced command allows. It queues one `request.created` event
+# for one of a fixed list of fictitious personas (the Keycloak `sub` of packages/test-fixtures/personas.json), so the
+# student's phone, signed in as that persona, gets one test push. The list is here, never taken from the request, and
+# the request holds no SQL: the SQL below is fixed text, and the persona and the run reach psql as variables.
+declare -A PUSH_TEST_PERSONAS=(
+  [karim.haddad]='5b000000-0000-4000-8000-000000000001'
+  [maya.khoury]='5b000000-0000-4000-8000-000000000002'
+  [jad.tannous]='5b000000-0000-4000-8000-000000000003'
+  [rana.nassar]='5b000000-0000-4000-8000-000000000004'
+)
+
+# push_test PERSONA RUN: RUN is "<GitHub run id>-<attempt>", the dedupe key of the event (one push per run).
+push_test() {
+  local persona="$1" run="$2" sub current uid tokens
+  sub="${PUSH_TEST_PERSONAS[$persona]:-}"
+  [[ -n "$sub" ]] || die "push-test: unknown persona (allowed: $(printf '%s\n' "${!PUSH_TEST_PERSONAS[@]}" | sort | paste -sd' '))"
+  # Same strict reading of the environment file as a deploy gets (env_get below must read what Compose reads).
+  env_lint || die 'the environment file is not in the strict subset (lines above): nothing was changed'
+  [[ "$(env_get APP_ENV)" == staging ]] || die 'push-test runs on staging only'
+  [[ -L "$COUSJ_ROOT/current" ]] || die 'push-test: no release is deployed yet'
+  current="$(readlink -f "$COUSJ_ROOT/current")"
+  exec 9>"$COUSJ_ROOT/deploy.lock"
+  flock -n 9 || die 'another deploy is running'
+  psql_in() { compose "$current" exec -T db psql -X -q -At -v ON_ERROR_STOP=1 -U supabase_admin -d postgres "$@"; }
+
+  uid="$(psql_in -v sub="$sub" <<'SQL'
+select user_id from auth.identities where provider = 'keycloak' and provider_id = :'sub';
+SQL
+  )"
+  [[ "$uid" =~ ^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$ ]] ||
+    die "push-test: $persona has not signed in on staging yet (sign in as that persona on the phone first)"
+  tokens="$(psql_in -v uid="$uid" <<'SQL'
+select count(*) from public.push_tokens where user_id = :'uid'::uuid;
+SQL
+  )"
+  [[ "$tokens" =~ ^[1-9][0-9]*$ ]] ||
+    die "push-test: $persona has no push token (allow notifications in the app on the phone, then run it again)"
+  psql_in -v uid="$uid" -v key="push-test:$run" <<'SQL'
+select private.emit('request.created', :'uid'::uuid, '{}'::jsonb, :'key', now());
+SQL
+  log "push-test: queued one request.created for $persona (run $run)"
+}
+
 request="${SSH_ORIGINAL_COMMAND:-${1:-}}"
 if [[ "$request" =~ ^mapdata\ tiles\ ([0-9]{8})\ ([0-9a-f]{64})$ ]]; then
   mapdata_main "${BASH_REMATCH[1]}" "${BASH_REMATCH[2]}"
@@ -176,13 +220,16 @@ fi
 [[ "$request" =~ ^[0-9a-f]{40}$ ]] && request="deploy $request"
 mode=''
 sha=''
-if [[ "$request" =~ ^deploy\ ([0-9a-f]{40})$ ]]; then
+if [[ "$request" =~ ^push-test\ ([a-z]+\.[a-z]+)\ ([0-9]{1,20}-[0-9]{1,3})$ ]]; then
+  push_test "${BASH_REMATCH[1]}" "${BASH_REMATCH[2]}"
+  exit 0
+elif [[ "$request" =~ ^deploy\ ([0-9a-f]{40})$ ]]; then
   mode=deploy
   sha="${BASH_REMATCH[1]}"
 elif [[ "$request" == console-rollback ]]; then
   mode=console-rollback
 else
-  die 'usage: deploy.sh <40-character commit sha> (or "console-rollback")'
+  die 'usage: deploy.sh <40-character commit sha>, "console-rollback", or push-test <persona> <run id>-<attempt>'
 fi
 
 exec 9>"$COUSJ_ROOT/deploy.lock"

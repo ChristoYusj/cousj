@@ -2,8 +2,9 @@
 // stub commands, so no Docker, network or real host is touched. What they guard: preflight refuses an unsafe
 // environment file and never prints a value; deploy.sh deploys only a commit of main; dns-update.sh keeps the
 // DuckDNS token off the command line; smoke.sh fails on any broken check; gen-secrets.sh writes no file.
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import {
+  appendFileSync,
   chmodSync,
   existsSync,
   mkdirSync,
@@ -1472,6 +1473,149 @@ esac`;
     expect(out).toContain('PASS ops-health reports this release and a database that answers');
     expect(out).not.toContain(SECRET);
     expect(read('infra/scripts/smoke.sh')).not.toMatch(/-H "x-ops-token/i);
+  });
+});
+
+describe('deploy.sh push-test (B13c): one fixed test push, no free SQL', () => {
+  const KARIM_SUB = '5b000000-0000-4000-8000-000000000001';
+  const USER_ID = '9f000000-0000-4000-8000-0000000000aa';
+
+  /** A host with a deployed release (`current`) and a stub Docker that answers the user and token lookups. */
+  function pushHost(overrides: Record<string, string> = {}, tokens = '1'): Host {
+    const h = host(stagingEnv(overrides), {
+      docker: [
+        'echo "docker $*" >> "$COUSJ_ROOT/calls.log"',
+        'sql="$(cat)"',
+        'printf "%s\\n" "$sql" >> "$COUSJ_ROOT/stdin.log"',
+        `if grep -q 'auth.identities' <<<"$sql"; then echo ${USER_ID}; fi`,
+        `if grep -q 'push_tokens' <<<"$sql"; then echo ${tokens}; fi`,
+        'exit 0',
+      ].join('\n'),
+    });
+    mkdirSync(join(h.root, 'releases', 'r1', 'infra/compose'), { recursive: true });
+    symlinkSync(join(h.root, 'releases', 'r1'), join(h.root, 'current'));
+    return h;
+  }
+
+  it('takes only "push-test <persona> <run id>-<attempt>" from the forced command, before touching Docker', () => {
+    for (const request of [
+      'push-test',
+      'push-test karim.haddad',
+      'push-test karim.haddad 12',
+      'push-test nobody.here 12-1',
+      "push-test karim.haddad 12-1'; drop table x; --",
+      'push-test karim.haddad 12-1 extra',
+      'push-test karim.haddad  12-1',
+      'push-test KARIM.HADDAD 12-1',
+      'push-test 5b000000-0000-4000-8000-000000000001 12-1',
+    ]) {
+      const h = pushHost();
+      const { status, out } = h.run('deploy.sh', [], { SSH_ORIGINAL_COMMAND: request });
+      expect(status, request).toBe(1);
+      expect(out, request).toMatch(/usage: deploy.sh|push-test: unknown persona/);
+      expect(existsSync(h.log), request).toBe(false);
+    }
+  });
+
+  it('refuses a persona outside its fixed list by name, and a production host', () => {
+    const unknown = pushHost().run('deploy.sh', ['push-test nour.salameh 12-1']);
+    expect(unknown.status).toBe(1);
+    expect(unknown.out).toContain('push-test: unknown persona');
+    const production = pushHost({ APP_ENV: 'production' });
+    const run = production.run('deploy.sh', ['push-test karim.haddad 12-1']);
+    expect(run.status).toBe(1);
+    expect(run.out).toContain('push-test runs on staging only');
+    expect(existsSync(production.log)).toBe(false);
+  });
+
+  it('refuses an environment file outside the strict subset, as a deploy does, before touching Docker', () => {
+    const h = pushHost();
+    appendFileSync(join(h.root, '.env'), 'APP_ENV="staging"x\n');
+    const { status, out } = h.run('deploy.sh', ['push-test karim.haddad 12-1']);
+    expect(status).toBe(1);
+    expect(out).toContain('env_lint:');
+    expect(out).toContain('not in the strict subset');
+    expect(existsSync(h.log)).toBe(false);
+  });
+
+  it('refuses before the first deploy (no current release)', () => {
+    const h = host(stagingEnv());
+    const { status, out } = h.run('deploy.sh', ['push-test karim.haddad 12-1']);
+    expect(status).toBe(1);
+    expect(out).toContain('push-test: no release is deployed yet');
+    expect(existsSync(h.log)).toBe(false);
+  });
+
+  it("emits one request.created to the persona's user, with the run as its dedupe key and only fixed SQL", () => {
+    const h = pushHost();
+    const { status, out } = h.run('deploy.sh', ['push-test karim.haddad 4242-2']);
+    expect(status, out).toBe(0);
+    expect(out).toContain('push-test: queued one request.created for karim.haddad (run 4242-2)');
+    const calls = readFileSync(h.log, 'utf8').trim().split('\n');
+    expect(calls).toHaveLength(3);
+    for (const call of calls) expect(call).toMatch(/^docker compose .* exec -T db psql /);
+    // The persona and the run reach psql as variables, never inside the SQL text.
+    expect(calls[0]).toContain(`-v sub=${KARIM_SUB}`);
+    expect(calls[2]).toContain(`-v uid=${USER_ID}`);
+    expect(calls[2]).toContain('-v key=push-test:4242-2');
+    const sql = readFileSync(join(h.root, 'stdin.log'), 'utf8');
+    expect(sql).toContain(
+      "select private.emit('request.created', :'uid'::uuid, '{}'::jsonb, :'key', now());",
+    );
+    expect(sql).not.toMatch(/4242|karim|5b000000/);
+    // Names only: no value of the environment file is printed.
+    expect(out).not.toContain(SECRET);
+  });
+
+  it('fails, naming the step, when the persona has not signed in or has no push token yet', () => {
+    const none = pushHost({}, '0').run('deploy.sh', ['push-test karim.haddad 1-1']);
+    expect(none.status).toBe(1);
+    expect(none.out).toContain('has no push token');
+    const noUser = host(stagingEnv(), { docker: 'cat >/dev/null; exit 0' });
+    mkdirSync(join(noUser.root, 'releases', 'r1'), { recursive: true });
+    symlinkSync(join(noUser.root, 'releases', 'r1'), join(noUser.root, 'current'));
+    const run = noUser.run('deploy.sh', ['push-test karim.haddad 1-1']);
+    expect(run.status).toBe(1);
+    expect(run.out).toContain('has not signed in on staging yet');
+  });
+
+  it('is refused while a deploy holds the lock, before any psql', () => {
+    const h = pushHost();
+    const held = join(h.root, 'lock-held');
+    const lock = join(h.root, 'deploy.lock');
+    const holder = spawn(bash(), ['-c', `exec 8>"${lock}"; flock 8; touch "${held}"; sleep 10`], {
+      stdio: 'ignore',
+    });
+    try {
+      const until = Date.now() + 5000;
+      while (!existsSync(held) && Date.now() < until) {
+        // wait for the holder to take the lock
+      }
+      expect(existsSync(held)).toBe(true);
+      const { status, out } = h.run('deploy.sh', ['push-test karim.haddad 9-1']);
+      expect(status).toBe(1);
+      expect(out).toContain('another deploy is running');
+      expect(existsSync(h.log)).toBe(false);
+    } finally {
+      holder.kill();
+    }
+  });
+
+  it('keeps the list to fictitious students of packages/test-fixtures/personas.json, with their Keycloak ids', () => {
+    const script = readFileSync(join(SCRIPTS, 'deploy.sh'), 'utf8');
+    const entries = [...script.matchAll(/^ {2}\[([a-z]+\.[a-z]+)\]='([0-9a-f-]{36})'$/gm)];
+    expect(entries.length).toBeGreaterThanOrEqual(2);
+    const personas = (
+      JSON.parse(read('packages/test-fixtures/personas.json')) as {
+        personas: { username: string; group: string; sub: string }[];
+      }
+    ).personas;
+    for (const [, name, sub] of entries) {
+      const persona = personas.find((p) => p.username === name);
+      expect(persona, name).toBeDefined();
+      expect(persona?.group).toBe('student');
+      expect(persona?.sub).toBe(sub);
+    }
   });
 });
 

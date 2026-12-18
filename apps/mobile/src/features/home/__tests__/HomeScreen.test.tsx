@@ -1,7 +1,7 @@
 // M11 Home (05 M11, S0-84 to S0-87; B30): the Where to? card opens M22 ('/find') and Offer a ride the publish flow
 // ('/publish', which sends a member who has not attested to M08 itself). On top of the field, from get_home: the
-// attention line when something waits, then the next ride. The read is faked; the map and the bell come later.
-import type { Home } from '@cousj/api-client';
+// attention line when something waits, then the next ride. The reads are faked; the map is a stub (CampusesMap has its own test).
+import type { CampusPoint, Home } from '@cousj/api-client';
 import { fireEvent, screen } from '@testing-library/react-native';
 import { renderWithI18n } from '../../../test/render';
 import type { HomeQuery } from '../home-queries';
@@ -16,6 +16,31 @@ let mockQuery: HomeQuery = { status: 'loading' };
 let mockBell = 0;
 const READ_AT = new Date('2026-12-15T16:00:00Z');
 jest.mock('../home-queries', () => ({ useHome: () => mockQuery, useHomeBell: () => mockBell }));
+// The campuses' points and the map that draws them (CampusesMap has its own test): a stub that gives a campus's id
+// when one is tapped.
+let mockPoints:
+  { status: 'loading' } | { status: 'error' } | { status: 'ready'; points: CampusPoint[] } = {
+  status: 'loading',
+};
+jest.mock('../../campuses', () => ({ useCampusPoints: () => mockPoints }));
+jest.mock('../../../map', () => {
+  const { View } = jest.requireActual<typeof import('react-native')>('react-native');
+  return {
+    CampusesMap: ({
+      campuses,
+      onSelect,
+    }: {
+      campuses: CampusPoint[];
+      onSelect: (id: string) => void;
+    }) => (
+      <View
+        testID="home.map"
+        accessibilityLabel={campuses.map((c) => c.code).join()}
+        onTouchEnd={() => onSelect(campuses[1]?.id ?? '')}
+      />
+    ),
+  };
+});
 
 const TRIP = '7a1d0c3e-5b2f-4c1a-9e8d-1f2a3b4c5d6e';
 const NOW = new Date('2026-12-15T16:00:00Z');
@@ -23,6 +48,18 @@ const campus = {
   id: '0b9c8d7e-6f5a-4b3c-8d2e-1f0a9b8c7d6e',
   code: 'CST',
   shortName: 'CST Mar Roukoz',
+};
+const CST_POINT = {
+  id: campus.id,
+  code: 'CST',
+  shortName: 'CST Mar Roukoz',
+  at: { lat: 33.8653, lng: 35.5632 },
+};
+const CSH_POINT = {
+  id: '4d5e6f7a-8b9c-4d0e-9f1a-3b4c5d6e7f8a',
+  code: 'CSH',
+  shortName: 'CSH Sciences humaines',
+  at: { lat: 33.8886, lng: 35.4955 },
 };
 const none = { requestsToAnswer: 0, invites: 0, tripChanges: 0 };
 
@@ -82,6 +119,7 @@ describe('HomeScreen (M11)', () => {
     mockPush.mockReset();
     mockQuery = { status: 'loading' };
     mockBell = 0;
+    mockPoints = { status: 'loading' };
   });
 
   it('draws the bell named Notifications, opens the inbox, and shows no badge at 0', async () => {
@@ -98,6 +136,36 @@ describe('HomeScreen (M11)', () => {
     expect(
       screen.getByTestId('home.bell.badge', { includeHiddenElements: true }),
     ).toBeOnTheScreen();
+  });
+
+  it('draws the campuses on the map behind the card once their points are read, and not before', async () => {
+    await render();
+    expect(screen.queryByTestId('home.map', { includeHiddenElements: true })).toBeNull();
+    await screen.unmount();
+    mockPoints = { status: 'error' };
+    await render();
+    expect(screen.queryByTestId('home.map', { includeHiddenElements: true })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Where to?' })).toBeOnTheScreen();
+    await screen.unmount();
+    // No active campus: no map with nothing on it
+    mockPoints = { status: 'ready', points: [] };
+    await render();
+    expect(screen.queryByTestId('home.map', { includeHiddenElements: true })).toBeNull();
+    await screen.unmount();
+    mockPoints = { status: 'ready', points: [CST_POINT, CSH_POINT] };
+    await render();
+    expect(
+      screen.getByTestId('home.map', { includeHiddenElements: true }).props.accessibilityLabel,
+    ).toBe('CST,CSH');
+  });
+
+  it('a tap on a campus pin opens M22 with that campus chosen', async () => {
+    mockPoints = { status: 'ready', points: [CST_POINT, CSH_POINT] };
+    await render();
+    await fireEvent(screen.getByTestId('home.map', { includeHiddenElements: true }), 'touchEnd');
+    expect(mockPush.mock.calls).toEqual([
+      [{ pathname: '/find', params: { campus: CSH_POINT.id } }],
+    ]);
   });
 
   it('opens Where to? (M22)', async () => {
