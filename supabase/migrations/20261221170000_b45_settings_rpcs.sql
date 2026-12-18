@@ -190,9 +190,8 @@ begin
     set value = v_item -> 'value', version = s.version + 1, updated_by = v_actor, reason = v_reason
     where s.key = v_row.key
     returning s.updated_at into v_updated_at;
-    -- 08 §13.4: a diff holds no e-mail, phone number or coordinate (private.diff_ok); such a value is logged as
-    -- "withheld" (the contact address, a map URL with a token) and the key and version still show who changed what.
-    -- A number the log mistakes for a coordinate (three decimals) is logged as text with a decimal comma instead.
+    -- 08 §13.4: a diff holds no e-mail, phone or coordinate (private.diff_ok): such a value is logged as "withheld",
+    -- a number it takes for a coordinate (three decimals) as text with a decimal comma; key and version still show.
     v_old := case when private.diff_ok(v_row.value) then v_row.value
       when jsonb_typeof(v_row.value) = 'number' and private.diff_ok(to_jsonb(replace(v_row.value #>> '{}', '.', ',')))
         then to_jsonb(replace(v_row.value #>> '{}', '.', ','))
@@ -207,7 +206,6 @@ begin
     v_out := v_out || jsonb_build_object(
       'key', v_row.key, 'value', v_item -> 'value', 'version', v_row.version + 1, 'updated_at', v_updated_at);
   end loop;
-  -- 06 §11: the cross-key pairs once the whole save is in place (the wallet and trip pairs are the trigger's).
   if v_keys && array['late.grace_s', 'late.full_refund_after_s']
      and (select (g.value #>> '{}')::numeric >= (f.value #>> '{}')::numeric
           from public.app_settings as g, public.app_settings as f

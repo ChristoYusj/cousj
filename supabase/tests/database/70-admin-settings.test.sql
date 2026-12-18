@@ -159,7 +159,6 @@ select is(
 select is(pg_temp.ver('request.ttl') || '|' || pg_temp.val('request.ttl')::text, '1|12', 'its good change was not applied');
 select is(pg_temp.audits('settings.update'), 2::bigint, 'and wrote no audit row');
 
--- 5b. Integers are plain digits, shapeless object keys are read-only, a future version conflicts, pairs hold.
 select is(pg_temp.save('[{"key":"wallet.step_up_max_age","value":11.0,"expected_version":1}]') -> 'detail' ->> 'rule', 'integer',
   'an integer written 11.0 is refused (a reader casting it to int would fail)');
 select is(pg_temp.save('[{"key":"request.ttl","value":100000000000000000000,"expected_version":1}]') -> 'detail' ->> 'rule',
@@ -175,7 +174,6 @@ select is(
     from generate_series(1, 51) as g)) -> 'detail' ->> 'rule', 'list_of_1_to_50', 'a save of 51 changes is refused');
 select is(pg_temp.save('[{"key":"wallet.max_balance_minor","value":400,"expected_version":1}]') -> 'detail' ->> 'rule', 'at_most',
   'lowering the maximum balance under a stored preset is refused though the presets are not in the save');
--- The legal ceiling is the registry trigger's, at commit: the save passes the RPC and the commit refuses it.
 create function pg_temp.save_and_commit(p_changes text) returns jsonb
 language plpgsql as $$
 begin
@@ -190,7 +188,6 @@ select is(
     ->> 'message', 'invalid_input', 'a maximum balance over the legal one is refused at commit');
 select is(pg_temp.ver('wallet.max_balance_minor'), 1, 'and nothing of it was kept');
 
--- 5c. Integer maxima, step-up for wallet.* and auth.* keys, bounded lists, audit of coordinate-like numbers.
 select is(pg_temp.save('[{"key":"chat.max_chars","value":3000000000,"expected_version":1}]') -> 'detail' ->> 'rule', 'value_schema',
   'a key with no unit has a maximum of 1,000,000');
 select is(pg_temp.save('[{"key":"trip.publish_horizon","value":100000000,"expected_version":1}]') -> 'detail' ->> 'rule', 'value_schema',
