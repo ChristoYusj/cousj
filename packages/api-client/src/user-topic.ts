@@ -39,7 +39,6 @@ interface Entry {
   channel: UserTopicChannel | undefined;
   /** The server let the channel in, and no loss since. */
   joined: boolean;
-  bound: Set<UserTopicEvent>;
   /** open() has run once: a channel still missing then was refused, and the next listener tries again. */
   attempted: boolean;
 }
@@ -62,10 +61,20 @@ function safely(call: () => void): void {
   }
 }
 
+// The events bound on each channel object: realtime-js hands the same channel back after a failed subscribe, so the
+// record belongs to the channel and a retry never binds an event twice.
+const bound = new WeakMap<UserTopicChannel, Set<UserTopicEvent>>();
+
 function bind(entry: Entry, event: UserTopicEvent): void {
   const channel = entry.channel;
-  if (channel === undefined || entry.bound.has(event)) return;
-  entry.bound.add(event);
+  if (channel === undefined) return;
+  let events = bound.get(channel);
+  if (events === undefined) {
+    events = new Set();
+    bound.set(channel, events);
+  }
+  if (events.has(event)) return;
+  events.add(event);
   channel.on('broadcast', { event }, (message) => {
     if (message.event !== event) return;
     for (const listener of [...entry.listeners]) {
@@ -101,7 +110,6 @@ function open(client: UserTopicClient, topic: string, entry: Entry): void {
   } catch {
     // no socket: nothing is joined, and nothing is logged; the next listener of the topic tries again
     entry.channel = undefined;
-    entry.bound.clear();
   }
 }
 
@@ -130,7 +138,6 @@ function joinUserTopic(
       listeners: new Set([listener]),
       channel: undefined,
       joined: false,
-      bound: new Set(),
       attempted: false,
     };
     entry = made;

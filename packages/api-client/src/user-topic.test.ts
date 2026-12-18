@@ -302,4 +302,31 @@ describe('one channel for every listener of the user: topic', () => {
     fake.send({ event: 'notification.created', payload: { notification_id: notification } });
     expect(first).toHaveBeenCalledTimes(1);
   });
+
+  it('a retry after subscribe threw gets the same channel back and binds each event once', () => {
+    const fake = topicClient();
+    let failures = 1;
+    const client: UserTopicClient = {
+      channel(topic, options) {
+        const channel = fake.client.channel(topic, options);
+        const subscribe = channel.subscribe.bind(channel);
+        channel.subscribe = (callback) => {
+          if (failures > 0) {
+            failures -= 1;
+            throw new Error('WebSocket not available');
+          }
+          return subscribe(callback);
+        };
+        return channel;
+      },
+      removeChannel: fake.client.removeChannel.bind(fake.client),
+    };
+    const first = vi.fn();
+    subscribeNotifications(client, uid, { onCreated: first, onJoined: vi.fn() });
+    subscribeLiveRestart(client, uid, { onRestart: vi.fn(), onJoined: vi.fn() });
+    expect(fake.made).toHaveLength(1);
+    expect(fake.made[0]?.events).toEqual(['notification.created', 'live.restart']);
+    fake.send({ event: 'notification.created', payload: { notification_id: notification } });
+    expect(first).toHaveBeenCalledTimes(1);
+  });
 });
