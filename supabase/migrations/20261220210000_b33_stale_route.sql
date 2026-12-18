@@ -4,7 +4,10 @@
 -- the stops after it still start from it. get_trip's passenger route test and private.rls_trip_stops_shown both
 -- ignored removed stops, so a passenger who may not see that rider (a block either way, a suspended, banned or
 -- deleting rider: private.person) was still given the old line, and the table's legs. Both now count a removed
--- stop while the route is stale; a rider the passenger may see, and a recomputed route, change nothing. get_trip is
+-- stop while the route is stale, and on a trip that is no longer running: release_booking marks the route stale only
+-- while the trip runs, and an interrupted trip (report_arrival) is cancelled before its seats are released, so its
+-- route stays 'ready' with the old line (found by both Opus rounds). A rider the passenger may see, and a recomputed
+-- route on a running trip, change nothing. get_trip is
 -- as 20261220090000 wrote it with that one condition; the helper is #536's with the same one. Expand only: two
 -- functions re-created, their grants as before; no table, column or policy changes.
 
@@ -128,7 +131,8 @@ begin
       'route', case when not exists (
           select 1 from public.trip_stops as h
           where h.trip_id = v.id and h.kind in ('pickup', 'dropoff')
-            and (h.status <> 'removed' or v.route_status = 'stale')
+            and (h.status <> 'removed' or v.route_status = 'stale'
+                 or v.status not in ('scheduled', 'boarding', 'in_progress'))
             and private.person(v_uid, h.owner_id) is null)
         then extensions.st_asencodedpolyline(v.route_line::extensions.geometry, 5) end,
       'driver', private.person(v_uid, v.driver_id),
@@ -223,7 +227,9 @@ as $$
                      join public.bookings as b on b.id = s.booking_id
                      where s.trip_id = p_trip
                        and (s.status <> 'removed'
-                            or exists (select 1 from public.trips as t where t.id = p_trip and t.route_status = 'stale'))
+                            or exists (select 1 from public.trips as t where t.id = p_trip
+                                       and (t.route_status = 'stale'
+                                            or t.status not in ('scheduled', 'boarding', 'in_progress'))))
                        and b.passenger_id is distinct from (select auth.uid())
                        and private.person((select auth.uid()), b.passenger_id) is null)
 $$;
