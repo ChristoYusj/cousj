@@ -8,7 +8,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(19);
+select plan(22);
 set local search_path = "$user", public, extensions;
 
 create function pg_temp.uid(p_code text) returns uuid
@@ -36,7 +36,8 @@ $$;
 
 create temp table k (name text primary key, v uuid) on commit drop;
 grant all on k to public;
-insert into k values ('t1', 'a2800000-0000-4000-8000-000000000001'), ('t9', 'a2800000-0000-4000-8000-0000000000e9'),
+insert into k values ('t1', 'a2800000-0000-4000-8000-000000000001'), ('t9', 'a2800000-0000-4000-8000-0000000000e9'), ('t8', 'a2800000-0000-4000-8000-0000000000e8'),
+  ('r1b', 'a3200000-0000-4000-8000-0000000000b1'),
   ('r1', 'a3200000-0000-4000-8000-000000000001'), ('r2', 'a3200000-0000-4000-8000-000000000002'),
   ('r3', 'a3200000-0000-4000-8000-000000000003'), ('iv1', 'a3100000-0000-4000-8000-000000000002');
 create function pg_temp.k(p text) returns uuid language sql stable as $$ select v from k where name = p $$;
@@ -139,7 +140,7 @@ delete from public.bookings where passenger_id = pg_temp.uid('U-INV') and trip_i
 -- own board is unchanged by that search.
 create temp table tt on commit drop as select * from public.trips where false;
 grant all on tt to public;
-create function pg_temp.copy_trip(p_id uuid, p_driver text) returns void
+create function pg_temp.copy_trip(p_id uuid, p_driver text, p_shift interval default interval '0') returns void
 language plpgsql as $$
 declare
   v_cols text := (select string_agg(quote_ident(c.column_name), ', ' order by c.ordinal_position)
@@ -148,7 +149,9 @@ declare
 begin
   delete from tt;
   insert into tt select * from public.trips where id = 'a2800000-0000-4000-8000-000000000001';
-  update tt set id = p_id, driver_id = pg_temp.uid(p_driver), seats_booked = 0, route_version = 1, edit_seq = 1;
+  update tt set id = p_id, driver_id = pg_temp.uid(p_driver), seats_booked = 0, route_version = 1, edit_seq = 1,
+    departure_at = departure_at + p_shift, latest_arrival_at = latest_arrival_at + p_shift,
+    planned_arrival_at = planned_arrival_at + p_shift, window_end_at = window_end_at + p_shift;
   execute format('insert into public.trips (%s) select %s from tt', v_cols, v_cols);
 end;
 $$;
@@ -164,6 +167,28 @@ update public.ride_requests set passenger_request_id = pg_temp.k('r2'), passenge
 where id = pg_temp.k('iv1');
 select is(pg_temp.flags('U-DRV', pg_temp.k('t1')), jsonb_build_object(pg_temp.k('r1'), false, pg_temp.k('r2'), true),
   'the invite re-pointed at R2 (U-PIN): R2 is invited, R1 is not');
+
+-- The exception is one pin and one link only (Opus round 1, proven by mutants that survived the first set).
+-- A second open pin of the same member (the same need): U-DRV invited from R1, so R1b stays hidden.
+insert into public.passenger_requests select (jsonb_populate_record(p, jsonb_build_object('id', pg_temp.k('r1b')))).*
+from public.passenger_requests as p where p.id = pg_temp.k('r1');
+select pg_temp.mk_invite('pending');
+select is(pg_temp.flags('U-DRV', pg_temp.k('t1')) ? pg_temp.k('r1b')::text, false,
+  'another open pin of the same member is not listed beside the invite from R1');
+delete from public.passenger_requests where id = pg_temp.k('r1b');
+-- An accepted invite whose seat was cancelled afterwards (the request row stays accepted): R1 stays hidden, the
+-- exception is for a pending invite only.
+select pg_temp.mk_invite('accepted');
+update public.bookings set status = 'cancelled_by_passenger', cancelled_at = now()
+where passenger_id = pg_temp.uid('U-INV') and trip_id = pg_temp.k('t1');
+select is(pg_temp.flags('U-DRV', pg_temp.k('t1')) ? pg_temp.k('r1')::text, false,
+  'an accepted invite whose seat was cancelled: R1 is still not listed');
+-- U-DRV's pending invite from R1 on another trip of its own (six hours later) does not flag R1 on T1.
+select pg_temp.mk_invite('pending');
+select pg_temp.copy_trip(pg_temp.k('t8'), 'U-DRV', interval '6 hours');
+update public.ride_requests set trip_id = pg_temp.k('t8') where id = pg_temp.k('iv1');
+select is(pg_temp.flags('U-DRV', pg_temp.k('t1')) -> pg_temp.k('r1')::text, 'false'::jsonb,
+  'a pending invite from R1 on another trip of the same driver does not flag R1 on T1');
 
 -- Not a driver of the trip, and an unknown trip: the answers are unchanged (not_found, the same for both).
 select is(pg_temp.search('U-ACC', pg_temp.k('t1')) ->> 'message', 'not_found', 'another driver''s trip: not_found');
