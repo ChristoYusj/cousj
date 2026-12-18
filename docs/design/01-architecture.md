@@ -60,7 +60,6 @@
 └──┬───────▲────────────────┘                     │  │               Storage (+ imgproxy) · Edge Functions (Deno)                    │
    │       │                                      │  ├─ console.*  → admin console SPA (React + Vite, static, strict CSP)           │
    │       │ (12) push                            │  ├─ tiles.*    → lebanon.pmtiles + style.json + glyphs + sprites (static)       │
-   │       │                                      │  ├─ errors.*   → GlitchTip (ingest API + UI)                                    │
    │       │                                      │  ├─ www.*      → privacy notice, account-deletion page, .well-known files       │
    │       │                                      │  ├─ idp.*      → Keycloak           (NOT in production; /admin blocked)         │
    │       │                                      │  └─ pay.*      → MockWallet service (extra 6; NOT in production)                │
@@ -72,7 +71,7 @@
    │       │                                             │ (6) HTTPS        │ (7) HTTPS         │ (8) HTTPS          │ (9) HTTPS (extra 6)
    │   FCM / APNs ◄──── Expo Push service ◄──────────────┘   Mapbox Directions     IPT fuel page +      licensed wallet partner
    │                                                          (traffic, X2, opt-in) BDL rate (extra 3)   (production only, later)
-   │ (4) HTTPS Range requests → tiles.*        (5) HTTPS → errors.* (Sentry protocol, scrubbed)
+   │ (4) HTTPS Range requests → tiles.*
    └─(11) "Naviguer": a deep link hands the stops to Waze or Google Maps on the phone (leaves CoUSJ; user action)
 
 Watchdog (GitHub Actions `uptime-probe`; Uptime Kuma optional, §14.4) ──(13) HTTPS probes──► every public hostname + certificate expiry
@@ -203,7 +202,7 @@ Every row that crosses a network is TLS. "Docker net" means a private bridge net
 | 3 | App → `api.*` (Caddy → Envoy → services) | HTTPS / WSS 443 | Publishable key (`apikey` header) + user JWT (ES256) | All app data | PKCE session in `expo-secure-store`; JWT lifetime 3,600 s [V, `.env.example`] |
 | 3' | Console browser → `console.*`, `api.*` | HTTPS / WSS 443 | Same Auth; role from `user_roles` | Moderation, settings | Session in memory only; only the PKCE code verifier touches `sessionStorage` (section 06 §4.3); strict CSP |
 | 4 | App → `tiles.*` | HTTPS 443, HTTP Range | None (public map data) | Tile bytes | Long cache headers; no cookies |
-| 5 | App, console, Edge Functions → `errors.*` | HTTPS 443 | Sentry DSN (a public key by design) | Scrubbed error events | §14.3 scrubbing rules |
+| 5 | *(Removed Fri 18 Dec 2026: no error-tracking server is run, ADR 0017. The number stays free so the others keep theirs.)* | | | | |
 | 6 | Edge Function `notify-dispatch` → Expo Push `exp.host` | HTTPS 443 (outbound) | Expo access token (enhanced push security) [V] | Push token, generic title and body, `{type, id, url?}` (§10.1; amended Tue 1 Dec 2026, B25: it said `{type, id}`) | Batches of ≤ 100 [V] |
 | 7 | Edge Functions `trip-quote` / `eta-live` (first call of a session only) → Mapbox Directions `driving-traffic` | HTTPS 443 (outbound) | access token | Stop coordinates rounded to 3 dp, never a live position (critic pass: no periodic live call), no user ID; the result is never stored | Extra 2 only, and only when `traffic.provider = 'mapbox'`; budget-guarded (§9.2, section 04 §3.6) |
 | 8 | Edge Function `fuel-price-fetch` → IPT page, BDL XLS | HTTPS 443 (outbound) | None; identifying User-Agent | Public prices | Extra 3 only; hourly 07:00–22:00 Beirut (research 11 §1.4) |
@@ -517,7 +516,6 @@ The CoUSJ block added to `infra/compose/.env.example` (names are final; values a
 | `INTERNAL_FUNCTIONS_SECRET` | 32+ random bytes | yes | Also stored in Vault for `pg_net` callers |
 | `MAPBOX_TOKEN` | — | yes | Extra 2 only: the Edge Function secret used by `trip-quote` and `eta-live` (section 04 §3.6); empty means `traffic.provider = 'none'` (the free OSRM estimate) |
 | `MOCKWALLET_WEBHOOK_SECRET`, `WALLET_PROVIDER`, `WALLET_ALLOW_MOCK` | …, `mock`, `false` | secret yes | Extra 6 |
-| `GLITCHTIP_SECRET_KEY`, `GLITCHTIP_DB_PASSWORD`, `GLITCHTIP_DOMAIN`, `GLITCHTIP_RETENTION_DAYS` | …, `https://errors.<domain>`, `30` | yes / yes / no / no | GlitchTip's required variables [V] |
 | `RESTIC_REPOSITORY`, `RESTIC_PASSWORD`, `AZURE_ACCOUNT_NAME`, `AZURE_ACCOUNT_KEY` | `azure:cousj-backups:/staging` | yes | restic's Azure backend [I] |
 | `OPS_HEALTH_TOKEN` | random | yes | Header token the watchdog probe (`uptime-probe`, or Uptime Kuma if used) sends to `ops-health` |
 | `ACME_EMAIL` | the project account address (the student's USJ address) | no | Let's Encrypt contact |
@@ -567,7 +565,6 @@ The CoUSJ block added to `infra/compose/.env.example` (names are final; values a
 | `api` | `api.cousj-staging.duckdns.org` | `https://<pc>.<tailnet>.ts.net` (port 443) | `api.cousj.usj.edu.lb` | Envoy: `/auth/v1`, `/rest/v1`, `/realtime/v1`, `/storage/v1`, `/functions/v1` | Yes |
 | `console` | `console.cousj-staging.duckdns.org` | `…ts.net:10000` (its own origin) | `console.cousj.usj.edu.lb` | Admin console SPA | Yes (role-gated) |
 | `tiles` | `tiles.cousj-staging.duckdns.org` | `…ts.net/tiles/` | `tiles.cousj.usj.edu.lb` | PMTiles, style, glyphs, sprites | Yes |
-| `errors` | `errors.cousj-staging.duckdns.org` (full profile only) | — (GlitchTip off) | `errors.cousj.usj.edu.lb` | GlitchTip ingest (public) and UI (login) | Ingest yes; UI may be limited to STI's network |
 | `www` | `www.cousj-staging.duckdns.org` | `…ts.net/` (the paths Envoy does not use) | `cousj.usj.edu.lb` | Privacy notice, charter, account-deletion page (Google Play asks for a web deletion link [V, research 07 B.1 #13]), `.well-known/assetlinks.json` and `apple-app-site-association` later | Yes |
 | `idp` | `idp.cousj-staging.duckdns.org` | `…ts.net:8443` (its own origin) | — | Keycloak realm `usj-dev` (`/admin` returns 404 at Caddy) | Yes (non-prod only) |
 | `pay` | `pay.cousj-staging.duckdns.org` | `…ts.net/pay/` | — | MockWallet pages (extra 6) | Yes (non-prod only) |
@@ -583,7 +580,7 @@ The CoUSJ block added to `infra/compose/.env.example` (names are final; values a
 - **TLS:** Caddy's automatic HTTPS (ACME, Let's Encrypt) in staging on options a/b (the free DuckDNS name, §7.1); on the PC (option c, `PUBLIC_HOST_MODE=single`) Tailscale Funnel terminates TLS on the PC and Caddy listens on plain HTTP on 127.0.0.1 only, so every public hop is still TLS; there Caddy sends `X-Forwarded-Proto: https` upstream, so GoTrue and Keycloak (`KC_PROXY_HEADERS=xforwarded`) see the public scheme [I, checked on the first PC run]. In production: either ACME, or `tls /certs/fullchain.pem /certs/privkey.pem` for STI's HARICA certificates. USJ's DNS carries a HARICA verification record [V, research 03 §5.6]. TLS 1.2 minimum (Caddy's default also offers 1.3); port 80 only redirects.
 - **Containers reach the public names too** (the single-issuer rule, §5.2.3: GoTrue fetches the issuer by its public URL). On options a/b the public IP is the provider's NAT address, so the override gives Caddy the Docker network aliases `api.<PUBLIC_BASE_DOMAIN>` and `idp.<PUBLIC_BASE_DOMAIN>`: containers reach Caddy directly, with the same certificate, without leaving the VM [I]. On option c they go out through the Funnel and back [U, checked on the first PC run]. B16's sign-in check proves the path on the chosen host (verifier fix, 28 Sep 2026).
 - **Headers on every site:** `Strict-Transport-Security: max-age=31536000; includeSubDomains` (no `preload` until STI decides), `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, `Permissions-Policy: geolocation=(), camera=(), microphone=()`; `-Server` removes the server banner.
-- **`console`:** the CSP of 06 §6.2, which owns it (amended Wed 7 Oct 2026, ADD-SEC-RECON; it replaces research 05 §7.4.4's), with `connect-src https://api.<domain> https://errors.<domain>` (no `'self'` and no `wss://`: the console uses no Realtime, section 06 §6.2) and `frame-ancestors 'none'`.
+- **`console`:** the CSP of 06 §6.2, which owns it (amended Wed 7 Oct 2026, ADD-SEC-RECON; it replaces research 05 §7.4.4's), with `connect-src https://api.<domain>` (*amended Fri 18 Dec 2026: `https://errors.<domain>` is gone with that host*; no `'self'` and no `wss://`: the console uses no Realtime, section 06 §6.2) and `frame-ancestors 'none'`.
 - **`api`:** `reverse_proxy 127.0.0.1:8000` with WebSocket pass-through; request body limit 6 MB (Storage uploads are ≤ 2 MB, §11), and 64 KiB on `/rest/v1/*` and on `/functions/v1/*` except `media-upload` (`request_body { max_size 64KiB }`, answered with 413 [V, https://caddyserver.com/docs/caddyfile/directives/request_body]; exact matcher in B50a [I]; amended Wed 7 Oct 2026, ADD-SEC: the JSON cap of §7.4).
 - **Blocked paths:** `idp` `/admin*` → 404; `api` `/pg/*` and `/analytics/*` → 404 (Studio's internal routes are never public) [I].
 - **Logging without PII (AR-7):**
