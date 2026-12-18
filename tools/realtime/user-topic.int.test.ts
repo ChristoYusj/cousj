@@ -17,6 +17,7 @@ import {
   createClient,
   openLiveChannel,
   subscribeLiveRestart,
+  subscribeTrip,
   type RealtimeChannel,
 } from '@cousj/api-client';
 import { repoRoot } from '../checks/lib/repo.ts';
@@ -1161,5 +1162,69 @@ describe('the live: topic, what the app hears of the real live.ended and live.re
     expect(restarts).toEqual([]);
     watcher?.unsubscribe();
     await live.close();
+  });
+});
+
+/**
+ * The `id` Realtime added to each payload of one event it delivered to a client on a topic, from the socket frames
+ * received after `since` (an index into `frames`, taken when the test began).
+ */
+function deliveredIds(since: number, clientName: string, topic: string, event: string): unknown[] {
+  return frames
+    .slice(since)
+    .filter(
+      (frame) =>
+        frame.client === clientName &&
+        frame.direction === 'in' &&
+        frame.topic === `realtime:${topic}` &&
+        frame.event === 'broadcast' &&
+        frame.text !== undefined,
+    )
+    .flatMap((frame) => {
+      const message = JSON.parse(frame.text ?? '{}') as {
+        payload?: { event?: string; payload?: { id?: unknown } };
+      };
+      return message.payload?.event === event ? [message.payload.payload?.id] : [];
+    });
+}
+
+describe('the trip: topic, what the app hears of the real roster.changed (B38 part 1e)', () => {
+  const sql = (text: string): void => {
+    execFileSync('docker', [...PSQL, '-v', 'ON_ERROR_STOP=1'], {
+      input: text,
+      stdio: ['pipe', 'ignore', 'pipe'],
+    });
+  };
+
+  it("roster.changed: the app's trip listener is called when a seat is booked, with the trip", async () => {
+    const since = frames.length;
+    const tripId = randomUUID();
+    const bookingId = randomUUID();
+    plantTrip(tripId, karimId);
+    onTestFinished(() => {
+      sql(`delete from realtime.messages where topic = 'trip:${tripId}';
+        delete from public.bookings where id = '${bookingId}';\n`);
+      removeTrip(tripId);
+    });
+    const rosters: string[] = [];
+    let joined = 0;
+    const topic = subscribeTrip(karim, tripId, {
+      onUpdated: () => undefined,
+      onRosterChanged: (r) => rosters.push(r.tripId),
+      onStatus: (status) => {
+        if (status === 'joined') joined += 1;
+      },
+    });
+    await until(() => joined >= 1, 'the join of the trip topic');
+    sql(`insert into public.bookings (id, trip_id, passenger_id, driver_id, status, pickup_label, window_start_at,
+      window_end_at, edit_seq_seen)
+      select '${bookingId}', t.id, '${mayaId}', t.driver_id, 'confirmed', 'Kaslik', t.departure_at, t.window_end_at, 1
+      from public.trips as t where t.id = '${tripId}';\n`);
+    await until(() => rosters.length > 0, "roster.changed reaching the app's handler");
+    expect(rosters).toEqual([tripId]);
+    expect(deliveredIds(since, 'karim', `trip:${tripId}`, 'roster.changed')).toEqual([
+      expect.stringMatching(UUID),
+    ]);
+    topic?.unsubscribe();
   });
 });
