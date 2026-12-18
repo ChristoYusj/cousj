@@ -8,7 +8,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(51);
+select plan(52);
 set local search_path = "$user", public, extensions;
 
 create function pg_temp.uid(p_code text) returns uuid
@@ -138,7 +138,9 @@ select ok(exists (select 1 from public.ride_requests as r where r.id = pg_temp.k
   'IV1 is U-DRV''s pending invite to U-INV on T1, from R1, with no point');
 
 -- ---------------------------------------------------------------------------------------------------------------
--- The invite: U-DRV invites U-PIN (R2) to T1 on its invite quote.
+-- The invite: U-DRV invites U-PIN (R2) to T1 on its invite quote. A fixture place near R2 gives its area a locality.
+insert into public.places (name, kind, location, locality, district, active)
+values ('Fixture corner, Dbayeh', 'landmark', 'SRID=4326;POINT(35.5990 33.9240)', 'Dbayeh', 'Metn', true);
 insert into k select 'qa', pg_temp.quote(pg_temp.k('t1'), pg_temp.k('r2'), 'U-DRV', p_detour_s => 150);
 insert into k values ('key', gen_random_uuid());
 create temp table res (v jsonb) on commit drop;
@@ -155,8 +157,11 @@ select is((select note from public.ride_requests where id = pg_temp.k('ia')), 'R
   'the note is cleaned (08 §15.2)');
 select ok((select r.pickup_point is null from public.ride_requests as r where r.id = pg_temp.k('ia')),
   'the invite holds no point before it is accepted (S0-96)');
-select is((select r.pickup_label from public.ride_requests as r where r.id = pg_temp.k('ia')), '—',
-  'its label is the pin''s area locality (the placeholder where no place is near), never the passenger''s own label');
+select is((select r.pickup_label from public.ride_requests as r where r.id = pg_temp.k('ia')),
+  private.point_area((select p.pin from public.passenger_requests as p where p.id = pg_temp.k('r2'))) ->> 'locality',
+  'its label is the pin''s area locality, never the passenger''s own label');
+select is((select r.pickup_label from public.ride_requests as r where r.id = pg_temp.k('ia')), 'Dbayeh',
+  'and the area has one (the fixture place), so it is not the placeholder');
 select isnt((select r.pickup_label from public.ride_requests as r where r.id = pg_temp.k('ia')),
   (select p.pin_label from public.passenger_requests as p where p.id = pg_temp.k('r2')),
   'and not the label the passenger typed');
@@ -334,8 +339,10 @@ delete from public.ride_requests where passenger_id = pg_temp.uid('U-PIN') and t
 -- The table: an invite's quote never reaches a member (02 §6.4.3); the CHECK, the cancel and the expiry are 58-invite-links'.
 select is(pg_temp.call('U-DRV', format('select to_jsonb(r.invite_quote_id) from public.ride_requests as r where r.id = %L',
   pg_temp.k('ia'))) ->> 'state', '42501', 'invite_quote_id is not granted');
-select is((select count(*)::int from private.route_quotes where subject_passenger_request_id = pg_temp.k('r2')) > 0,
-  true, 'an invite quote names its pin');
+select ok(exists (select 1 from public.ride_requests as r join private.route_quotes as q on q.id = r.invite_quote_id
+    where r.id = pg_temp.k('ia') and q.mode = 'invite' and q.trip_id = r.trip_id
+      and q.subject_passenger_request_id = r.passenger_request_id and q.requested_by = r.driver_id),
+  'an invite names a quote the driver asked for, of its own trip and pin');
 
 -- ---------------------------------------------------------------------------------------------------------------
 -- The trip leaves scheduled (kept last: a trip never goes back): invalid_state.
