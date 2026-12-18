@@ -1,0 +1,122 @@
+// CampusesMap (05 M11, §4.9; B14b): Home's map, every active campus as a pin with its short name, framed to show
+// them all. A tap on a pin gives that campus's id (M22 opens with it chosen). It draws no other member's point,
+// route or position (05 M11 P1, P5), and, like every map, it is hidden from screen readers.
+import { fireEvent, screen } from '@testing-library/react-native';
+import { renderWithI18n } from '../../test/render';
+import type { MapLocationPorts } from '../map-location';
+import type { MapUrls } from '../map-style';
+import { CampusesMap } from '../CampusesMap';
+
+jest.mock('@react-native-async-storage/async-storage', () =>
+  jest.requireActual<object>('@react-native-async-storage/async-storage/jest/async-storage-mock'),
+);
+jest.mock('@maplibre/maplibre-react-native', () => {
+  const { View } = jest.requireActual<typeof import('react-native')>('react-native');
+  const named =
+    (prefix: string) =>
+    ({ id, ...props }: Record<string, unknown>) => (
+      <View testID={`${prefix}${String(id)}`} {...props} />
+    );
+  return {
+    Map: (props: Record<string, unknown>) => <View testID="maplibre-map" {...props} />,
+    Camera: (props: Record<string, unknown>) => <View testID="maplibre-camera" {...props} />,
+    UserLocation: () => null,
+    Images: (props: Record<string, unknown>) => <View testID="maplibre-images" {...props} />,
+    GeoJSONSource: named('source:'),
+    Layer: named('layer:'),
+    LocationManager: { requestPermissions: jest.fn() },
+  };
+});
+jest.mock('../../lib/supabase', () => ({
+  getSupabase: () => ({ rpc: () => ({ abortSignal: () => new Promise(() => undefined) }) }),
+}));
+
+const URLS: MapUrls = {
+  tilesUrl: 'https://tiles.example.test/planet',
+  glyphsUrl: 'https://tiles.example.test/fonts',
+  spriteUrl: 'https://tiles.example.test/sprites/liberty',
+};
+const HIDDEN = { includeHiddenElements: true };
+const PORTS: MapLocationPorts = {
+  wasAsked: () => Promise.resolve(true),
+  markAsked: () => Promise.resolve(),
+  request: () => Promise.resolve(false),
+  check: () => Promise.resolve(false),
+  position: () => Promise.resolve(null),
+};
+const CST = {
+  id: 'cst-id',
+  code: 'CST',
+  shortName: 'CST Mar Roukoz',
+  at: { lat: 33.8653, lng: 35.5632 },
+};
+const CSH = {
+  id: 'csh-id',
+  code: 'CSH',
+  shortName: 'CSH Sciences humaines',
+  at: { lat: 33.8886, lng: 35.4955 },
+};
+
+interface Drawn {
+  features: { properties: Record<string, unknown>; geometry: { coordinates: number[] } }[];
+}
+const data = () => screen.getByTestId('source:cousj-campus', HIDDEN).props.data as Drawn;
+const camera = () =>
+  screen.getByTestId('maplibre-camera', HIDDEN).props.initialViewState as Record<string, unknown>;
+const render = (props: Partial<Parameters<typeof CampusesMap>[0]> = {}) =>
+  renderWithI18n(
+    <CampusesMap
+      campuses={[CST, CSH]}
+      onSelect={jest.fn()}
+      urls={URLS}
+      locationPorts={PORTS}
+      {...props}
+    />,
+  );
+
+describe('CampusesMap', () => {
+  it('draws every campus as a pin and a name block, and nothing else', async () => {
+    await render();
+    expect(
+      screen.getAllByTestId(/^layer:/, HIDDEN).map((l) => String(l.props.testID).slice(6)),
+    ).toEqual(['cousj-campus-pins', 'cousj-campus-block']);
+    expect(data().features.map((f) => f.properties)).toEqual([
+      { id: 'cst-id', code: 'CST' },
+      { id: 'csh-id', code: 'CSH' },
+    ]);
+    expect(data().features.map((f) => f.geometry.coordinates)).toEqual([
+      [35.5632, 33.8653],
+      [35.4955, 33.8886],
+    ]);
+    expect(screen.queryByTestId('source:cousj-route', HIDDEN)).toBeNull();
+    expect(screen.queryByTestId('source:cousj-markers', HIDDEN)).toBeNull();
+  });
+
+  it('frames all the campuses, and centres on a lone one at the default zoom', async () => {
+    await render();
+    expect(camera().bounds).toEqual([35.4955, 33.8653, 35.5632, 33.8886]);
+    await screen.unmount();
+    await render({ campuses: [CST] });
+    expect(camera()).toMatchObject({ center: [35.5632, 33.8653] });
+    expect(camera().bounds).toBeUndefined();
+  });
+
+  it('gives the tapped campus id, and ignores a tap that is not on a pin', async () => {
+    const onSelect = jest.fn();
+    await render({ onSelect });
+    const source = screen.getByTestId('source:cousj-campus', HIDDEN);
+    await fireEvent(source, 'press', {
+      nativeEvent: { features: [{ properties: { id: 'csh-id' } }] },
+    });
+    await fireEvent(source, 'press', { nativeEvent: { features: [] } });
+    await fireEvent(source, 'press', {
+      nativeEvent: { features: [{ properties: { code: 'CST' } }] },
+    });
+    expect(onSelect.mock.calls).toEqual([['csh-id']]);
+  });
+
+  it('is hidden from screen readers', async () => {
+    await render();
+    expect(screen.getByTestId('maplibre-map', HIDDEN).props.accessible).toBe(false);
+  });
+});
