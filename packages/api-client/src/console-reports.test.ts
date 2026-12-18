@@ -195,14 +195,16 @@ describe('adminGetReport', () => {
 });
 
 describe('the typed client', () => {
-  it('fits both calls as it is (checked by tsc)', () => {
+  it('fits the reads and the four actions as it is (checked by tsc)', () => {
     const client = createClient<Database>('http://127.0.0.1:54321', 'publishable-key-placeholder', {
       auth: { persistSession: false, autoRefreshToken: false },
     });
     const lister: ListReportsClient = client;
     const getter: GetReportClient = client;
+    const actor: ReportActionClient = client;
     expect(lister).toBe(client);
     expect(getter).toBe(client);
+    expect(actor).toBe(client);
   });
 });
 
@@ -253,7 +255,11 @@ describe('the four report actions', () => {
     const signal = new AbortController().signal;
     const answer = await call(client, ID, REASON, signal);
     expect(calls).toEqual([{ name, args: { p_report_id: ID, p_reason: REASON }, signal }]);
-    expect(answer.error).toBeNull();
+    expect(answer.data).toMatchObject({
+      id: ID,
+      status: 'in_review',
+      assignedTo: { displayName: 'Lina Fares' },
+    });
   });
 
   it('hands back the server error and an unknown error for a malformed answer', async () => {

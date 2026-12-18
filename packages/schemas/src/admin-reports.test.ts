@@ -211,6 +211,24 @@ describe('parseReportAction (the four report actions answer)', () => {
     expect(closed).toMatchObject({ status: 'dismissed', closedAt: AT, assignedTo: null });
   });
 
+  it('keeps only the DTO keys, at both levels', () => {
+    const wide = {
+      ...action,
+      email: 'x@example.test',
+      origin_lat: 33.9,
+      assigned_to: { ...action.assigned_to, email: 'y@example.test', lat: 33.9 },
+    };
+    expect(parseReportAction(wide)).toEqual(parseReportAction(action));
+    expect(Object.keys(parseReportAction(wide) ?? {}).sort()).toEqual([
+      'assignedTo',
+      'closedAt',
+      'escalated',
+      'id',
+      'status',
+      'updatedAt',
+    ]);
+  });
+
   it('is null for an unknown status or a missing key', () => {
     expect(parseReportAction({ ...action, status: 'banned' })).toBeNull();
     expect(parseReportAction({ ...action, escalated: undefined })).toBeNull();
