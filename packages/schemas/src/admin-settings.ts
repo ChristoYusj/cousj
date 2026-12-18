@@ -91,6 +91,12 @@ export function settingValueIssue(
       return { rule: 'type' };
   }
   const allowed = schema['enum'];
-  if (Array.isArray(allowed) && !allowed.includes(value as JsonValue)) return { rule: 'enum' };
+  // jsonb equality, as the server compares: a list or object choice matches by content, not by reference.
+  if (
+    Array.isArray(allowed) &&
+    !allowed.some((option) => JSON.stringify(option) === JSON.stringify(value))
+  ) {
+    return { rule: 'enum' };
+  }
   return null;
 }

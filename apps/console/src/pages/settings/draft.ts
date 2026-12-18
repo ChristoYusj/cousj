@@ -22,7 +22,19 @@ export function draftOf(row: SettingRow): Draft {
 
 /** The value a draft stands for, or the rule it breaks. */
 export function parseDraft(row: SettingRow, draft: Draft): Parsed {
-  const type = row.value_schema['type'];
+  // A schema without a type (an enum of numbers, say) is read as the type of the stored value.
+  const declared = row.value_schema['type'];
+  const stored = row.value;
+  const type =
+    typeof declared === 'string'
+      ? declared
+      : typeof stored === 'number'
+        ? 'number'
+        : Array.isArray(stored)
+          ? 'array'
+          : typeof stored === 'object' && stored !== null
+            ? 'object'
+            : null;
   let value: JsonValue;
   if (typeof draft === 'boolean') {
     value = draft;

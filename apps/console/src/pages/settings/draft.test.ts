@@ -1,7 +1,10 @@
 // What a typed draft means for a registry key (design 06 §11): the JSON value it stands for, or the rule it breaks.
 import type { SettingRow } from '@cousj/schemas';
 import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { draftOf, parseDraft, showValue } from './draft';
+import { RULES_GROUPS } from './groups';
 
 const row = (value: SettingRow['value'], value_schema: SettingRow['value_schema']): SettingRow => ({
   key: 'k',
@@ -37,6 +40,41 @@ describe('parseDraft', () => {
     const choice = row('self', { type: 'string', enum: ['self', 'openfreemap'] });
     expect(parseDraft(choice, 'openfreemap')).toEqual({ value: 'openfreemap', issue: null });
     expect(parseDraft(choice, 'other')).toEqual({ value: null, issue: { rule: 'enum' } });
+  });
+});
+
+describe('parseDraft, more shapes', () => {
+  it('passes a checked box through and refuses numbers written another way', () => {
+    expect(parseDraft(row(true, { type: 'boolean' }), false)).toEqual({
+      value: false,
+      issue: null,
+    });
+    const number = row(0.5, { type: 'number' });
+    for (const text of ['1.', 'abc', '.5', '+5', '1e3']) {
+      expect(parseDraft(number, text)).toEqual({ value: null, issue: { rule: 'type' } });
+    }
+  });
+
+  it('refuses a list where an object is held, and reads a typeless schema by the stored value', () => {
+    expect(parseDraft(row({ a: 1 }, { type: 'object' }), '[]')).toEqual({
+      value: null,
+      issue: { rule: 'type' },
+    });
+    const choice = row(2, { enum: [1, 2] });
+    expect(parseDraft(choice, '1')).toEqual({ value: 1, issue: null });
+    expect(parseDraft(choice, '3')).toEqual({ value: null, issue: { rule: 'enum' } });
+  });
+});
+
+describe('RULES_GROUPS', () => {
+  it('is the list the server lets a moderator read (admin_list_settings v_rules)', () => {
+    const sql = readFileSync(
+      resolve(process.cwd(), '../../supabase/migrations/20261221200000_b45_settings_rpcs.sql'),
+      'utf8',
+    );
+    const body = /v_rules constant text\[\] := array\[([^\]]*)\]/.exec(sql)?.[1] ?? '';
+    const server = [...body.matchAll(/'([a-z_]+)'/g)].map((match) => match[1]);
+    expect([...RULES_GROUPS]).toEqual(server);
   });
 });
 

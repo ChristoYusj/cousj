@@ -67,6 +67,12 @@ describe('settingValueIssue', () => {
     expect(settingValueIssue({ type: 'string', enum: ['a'] }, 'z')).toEqual({ rule: 'enum' });
   });
 
+  it('matches a list or object choice by content, as the server does', () => {
+    expect(settingValueIssue({ type: 'array', enum: [[1]] }, [1])).toBeNull();
+    expect(settingValueIssue({ type: 'object', enum: [{ a: 1 }] }, { a: 1 })).toBeNull();
+    expect(settingValueIssue({ enum: [1, 2] }, 3)).toEqual({ rule: 'enum' });
+  });
+
   it('checks the items of a list', () => {
     const list = { type: 'array', items: { type: 'integer', minimum: 1 } };
     expect(settingValueIssue(list, [1, 2])).toBeNull();
