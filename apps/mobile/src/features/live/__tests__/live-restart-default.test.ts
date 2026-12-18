@@ -17,6 +17,7 @@ jest.mock('../live-task', () => ({
   activeLiveSessionId: jest.fn(),
   switchLiveTopic: jest.fn(() => Promise.resolve()),
   stopLiveSharing: jest.fn(() => Promise.resolve()),
+  onLiveEnded: jest.fn(() => jest.fn()),
 }));
 
 const S1 = 'a3a00000-0000-4000-8000-000000000001';
@@ -159,5 +160,29 @@ describe('watchLiveRestart with its real session check', () => {
     for (let i = 0; i < 10; i += 1) await Promise.resolve();
     expect(signal?.aborted).toBe(true);
     expect(task.stopLiveSharing).not.toHaveBeenCalled();
+  });
+});
+
+describe("watchLiveRestart: the app's own live.ended listener", () => {
+  it('listens through the task, stops sharing after the 5 s wait, and gives the listener back on stop', async () => {
+    const off = jest.fn();
+    let heard: ((sessionId: string) => void) | undefined;
+    (task.onLiveEnded as jest.Mock).mockImplementation((listener: (sessionId: string) => void) => {
+      heard = listener;
+      return off;
+    });
+    mockSubscribe.mockReturnValue({ unsubscribe: jest.fn() });
+    const ended = jest.fn();
+    const watch = watchLiveRestart(UID, TRIP, undefined, { ended });
+    heard?.(S1);
+    jest.advanceTimersByTime(4_999);
+    await Promise.resolve();
+    expect(task.stopLiveSharing).not.toHaveBeenCalled();
+    jest.advanceTimersByTime(1);
+    for (let i = 0; i < 10; i += 1) await Promise.resolve();
+    expect(task.stopLiveSharing).toHaveBeenCalledTimes(1);
+    expect(ended).toHaveBeenCalledWith('ended');
+    watch.stop();
+    expect(off).toHaveBeenCalledTimes(1);
   });
 });

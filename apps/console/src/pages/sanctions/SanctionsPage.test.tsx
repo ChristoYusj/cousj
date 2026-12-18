@@ -454,6 +454,35 @@ describe('suspending and lifting', () => {
   });
 });
 
+describe('banning from the sanctions page', () => {
+  it('names the report the ban closes and sends it with the ban', async () => {
+    const { named } = setup(
+      {
+        ...base,
+        admin_apply_sanction: () =>
+          ok(applied({ action: 'ban', status: 'banned', ends_at: null, reports_actioned: 1 })),
+      },
+      memberPath,
+    );
+    await screen.findByText('Maya Khoury');
+    fireEvent.click(button('console.sanctions.ban.button'));
+    const title = t('console.sanctions.ban.title');
+    await within(dialog(title)).findByText(t('console.sanctions.impact.reports', { count: 1 }));
+    fireEvent.change(reasonBox(), { target: { value: REASON } });
+    fireEvent.change(
+      screen.getByRole('textbox', { name: t('console.reason.typeToConfirm', { word: 'BAN' }) }),
+      { target: { value: 'BAN' } },
+    );
+    fireEvent.click(confirmIn(title, 'console.sanctions.ban.confirm'));
+    const status = await screen.findByRole('status');
+    expect(status.textContent).toContain(t('console.sanctions.ban.done'));
+    expect(named('admin_apply_sanction')[0]?.args).toMatchObject({
+      p_action: 'ban',
+      p_report_ids: [REPORT],
+    });
+  });
+});
+
 describe('one step after another', () => {
   it('names the member in the dialog, and sends the closed reports only once, with a new request id', async () => {
     const { named, router } = setup(

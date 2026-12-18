@@ -16,6 +16,7 @@ import type { LiveRestart, LiveSessionCheck, LiveSessionStarted } from '@cousj/s
 import { getSupabase } from '../../lib/supabase';
 import {
   activeLiveSessionId,
+  onLiveEnded,
   stopLiveSharing,
   switchLiveTopic,
   type LiveSession,
@@ -26,6 +27,13 @@ const START_TIMEOUT_MS = 15_000;
 
 /** The longest the read of the session's row may take before the check gives up (sharing then goes on). */
 const READ_TIMEOUT_MS = 10_000;
+
+/**
+ * How long a live.ended waits for the live.restart of the same session before sharing stops. A roster change sends
+ * both (the first on the session's topic, the second on the driver's `user:` topic) in no fixed order, and the restart
+ * must win: it moves the task to the new session. Any other end sends only live.ended.
+ */
+const ENDED_GRACE_MS = 5_000;
 
 /** What a restart takes from outside, so tests need no phone and no network. */
 export interface LiveRestartPorts {
@@ -46,7 +54,14 @@ export interface LiveRestartPorts {
   switched?: (session: LiveSessionStarted) => void;
   /** The restart stopped the task after a failure (the caller tells the driver). Not called for a stale restart. */
   stopped?: () => void;
-  /** The check on a join found the session over and stopped the task (the caller tells the driver). */
+  /**
+   * Tells the listener the id of each session whose topic carried live.ended; returns the way to take it back.
+   * The app's own deps pass the task's (`onLiveEnded`). Without it no live.ended is heard.
+   */
+  subscribeEnded?: (listener: (sessionId: string) => void) => () => void;
+  /** The wait for a live.restart after a live.ended, in milliseconds (`ENDED_GRACE_MS` by default). */
+  endedGraceMs?: number;
+  /** The check on a join, or a live.ended no restart followed, and stopped the task (the caller tells the driver). */
   ended?: (reason: 'ended' | 'expired') => void;
 }
 
@@ -118,6 +133,7 @@ function defaultDeps(tripId: string, userId: string): LiveRestartDeps {
       },
       switchTopic: switchLiveTopic,
       stop: stopLiveSharing,
+      subscribeEnded: onLiveEnded,
       readSession: async (sessionId) => {
         const controller = new AbortController();
         const timer = setTimeout(() => controller.abort(), READ_TIMEOUT_MS);
@@ -158,8 +174,43 @@ export function watchLiveRestart(
   hooks: LiveRestartHooks = {},
 ): { stop(): void } {
   const ports = { ...deps.ports, ...hooks };
-  const onRestart = createLiveRestart(ports);
+  const runRestart = createLiveRestart(ports);
   let listening = true;
+
+  // live.ended (02 §7.2): the session's topic says it ended, for any reason. When a live.restart for the same session
+  // also arrives, in either order, the restart runs and decides (it moves the task, or stops it and tells the driver);
+  // when none arrives within the wait the end stands and sharing stops. Ids are compared in lowercase.
+  const restarts = new Set<string>();
+  const waiting = new Map<string, ReturnType<typeof setTimeout>>();
+  const lower = (id: string) => id.toLowerCase();
+
+  /** Every restart goes through here, the event's and the join check's: a live.ended then leaves it to run. */
+  function onRestart(restart: LiveRestart): Promise<void> {
+    restarts.add(lower(restart.sessionId));
+    if (restarts.size > 16) restarts.delete(restarts.values().next().value as string);
+    return runRestart(restart);
+  }
+
+  function onEnded(sessionId: string): void {
+    if (!listening) return;
+    const id = lower(sessionId);
+    if (lower(ports.currentSessionId() ?? '') !== id) return; // an old session, or nothing shared
+    if (restarts.has(id) || waiting.has(id)) return;
+    waiting.set(
+      id,
+      setTimeout(() => {
+        waiting.delete(id);
+        // judged when the wait is over: moved on (a restart, a new start), stopped, or a restart came meanwhile
+        if (!listening || restarts.has(id) || lower(ports.currentSessionId() ?? '') !== id) return;
+        void ports
+          .stop()
+          .catch(() => undefined)
+          .then(() => ports.ended?.('ended'))
+          .catch(() => undefined);
+      }, ports.endedGraceMs ?? ENDED_GRACE_MS),
+    );
+  }
+  const unsubscribeEnded = ports.subscribeEnded?.(onEnded);
 
   async function checkSession(): Promise<void> {
     const id = ports.currentSessionId();
@@ -197,6 +248,9 @@ export function watchLiveRestart(
     stop() {
       if (!listening) return;
       listening = false;
+      unsubscribeEnded?.();
+      for (const timer of waiting.values()) clearTimeout(timer);
+      waiting.clear();
       subscription?.unsubscribe();
     },
   };

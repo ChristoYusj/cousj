@@ -54,9 +54,10 @@ const lifted = z.object({
 });
 export type SanctionLifted = z.infer<typeof lifted>;
 
-/** The steps the console offers; `ban` is the next part's (06 §9.3). */
+/** The ladder's steps, the radio list of the Decide controls (06 §9.3). */
 export const SANCTION_ACTIONS = ['warn', 'suspend_7d', 'suspend_30d'] as const;
-export type SanctionAction = (typeof SANCTION_ACTIONS)[number];
+/** A step of the ladder, or `ban`: an admin's step with its own button and typed confirmation. */
+export type SanctionAction = (typeof SANCTION_ACTIONS)[number] | 'ban';
 
 function parser<T>(schema: z.ZodType<T>) {
   return (answer: unknown): T | null => {
