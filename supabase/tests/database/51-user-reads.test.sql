@@ -229,8 +229,9 @@ select is(pg_temp.detail('MOD', 'U-DRV') #> '{attestations,charter}' ->> 'versio
     and c.action = 'grant' order by c.id desc limit 1), 'the charter version accepted');
 insert into public.reports (reporter_id, target_kind, target_user_id, category, source, evidence)
 values (pg_temp.uid('U-BLK'), 'member', pg_temp.uid('U-UNR'), 'other', 'profile', '{"schema": 1}');
-select is(pg_temp.detail('MOD', 'U-UNR') -> 'reports', '{"filed": 0, "received": 1}'::jsonb, 'reports received and filed');
-select is(pg_temp.detail('MOD', 'U-BLK') -> 'reports', '{"filed": 1, "received": 0}'::jsonb, 'and the other side');
+-- The two counts only: the link lists beside them (received_recent, filed_recent) are proven in 69-user-member-history.
+select is((pg_temp.detail('MOD', 'U-UNR') -> 'reports') - 'received_recent' - 'filed_recent', '{"filed": 0, "received": 1}'::jsonb, 'reports received and filed');
+select is((pg_temp.detail('MOD', 'U-BLK') -> 'reports') - 'received_recent' - 'filed_recent', '{"filed": 1, "received": 0}'::jsonb, 'and the other side');
 -- 06 R-11 (review of 17 Dec, L1): the counts leave out a report the staff member is a party to, as the report reads do.
 -- U-ACC reports MOD: MOD sees neither the count on their own detail nor U-ACC's filed count; an admin who is not a
 -- party still sees both; a report on a trip MOD drives is a party report for MOD too, and ends with the arrangement.
