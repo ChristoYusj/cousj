@@ -874,14 +874,14 @@ rpcs:
     others: driver_attestation_required # assert_driver (03 §4.5 Auth): U-DRV alone holds the attestation
     rules:
       another_drivers_or_an_unknown_trip: not_found
-      an_unknown_own_blocked_closed_or_uninvitable_pin: not_found # 08 §9.2: no arbitrary member id
+      an_unknown_own_blocked_closed_or_uninvitable_pin_or_an_invitee_with_a_live_seat_for_the_need: not_found # 08 §9.2: no arbitrary member id; the live seat gives no detail
       a_pin_of_another_campus_direction_day_time_corridor_or_detour: invalid_input # no_match (T-CAMP-5)
       a_trip_not_scheduled: invalid_state
       past_the_invite_cut_off_or_the_pins_expiry: too_late
       a_full_trip: trip_full
       a_pending_or_accepted_link: duplicate_request
       a_decline_between_the_two_within_7_days: rate_limited
-      the_trips_pending_invites_or_the_daily_cap: rate_limited
+      the_trips_pending_invites_the_invitees_pending_invites_or_the_daily_cap: rate_limited
       a_quote_not_the_drivers_invite_quote_for_this_trip_and_pin: invalid_input # quote_unknown, quote_mismatch
       a_stale_or_expired_quote: route_changed # or quote_expired
       a_late_stop_without_ack: late_risk_not_acknowledged
