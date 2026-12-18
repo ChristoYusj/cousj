@@ -19,7 +19,7 @@ The database dump is checked with `pg_restore --list` before it is saved. A mani
 
 - **Encryption.** `restic` encrypts every snapshot (AES-256) with a repository password. **A lost password means every backup is unreadable:** keep it in two places, the host's `.env` and STI's password manager or vault.
 - **Destination (staging).** An Azure Blob container, `cousj-backups`, in a storage account on the student's own Azure for Students subscription, reached with a container-scoped SAS token (or the account key as a fallback). No Microsoft Entra object is created for it. The target is off the host, so losing the host does not lose the backups.
-- **Destination (production).** STI chooses the target (design 01 §5.5). Any `restic`-supported target works: the script reads `RESTIC_REPOSITORY` and the credential names of chapter 03.
+- **Destination (production).** STI chooses the target (design 01 §5.5). The script as built accepts only an Azure Blob repository: `RESTIC_REPOSITORY` must look like `azure:<container>:/<path>`, with `AZURE_ACCOUNT_NAME` and one of `AZURE_ACCOUNT_SAS` or `AZURE_ACCOUNT_KEY` (`infra/scripts/lib/backup.sh`). Another target (restic supports several) needs a small change to that script, made in a pull request before go-live.
 - **Retention.** Staging keeps 7 daily and 4 weekly snapshots, about 28 days, and prunes the rest. Production keeps 30 days of point-in-time recovery plus 12 monthly logical dumps, a period set with USJ's legal service (design 01 §13.1).
 - **Deleted accounts and backups.** An account deleted today still exists in older backups until they rotate out: up to 30 days on staging, and the production period in the privacy notice. After a restore, the accounts deleted since the backup must be deleted again (see "After a restore"). USJ's own backup tapes (5 years, no single-record purge) are outside the CoUSJ backups; design 01 §13.1 says how to handle them if STI puts the VM on the tapes.
 
@@ -67,7 +67,7 @@ If a `--live` restore fails, its message says which state it left: the database 
 
 ### After a restore
 
-Re-run the account deletions newer than the backup. The deletion routine of the privacy centre (B43) is not built into the restore script yet, so for now list the `account.deleted` entries in `audit_log` newer than the snapshot and delete those accounts again by hand. This is a known gap until the script does it.
+Re-run the account deletions newer than the backup. The deletion routine of the privacy centre (B43) is not built into the restore script yet, the plan is to list the `account.deleted` entries in `audit_log` newer than the snapshot and delete those accounts again. The deletion itself is built in B43 (in progress), so until it lands there is nothing to replay and the gap is only on paper. This is a known gap until the script does it.
 
 ## Verification
 
