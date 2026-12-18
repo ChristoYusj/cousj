@@ -188,7 +188,9 @@ describe('live.ended on the session the task shares on', () => {
   it('does nothing after the watcher stopped, and gives its listener back', async () => {
     const w = setup();
     w.ended(S1);
+    expect(jest.getTimerCount()).toBe(1);
     w.watch.stop();
+    expect(jest.getTimerCount()).toBe(0); // the wait is given back, not left to fire
     expect(w.unsubscribeEnded).toHaveBeenCalledTimes(1);
     jest.advanceTimersByTime(GRACE * 2);
     await flush();
