@@ -3,8 +3,10 @@
 // other reads do (first-run-reads.ts): the server's parsed error (`forbidden`, `mfa_required`, `not_found`), a
 // fault on the way, or the `unknown` error on a malformed answer. The caller owns the time limit.
 import {
+  parseReportAction,
   parseReportDetail,
   parseReportList,
+  type ReportAction,
   type ReportCategory,
   type ReportDetail,
   type ReportList,
@@ -89,5 +91,58 @@ export async function adminGetReport(
     parseReportDetail,
   );
 }
+
+/** The part of a client the four report actions use; a SupabaseClient typed with the generated Database has it. */
+export interface ReportActionClient {
+  rpc(
+    name: 'admin_assign_report',
+    args: { p_report_id: string; p_assignee: string | null },
+  ): { abortSignal(signal: AbortSignal): Pending };
+  rpc(
+    name: 'admin_dismiss_report' | 'admin_escalate_report' | 'admin_reopen_report',
+    args: { p_report_id: string; p_reason: string },
+  ): { abortSignal(signal: AbortSignal): Pending };
+}
+
+/**
+ * Takes a report for `assignee` (the caller; an admin may name another staff member) or releases it (`null`). No
+ * reason: a workflow step (06 §9.3). The server decides who may and refuses with `forbidden`, `invalid_state` or
+ * `involved_party`.
+ */
+export async function adminAssignReport(
+  client: ReportActionClient,
+  reportId: string,
+  assignee: string | null,
+  signal: AbortSignal,
+): Promise<RpcResult<ReportAction>> {
+  return settle(
+    await client
+      .rpc('admin_assign_report', { p_report_id: reportId, p_assignee: assignee })
+      .abortSignal(signal),
+    signal,
+    parseReportAction,
+  );
+}
+
+function reasoned(name: 'admin_dismiss_report' | 'admin_escalate_report' | 'admin_reopen_report') {
+  return async (
+    client: ReportActionClient,
+    reportId: string,
+    reason: string,
+    signal: AbortSignal,
+  ): Promise<RpcResult<ReportAction>> =>
+    settle(
+      await client.rpc(name, { p_report_id: reportId, p_reason: reason }).abortSignal(signal),
+      signal,
+      parseReportAction,
+    );
+}
+
+/** Dismisses an in-review report (an escalated one: admin); the reason is 10 to 500 characters. */
+export const adminDismissReport = reasoned('admin_dismiss_report');
+/** Escalates an in-review report to the admins. */
+export const adminEscalateReport = reasoned('admin_escalate_report');
+/** Reopens a closed report (admin); an escalated one comes back escalated. */
+export const adminReopenReport = reasoned('admin_reopen_report');
 
 export { REPORT_CATEGORIES, REPORT_SOURCES, REPORT_STATUSES } from '@cousj/schemas';
