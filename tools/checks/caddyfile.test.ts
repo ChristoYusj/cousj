@@ -70,8 +70,9 @@ describe('the trusted-proxies line exists only when a proxy is named (01 §7.2, 
     expect(caddy).toContain('      TRUSTED_PROXY_CIDRS: ${TRUSTED_PROXY_CIDRS:-}\n');
   });
 
-  it('keeps the switch out of the host file: it is derived, never typed (env-assemble names)', () => {
-    expect(read('infra/compose/.env.example')).not.toContain('CADDY_TRUSTED_PROXIES');
+  it('is a derived name: empty in the example and in the staging values, since compose ignores a typed one', () => {
+    expect(read('infra/compose/.env.example')).toMatch(/^CADDY_TRUSTED_PROXIES=$/m);
+    expect(read('infra/compose/staging.plain.env')).toMatch(/^CADDY_TRUSTED_PROXIES=$/m);
   });
 });
 

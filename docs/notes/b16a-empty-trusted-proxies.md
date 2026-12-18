@@ -6,7 +6,7 @@ B16a: with an empty `TRUSTED_PROXY_CIDRS` the Caddyfile has no `trusted_proxies`
 
 ### Fixed
 
-- Edge: the `trusted_proxies static` line of the Caddyfile is now imported from `infra/caddy/sites/trusted-proxies-on.caddy` only when compose sets `CADDY_TRUSTED_PROXIES=-on`, which it does only for a non-empty `TRUSTED_PROXY_CIDRS`. With an empty list, the empty `trusted-proxies.caddy` is imported and the Caddyfile has no such line, so no proxy is trusted and `{client_ip}` is the TCP peer. Before, an empty list reached Caddy as `trusted_proxies static` with no argument.
+- Edge: the `trusted_proxies static` line of the Caddyfile is now imported from `infra/caddy/sites/trusted-proxies-on.caddy` only when compose sets `CADDY_TRUSTED_PROXIES=-on`, which it does only for a non-empty `TRUSTED_PROXY_CIDRS`. With an empty list, the empty `trusted-proxies.caddy` is imported and the Caddyfile has no such line, so no proxy is trusted and `{client_ip}` is the TCP peer. `CADDY_TRUSTED_PROXIES` is a derived name: empty in `.env.example` and `staging.plain.env`, and ignored if typed (compose sets it). Before, an empty list reached Caddy as `trusted_proxies static` with no argument.
 
 ## AI-USAGE
 
