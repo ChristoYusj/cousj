@@ -31,9 +31,21 @@ const preview = (over: Record<string, unknown> = {}) => ({
   suggested: 'suspend_7d',
   ...over,
 });
+const whoami = (roles: string[]) => ({
+  user_id: '1b2c3d4e-5f6a-4b7c-8d9e-0a1b2c3d4e5f',
+  display_name: 'Rami Haddad',
+  roles,
+  account_status: 'active',
+  aal: 'aal2',
+  mfa: { required: true, enrolled: true },
+  environment: null,
+});
 function setup(answers: Record<string, (call: Call) => Answer>, path: string) {
   const { client, calls } = fakeClient((call) => {
-    const answer = answers[call.name];
+    // Who the caller is only decides which controls show: a moderator unless a test says otherwise.
+    const answer =
+      answers[call.name] ??
+      (call.name === 'admin_whoami' ? () => ok(whoami(['moderator'])) : undefined);
     if (answer === undefined) throw new Error(`unexpected call ${call.name}`);
     return answer(call);
   });
@@ -471,5 +483,167 @@ describe('one step after another', () => {
     await screen.findByText('Maya Khoury');
     fireEvent.click(button('console.sanctions.member.change'));
     expect(router.state.location.search).toBe('');
+  });
+});
+
+describe('banning and lifting a ban (admin only)', () => {
+  const admin = { admin_whoami: () => ok(whoami(['moderator', 'admin'])) };
+  const banned = member({ account_status: 'banned', active_action_id: ACTION });
+  const banApplied = applied({
+    action: 'ban',
+    status: 'banned',
+    trips_cancelled: 2,
+    bookings_cancelled: 3,
+  });
+  const word = () => t('console.sanctions.ban.word');
+  const wordBox = () =>
+    screen.getByRole('textbox', {
+      name: t('console.reason.typeToConfirm', { word: word() }),
+    });
+
+  it('offers no ban to a moderator, and never asks the server for one', async () => {
+    const { named } = setup(base, memberPath);
+    await screen.findByText(/Suggested next step/);
+    await act(() => new Promise((done) => setTimeout(done, 30)));
+    expect(screen.queryByRole('radio', { name: t('console.sanctions.step.ban') })).toBeNull();
+    expect(
+      named('admin_preview_sanction').every(
+        (c) => (c.args as { p_action: string }).p_action !== 'ban',
+      ),
+    ).toBe(true);
+  });
+
+  it('bans only after the word is typed, sends the ban once, and shows the account banned', async () => {
+    let account: Record<string, unknown> = member();
+    const { named } = setup(
+      {
+        ...base,
+        ...admin,
+        admin_get_user: () => ok(account),
+        admin_apply_sanction: () => {
+          account = banned;
+          return ok(banApplied);
+        },
+      },
+      memberPath,
+    );
+    await screen.findByText('Maya Khoury');
+    fireEvent.click(await screen.findByRole('radio', { name: t('console.sanctions.step.ban') }));
+    await screen.findByText(t('console.sanctions.impact.trips', { count: 2 }));
+    expect(named('admin_preview_sanction').at(-1)?.args).toEqual({
+      p_user_id: USER,
+      p_action: 'ban',
+    });
+    fireEvent.click(button('console.sanctions.button.ban'));
+    const title = t('console.sanctions.button.ban');
+    expect(within(dialog(title)).getByText(t('console.sanctions.impact.ban'))).toBeTruthy();
+    fireEvent.change(reasonBox(), { target: { value: REASON } });
+    const confirm = confirmIn(title, 'console.sanctions.confirm.ban');
+    expect(confirm).toHaveProperty('disabled', true);
+    fireEvent.change(wordBox(), { target: { value: word().toLowerCase() } });
+    expect(confirm).toHaveProperty('disabled', true);
+    fireEvent.change(wordBox(), { target: { value: word() } });
+    expect(confirm).toHaveProperty('disabled', false);
+    fireEvent.click(confirm);
+    fireEvent.click(confirm);
+    const status = await screen.findByRole('status');
+    expect(status.textContent).toContain(t('console.sanctions.done.ban'));
+    expect(named('admin_apply_sanction')).toHaveLength(1);
+    expect(named('admin_apply_sanction')[0]?.args).toMatchObject({
+      p_user_id: USER,
+      p_action: 'ban',
+      p_reason: REASON,
+      p_report_ids: [REPORT],
+    });
+    await screen.findByText(t('console.sanctions.member.closed'));
+    expect(screen.queryByRole('radio')).toBeNull();
+    expect(
+      screen.getByRole('button', { name: t('console.sanctions.lift.ban.button') }),
+    ).toBeTruthy();
+  });
+
+  it('shows a refusal such as an old sign-in in the dialog and keeps the reason and the word', async () => {
+    const { named } = setup(
+      { ...base, ...admin, admin_apply_sanction: () => refused('reauth_required', 401) },
+      memberPath,
+    );
+    fireEvent.click(await screen.findByRole('radio', { name: t('console.sanctions.step.ban') }));
+    await waitFor(() =>
+      expect(button('console.sanctions.button.ban')).toHaveProperty('disabled', false),
+    );
+    fireEvent.click(button('console.sanctions.button.ban'));
+    fireEvent.change(reasonBox(), { target: { value: REASON } });
+    fireEvent.change(wordBox(), { target: { value: word() } });
+    fireEvent.click(confirmIn(t('console.sanctions.button.ban'), 'console.sanctions.confirm.ban'));
+    await screen.findByText(t('errors.reauth_required'));
+    expect((reasonBox() as HTMLTextAreaElement).value).toBe(REASON);
+    expect((wordBox() as HTMLInputElement).value).toBe(word());
+    expect(named('admin_apply_sanction')).toHaveLength(1);
+  });
+
+  it('lifts a ban after the word is typed, then reads the account again', async () => {
+    let account: Record<string, unknown> = banned;
+    const { named } = setup(
+      {
+        ...base,
+        ...admin,
+        admin_get_user: () => ok(account),
+        admin_lift_sanction: () => {
+          account = member();
+          return ok({
+            action_id: REPORT,
+            lifts_action_id: ACTION,
+            status: 'active',
+            suspended_until: null,
+          });
+        },
+      },
+      `/sanctions?user=${USER}`,
+    );
+    await screen.findByText(t('console.sanctions.member.closed'));
+    fireEvent.click(
+      await screen.findByRole('button', { name: t('console.sanctions.lift.ban.button') }),
+    );
+    const title = t('console.sanctions.lift.ban.title');
+    fireEvent.change(reasonBox(), { target: { value: 'Mistaken identity, confirmed.' } });
+    const unword = t('console.sanctions.lift.ban.word');
+    const confirm = confirmIn(title, 'console.sanctions.lift.ban.confirm');
+    expect(confirm).toHaveProperty('disabled', true);
+    fireEvent.change(
+      within(dialog(title)).getByRole('textbox', {
+        name: t('console.reason.typeToConfirm', { word: unword }),
+      }),
+      { target: { value: unword } },
+    );
+    fireEvent.click(confirm);
+    await waitFor(() =>
+      expect(screen.getByRole('status').textContent).toContain(
+        t('console.sanctions.lift.ban.done', { status: t('console.sanctions.status.active') }),
+      ),
+    );
+    expect(named('admin_lift_sanction')[0]?.args).toMatchObject({
+      p_moderation_action_id: ACTION,
+      p_reason: 'Mistaken identity, confirmed.',
+    });
+    await screen.findByRole('radio', { name: t('console.sanctions.step.warn') });
+  });
+
+  it('offers no lift of a ban to a moderator, or without a standing action', async () => {
+    setup({ ...base, admin_get_user: () => ok(banned) }, `/sanctions?user=${USER}`);
+    await screen.findByText(t('console.sanctions.member.closed'));
+    await act(() => new Promise((done) => setTimeout(done, 30)));
+    expect(
+      screen.queryByRole('button', { name: t('console.sanctions.lift.ban.button') }),
+    ).toBeNull();
+    cleanup();
+    setup(
+      { ...base, ...admin, admin_get_user: () => ok({ ...banned, active_action_id: null }) },
+      `/sanctions?user=${USER}`,
+    );
+    await screen.findByText(t('console.sanctions.member.closed'));
+    await act(() => new Promise((done) => setTimeout(done, 30)));
+    expect(
+      screen.queryByRole('button', { name: t('console.sanctions.lift.ban.button') }),
+    ).toBeNull();
   });
 });
