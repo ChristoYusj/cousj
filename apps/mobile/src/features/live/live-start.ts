@@ -157,6 +157,7 @@ export async function endLiveSharing(
   tripId: string,
   ports: LiveStartPorts = defaultPorts,
 ): Promise<void> {
+  clearLiveStop(tripId); // the trip is over: a stop notice kept for it (the time limit's) has nothing left to say
   if ((current?.tripId ?? starting?.tripId) !== tripId) return;
   await end(ports);
 }

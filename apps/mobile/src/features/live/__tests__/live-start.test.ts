@@ -449,6 +449,18 @@ describe('what a screen reads: the trip shared now, and why it stopped by itself
     },
   );
 
+  it('a quiet end for the trip (it is over) forgets its stop, even when nothing runs', async () => {
+    const f = fake();
+    await beginLiveSharing(TRIP, () => undefined, f.ports);
+    jest.advanceTimersByTime(2 * 3_600_000);
+    await flush();
+    expect(liveStopReason(TRIP)).toBe('expired');
+    await endLiveSharing(OTHER_TRIP, f.ports);
+    expect(liveStopReason(TRIP)).toBe('expired');
+    await endLiveSharing(TRIP, f.ports);
+    expect(liveStopReason(TRIP)).toBeUndefined();
+  });
+
   it('forgets the stop when it is cleared, and when a new begin starts', async () => {
     const f = fake();
     await beginLiveSharing(TRIP, () => undefined, f.ports);

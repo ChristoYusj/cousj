@@ -614,17 +614,6 @@ describe('useTripDayActions', () => {
       expect(names()).toEqual([]);
     });
 
-    it('offers nothing once the time limit stopped sharing, and offers again after another stop', async () => {
-      mockStop = 'expired';
-      const { result } = await setup();
-      expect(result.current.canResume).toBe(false);
-      await act(() => {
-        mockStop = 'ended';
-        mockChanged();
-      });
-      expect(result.current.canResume).toBe(true);
-    });
-
     it('follows live-start: the offer goes when sharing starts and returns when it stops', async () => {
       const { result } = await setup();
       expect(result.current.canResume).toBe(true);

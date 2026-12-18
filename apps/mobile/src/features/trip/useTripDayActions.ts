@@ -100,7 +100,7 @@ export function useTripDayActions(tripId: string, onChanged: () => void): TripDa
   const { submitting, run } = useWrite();
   const [notice, setNotice] = useState<DayNotice | null>(null);
   // Why sharing last stopped by itself, from live-start: it outlives this screen, so a driver who left and came
-  // back (or whose app was closed and opened) still reads it (04 §5.7). A tap clears it, as it clears `notice`.
+  // back (or whose app was closed and opened) still reads it (04 §5.7). A tap clears it, as it clears `notice`, except the time limit's, which goes with the trip.
   const live = useLiveSharing(tripId);
   const stopped: DayNotice | null =
     live.stopReason === undefined
