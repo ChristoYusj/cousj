@@ -1,5 +1,5 @@
 -- B40 part 4 (design 06 §5.7, 03 §1.8): a suspension takes the admin rows first, as the ban, admin_grant_role
--- and admin_revoke_role do, and asks again whether the actor is an admin under the lock. Before this, admin A suspending admin B
+-- and admin_revoke_role do, and asks again under the lock whether the actor still holds a staff role (a ban: an admin). Before this, admin A suspending admin B
 -- while B suspended A could both commit and leave no active admin (found by the part 3 review, a low left for this part).
 -- admin_apply_sanction is replaced whole (create or replace); nothing else changes.
 
@@ -134,4 +134,4 @@ $$;
 
 revoke all on function public.admin_apply_sanction(uuid, text, text, text, uuid[], uuid) from public, anon, service_role;
 comment on function public.admin_apply_sanction(uuid, text, text, text, uuid[], uuid) is
-  'Warns, suspends or bans a member (06 §9.3, 03 §3.17): moderator with MFA (a ban: admin with a step-up), a reason of 10 to 500 characters, never oneself, staff only by an admin; ends what the suspension or ban covers, closes the reports it names, tells the member and the reporters; one audit row. A ban or a suspension locks the admin rows first and checks the admin role again under the lock (one admin stays active).';
+  'Warns, suspends or bans a member (06 §9.3, 03 §3.17): moderator with MFA (a ban: admin with a step-up), a reason of 10 to 500 characters, never oneself, staff only by an admin; ends what the suspension or ban covers, closes the reports it names, tells the member and the reporters; one audit row. A ban or a suspension locks the admin rows first and checks the actor's standing again under the lock (one admin stays active).';
