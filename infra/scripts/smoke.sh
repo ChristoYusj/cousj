@@ -14,6 +14,9 @@ domain="$(env_get PUBLIC_BASE_DOMAIN)"
 key="$(env_get SUPABASE_PUBLISHABLE_KEY)"
 idp="$(env_get CADDY_IDP_SITE)"
 app_env="$(env_get APP_ENV)"
+# Read once: request() runs dozens of times and each env_get is a process start (01 §7.4).
+tls_mode="$(env_get EDGE_TLS_MODE)"
+bind="$(env_get EDGE_BIND_ADDRESS)"
 failures=0
 
 pass() { printf 'PASS %s\n' "$1"; }
@@ -28,11 +31,10 @@ fail() {
 request() {
   local host="$1" path="$2"
   shift 2
-  if [[ "$(env_get EDGE_TLS_MODE)" == http ]]; then
-    curl -sS --max-time 15 --resolve "$host:80:$(env_get EDGE_BIND_ADDRESS)" -D - "$@" "http://$host$path" 2>/dev/null
+  if [[ "$tls_mode" == http ]]; then
+    curl -sS --max-time 15 --resolve "$host:80:$bind" -D - "$@" "http://$host$path" 2>/dev/null
   else
-    curl -sS --max-time 15 --resolve "$host:443:$(env_get EDGE_BIND_ADDRESS | grep . || echo 127.0.0.1)" -D - "$@" \
-      "https://$host$path" 2>/dev/null
+    curl -sS --max-time 15 --resolve "$host:443:${bind:-127.0.0.1}" -D - "$@" "https://$host$path" 2>/dev/null
   fi
 }
 status_of() { head -n 1 <<<"$1" | tr -d '\r' | awk '{print $2}'; }
