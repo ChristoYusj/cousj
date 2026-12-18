@@ -6,10 +6,13 @@
 #   (sudoers: deploy ALL=(root) NOPASSWD: /opt/cousj/bin/deploy.sh; docs/runbooks/staging-host.md)
 # so the request arrives as one argument, "deploy <40-hex sha>" (or "push-test <persona> <run id>", below). An
 # administrator may run `deploy.sh <sha>`.
+# One more request uses the same key and line (B18c): "console-rollback" puts the previous console back. The console
+# itself is built by a deploy, on the host, from the commit (see build_console below).
 #
-# Steps: fetch the commit and refuse it unless it is on main → preflight.sh → a pre-deploy dump → the
+# Steps: fetch the commit and refuse it unless it is on main → preflight.sh → check its host files → build its console
+# → a pre-deploy dump → the
 # database (Keycloak's own database and role, the migrations, the settings, the Vault entries, the Realtime
-# tenant, pg_net closed to members) → the functions → `up -d --wait` → smoke.sh → the `current` link.
+# tenant, pg_net closed to members) → the functions → `up -d --wait` → smoke.sh → its host files and console installed → the `current` link.
 # Once the database is touched, any failure (a step, a refused value, the smoke test) puts the previous
 # release back and fails the run; a first deploy that fails stops the stack, its data kept (01 §5.4.5:
 # migrations are forward-only, so a rollback never needs a down-migration; a bad one is fixed forward or
@@ -21,6 +24,8 @@ shopt -s inherit_errexit
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=lib/common.sh
 . "$SCRIPT_DIR/lib/common.sh"
+# shellcheck source=lib/host-install.sh
+. "$SCRIPT_DIR/lib/host-install.sh"
 
 REPO_URL="${COUSJ_REPO_URL:-https://github.com/ChristoYusj/cousj.git}"
 KEEP_RELEASES=5
@@ -69,21 +74,154 @@ SQL
 
 request="${SSH_ORIGINAL_COMMAND:-${1:-}}"
 [[ "$request" =~ ^[0-9a-f]{40}$ ]] && request="deploy $request"
+mode=''
+sha=''
 if [[ "$request" =~ ^push-test\ ([a-z]+\.[a-z]+)\ ([0-9]{1,20}-[0-9]{1,3})$ ]]; then
   push_test "${BASH_REMATCH[1]}" "${BASH_REMATCH[2]}"
   exit 0
+elif [[ "$request" =~ ^deploy\ ([0-9a-f]{40})$ ]]; then
+  mode=deploy
+  sha="${BASH_REMATCH[1]}"
+elif [[ "$request" == console-rollback ]]; then
+  mode=console-rollback
+else
+  die 'usage: deploy.sh <40-character commit sha>, "console-rollback", or push-test <persona> <run id>-<attempt>'
 fi
-[[ "$request" =~ ^deploy\ ([0-9a-f]{40})$ ]] ||
-  die 'usage: deploy.sh <40-character commit sha>, or push-test <persona> <run id>-<attempt>'
-sha="${BASH_REMATCH[1]}"
 
 exec 9>"$COUSJ_ROOT/deploy.lock"
 flock -n 9 || die 'another deploy is running'
+
+# The first read of the environment file: refuse a line that Compose could read differently from env_get.
+env_lint || die 'the environment file is not in the strict subset (lines above): nothing was changed'
 
 app_env="$(env_get APP_ENV)"
 [[ "$app_env" == staging || "$app_env" == production ]] || die 'APP_ENV must be staging or production'
 # The single-name layout of the PC host (01 §7.1, option c) is not built (Caddyfile.tmpl, ADR 0017).
 [[ "$(env_get PUBLIC_HOST_MODE)" == subdomains ]] || die 'PUBLIC_HOST_MODE must be subdomains'
+
+# --- The console (B18c): built on the host from the release being deployed, never uploaded ---
+# The host has no Node, so the build runs in the node image pinned in the release's own infra/compose/images.lock
+# (the first `node:` line, by digest, like every image of the stack; ADR 0022 and 0023). Nothing is sent over the
+# deploy key but the commit's name, so the key's power is what it was: the console is what the reviewed commit builds.
+#   - it runs after preflight and before the database, the functions and the stack are touched, so a failed build
+#     refuses the deploy with nothing changed, and it is done before the stack's own images come up;
+#   - two containers, so no dependency code ever sees the package store or the network together:
+#       1. install: network on, the package store mounted, `pnpm install --frozen-lockfile --ignore-scripts` with
+#          the copy import method (no hardlink from node_modules into the store), so no dependency code runs;
+#       2. build: `--network none`, no package store, the console's own build (plugins and loaders may run here);
+#     both are capped (memory and swap CONSOLE_BUILD_MEMORY, Node's heap CONSOLE_BUILD_HEAP_MB, CPUs, PIDs, a time
+#     limit), run as an ordinary user with every capability dropped, no new privileges and a read-only root, and see a
+#     copy of the release plus (for the install) the package store. They get none of the host's environment file and
+#     no Docker socket. The build needs no value of ours: the console reads its public values at run time from
+#     config.js (write_console_config, #494), so nothing from the host file is baked in. That file is written into
+#     the finished build, right after it (a refused value stops the deploy with nothing changed), and goes live with it;
+#     a container that outlives its time limit is removed by name, before and after every run;
+#   - the result is checked (a plain folder tree under the literal dist path, with an index.html, no link, device
+#     or pipe) and held in $COUSJ_ROOT/console-incoming without setuid, setgid or sticky bits; it goes live only
+#     after the smoke test, just before the `current` link, and a failure after that puts the previous console back
+#     with the previous release.
+# Caddy mounts $COUSJ_DATA_DIR/console itself, so that folder is never renamed (a rename would leave Caddy on the
+# old inode): its contents are saved in $COUSJ_ROOT/console-previous, then emptied and refilled in place, and a
+# failed copy puts the saved contents back. A deploy's config.js is the one written from the host file; a later
+# console-rollback keeps the live one over the older console's.
+CONSOLE_BUILD_MEMORY="${COUSJ_CONSOLE_BUILD_MEMORY:-2560m}"
+CONSOLE_BUILD_HEAP_MB="${COUSJ_CONSOLE_BUILD_HEAP_MB:-1536}"
+CONSOLE_BUILD_SECONDS="${COUSJ_CONSOLE_BUILD_SECONDS:-1200}"
+# The build is refused, with nothing changed, when the host has less memory available than the container may use
+# (MemAvailable counts what the kernel can free, such as file cache; COUSJ_MEMINFO is a test seam).
+CONSOLE_BUILD_MIN_AVAILABLE_KB=2621440
+# The node image's own non-root user (uid and gid 1000 in the official image).
+CONSOLE_BUILD_USER=1000:1000
+
+# console_run NAME ARGUMENT...: `docker run` under a time limit, after removing a container of that name that an
+# earlier run left (a timed-out container keeps running: `timeout` only signals the client), and removing it again
+# if this run fails.
+console_run() {
+  local name="$1"
+  shift
+  docker rm -f "$name" >/dev/null 2>&1 || true
+  if ! timeout --kill-after=30 "$CONSOLE_BUILD_SECONDS" docker run --rm --init --name "$name" "$@" >&2; then
+    docker rm -f "$name" >/dev/null 2>&1 || true
+    return 1
+  fi
+}
+
+# build_console RELEASE: builds RELEASE's console into $COUSJ_ROOT/console-incoming, or dies with nothing changed.
+build_console() {
+  local src="$1" build="$COUSJ_ROOT/console-build" store="$COUSJ_ROOT/cache/pnpm-store"
+  local incoming="$COUSJ_ROOT/console-incoming" image available dist
+  image="$(grep -E '^node:[^ ]+@sha256:[0-9a-f]{64}$' "$src/infra/compose/images.lock" | head -n 1)" || true
+  [[ -n "$image" ]] || die 'infra/compose/images.lock pins no node image (node:<tag>@sha256:...): no console build'
+  available="$(awk '/^MemAvailable:/ { print $2 }' "${COUSJ_MEMINFO:-/proc/meminfo}")"
+  [[ "$available" =~ ^[0-9]+$ ]] || die 'the available memory could not be read: no console build'
+  ((available >= CONSOLE_BUILD_MIN_AVAILABLE_KB)) ||
+    die "not enough memory for the console build ($((available / 1024)) MB available, $((CONSOLE_BUILD_MIN_AVAILABLE_KB / 1024)) MB needed): nothing was changed"
+  rm -rf "$build" "$incoming"
+  mkdir -p "$build" "$store"
+  cp -a "$src/." "$build/" || die 'the release could not be copied for the console build'
+  chown -R "$CONSOLE_BUILD_USER" "$build" "$store" 2>/dev/null || [[ "$(id -u)" != 0 ]] ||
+    die 'the console build folders could not be handed to the build user'
+  local common=(--user="$CONSOLE_BUILD_USER" --memory="$CONSOLE_BUILD_MEMORY" --memory-swap="$CONSOLE_BUILD_MEMORY"
+    --cpus=2 --pids-limit=1024 --cap-drop=ALL --security-opt=no-new-privileges --read-only
+    '--tmpfs=/tmp:rw,size=256m,mode=1777' -e CI=true -e HOME=/tmp -e COREPACK_HOME=/work/.corepack
+    -e NODE_OPTIONS="--max-old-space-size=$CONSOLE_BUILD_HEAP_MB" -v "$build:/work" -w /work)
+  log "installing the console's packages for $sha in $image (heap ${CONSOLE_BUILD_HEAP_MB} MB, container ${CONSOLE_BUILD_MEMORY})"
+  console_run cousj-console-install "${common[@]}" -v "$store:/pnpm-store" "$image" \
+    sh -c 'corepack pnpm install --frozen-lockfile --ignore-scripts --store-dir /pnpm-store --config.package-import-method=copy --filter "@cousj/console..."' ||
+    die 'the console packages could not be installed: nothing was changed (the log above says why)'
+  log "building the console of $sha without network or package store"
+  console_run cousj-console-build "${common[@]}" --network=none "$image" \
+    sh -c 'corepack pnpm --filter @cousj/console build' ||
+    die 'the console build failed: nothing was changed (the log above says why)'
+  # The build output is root's to check only through its literal path: no link in the way to somewhere else.
+  dist="$(readlink -f "$build")/apps/console/dist"
+  [[ "$(readlink -f "$dist")" == "$dist" ]] || die 'the console build folder is not at its literal path (a link)'
+  [[ -f "$dist/index.html" ]] || die 'the console build has no index.html'
+  [[ -z "$(find "$dist" ! -type f ! -type d -print -quit)" ]] ||
+    die 'the console build holds something that is not a file or a folder'
+  mkdir -m 755 "$incoming"
+  cp -a "$dist/." "$incoming/" || die 'the console build could not be copied'
+  rm -rf "$build"
+  # Whatever the build user owned is root's now: plain files and folders, no setuid, setgid or sticky bit.
+  chown -R 0:0 "$incoming" 2>/dev/null || true
+  chmod -R u+rwX,go+rX,go-w,a-s,a-t "$incoming"
+}
+
+# console_fill SOURCE LIVE: empties LIVE and copies SOURCE's contents in (a function, since semgrep's bash parser
+# refuses `if ! { ...; }`).
+console_fill() {
+  find "$2" -mindepth 1 -delete && cp -a "$1/." "$2/"
+}
+
+# console_swap SOURCE [new]: the live folder's contents go to console-previous, SOURCE's contents take their place.
+# The host's live config.js stays over a SOURCE that is an older console (a rollback); with `new`, SOURCE holds the
+# config.js written for this deploy (write_console_config), which replaces the live one.
+console_swap() {
+  local src="$1" keep="${2:-}" live="$data_dir/console" prev="$COUSJ_ROOT/console-previous"
+  mkdir -p "$live"
+  rm -rf "$prev.new"
+  mkdir -p "$prev.new"
+  cp -a "$live/." "$prev.new/" || die 'the live console could not be saved: nothing was changed'
+  if [[ "$keep" != new && -f "$live/config.js" ]]; then cp -f "$live/config.js" "$src/config.js"; fi
+  if ! console_fill "$src" "$live"; then
+    find "$live" -mindepth 1 -delete || true
+    if cp -a "$prev.new/." "$live/"; then
+      rm -rf "$prev.new"
+      die 'the console could not be installed; the previous one is back'
+    fi
+    # The saved copy stays in console-previous.new for a hand copy.
+    die "the console could not be installed and the previous one could not be put back: copy $prev.new/. to $live/ by hand"
+  fi
+  rm -rf "$prev"
+  mv -T "$prev.new" "$prev"
+}
+
+rollback_console() {
+  local prev="$COUSJ_ROOT/console-previous"
+  [[ -f "$prev/index.html" ]] || die 'no earlier console to go back to'
+  console_swap "$prev"
+  log 'the previous console is back (a second console-rollback goes forward again)'
+}
 
 # --- 1. The release: only a commit of main, fetched by its full sha over HTTPS (the repository is public) ---
 fetch_release() {
@@ -102,6 +240,13 @@ fetch_release() {
   printf '%s' "$dir"
 }
 
+if [[ "$mode" == console-rollback ]]; then
+  data_dir="$(env_get COUSJ_DATA_DIR)"
+  [[ "$data_dir" == /* ]] || die 'COUSJ_DATA_DIR must be an absolute path'
+  rollback_console
+  exit 0
+fi
+
 release="$(fetch_release)"
 # Compose's !override and !reset merge tags (docker-compose.cousj.yml) need Compose 2.24.4 or later: an
 # older one would merge upstream's public ports back in (the 2.24.4 floor is UNVERIFIED: no release note
@@ -117,11 +262,58 @@ log "deploying $sha (APP_ENV=$app_env)"
 # --- 2. Preflight (B16b): refuses a forbidden profile, an empty or default value, a plain-http URL ---
 [[ -x "$release/infra/scripts/preflight.sh" ]] || die 'this release has no preflight.sh: refusing to deploy'
 "$release/infra/scripts/preflight.sh"
+# The release's own host scripts and timers are checked now and installed after its smoke test (B16b): a
+# file outside the allowlists, a link or a syntax error refuses the deploy before anything changes.
+host_stage "$release"
 
 data_dir="$(env_get COUSJ_DATA_DIR)"
 [[ "$data_dir" == /* ]] || die 'COUSJ_DATA_DIR must be an absolute path'
 mkdir -p "$data_dir"/{db,storage,functions,snippets,caddy,caddy-config,console,tiles,www} \
   "$COUSJ_ROOT/backups/pre-deploy"
+
+# write_console_config: the console's public values, one file the console loads before it starts (design 06
+# §7.2; B18c): config.js sets window.__COUSJ_CONFIG__. Only four public names of the host file
+# go in (PUBLIC_BASE_DOMAIN, SUPABASE_PUBLISHABLE_KEY, APP_ENV, KEYCLOAK_ISSUER_URL), each checked for its
+# shape first, so no secret and no free text can reach a file Caddy serves; a refusal names the variable and
+# leaves the live file in place. The file is written whole beside the old one and moved with one `mv -T`.
+# It writes into the folder it is given (the console build waiting in console-incoming, replacing the build's
+# stub), before the database is touched, so a refused value stops the deploy with nothing to roll back; the file
+# goes live with the console, after the smoke test. It is not rolled back separately: every value comes from the
+# one host file the previous release reads too.
+write_console_config() {
+  local dir="$1" domain key env_name issuer='' file tmp
+  file="$dir/config.js"
+  domain="$(env_get PUBLIC_BASE_DOMAIN)"
+  key="$(env_get SUPABASE_PUBLISHABLE_KEY)"
+  env_name="$app_env" # staging or production: checked at the top
+  [[ "$domain" =~ ^[a-z0-9-]+(\.[a-z0-9-]+)+$ ]] || die 'PUBLIC_BASE_DOMAIN is not a plain host name: no console config'
+  [[ "$key" =~ ^sb_publishable_[A-Za-z0-9_-]+$ ]] ||
+    die 'SUPABASE_PUBLISHABLE_KEY must be a publishable key (sb_publishable_...): no console config'
+  if [[ "$(env_get KEYCLOAK_ENABLED)" == true ]]; then
+    # Keycloak's end-session endpoint, on the host's own IdP name (preflight pins the issuer to it).
+    [[ "$(env_get KEYCLOAK_ISSUER_URL)" == "https://idp.$domain/realms/usj-dev" ]] ||
+      die 'KEYCLOAK_ISSUER_URL must be https://idp.<PUBLIC_BASE_DOMAIN>/realms/usj-dev: no console config'
+    issuer="https://idp.$domain/realms/usj-dev/protocol/openid-connect/logout"
+  fi
+  tmp="$(mktemp "$dir/.config.js.XXXXXX")"
+  # The values travel in the environment of one python3 (a public key, but nothing goes on a command line).
+  CFG_API="https://api.$domain" CFG_KEY="$key" CFG_ENV="$env_name" CFG_KEYCLOAK="$issuer" python3 -I -c '
+import json, os
+urls = {"keycloak": os.environ["CFG_KEYCLOAK"]} if os.environ["CFG_KEYCLOAK"] else {}
+config = {"apiUrl": os.environ["CFG_API"], "publishableKey": os.environ["CFG_KEY"],
+          "appEnv": os.environ["CFG_ENV"], "idpEndSessionUrls": urls}
+print("window.__COUSJ_CONFIG__ = Object.freeze(" + json.dumps(config, sort_keys=True) + ");")
+' >"$tmp" || {
+    rm -f "$tmp"
+    die 'the console config could not be written'
+  }
+  chmod 644 "$tmp"
+  mv -T "$tmp" "$file"
+}
+
+# The console is built now, before anything changes and before the stack restarts; it goes live after the smoke test.
+build_console "$release"
+write_console_config "$COUSJ_ROOT/console-incoming"
 
 # psql inside the database container, as the given role; extra arguments are psql's (-v name=value...).
 psql_as() {
@@ -161,6 +353,7 @@ stage_functions() {
   rm -rf "$data_dir/functions.old"
 }
 
+console_installed=0
 # From here on, a failure of any kind rolls back (the EXIT trap; `die` and a failed command alike).
 on_exit() {
   local status=$?
@@ -168,6 +361,10 @@ on_exit() {
   trap - EXIT
   set +e
   log "the deploy of $sha failed"
+  host_restore || log 'the previous host scripts and timers could not all be restored'
+  if [[ "$console_installed" == 1 ]]; then
+    (console_swap "$COUSJ_ROOT/console-previous") || log 'the previous console could not be put back: run console-rollback'
+  fi
   if [[ -n "$previous" ]]; then
     log "rolling back to $(basename "$previous")"
     stage_functions "$previous" || log 'the previous functions could not be staged'
@@ -310,7 +507,7 @@ tenant_users="$(env_get REALTIME_TENANT_MAX_CONCURRENT_USERS)"
 [[ -z "$tenant_users" || "$tenant_users" =~ ^[0-9]{1,6}$ ]] || die 'REALTIME_TENANT_MAX_CONCURRENT_USERS must be a number'
 tenant_env=staging
 [[ "$app_env" == production ]] && tenant_env=production-pilot
-mapfile -t limits < <(python3 - "$release/infra/realtime/tenant.json" "$tenant_env" <<'PY'
+mapfile -t limits < <(python3 -I - "$release/infra/realtime/tenant.json" "$tenant_env" <<'PY'
 import json, sys
 tenant = json.load(open(sys.argv[1]))["environments"][sys.argv[2]]["tenant"]
 for key in ("max_concurrent_users", "max_events_per_second", "max_joins_per_second",
@@ -340,9 +537,13 @@ compose "$release" up -d --wait
 
 # --- 6. The smoke test, then the switch (a failure rolls back through the EXIT trap) ---
 "$release/infra/scripts/smoke.sh" || die "the smoke test failed for $sha"
+host_install
+console_swap "$COUSJ_ROOT/console-incoming" new
+console_installed=1
 ln -sfn "$release" "$COUSJ_ROOT/current.next"
 mv -T "$COUSJ_ROOT/current.next" "$COUSJ_ROOT/current"
 trap - EXIT
+host_prune || log 'old host script folders were not all pruned'
 # shellcheck disable=SC2012
 ls -1dt "$COUSJ_ROOT"/releases/*/ | tail -n +$((KEEP_RELEASES + 1)) |
   while read -r old; do [[ "$(readlink -f "$old")" == "$(readlink -f "$COUSJ_ROOT/current")" ]] || rm -rf "$old"; done ||

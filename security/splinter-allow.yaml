@@ -266,5 +266,17 @@ allow:
     cache_key: authenticated_security_definer_function_executable_public_admin_reopen_report_p_report_id uuid, p_reason text
     reason: reopens a closed report (06 §9.3); it begins with private.require_staff('admin') (a live admin, good standing, aal2 MFA), takes a reason of 10 to 500 characters, refuses the report's target and its other parties returns a report that was escalated before it closed to escalated, and writes one report.reopen audit row, proved by supabase/tests/database/54-report-escalate-reopen.test.sql (B40)
   - name: authenticated_security_definer_function_executable
+    cache_key: authenticated_security_definer_function_executable_public_admin_overview_p_campus_id uuid
+    reason: the Overview's counts (06 §9.2, §10); it begins with private.require_staff('moderator') (a live staff role, good standing, aal2 MFA), so any other caller gets forbidden or mfa_required, and it returns counts and campus labels only, never an id of a person, a report or a contest, proved by supabase/tests/database/56-admin-overview.test.sql (B46)
+  - name: authenticated_security_definer_function_executable
+    cache_key: authenticated_security_definer_function_executable_public_admin_preview_sanction_p_user_id uuid, p_action text
+    reason: previews a sanction (06 §9.3); it begins with private.require_staff('moderator'), refuses the actor's own account, a banned or deleting member and a staff target for a moderator, and writes nothing, proved by supabase/tests/database/55-sanctions.test.sql (B40)
+  - name: authenticated_security_definer_function_executable
+    cache_key: authenticated_security_definer_function_executable_public_admin_apply_sanction_p_user_id uuid, p_action text, p_reason text, p_user_message text, p_report_ids uuid[], p_client_request_id uuid
+    reason: warns or suspends a member (06 §9.3, 03 §3.17); it begins with private.require_staff('moderator'), takes a reason of 10 to 500 characters, refuses the actor's own account and a staff target for a moderator, leaves an escalated report to an admin, closes the reports it names and ends what a suspension covers (trips, seats, requests, pins, series, live sharing) and writes one moderation.warn or moderation.suspend audit row, proved by supabase/tests/database/55-sanctions.test.sql and 56-sanctions-suspend.test.sql (B40)
+  - name: authenticated_security_definer_function_executable
+    cache_key: authenticated_security_definer_function_executable_public_admin_lift_sanction_p_moderation_action_id uuid, p_reason text, p_client_request_id uuid
+    reason: lifts a suspension early (06 §9.3); it begins with private.require_staff('moderator'), takes a reason of 10 to 500 characters, leaves a ban to an admin, refuses a staff target for a moderator and writes one moderation.lift audit row, proved by supabase/tests/database/56-sanctions-suspend.test.sql (B40)
+  - name: authenticated_security_definer_function_executable
     cache_key: authenticated_security_definer_function_executable_public_search_passenger_requests_p_trip_id uuid
     reason: by design (03 §4.4; 08 V-3 as amended by S0-96, V-5, V-6), the driver of a scheduled trip finds matching open pins only through this SECURITY DEFINER read since passenger_requests is readable by its owner only; anyone else gets not_found, at most 20 rows, 30 per 10 minutes and 200 a day, each pin as an area with the name and verified, never its point or label, proved by 53-pin-search and the generated matrix (B32 part 2)

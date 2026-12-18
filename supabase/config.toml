@@ -434,6 +434,9 @@ verify_jwt = false
 [functions.trip-quote]
 verify_jwt = false
 
+[functions.ops-health]
+verify_jwt = false
+
 [analytics]
 enabled = true
 port = 54327

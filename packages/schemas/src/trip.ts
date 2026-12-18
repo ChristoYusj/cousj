@@ -95,6 +95,11 @@ export interface DriverTripSeat {
   hereOpensAt: string;
   /** « Absent » opens: the pickup + `noshow.absent_after_pickup` (DL-1). */
   absentOpensAt: string;
+  /**
+   * Who sits in it: the person fields every ride context shows (02 §7.1, full name and the boolean mark). Null where the
+   * server shows none (a block between the two, DM-7, or a suspended or banned rider) and while an older server omits it.
+   */
+  rider: { id: string; firstName: string; lastName: string; verified: boolean } | null;
 }
 
 /** get_trip's answer for the trip's driver (05 M26, driver view). */
@@ -172,6 +177,16 @@ const seat = z.object({
   boarded_at: instant.nullable(),
   here_opens_at: instant,
   absent_opens_at: instant,
+  // B38: the seat's rider (the person fields; z.object drops any other key); optional so an older server still reads.
+  rider: z
+    .object({
+      id: z.uuid(),
+      first_name: z.string().min(1),
+      last_name: z.string().min(1),
+      verified: z.boolean(),
+    })
+    .nullable()
+    .optional(),
 });
 
 const driverTrip = z
@@ -278,6 +293,15 @@ export function parseDriverTrip(answer: unknown): DriverTrip | null {
       boardedAt: x.boarded_at,
       hereOpensAt: x.here_opens_at,
       absentOpensAt: x.absent_opens_at,
+      rider:
+        x.rider == null
+          ? null
+          : {
+              id: x.rider.id,
+              firstName: x.rider.first_name,
+              lastName: x.rider.last_name,
+              verified: x.rider.verified,
+            },
     })),
   };
 }
