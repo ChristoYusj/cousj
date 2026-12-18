@@ -6,7 +6,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(59);
+select plan(69);
 set local search_path = "$user", public, extensions;
 
 create function pg_temp.uid(p_code text) returns uuid
@@ -162,6 +162,38 @@ select is(
 select is(pg_temp.ver('request.ttl') || '|' || pg_temp.val('request.ttl')::text, '1|12', 'its good change was not applied');
 select is(pg_temp.audits('settings.update'), 2::bigint, 'and wrote no audit row');
 
+-- 5b. Critique M1, M2 and the survivors: integers are plain digits, the shapeless object keys are read-only, a
+-- future version is a conflict, the pairs hold when only one key of them moves, 50 changes at most.
+select is(pg_temp.save('[{"key":"wallet.step_up_max_age","value":11.0,"expected_version":1}]') -> 'detail' ->> 'rule', 'integer',
+  'an integer written 11.0 is refused (a reader casting it to int would fail)');
+select is(pg_temp.save('[{"key":"request.ttl","value":100000000000000000000,"expected_version":1}]') -> 'detail' ->> 'rule',
+  'integer', 'an integer of more than 15 digits is refused');
+select is(pg_temp.save('[{"key":"wallet.topup_presets_minor","value":[500.0],"expected_version":1}]') -> 'detail' ->> 'rule', 'integer',
+  'the items of an integer list are checked the same way');
+select is(pg_temp.save('[{"key":"trip.local_time_window","value":{},"expected_version":1}]') ->> 'message', 'setting_not_editable',
+  'an object key with no shape rule yet is read-only (an empty window would switch its readers'' guard off)');
+select is(pg_temp.save('[{"key":"app.maintenance","value":false,"expected_version":5}]') ->> 'message', 'version_conflict',
+  'an expected_version ahead of the stored one is a conflict too');
+select is(
+  pg_temp.save((select jsonb_agg(jsonb_build_object('key', 'k' || g, 'value', 1, 'expected_version', 1))::text
+    from generate_series(1, 51) as g)) -> 'detail' ->> 'rule', 'list_of_1_to_50', 'a save of 51 changes is refused');
+select is(pg_temp.save('[{"key":"wallet.max_balance_minor","value":400,"expected_version":1}]') -> 'detail' ->> 'rule', 'at_most',
+  'lowering the maximum balance under a stored preset is refused though the presets are not in the save');
+-- The legal ceiling is the registry trigger's, at commit: the save passes the RPC and the commit refuses it.
+create function pg_temp.save_and_commit(p_changes text) returns jsonb
+language plpgsql as $$
+begin
+  perform public.admin_update_settings(p_changes::jsonb, 'matrix check of the legal ceiling');
+  set constraints all immediate;
+  return null;
+end;
+$$;
+grant execute on function pg_temp.save_and_commit(text) to authenticated;
+select is(
+  pg_temp.run_as('ADM', $$select pg_temp.save_and_commit('[{"key":"wallet.max_balance_minor","value":400000,"expected_version":1}]')$$)
+    ->> 'message', 'invalid_input', 'a maximum balance over the legal one is refused at commit');
+select is(pg_temp.ver('wallet.max_balance_minor'), 1, 'and nothing of it was kept');
+
 -- 6. The cap on the step-up window (B41 follow-up): 1 to 60 minutes.
 select is(pg_temp.save('[{"key":"wallet.step_up_max_age","value":61,"expected_version":1}]') -> 'detail' ->> 'rule', 'value_schema',
   'a step-up window over 60 minutes is refused');
@@ -182,6 +214,8 @@ select is(
   (select a.diff from private.audit_log as a where a.action = 'settings.update' and a.entity_id = 'support.contact_email'),
   '{"key":"support.contact_email","old":"","new":"withheld","version":2}'::jsonb,
   'an address the audit log refuses is logged as withheld, and the save still succeeds');
+select is(pg_temp.save('[{"key":"support.contact_email","value":"other@usj.test","expected_version":2}]') -> 0 ->> 'version', '3',
+  'changing one address for another is logged as withheld both ways and saves');
 select is(pg_temp.save(format('[{"key":"app.environment_label","value":%s,"expected_version":2}]', to_jsonb(repeat('x', 61))))
   ->> 'message', 'invalid_input', 'an environment label over 60 characters is refused');
 select is(pg_temp.save('[{"key":"app.min_version","value":{"android":"1.2.3","ios":"v1"},"expected_version":1}]') ->> 'message',

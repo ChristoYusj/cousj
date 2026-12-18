@@ -171,6 +171,14 @@ begin
     end if;
     perform private.validate_setting(v_row.key, v_item -> 'value');
     perform private.check_setting_rules(v_row.key, v_item -> 'value');
+    -- Opus critique M1: value_matches accepts 11.0 for an integer key, and a reader that casts it with ::int then fails
+    -- (22P02). An integer is stored as plain digits, at most 15 of them; so is each item of an integer list.
+    if v_row.value_schema ->> 'type' = 'integer' and (v_item ->> 'value') !~ '^-?[0-9]{1,15}$' then
+      perform private.invalid_input(v_row.key, 'integer');
+    elsif v_row.value_schema ->> 'type' = 'array' and v_row.value_schema #>> '{items,type}' = 'integer'
+          and exists (select 1 from jsonb_array_elements(v_item -> 'value') as e where (e #>> '{}') !~ '^-?[0-9]{1,15}$') then
+      perform private.invalid_input(v_row.key, 'integer');
+    end if;
     if v_row.value = v_item -> 'value' then
       perform private.invalid_input(v_row.key, 'no_change');
     end if;
@@ -209,6 +217,14 @@ revoke all on function public.admin_update_settings(jsonb, text) from public, an
 grant execute on function public.admin_update_settings(jsonb, text) to authenticated;
 comment on function public.admin_update_settings(jsonb, text) is
   'Saves registry keys (06 §9.9, §11): admin with MFA, a 10-500 character reason shared by the save, each change {key, value, expected_version} (version_conflict, setting_not_editable, the key''s value_schema and console rule, no unchanged value), the cross-key pairs after it; whole or nothing; one new version and one settings.update audit row (old and new value) per key.';
+
+-- Opus critique M2: four object-valued keys have only {"type":"object"} for a schema, so a save of {} would pass and a
+-- reader's time-window guard would stop checking. Each stays read-only (06 §11: editable = false until its own
+-- rules exist) until the part that writes its shape rules (06 §9.10: ETA windows, quiet hours, the local time window,
+-- the pin distance); app.min_version has its rule in check_setting_rules. The version is not moved.
+update public.app_settings
+set editable = false
+where key in ('eta.tod_factors', 'notify.quiet_hours', 'trip.local_time_window', 'trip.pin_distance_km');
 
 -- 08 §5.9: the step-up window (wallet.step_up_max_age, minutes) is at most an hour. The stored value is kept, or
 -- lowered to the maximum; the version is not moved (a migration is not a save).
