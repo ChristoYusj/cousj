@@ -166,6 +166,7 @@ export {
 // B28: the publish write, the driver's trip page and the live-location grant.
 export type {
   Campus,
+  CampusPoint,
   ConsentPurpose,
   ConsentRecord,
   DriverTrip,
@@ -178,6 +179,7 @@ export type {
 export {
   getTrip,
   listCampuses,
+  listCampusPoints,
   publishSeries,
   publishTrip,
   recordConsent,
