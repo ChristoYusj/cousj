@@ -5,7 +5,9 @@
 // new id; a success reads the trip again. The server's `too_early` comes back as a time (`opens_at`); an Arrived it finds
 // early (`confirm_early_required`) is kept as `early` until the driver confirms. Nothing here logs an id or a booking.
 import {
+  listMyConsents,
   markAbsent,
+  recordConsent,
   reportArrival,
   signalAtPickup,
   startTrip,
@@ -18,6 +20,10 @@ import { getSupabase } from '../../lib/supabase';
 import { formatTime } from '../../lib/time';
 import { beginLiveSharing, type LiveNotShared, type LiveStopReason } from '../live/live-start';
 import { appError, useWrite } from './request-mutations';
+
+/** The longest the grant may take (05 §4.4: a call that hears nothing for 10 s is `timeout`). */
+const GRANT_LIMIT_MS = 10_000;
+const UNKNOWN: AppError = { code: 'unknown', params: {} };
 
 const REF = 'M36';
 const TOO_EARLY = tk('tripday.tooEarly');
@@ -52,9 +58,21 @@ export function noticeOf(error: AppError): DayNotice {
   return { kind: 'error', key: text.key, params: text.params };
 }
 
+/** M38 over the day: open while the driver is asked, `recording` while the grant is on its way, `error` if it failed. */
+export interface ConsentAsk {
+  recording: boolean;
+  error?: AppError;
+}
+
 export interface TripDayActions {
   busy: boolean;
   notice: DayNotice | null;
+  /** The live-location consent asked again at Start trip (04 §5.1), or null when no sheet is open. */
+  consent: ConsentAsk | null;
+  /** Share my location: records the version shown, then asks to share again. */
+  acceptConsent: (version: string) => void;
+  /** Not now: the trip runs without sharing. */
+  declineConsent: () => void;
   start: () => void;
   here: (bookingId: string) => void;
   absent: (bookingId: string) => void;
@@ -73,15 +91,109 @@ export function useTripDayActions(tripId: string, onChanged: () => void): TripDa
     };
   }, []);
 
-  /** Start trip's second half (04 §5.2): share the position, or say why it is not shared. Never throws. */
-  const shareLive = useCallback(async () => {
-    const outcome = await beginLiveSharing(tripId, (reason) => {
-      if (mounted.current) setNotice({ kind: 'error', key: STOPPED[reason], params: {} });
-    });
-    if (outcome.kind === 'not_shared' && mounted.current) {
-      setNotice({ kind: 'error', key: NOT_SHARED[outcome.reason], params: {} });
+  const [consent, setConsent] = useState<ConsentAsk | null>(null);
+  // One grant at a time, and one sheet per Start trip tap: a second refusal for the consent after a grant is a
+  // sentence, never a second sheet.
+  const granting = useRef(false);
+  const askedConsent = useRef(false);
+  // True while the sheet is on the screen: a grant or a Not now arrives only through it.
+  const sheetOpen = useRef(false);
+
+  const openSheet = useCallback(() => {
+    askedConsent.current = true;
+    sheetOpen.current = true;
+    setConsent({ recording: false });
+  }, []);
+
+  /**
+   * Whether the driver's own consent record says the sheet is due (withdrawn, or an older text), read before
+   * anything asks the phone for its location, so the disclosure comes first (05 M38, §10.4). A read that fails or
+   * says nothing is no answer: sharing is tried and the server's refusal (`live_consent_required`) is the backstop.
+   */
+  const consentDue = useCallback(async (): Promise<boolean> => {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), GRANT_LIMIT_MS);
+    try {
+      const result = await listMyConsents(getSupabase(), controller.signal);
+      if (result.error !== null) return false;
+      const live = result.data.find((consent) => consent.purpose === 'live_location');
+      return live !== undefined && live.currentVersion !== null && !live.upToDate;
+    } catch {
+      return false;
+    } finally {
+      clearTimeout(timer);
     }
-  }, [tripId]);
+  }, []);
+
+  /** Start trip's second half (04 §5.2): share the position, or say why it is not shared. Never throws. */
+  const shareLive = useCallback(
+    async (checkConsent = true) => {
+      if (checkConsent) {
+        const due = await consentDue();
+        // The driver left the screen while the read ran: no sheet, no location prompt over another screen.
+        if (!mounted.current) return;
+        if (due) {
+          openSheet();
+          return;
+        }
+      }
+      const outcome = await beginLiveSharing(tripId, (reason) => {
+        if (mounted.current) setNotice({ kind: 'error', key: STOPPED[reason], params: {} });
+      });
+      if (outcome.kind !== 'not_shared' || !mounted.current) return;
+      // The server needs the consent (withdrawn, or a new text version): ask once, here, before any position is
+      // shared (04 §5.1, 05 M38). Nothing is shared and nothing is recorded until the driver agrees.
+      if (outcome.reason === 'consent_required' && !askedConsent.current) {
+        openSheet();
+        return;
+      }
+      setNotice({ kind: 'error', key: NOT_SHARED[outcome.reason], params: {} });
+    },
+    [tripId, consentDue, openSheet],
+  );
+
+  const acceptConsent = useCallback(
+    (version: string) => {
+      if (granting.current || !sheetOpen.current) return;
+      granting.current = true;
+      setConsent({ recording: true });
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), GRANT_LIMIT_MS);
+      void (async () => {
+        let refusal: AppError | null;
+        try {
+          const result = await recordConsent(
+            getSupabase(),
+            'live_location',
+            version,
+            controller.signal,
+          );
+          refusal = result.error === null ? null : appError(result.error);
+        } catch {
+          refusal = UNKNOWN;
+        } finally {
+          clearTimeout(timer);
+          granting.current = false;
+        }
+        if (!mounted.current) return;
+        if (refusal !== null) {
+          setConsent({ recording: false, error: refusal });
+          return;
+        }
+        sheetOpen.current = false;
+        setConsent(null);
+        await shareLive(false);
+      })();
+    },
+    [shareLive],
+  );
+
+  const declineConsent = useCallback(() => {
+    if (granting.current || !sheetOpen.current) return;
+    sheetOpen.current = false;
+    setConsent(null);
+    setNotice({ kind: 'error', key: NOT_SHARED.consent_required, params: {} });
+  }, []);
 
   const send = useCallback(
     async (
@@ -111,8 +223,13 @@ export function useTripDayActions(tripId: string, onChanged: () => void): TripDa
   return {
     busy: submitting,
     notice,
-    start: () =>
-      void send('start', (_id, signal) => startTrip(getSupabase(), { tripId }, signal), shareLive),
+    consent,
+    acceptConsent,
+    declineConsent,
+    start: () => {
+      askedConsent.current = false;
+      void send('start', (_id, signal) => startTrip(getSupabase(), { tripId }, signal), shareLive);
+    },
     here: (bookingId) =>
       void send(`here:${bookingId}`, (clientEventId, signal) =>
         signalAtPickup(getSupabase(), { bookingId, clientEventId }, signal),
