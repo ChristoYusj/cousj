@@ -235,7 +235,7 @@ Every row that crosses a network is TLS. "Docker net" means a private bridge net
 | TLS | Loopback/LAN exception (§5.2.4) | Loopback only | ACME certificates (Let's Encrypt) on the free hostname (§7.1); on the PC, the tunnel's certificate | STI's certificates (HARICA) or ACME |
 | Push | FCM via the non-prod Firebase project | None (mocked `PushProvider`) | FCM via the non-prod Firebase project | USJ-owned Firebase + Apple accounts |
 | Backups | None (reseed) | None | Nightly, encrypted, off-site | Continuous WAL + nightly, off-site |
-| Error tracking | None | None | None: no error-tracking server is run (ADR 0017; *amended Fri 18 Dec 2026*) | STI's own tracker, if any (OQ-4) |
+| Error tracking | None | None | None: no error-tracking server is run (ADR 0017; *amended Fri 18 Dec 2026*) | GlitchTip (or STI's own) |
 | Lives until | — | — | At least Sun 28 Feb 2027 (after judging), on whichever free option still runs (§5.6.3) | Adoption onwards |
 
 **Promotion path:** feature branch → PR (CI green: lint, types, unit, pgTAP, integration, security scans) → **the student merges** → the student approves the manual `deploy-staging` run → nightly Android E2E and weekly iOS simulator lane against staging → release tag `vX.Y.Z` → the production deployment is **USJ's own act**, following the deployment guide. Claude never merges, never pushes to `main`, and never starts a deployment. *Amended since 9 Dec 2026: Claude merges every PR itself under `CLAUDE.md` step 10.*
