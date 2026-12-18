@@ -54,6 +54,7 @@
    `data/storage.restored-<time>` beside the live one (the same link refusal as the dump); with `--live` and the phrase
    `restore storage <snapshot>` the script stops every service but the database, moves the live folder to
    `data/storage.pre-restore-<time>` and the restored one into place, and puts the old one back if the second move fails (and says where the files are if that fails too). A snapshot's storage with a link, a special file, a set-user-ID file or a world-writable file is refused, and a mount point cannot be swapped.
+   Before anything is restored it checks the room: `restic stats --mode restore-size` of the snapshot (an upper bound, since it counts the dump files too), a tenth more and 1 GiB for the database to grow must be free on the filesystem of `data/` (the work folder is there, beside the live database), else it refuses with nothing changed. Only the storage restore asks; a database restore unpacks one dump file.
    The roles of `globals.sql` are only copied to `backups/restored-globals-<time>.sql` and never applied: their password
    hashes would replace the ones `.env` gives the roles, and a rebuilt host already has the roles from the database image.
 8. **Not in this part:** the weekly CI run of the drill;

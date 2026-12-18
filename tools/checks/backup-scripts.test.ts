@@ -694,6 +694,96 @@ describe('restore.sh --storage: failures say what state they left', () => {
   });
 });
 
+describe('restore.sh --storage: the free space (a snapshot must fit beside the live database)', () => {
+  const GIB = 1024 ** 3;
+  function withStorage(): Host {
+    const h = host();
+    writeFileSync(join(h.root, 'data/storage/live.txt'), 'live');
+    mkdirSync(join(h.root, 'snapshot-storage/bucket'), { recursive: true });
+    writeFileSync(join(h.root, 'snapshot-storage/bucket/photo.txt'), 'from the snapshot');
+    return h;
+  }
+  const phrase = 'restore storage abcd1234\n';
+  // The free space of the filesystem of data/, in bytes, as `df --output=avail -B1 <dir>` prints it.
+  const stubFree = (h: Host, bytes: number): void => {
+    writeFileSync(
+      join(h.root, 'bin/df'),
+      `#!/usr/bin/env bash\nprintf 'Avail\\n%s\\n' ${String(bytes)}\n`,
+    );
+    chmodSync(join(h.root, 'bin/df'), 0o755);
+  };
+  const stubSize = (h: Host, bytes: number): void =>
+    writeFileSync(
+      join(h.root, 'stats.json'),
+      `{"total_size":${String(bytes)},"total_file_count":9,"snapshots_count":1}`,
+    );
+  // What the check asks for: the size, a tenth more, and one GiB for the database to grow.
+  const need = (size: number): number => size + Math.floor(size / 10) + GIB;
+
+  it('reads the size of the snapshot before it restores anything, and goes on when it fits', () => {
+    const h = withStorage();
+    stubSize(h, 5 * GIB);
+    stubFree(h, need(5 * GIB));
+    const { status, out } = h.run('restore.sh', ['abcd1234', '--storage']);
+    expect(status, out).toBe(0);
+    const calls = h.calls();
+    const stats = calls.indexOf('stats abcd1234 --mode restore-size');
+    expect(stats).toBeGreaterThan(-1);
+    expect(stats).toBeLessThan(calls.indexOf(' restore abcd1234'));
+  });
+
+  it('refuses when one byte is missing, before anything is restored or stopped, and says the sizes', () => {
+    for (const args of [
+      ['abcd1234', '--storage'],
+      ['abcd1234', '--storage', '--live'],
+    ]) {
+      const h = withStorage();
+      stubSize(h, 5 * GIB);
+      stubFree(h, need(5 * GIB) - 1);
+      const { status, out } = h.run('restore.sh', args, phrase);
+      expect(status, out).toBe(1);
+      expect(out).toContain('not enough free space');
+      expect(out).toContain(`${String(Math.ceil(need(5 * GIB) / 1024 ** 2))} MiB`);
+      expect(h.calls()).not.toMatch(/ restore abcd1234| stop /);
+      expect(readdirSync(join(h.root, 'data')).sort()).toEqual(['storage']);
+      expect(readFileSync(join(h.root, 'data/storage/live.txt'), 'utf8')).toBe('live');
+    }
+  });
+
+  it('refuses when restic cannot tell the size, or tells none, and changes nothing', () => {
+    const failing = withStorage();
+    writeFileSync(join(failing.root, 'restic-fails'), 'stats\n');
+    const a = failing.run('restore.sh', ['abcd1234', '--storage']);
+    expect(a.status, a.out).toBe(1);
+    expect(a.out).toContain('could not read the size of the snapshot');
+    const empty = withStorage();
+    writeFileSync(join(empty.root, 'stats.json'), '{"snapshots_count":0}');
+    const b = empty.run('restore.sh', ['abcd1234', '--storage']);
+    expect(b.status, b.out).toBe(1);
+    expect(b.out).toContain('could not read the size of the snapshot');
+    for (const h of [failing, empty]) {
+      expect(h.calls()).not.toMatch(/ restore abcd1234| stop /);
+      expect(readdirSync(join(h.root, 'data')).sort()).toEqual(['storage']);
+    }
+  });
+
+  it('refuses when df cannot tell the free space', () => {
+    const h = withStorage();
+    writeFileSync(join(h.root, 'bin/df'), '#!/usr/bin/env bash\nexit 1\n');
+    chmodSync(join(h.root, 'bin/df'), 0o755);
+    const { status, out } = h.run('restore.sh', ['abcd1234', '--storage']);
+    expect(status, out).toBe(1);
+    expect(out).toContain('could not read the free space');
+    expect(h.calls()).not.toMatch(/ restore abcd1234/);
+  });
+
+  it('does not ask for the size of a database restore', () => {
+    const h = host();
+    expect(h.run('restore.sh', ['abcd1234']).status).toBe(0);
+    expect(h.calls()).not.toContain('--mode restore-size');
+  });
+});
+
 describe('restore-drill.sh (01 §13.2, §13.3)', () => {
   it('restores the latest snapshot into a scratch database, checks it, and drops it', () => {
     const h = host();

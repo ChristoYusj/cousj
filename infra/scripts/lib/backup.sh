@@ -108,6 +108,23 @@ restore_snapshot() {
     die 'the snapshot holds no postgres.dump and manifest.txt'
 }
 
+# storage_space_check SNAPSHOT DIR: refuses a storage restore that does not fit. restic unpacks into a folder of DIR, the
+# filesystem that also holds the live database: a snapshot too big for it would stop Postgres. It needs the size restic
+# reports for the whole snapshot (an upper bound: it counts the dump files too), a tenth more, and 1 GiB for the database
+# to grow. Called before anything is restored or stopped. Sizes in the message are in MiB; no value of the environment.
+storage_space_check() {
+  local json size avail need
+  json="$(restic_run -- stats "$1" --mode restore-size --host "$RESTIC_HOSTNAME" --json)" ||
+    die 'could not read the size of the snapshot: nothing was changed'
+  size="$(grep -oE '"total_size":[0-9]+' <<<"$json" | head -n 1 | cut -d: -f2 || true)"
+  [[ "$size" =~ ^[0-9]{1,15}$ ]] || die 'could not read the size of the snapshot: nothing was changed'
+  avail="$(df --output=avail -B1 "$2" | tail -n 1 | tr -d ' ')" || avail=''
+  [[ "$avail" =~ ^[0-9]{1,15}$ ]] || die "could not read the free space of $2: nothing was changed"
+  need=$((size + size / 10 + 1073741824))
+  ((avail >= need)) ||
+    die "not enough free space for the storage files: $(((need + 1048575) / 1048576)) MiB are needed, $((avail / 1048576)) MiB are free: nothing was changed"
+}
+
 # restore_storage SNAPSHOT DIR: unpacks the storage files of a snapshot into DIR/storage-snap; sets STORAGE_RESTORED.
 # As for the dump, what restic unpacks is data from the repository: a link or special file refuses the restore.
 restore_storage() {
