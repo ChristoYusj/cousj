@@ -6,7 +6,7 @@ Three small wording fixes on the live-session rules (B38a), plus the same rule i
 
 ### Changed
 
-- B38a: design 08 §6.3, §6.8, §8.2 and §20 now say "confirmed or boarded passengers" for live sessions and the live topic, as 02 §6.10.1 and the policy do; the `live_sessions` rows of `docs/data-inventory.yaml` list staff as readers of dispute metadata only, through `admin_get_dispute`; the `security/rls-matrix.yaml` comment on `public.live_sessions` names the block clause. No policy, test or migration changes.
+- B38a: design 08 §6.3, §6.8, §8.2 and §20 now say "confirmed or boarded passengers" for live sessions and the live topic, as 02 §6.10.1 and the policy do; the `live_sessions` rows of `docs/data-inventory.yaml` list staff as readers of dispute metadata only, through `admin_get_dispute`; the `security/rls-matrix.yaml` comment on `public.live_sessions` names the block clause; design 08 §6.3 and §20.4 name the staff line too, and design 04 §5.5 states the live topic's block rule and confirmed or boarded wording. No policy, test or migration changes.
 
 ## AI-USAGE
 
