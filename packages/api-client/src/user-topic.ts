@@ -61,25 +61,29 @@ function safely(call: () => void): void {
   }
 }
 
-// The events bound on each channel object: realtime-js hands the same channel back after a failed subscribe, so the
-// record belongs to the channel and a retry never binds an event twice.
-const bound = new WeakMap<UserTopicChannel, Set<UserTopicEvent>>();
+// What is bound on each channel object. realtime-js hands the same channel back after a subscribe that threw (it is
+// never removed, so a retry or a later join gets it again): the record belongs to the channel, so an event is bound
+// once, and it names the entry whose listeners the bound handlers call, which is always the newest to use the channel.
+const bound = new WeakMap<UserTopicChannel, { events: Set<UserTopicEvent>; entry: Entry }>();
 
 function bind(entry: Entry, event: UserTopicEvent): void {
   const channel = entry.channel;
   if (channel === undefined) return;
-  let events = bound.get(channel);
-  if (events === undefined) {
-    events = new Set();
-    bound.set(channel, events);
+  let record = bound.get(channel);
+  if (record === undefined) {
+    record = { events: new Set(), entry };
+    bound.set(channel, record);
   }
-  if (events.has(event)) return;
-  events.add(event);
+  record.entry = entry;
+  if (record.events.has(event)) return;
+  record.events.add(event);
+  const owner = record;
   channel.on('broadcast', { event }, (message) => {
     if (message.event !== event) return;
-    for (const listener of [...entry.listeners]) {
+    const { listeners } = owner.entry;
+    for (const listener of [...listeners]) {
       // a listener an earlier handler of this very event unsubscribed hears nothing more
-      if (entry.listeners.has(listener) && listener.events.includes(event))
+      if (listeners.has(listener) && listener.events.includes(event))
         safely(() => {
           listener.onEvent(event, message.payload);
         });

@@ -329,4 +329,29 @@ describe('one channel for every listener of the user: topic', () => {
     fake.send({ event: 'notification.created', payload: { notification_id: notification } });
     expect(first).toHaveBeenCalledTimes(1);
   });
+
+  it('a channel a failed join left held is heard through by the next topic of the same client', () => {
+    const fake = topicClient();
+    let failures = 1;
+    const client: UserTopicClient = {
+      channel(topic, options) {
+        const channel = fake.client.channel(topic, options);
+        const subscribe = channel.subscribe.bind(channel);
+        channel.subscribe = (callback) => {
+          if (failures > 0) {
+            failures -= 1;
+            throw new Error('WebSocket not available');
+          }
+          return subscribe(callback);
+        };
+        return channel;
+      },
+      removeChannel: fake.client.removeChannel.bind(fake.client),
+    };
+    subscribeNotifications(client, uid, quiet())?.unsubscribe();
+    const onCreated = vi.fn();
+    subscribeNotifications(client, uid, { ...quiet(), onCreated });
+    fake.send({ event: 'notification.created', payload: { notification_id: notification } });
+    expect(onCreated).toHaveBeenCalledTimes(1);
+  });
 });
