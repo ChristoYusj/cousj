@@ -39,7 +39,7 @@ The named personas of design 02 §14.3, by the code the tests use:
 
 The remaining members have generated Lebanese names and fill the search results.
 
-**How they sign in.** Each persona is a user of the local Keycloak realm `usj-dev` (chapter 04). Username is the `username` of the file or the persona's e-mail (`karim.haddad@net.demo.usj.test`); the password is `cousj-demo`, the same for all of them. It is not a secret and works on the local stack only (`infra/keycloak/personas.example.md`). The seed writes the app's own rows (`auth.users`, `auth.identities` with provider `keycloak`, profiles, roles) so that the first sign-in lands on the seeded account. Whether GoTrue always matches the seeded identity at that first sign-in is covered by the sign-in tests of chapter 08 (`pnpm idp:test`); it was not run here (UNVERIFIED). Signing in from a phone needs more than this chapter: see chapter 06.
+**How they sign in.** Each persona is a user of the local Keycloak realm `usj-dev` (chapter 04). Username is the `username` of the file or the persona's e-mail (`karim.haddad@net.demo.usj.test`); the password is `cousj-demo`, the same for all of them. It is not a secret and works on the local stack only (`infra/keycloak/personas.example.md`). The seed writes the app's own rows (`auth.users`, `auth.identities` with provider `keycloak`, profiles, roles) so that the first sign-in lands on the seeded account. **No test signs in to a seeded account.** The one related check is in `pnpm int:test` (`tools/seed/seed.int.test.ts`): the seeded `auth.users` rows have no NULL in the text columns GoTrue reads, inside a rolled-back transaction. That GoTrue matches the seeded identity at a first sign-in is design 02 §14.2's open spike S-SEED-1, UNVERIFIED. Signing in from a phone needs more than this chapter: see chapter 06.
 
 ## 5.3 Load it
 
@@ -49,9 +49,9 @@ The backend is up (chapter 04: `pnpm dev:up`, Docker running). Then, from the re
 pnpm demo:reset --target local
 ```
 
-`--target local` is required. Any other target is refused before anything runs: `staging` answers that it is not built yet (it waits for the staging host), and every other value is refused because the demo seed never leaves the local stack.
+`--target local` is required. Any other target is refused before anything runs: `staging` answers that it is not built yet (it waits for the staging host), every other value is refused (the demo seed never leaves local and staging), and a missing or repeated `--target` is refused too.
 
-The script does four things in order and stops at the first failure, each step with a time limit (5 minutes for the database reset, 3 for each of the others):
+The script does four things in order and stops at the first failure, each step with a time limit (5 minutes for the database reset, 3 for each of the two set-up steps, 2 for the demo load):
 
 1. `supabase db reset --local`: **drops the local database and rebuilds it** from the migrations, then loads the reference layer of section 5.1. Everything you had in the local database is gone, including accounts made by signing in.
 2. `tools/keycloak/auth-gucs.ts`: puts back the sign-in allow-lists a reset drops (chapter 04).
@@ -68,7 +68,7 @@ To read the SQL without running it: `node tools/seed/seed.ts --now 2027-01-18T06
 
 Every time in the demo layer is computed from the instant of the reset, in Beirut time (design 02 §14.2): trip days are the first days after the reset that are not a Monday, "next Monday" is the first Monday within the 7-day horizon, and Karim's trip today **leaves a few minutes after the reset** (the integration test reads 220 seconds, `tools/seed/seed.int.test.ts`). Tarek's suspension runs 7 days from the reset. So the data ages: a reset made yesterday no longer has a trip today. **Reset right before you use the demo**, and again the next day.
 
-## 5.5 What was loaded, and what is missing
+## 5.5 What the seed loads, and what is missing
 
 What the seed files contain (read from `supabase/seed/*.json`, not counted in a database):
 
