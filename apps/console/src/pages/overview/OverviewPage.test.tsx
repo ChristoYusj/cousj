@@ -4,6 +4,7 @@
 // tested in @cousj/api-client.
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { consoleI18n } from '../../i18n';
 import { fakeClient, ok, refused, renderPage, type Answer, type Call } from '../reports/testing';
 import { OverviewPage } from './OverviewPage';
 
@@ -199,7 +200,9 @@ describe('OverviewPage: campus filter', () => {
 describe('OverviewPage: failures and loading', () => {
   it('shows the server sentence when the read is refused', async () => {
     setup(() => refused('mfa_required', 403));
-    expect(await screen.findByRole('alert')).toBeTruthy();
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toBe(consoleI18n.t('errors.mfa_required'));
+    expect(alert.textContent).not.toBe(consoleI18n.t('errors.unknown', { reference: '' }));
     expect(screen.queryByRole('list', { name: 'Needs you' })).toBeNull();
   });
 
