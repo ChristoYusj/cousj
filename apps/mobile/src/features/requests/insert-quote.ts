@@ -8,7 +8,8 @@
 import type { InsertQuote, ReadError, RpcResult } from '@cousj/api-client';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { AppError } from '../../lib/errors';
-import type { RequestOnMyTrip, RequestToQuote } from './types';
+import { pickupRange } from '../../lib/time';
+import type { InviteOnMyRide, InviteToQuote, RequestOnMyTrip, RequestToQuote } from './types';
 
 export type InsertQuoter = (
   requestId: string,
@@ -108,4 +109,13 @@ export function quotedDetail(request: RequestToQuote, quote: InsertQuote): Reque
     campusEtaAt: quote.campusEtaAt ?? quote.newStopEtaAt,
     ...(quote.breaksPromise && lateByS > 0 ? { lateMinutes: Math.ceil(lateByS / 60) } : {}),
   };
+}
+
+/**
+ * M29's invite with the passenger's quote: the pickup range, 4 minutes centred on the quoted stop time
+ * (03 §3.7: no promised pickup exists before acceptance, so the centre is the quoted time).
+ */
+export function quotedInvite(invite: InviteToQuote, quote: InsertQuote): InviteOnMyRide {
+  const { from, to } = pickupRange(new Date(quote.newStopEtaAt));
+  return { ...invite, pickupFrom: from.toISOString(), pickupTo: to.toISOString() };
 }

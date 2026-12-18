@@ -85,6 +85,18 @@ export async function quoteInsert(
   return invokeQuote(client, { mode: 'insert', request_id: requestId }, signal, parseInsertQuote);
 }
 
+/**
+ * TEMPORARY, lives in the invite-quote thread's PR: the passenger's quote for accepting one invite (03 §4.3 invite).
+ * Dropped from this branch when that lands.
+ */
+export async function quoteInvite(
+  client: TripQuoteClient,
+  requestId: string,
+  signal: AbortSignal,
+): Promise<RpcResult<InsertQuote>> {
+  return invokeQuote(client, { mode: 'invite', request_id: requestId }, signal, parseInsertQuote);
+}
+
 /** The point is the map's centre; quotePin rounds it to the server's 5 decimals (about 1 m) before it is sent. */
 export interface PinQuoteInput {
   campusId: string;

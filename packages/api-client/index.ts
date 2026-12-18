@@ -233,6 +233,7 @@ export {
 export type { PinQuotePlace } from '@cousj/schemas';
 export {
   quoteInsert,
+  quoteInvite,
   quotePin,
   quotePublish,
   type InsertQuote,
