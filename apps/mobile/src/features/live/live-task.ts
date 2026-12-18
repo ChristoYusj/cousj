@@ -50,6 +50,8 @@ interface Active {
 let active: Active | undefined;
 /** Counts stops: a start that finds it moved while it joined was stopped meanwhile and must not go on. */
 let generation = 0;
+/** Counts switches: of two overlapping `switchLiveTopic` calls only the last one may take the channel. */
+let switchCount = 0;
 
 function defaultPorts(): LiveTaskPorts {
   return {
@@ -99,8 +101,8 @@ async function send(current: Active, fix: Fix): Promise<void> {
   try {
     if (used === undefined) {
       const opened = await ports.openChannel(topic);
-      if (active !== current) {
-        // sharing stopped while the join ran
+      if (active !== current || current.session.topic !== topic) {
+        // sharing stopped, or moved to a new topic, while the join ran
         await opened.close();
         return;
       }
@@ -108,9 +110,12 @@ async function send(current: Active, fix: Fix): Promise<void> {
     }
     await used.send(pos);
   } catch {
-    // A lost channel or a refused send: drop it, the next due fix joins again. Nothing is logged.
-    current.channel = undefined;
-    await used?.close().catch(() => undefined);
+    // A lost channel or a refused send: drop that channel (not a newer one a switch has set), the next due fix
+    // joins again. Nothing is logged.
+    if (used !== undefined) {
+      if (current.channel === used) current.channel = undefined;
+      await used.close().catch(() => undefined);
+    }
   }
 }
 
@@ -209,9 +214,41 @@ export async function startLiveSharing(
   } catch (error) {
     if (active === current) active = undefined;
     await channel.close().catch(() => undefined);
+    // a switch during the start may have joined another topic: leave that one too
+    if (current.channel !== undefined && current.channel !== channel) {
+      await current.channel.close().catch(() => undefined);
+    }
     throw error;
   }
   if (active !== current) await release(current); // stopped while the updates were starting
+}
+
+/**
+ * Moves the running task to a new session's topic (`roster_changed`, 04 §5.2): only the channel changes; the
+ * updates, the start zone and the message count carry on; the session already in use is a no-op. Rejects with `live_not_active` when nothing is shared,
+ * with `live_topic_invalid` for a bad session, or with the join's error; the task then keeps its old channel, whose
+ * session the server has already ended (08 L-6), so the caller must stop sharing or retry and then stop. A stop
+ * during the join wins, and of two overlapping switches the last call wins: the earlier call returns without
+ * error, so the caller treats only the rejection of the latest call as a failed switch.
+ */
+export async function switchLiveTopic(session: LiveSession): Promise<void> {
+  const current = active;
+  if (current === undefined) throw new Error('live_not_active');
+  checkSession(session);
+  // The session already in use (a repeated roster_changed, or a retry after a switch that worked): nothing to
+  // move. Joining it again would hand back the channel already joined and never settle.
+  if (session.topic === current.session.topic) return;
+  const mine = ++switchCount;
+  const next = await current.ports.openChannel(session.topic);
+  if (active !== current || mine !== switchCount) {
+    // stopped meanwhile, or a later switch was asked for: this channel is not wanted
+    await next.close().catch(() => undefined);
+    return;
+  }
+  const old = current.channel;
+  current.session = { ...session }; // a copy: the topic checked above is the topic used
+  current.channel = next;
+  await old?.close().catch(() => undefined);
 }
 
 /** Stops the updates and leaves the topic. Safe to call twice, and with nothing running. */

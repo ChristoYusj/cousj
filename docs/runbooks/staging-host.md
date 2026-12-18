@@ -133,6 +133,22 @@ console-rollback` swaps the live and previous console (again to go forward). The
     lockfile's hashes) and some 1 GB of disk for the store and the build. The first deploy after a change to this step
     runs the previous `deploy.sh` (step 14); the console is built from the deploy after it.
 
+## Test push (B13c)
+
+Sends one push to the phone from the staging host, with no login to the server. The host's `deploy.sh` (the copy
+from step 5, from a commit that has `push-test`) takes the request `push-test <persona> <run>` over the same
+forced-command key, and queues one `request.created` event for that persona. The persona is one of a fixed list in
+the script (fictitious students of `packages/test-fixtures/personas.json`); the request holds no SQL.
+
+1. On the phone, sign in as that persona (username in `infra/keycloak/personas.example.md`) in the staging build, and
+   allow notifications. The host refuses with a clear message until the persona has signed in and has a push token.
+2. GitHub, Actions, **push-test**, **Run workflow** on `main`, pick the same persona. It runs only on `main`, in the
+   `staging` environment, and only once the repository variable `STAGING_DEPLOY` is `on`.
+3. The lock screen shows the generic text "You have a new ride request" (no name, place or time). One run sends one
+   push (its run number is the dedupe key), and leaves one `request.created` row in that persona's inbox; to send
+   another, run it again. During a deploy the host refuses with "another deploy is running": wait, then run it again. The lock works both ways: a deploy that arrives in the few seconds a test push
+   holds it is refused the same way, so re-run `deploy-staging` if one goes red with that message right after a test push.
+
 ## Verification
 
 - `sudo infra/scripts/host-audit.sh` right after the bootstrap checks the SSH settings, the sudo line and `bin/`. Expect one
