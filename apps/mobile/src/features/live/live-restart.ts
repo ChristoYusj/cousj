@@ -184,7 +184,7 @@ export function watchLiveRestart(
       if (listening) void onRestart(restart);
     },
     onJoined: () => {
-      if (listening) void checkSession();
+      if (listening) void checkSession().catch(() => undefined);
     },
   });
   return {

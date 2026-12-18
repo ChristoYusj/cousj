@@ -93,7 +93,8 @@ export interface LiveRestartHandlers {
   onRestart(restart: LiveRestart): void;
   /**
    * The topic is joined, the first time and after each loss. An event sent while it was not joined is never
-   * replayed, so the caller checks its session again then (start_live_session returns the one in use).
+   * replayed, so the caller reads its own session row again then (getOwnLiveSession; never start_live_session, which MAKES a
+   * session after a cap or a last drop-off).
    */
   onJoined(): void;
 }
