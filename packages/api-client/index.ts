@@ -264,6 +264,16 @@ export {
   type LiveRealtimeChannel,
 } from './src/live.ts';
 
+// B38a client part 4: the driver's session restart after a roster change.
+export {
+  startLiveSession,
+  subscribeLiveRestart,
+  type LiveRestartChannel,
+  type LiveRestartClient,
+  type LiveRestartHandlers,
+  type LiveSessionClient,
+} from './src/live-session.ts';
+
 /** What bindRealtimeAuth needs of a client: its auth events and its socket (a SupabaseClient has both). */
 export interface RealtimeAuthTarget {
   auth: {
