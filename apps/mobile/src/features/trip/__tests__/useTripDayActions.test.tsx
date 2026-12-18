@@ -702,7 +702,7 @@ describe('useTripDayActions', () => {
 
     it('the next tap on the trip day clears it', async () => {
       mockRespond = () => here;
-      mockStop = 'expired';
+      mockStop = 'ended';
       const { result } = await setup();
       await act(() => {
         result.current.here(BOOKING);
@@ -712,6 +712,18 @@ describe('useTripDayActions', () => {
         mockChanged();
       });
       expect(result.current.notice).toBeNull();
+    });
+
+    it('the time limit stays after another tap, so the offer to share again does not return', async () => {
+      mockRespond = () => here;
+      mockStop = 'expired';
+      const { result } = await setup();
+      await act(() => {
+        result.current.here(BOOKING);
+      });
+      await waitFor(() => expect(result.current.busy).toBe(false));
+      expect(mockCleared).toEqual([]);
+      expect(result.current.canResume).toBe(false);
     });
 
     it('says nothing when the trip has no stop', async () => {

@@ -252,7 +252,8 @@ export function useTripDayActions(tripId: string, onChanged: () => void): TripDa
       afterOk?: () => Promise<void>,
     ) => {
       setNotice(null);
-      clearLiveStop(tripId);
+      // the time limit's stop stays: it is what keeps the offer to share again away (04 §5.2)
+      if (live.stopReason !== 'expired') clearLiveStop(tripId);
       let answer: RpcResult<unknown> | null;
       try {
         answer = await run(asked, call, (result) => result.error === null);
@@ -268,7 +269,7 @@ export function useTripDayActions(tripId: string, onChanged: () => void): TripDa
       onChanged();
       await afterOk?.();
     },
-    [run, onChanged, tripId],
+    [run, onChanged, tripId, live.stopReason],
   );
 
   return {
