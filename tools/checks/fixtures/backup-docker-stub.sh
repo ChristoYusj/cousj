@@ -16,7 +16,12 @@ if [[ "$1" == run ]]; then
   case "${rest[0]:-}" in
     cat) [[ -e "$COUSJ_ROOT/cat-fails" ]] && exit 1; [[ -e "$COUSJ_ROOT/repo-exists" ]] || exit 10 ;;
     init) : > "$COUSJ_ROOT/repo-exists" ;;
-    restore) mkdir -p "$target/data/stage" && cp -R "$COUSJ_ROOT/snapshot/." "$target/data/stage/" ;;
+    restore)
+      if [[ "${rest[*]}" == *"--include /data/storage"* ]]; then
+        mkdir -p "$target/data/storage" && cp -a "$COUSJ_ROOT/snapshot-storage/." "$target/data/storage/"
+      else
+        mkdir -p "$target/data/stage" && cp -R "$COUSJ_ROOT/snapshot/." "$target/data/stage/"
+      fi ;;
   esac
   exit $?
 fi
