@@ -1,10 +1,10 @@
-# Runbook: encrypted backups of staging (B17)
+# Runbook: encrypted backups of staging, and the restore drill (B17)
 
 - **Purpose:** every night, the staging database and storage files go, encrypted, to the student's Azure for Students
-  storage. (The restore script and the restore drill follow in the next pull request, which adds their steps here.)
-- **Trigger:** once after the first deploy (B16c).
+  storage; once, and then monthly, a restore drill proves they can come back.
+- **Trigger:** once after the first deploy (B16c); the drill again every month and after a restic or Postgres upgrade.
 - **Who:** the student. Claude never signs in to Azure or the host, and never sees a value (CLAUDE.md hard limits).
-- **Sources:** design 01 §13.1 to §13.3, AR-3; ADR 0021; `infra/scripts/backup.sh`.
+- **Sources:** design 01 §13.1 to §13.3, AR-3; ADR 0021; `infra/scripts/backup.sh`, `restore.sh`, `restore-drill.sh`.
 - **Needs first:** the staging host with a running stack (`docs/runbooks/staging-host.md`, then one successful
   deploy): the scripts dump the database through the `db` container.
 
@@ -37,7 +37,11 @@
 6. **The first backup.** `sudo /opt/cousj/current/infra/scripts/backup.sh`. It ends with `backup: done`; before that it
    prints `snapshot <id> saved`. In the Azure portal the container now holds `config`, `data`, `index`, `keys` and
    `snapshots` under `staging`. (The first run creates the repository; a later run only adds a snapshot.)
-7. **The nightly timer.** As root, create two files and start the timer (00:30 UTC is 02:30 in Beirut in winter):
+7. **One drill.** `sudo /opt/cousj/current/infra/scripts/restore-drill.sh`. It restores the latest snapshot into a
+   scratch database, checks it against the manifest and drops it. It ends with `drill: OK (restored and checked in N
+seconds)`; write N in the password manager's note for this entry (the restore time of 01 §13.3). Any `FAIL` line
+   names the check; the scratch database is dropped anyway.
+8. **The nightly timer.** As root, create two files and start the timer (00:30 UTC is 02:30 in Beirut in winter):
 
    ```
    sudo tee /etc/systemd/system/cousj-backup.service >/dev/null <<'UNIT'
@@ -74,8 +78,35 @@
   saved the snapshot, applied the retention and, on Sundays, checked a sample. A stale time therefore means a failed
   step. Look at it weekly until the `ops-health` check reads it. `journalctl -u cousj-backup --since yesterday` shows a
   failed run's reason, with no secret in it.
-- Sundays, the job itself runs `restic check` on a 5 % sample.
+- Monthly: step 7 again (the deploy also installs a monthly drill timer once the scripts are on the host). Sundays, the job itself runs `restic check` on a 5 % sample.
 - Retention is 7 daily and 4 weekly snapshots (about 28 days, inside the 30 days of design 01 §13.1); the job prunes them.
+
+## Restoring
+
+- **A look inside, or a drill by hand:** `sudo /opt/cousj/current/infra/scripts/restore.sh latest` (or a snapshot id,
+  printed as `snapshot <id> saved` by each backup). It makes a scratch database `restore_<time>` beside the live
+  one and tells you its name; drop it with `docker compose … exec db psql -U supabase_admin -d template1 -c "drop
+database restore_<time>"` when done.
+- **Replace the live database (a disaster, or a bad migration the pre-deploy dump cannot fix):**
+  `sudo /opt/cousj/current/infra/scripts/restore.sh <snapshot id> --live`, then type the phrase it shows. It stops
+  every service except the database, saves the live database to `/opt/cousj/backups/pre-restore/`, recreates it
+  from the snapshot and tells you to deploy. Run `deploy.sh <sha of the current release>` to start everything, then
+  replay the account deletions newer than the backup (01 §13.1; the domain routine is not built yet: list them from
+  `audit_log` by hand). It refuses while a deploy runs (nothing is changed); wait for the deploy, or stop it first.
+- **A `--live` that failed:** the message says which state it left. If the database is "gone or only partly
+  restored", everything but the database is stopped and the copy from before is
+  `/opt/cousj/backups/pre-restore/<time>.dump`. In the compose project of the current release (`compose` below stands
+  for `docker compose --project-name cousj --env-file /opt/cousj/.env -f
+/opt/cousj/current/infra/compose/docker-compose.yml`), first remove what the failed restore left:
+  `compose exec -T db psql -U supabase_admin -d template1 -c 'drop database if exists postgres with (force)'`, then
+  `compose exec -T db pg_restore -U supabase_admin -d template1 --create --exit-on-error < that file` (the dump was
+  made with `--create`), then `deploy.sh <sha of the current release>`. If it says the database was not touched,
+  only `deploy.sh <sha>` is needed to start the services again.
+- **The storage files and the roles** (`globals.sql`) are in the same snapshot, and **no script restores them yet**
+  (owed: a `--storage` option of `restore.sh`). A rebuilt host has the roles from the database image, and staging's
+  storage holds only fictitious photos, so a restore without them still gives a working staging.
+- **A rebuilt host:** follow `staging-host.md`, put the same four names in the new `.env`, deploy once, then restore
+  `--live`.
 
 ## When it fails
 

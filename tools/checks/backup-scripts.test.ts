@@ -1,13 +1,15 @@
-// The backup script of infra/scripts (design 01 §13; B17), run with bash against a scratch host folder and a
-// stub Docker, so no database, restic repository, network or real host is touched. What it guards: backup.sh
-// dumps, verifies, then pushes to restic and only then writes backup_ok, and no secret value is printed or put
-// on a command line. (restore.sh and restore-drill.sh, with their tests, are part 2.)
+// The backup scripts of infra/scripts (design 01 §13; B17), run with bash against a scratch host folder and a
+// stub Docker, so no database, restic repository, network or real host is touched. What they guard: backup.sh
+// dumps, verifies, then pushes to restic and only then writes backup_ok; no secret value is printed or put on
+// a command line; restore.sh never touches the live database without --live and a typed phrase; and
+// restore-drill.sh works only on a scratch database and drops it again.
 import { spawnSync } from 'node:child_process';
 import {
   chmodSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   symlinkSync,
   writeFileSync,
@@ -30,10 +32,18 @@ const VALUES = {
   AZURE_ACCOUNT_NAME: 'cousjtestbackups',
   AZURE_ACCOUNT_SAS: SAS,
 };
-const TOC = '; fake table of contents\n5; 0 0 TABLE DATA public trips supabase_admin';
+const TOC = [
+  '; fake table of contents',
+  '1; 0 0 EXTENSION - pg_cron',
+  '2; 0 0 EXTENSION - postgis',
+  '3; 0 0 ACL cron FUNCTION schedule(schedule text) supabase_admin',
+  '4; 0 17755 TABLE DATA cron job supabase_admin',
+  '5; 0 0 TABLE DATA public trips supabase_admin',
+].join('\n');
 
 // One stub for `docker` (fixtures/backup-docker-stub.sh): it logs every call, answers the Compose database
-// calls by the text of the command, and plays restic (a repository exists once `init` ran).
+// calls by the text of the command, and plays restic (a repository that exists once `init` ran, a restore that
+// unpacks $COUSJ_ROOT/snapshot).
 const DOCKER = readFileSync(join(import.meta.dirname, 'fixtures/backup-docker-stub.sh'), 'utf8');
 const DATE = readFileSync(join(import.meta.dirname, 'fixtures/backup-date-stub.sh'), 'utf8');
 
@@ -43,12 +53,13 @@ interface Host {
   run: (
     script: string,
     args?: string[],
-    env?: Record<string, string>,
+    extra?: string | Record<string, string>,
   ) => { status: number | null; out: string };
 }
 
 function host(overrides: Record<string, string | undefined> = {}): Host {
   const root = mkdtempSync(join(tmpdir(), 'cousj-backup-'));
+  mkdirSync(join(root, 'snapshot'));
   mkdirSync(join(root, 'bin'));
   mkdirSync(join(root, 'data/storage'), { recursive: true });
   const env: Record<string, string | undefined> = {
@@ -65,6 +76,13 @@ function host(overrides: Record<string, string | undefined> = {}): Host {
   );
   writeFileSync(join(root, 'toc'), TOC);
   writeFileSync(join(root, 'counts'), 'public.trips|10\nsvc.jobs|2\n');
+  writeFileSync(join(root, 'counts-restored'), 'public.trips|10\nsvc.jobs|2\n');
+  writeFileSync(join(root, 'snapshot/postgres.dump'), 'PGDMP-FAKE');
+  writeFileSync(join(root, 'snapshot/globals.sql'), '-- fake globals');
+  writeFileSync(
+    join(root, 'snapshot/manifest.txt'),
+    '# cousj backup manifest\nmigrations|3|20261201000000\nrows|public.trips|10|10\nrows|svc.jobs|2|2\n',
+  );
   writeFileSync(join(root, 'bin/docker'), DOCKER);
   writeFileSync(join(root, 'bin/date'), DATE);
   chmodSync(join(root, 'bin/docker'), 0o755);
@@ -73,14 +91,17 @@ function host(overrides: Record<string, string | undefined> = {}): Host {
     root,
     calls: () =>
       existsSync(join(root, 'calls.log')) ? readFileSync(join(root, 'calls.log'), 'utf8') : '',
+    // A string is typed on standard input (the --live phrase); an object is added to the environment.
     run: (script, args = [], extra = {}) => {
+      const input = typeof extra === 'string' ? extra : '';
       const result = spawnSync('bash', [resolve(SCRIPTS, script), ...args], {
         encoding: 'utf8',
+        input,
         env: {
           ...process.env,
           PATH: `${join(root, 'bin')}:${process.env['PATH'] ?? ''}`,
           COUSJ_ROOT: root,
-          ...extra,
+          ...(typeof extra === 'string' ? {} : extra),
         },
       });
       return { status: result.status, out: `${result.stdout}${result.stderr}` };
@@ -288,8 +309,216 @@ describe('backup.sh (01 §13.2)', () => {
   });
 });
 
+describe('restore.sh (01 §13.2)', () => {
+  const dbCalls = (h: Host): string[] =>
+    h
+      .calls()
+      .split('\n')
+      .filter((line) => line.includes(' exec '));
+
+  it('restores into a scratch database, without the pg_cron entries a second database cannot take', () => {
+    const h = host();
+    const { status, out } = h.run('restore.sh', ['latest']);
+    expect(status, out).toBe(0);
+    const calls = h.calls();
+    expect(calls).toMatch(/create database restore_\d{14}/);
+    expect(calls).toMatch(/pg_restore .*-d restore_\d{14} .*--no-owner/);
+    const list = readFileSync(join(h.root, 'copied.list'), 'utf8');
+    expect(list).toContain('TABLE DATA public trips');
+    expect(list).not.toContain('pg_cron');
+    expect(list).not.toContain(' cron ');
+    expect(calls).not.toMatch(/ -d postgres/);
+    expect(readdirSync(h.root).filter((name) => name.startsWith('restore.'))).toEqual([]);
+    expect(secretsIn(out + calls)).toEqual([]);
+  });
+
+  it('refuses the live database, and any name that is not restore_<letters>, without --live', () => {
+    for (const name of [
+      'postgres',
+      'template1',
+      'restore_',
+      'restore-x',
+      'restore_X',
+      'restore_a;drop',
+    ]) {
+      const h = host();
+      const { status, out } = h.run('restore.sh', ['latest', '--db', name]);
+      expect(status, name).toBe(1);
+      expect(out).toContain('--db');
+      expect(h.calls()).toBe('');
+    }
+  });
+
+  it('--live needs the typed phrase for that snapshot, then dumps first and recreates the database', () => {
+    const wrong = host();
+    const refused = wrong.run('restore.sh', ['abcd1234', '--live'], 'yes\n');
+    expect(refused.status).toBe(1);
+    expect(wrong.calls()).not.toMatch(/drop database/);
+    const h = host();
+    const { status, out } = h.run('restore.sh', ['abcd1234', '--live'], 'restore live abcd1234\n');
+    expect(status, out).toBe(0);
+    const calls = dbCalls(h);
+    const at = (needle: string): number => calls.findIndex((line) => line.includes(needle));
+    const all = h.calls().split('\n');
+    const stop = all.findIndex((line) => line.includes(' stop '));
+    expect(all[stop]).toMatch(/ stop auth rest$/);
+    expect(stop).toBeLessThan(all.findIndex((line) => line.includes('pg_dump ')));
+    expect(at('pg_dump ')).toBeGreaterThan(-1);
+    expect(at('pg_dump ')).toBeLessThan(at('drop database postgres with (force)'));
+    expect(at('drop database postgres with (force)')).toBeLessThan(
+      at('pg_restore -U supabase_admin -d template1 --create'),
+    );
+    expect(existsSync(join(h.root, 'backups/pre-restore'))).toBe(true);
+  });
+
+  it('--live and --db together, or a snapshot that is not an id or latest, are refused', () => {
+    expect(host().run('restore.sh', ['latest', '--live', '--db', 'restore_x'], 'x\n').status).toBe(
+      1,
+    );
+    expect(host().run('restore.sh', ['--oops']).status).toBe(1);
+    expect(host().run('restore.sh', ['abc; rm -rf /']).status).toBe(1);
+  });
+
+  it('fails, and leaves no scratch database, when the dump of the snapshot does not verify', () => {
+    const h = host();
+    writeFileSync(join(h.root, 'list-fails'), '');
+    expect(h.run('restore.sh', ['latest']).status).not.toBe(0);
+    expect(h.calls()).not.toMatch(/create database/);
+  });
+});
+
+describe('restore.sh: what a hostile snapshot, a failure or a deploy must not cause', () => {
+  it('refuses a snapshot that holds a link, and writes through none', () => {
+    const h = host();
+    const victim = join(h.root, 'victim.txt');
+    writeFileSync(victim, 'keep');
+    symlinkSync(victim, join(h.root, 'snapshot/restore.list'));
+    const { status, out } = h.run('restore.sh', ['latest']);
+    expect(status).not.toBe(0);
+    expect(out).toContain('link');
+    expect(readFileSync(victim, 'utf8')).toBe('keep');
+    expect(h.calls()).not.toMatch(/create database/);
+  });
+
+  it('drops the scratch database it made when the restore fails, and no other', () => {
+    const h = host();
+    writeFileSync(join(h.root, 'restore-fails'), '');
+    expect(h.run('restore.sh', ['latest', '--db', 'restore_mine']).status).not.toBe(0);
+    expect(h.calls()).toMatch(/drop database if exists restore_mine with \(force\)/);
+  });
+
+  it('never drops a database that already existed under the --db name', () => {
+    const h = host();
+    writeFileSync(join(h.root, 'create-fails'), '');
+    expect(h.run('restore.sh', ['latest', '--db', 'restore_keep']).status).not.toBe(0);
+    expect(h.calls()).not.toMatch(/drop database/);
+  });
+
+  it('--live refuses to start while a deploy runs, before anything is stopped or dropped', () => {
+    const h = host();
+    const wrapper = join(h.root, 'hold-deploy.sh');
+    writeFileSync(
+      wrapper,
+      `exec 7>"$COUSJ_ROOT/deploy.lock"\nflock -n 7\nexec bash "${join(SCRIPTS, 'restore.sh')}" "$@"\n`,
+    );
+    const { status, out } = h.run(wrapper, ['abcd1234', '--live'], 'restore live abcd1234\n');
+    expect(status).toBe(1);
+    expect(out).toContain('deploy is running');
+    expect(h.calls()).not.toMatch(/ stop | drop database|pg_dump /);
+  });
+
+  it('--live that fails before the drop says the services are stopped and the database untouched', () => {
+    const h = host();
+    writeFileSync(join(h.root, 'dump-fails'), '');
+    const { status, out } = h.run('restore.sh', ['abcd1234', '--live'], 'restore live abcd1234\n');
+    expect(status).not.toBe(0);
+    expect(out).toContain('before the live database was touched');
+    expect(out).not.toContain('is gone');
+    expect(h.calls()).not.toMatch(/drop database/);
+  });
+
+  it('--live that fails after the drop says the database is gone and where the safety dump is', () => {
+    const h = host();
+    writeFileSync(join(h.root, 'restore-fails'), '');
+    const { status, out } = h.run('restore.sh', ['abcd1234', '--live'], 'restore live abcd1234\n');
+    expect(status).not.toBe(0);
+    expect(out).toContain('live database is gone');
+    expect(out).toContain('backups/pre-restore/');
+  });
+});
+
+describe('restore-drill.sh (01 §13.2, §13.3)', () => {
+  it('restores the latest snapshot into a scratch database, checks it, and drops it', () => {
+    const h = host();
+    const { status, out } = h.run('restore-drill.sh');
+    expect(status, out).toBe(0);
+    expect(out).toContain('drill: OK');
+    const calls = h.calls();
+    expect(calls).toMatch(/create database restore_drill_\d{14}/);
+    expect(calls).toMatch(/drop database if exists restore_drill_\d{14} with \(force\)/);
+    expect(calls).not.toMatch(/ -d postgres/);
+    expect(calls).not.toMatch(/drop database postgres/);
+    expect(calls).not.toContain('--create');
+  });
+
+  it('fails on a row count outside the manifest, and still drops the scratch database', () => {
+    const h = host();
+    writeFileSync(join(h.root, 'counts-restored'), 'public.trips|7\nsvc.jobs|2\n');
+    const { status, out } = h.run('restore-drill.sh');
+    expect(status).toBe(1);
+    expect(out).toContain('public.trips');
+    expect(h.calls()).toMatch(/drop database if exists restore_drill_\d{14} with \(force\)/);
+  });
+
+  it('fails, writes no drill_ok and still drops the scratch database when the restore itself fails', () => {
+    const h = host();
+    writeFileSync(join(h.root, 'restore-fails'), '');
+    const { status, out } = h.run('restore-drill.sh');
+    expect(status).toBe(1);
+    expect(out).toContain('FAIL');
+    expect(out).not.toContain('drill: OK');
+    expect(existsSync(join(h.root, 'backups/drill_ok'))).toBe(false);
+    expect(h.calls()).toMatch(/drop database if exists restore_drill_\d{14}/);
+  });
+
+  it('treats a manifest number with a leading zero as a failure, not as octal', () => {
+    const h = host();
+    writeFileSync(
+      join(h.root, 'snapshot/manifest.txt'),
+      'migrations|3|20261201000000\nrows|public.trips|08|99\nrows|svc.jobs|2|2\n',
+    );
+    const { status, out } = h.run('restore-drill.sh');
+    expect(status).toBe(1);
+    expect(out).toContain('not a pair of numbers');
+  });
+
+  it('treats a manifest range that is not a number as a failure and runs nothing from it', () => {
+    const h = host();
+    writeFileSync(
+      join(h.root, 'snapshot/manifest.txt'),
+      `migrations|3|20261201000000\nrows|public.trips|a[$(touch ${join(h.root, 'HIT')})]|99\nrows|svc.jobs|2|2\n`,
+    );
+    const { status, out } = h.run('restore-drill.sh');
+    expect(status).toBe(1);
+    expect(out).toContain('FAIL');
+    expect(existsSync(join(h.root, 'HIT'))).toBe(false);
+  });
+
+  it('fails on a table that is missing after the restore, or a migration count that differs', () => {
+    const missing = host();
+    writeFileSync(join(missing.root, 'counts-restored'), 'public.trips|10\n');
+    expect(missing.run('restore-drill.sh').status).toBe(1);
+    const migrations = host();
+    writeFileSync(
+      join(migrations.root, 'snapshot/manifest.txt'),
+      'migrations|9|20261201000000\nrows|public.trips|10|10\nrows|svc.jobs|2|2\n',
+    );
+    expect(migrations.run('restore-drill.sh').status).toBe(1);
+  });
+});
+
 describe('the files themselves', () => {
-  const files = ['backup.sh', 'lib/backup.sh'];
+  const files = ['backup.sh', 'restore.sh', 'restore-drill.sh', 'lib/backup.sh'];
   // ShellCheck is not a repository dependency yet (the author ran it by hand on both files); bash -n always runs.
   it('parse as bash', () => {
     for (const file of files) {
