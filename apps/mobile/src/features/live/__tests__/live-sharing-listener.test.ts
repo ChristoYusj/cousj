@@ -21,7 +21,16 @@ const mockUnsubscribe = jest.fn();
 
 jest.mock('@cousj/api-client', () => ({
   openLiveChannel: (_client: unknown, topic: string, onEnded?: EndedHandler) => {
-    const channel: FakeChannel = { topic, onEnded, close: jest.fn(() => Promise.resolve()) };
+    // like the real openLiveChannel: nothing is handed on once the channel was closed
+    let open = true;
+    const channel: FakeChannel = {
+      topic,
+      onEnded: onEnded === undefined ? undefined : (ended) => (open ? onEnded(ended) : undefined),
+      close: jest.fn(() => {
+        open = false;
+        return Promise.resolve();
+      }),
+    };
     channels.push(channel);
     return Promise.resolve({ send: jest.fn(), close: channel.close });
   },
@@ -111,6 +120,7 @@ describe('Start trip: the live.ended listener while sharing is on', () => {
     jest.advanceTimersByTime(HOUR);
     await settle();
     expect(onStopped).not.toHaveBeenCalled();
+    expect(channels[0]?.close).not.toHaveBeenCalled(); // the channel is still the open one that hears it
     channels[0]?.onEnded?.({ sessionId: S1 });
     jest.advanceTimersByTime(5_000);
     await settle();
@@ -131,6 +141,7 @@ describe('Start trip: the live.ended listener while sharing is on', () => {
     jest.advanceTimersByTime(10_000);
     await settle();
     expect(onStopped).not.toHaveBeenCalled();
+    expect(channels[1]?.close).not.toHaveBeenCalled();
     channels[1]?.onEnded?.({ sessionId: S2 });
     jest.advanceTimersByTime(5_000);
     await settle();
