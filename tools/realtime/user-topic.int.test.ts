@@ -1247,29 +1247,6 @@ describe('the live: topic, what the app hears of the real live.ended and live.re
   });
 });
 
-/**
- * The `id` Realtime added to each payload of one event it delivered to a client on a topic, from the socket frames
- * received after `since` (an index into `frames`, taken when the test began).
- */
-function deliveredIds(since: number, clientName: string, topic: string, event: string): unknown[] {
-  return frames
-    .slice(since)
-    .filter(
-      (frame) =>
-        frame.client === clientName &&
-        frame.direction === 'in' &&
-        frame.topic === `realtime:${topic}` &&
-        frame.event === 'broadcast' &&
-        frame.text !== undefined,
-    )
-    .flatMap((frame) => {
-      const message = JSON.parse(frame.text ?? '{}') as {
-        payload?: { event?: string; payload?: { id?: unknown } };
-      };
-      return message.payload?.event === event ? [message.payload.payload?.id] : [];
-    });
-}
-
 describe('the trip: topic, what the app hears of the real roster.changed (B38 part 1e)', () => {
   const sql = (text: string): void => {
     execFileSync('docker', [...PSQL, '-v', 'ON_ERROR_STOP=1'], {
@@ -1279,7 +1256,6 @@ describe('the trip: topic, what the app hears of the real roster.changed (B38 pa
   };
 
   it("roster.changed: the app's trip listener is called when a seat is booked, with the trip", async () => {
-    const since = frames.length;
     const tripId = randomUUID();
     const bookingId = randomUUID();
     plantTrip(tripId, karimId);
@@ -1304,8 +1280,9 @@ describe('the trip: topic, what the app hears of the real roster.changed (B38 pa
       from public.trips as t where t.id = '${tripId}';\n`);
     await until(() => rosters.length > 0, "roster.changed reaching the app's handler");
     expect(rosters).toEqual([tripId]);
-    expect(deliveredIds(since, 'karim', `trip:${tripId}`, 'roster.changed')).toEqual([
-      expect.stringMatching(UUID),
+    // Realtime's own `id` rides on the payload it delivered; the parser accepts it and drops it.
+    expect(deliveredPayloads('karim', `trip:${tripId}`, 'roster.changed')).toEqual([
+      { id: expect.stringMatching(UUID), trip_id: tripId },
     ]);
     topic?.unsubscribe();
   });
