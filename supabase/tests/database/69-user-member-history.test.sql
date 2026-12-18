@@ -3,13 +3,13 @@
 -- or the reporter of (id, category, status, created_at), leaving out any report the caller is a party to
 -- (private.is_report_party, as the counts do). `sanctions` is the 50 newest moderation_actions rows against the member:
 -- id, action, suspend_days, starts_at, ends_at, created_at, lifts_action_id, lifted, the actor as a chip and the reason,
--- which is withheld (null) when the decision closed a report the caller is a party to. Fictitious personas only;
+-- and the reason, both withheld (null) on the caller's own page and when the decision closed a report the caller is a party to. Fictitious personas only;
 -- everything rolls back.
 -- Fixtures: RP1 (U-ACC reported U-DRV, MOD took it), MA1 (MOD's 7-day suspension of U-SUS), MA2 (ADM's ban of U-BAN).
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(34);
+select plan(41);
 set local search_path = "$user", public, extensions;
 
 create function pg_temp.uid(p_code text) returns uuid
@@ -119,6 +119,19 @@ from tests.personas as t, tests.personas as m where t.code = 'U-REQ' and m.code 
 select is(pg_temp.detail('MOD', 'U-REQ') #>> '{sanctions,0,action}', 'warn', 'the row itself is listed for a party');
 select is(pg_temp.detail('MOD', 'U-REQ') #> '{sanctions,0,reason}', 'null'::jsonb, 'but its reason is null for the party to the closed report');
 select is(pg_temp.detail('ADM', 'U-REQ') #>> '{sanctions,0,reason}', 'Fictitious, closes the report MOD filed.', 'and shown to a caller who is not');
+select is(pg_temp.detail('MOD', 'U-REQ') #> '{sanctions,0,actor}', 'null'::jsonb, 'nor does the party learn who decided it (the actor is null too)');
+select is(pg_temp.detail('ADM', 'U-REQ') #>> '{sanctions,0,actor,display_name}', 'Joseph Chahine', 'while a caller who is not a party reads the actor');
+
+-- A staff member on their own page: ADM warns MOD from the member page (no report). The row is there, the reason and the
+-- actor are not (a member never reads the internal reason or the moderator, 02 §6.7.3); ADM still reads both.
+insert into public.moderation_actions (id, target_user_id, moderator_id, action, starts_at, reason)
+select 'a4000000-0000-4000-8000-0000000000c1', t.user_id, m.user_id, 'warn', now(), 'Fictitious internal note about this moderator.'
+from tests.personas as t, tests.personas as m where t.code = 'MOD' and m.code = 'ADM';
+select is(pg_temp.detail('MOD', 'MOD') #>> '{sanctions,0,action}', 'warn', 'on their own page a staff member sees the row');
+select is(pg_temp.detail('MOD', 'MOD') #> '{sanctions,0,reason}', 'null'::jsonb, 'without the internal reason');
+select is(pg_temp.detail('MOD', 'MOD') #> '{sanctions,0,actor}', 'null'::jsonb, 'and without who decided it');
+select is(pg_temp.detail('ADM', 'MOD') #>> '{sanctions,0,reason}', 'Fictitious internal note about this moderator.', 'an admin reads the reason on a moderator''s page');
+select is(pg_temp.detail('ADM', 'MOD') #>> '{sanctions,0,actor,display_name}', 'Joseph Chahine', 'and the actor');
 
 -- An actor whose profile is gone shows as null; the cap of 50.
 insert into public.moderation_actions (id, target_user_id, moderator_id, action, starts_at, created_at, reason)

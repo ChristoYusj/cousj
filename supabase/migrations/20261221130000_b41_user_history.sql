@@ -5,7 +5,9 @@
 --     caller is a party to (private.is_report_party) is left out, as it already is of the counts and of admin_list_reports.
 --   * sanctions: the 50 newest moderation_actions rows against the member, each {id, action, suspend_days, starts_at, ends_at,
 --     created_at, lifts_action_id, lifted, actor, reason}; actor is a {user_id, display_name} chip (null when that profile is gone);
---     reason is staff-visible (06 §9.5, 02 §6.7.3) but is null when the decision closed a report the caller is a party to. No
+--     reason and actor are staff-visible (06 §9.5, 02 §6.7.3) but are both null on the caller's own page (a member never reads the
+--     internal reason or the moderator, 02 §6.7.3, and a staff member is a member too) and when the decision closed a report the
+--     caller is a party to. No
 --     user_message, no report_ids, no content_ref, no trip_id. The member's own RLS (the target reads their own rows, without the
 --     reason) is untouched. The call stays audited as user.view, with no new fields.
 
@@ -78,9 +80,11 @@ begin
             'id', s.id, 'action', s.action, 'suspend_days', s.suspend_days, 'starts_at', s.starts_at, 'ends_at', s.ends_at,
             'created_at', s.created_at, 'lifts_action_id', s.lifts_action_id,
             'lifted', exists (select 1 from public.moderation_actions as l where l.lifts_action_id = s.id),
-            'actor', (select jsonb_build_object('user_id', a.id, 'display_name', a.first_name || ' ' || a.last_name)
-                      from public.profiles as a where a.id = s.moderator_id),
-            'reason', case when exists (select 1 from public.reports as r where r.id = any (s.report_ids)
+            'actor', case when p.id = v_actor or exists (select 1 from public.reports as r where r.id = any (s.report_ids)
+                                          and private.is_report_party(v_actor, r.reporter_id, r.target_user_id, r.trip_id))
+                      then null else (select jsonb_build_object('user_id', a.id, 'display_name', a.first_name || ' ' || a.last_name)
+                                      from public.profiles as a where a.id = s.moderator_id) end,
+            'reason', case when p.id = v_actor or exists (select 1 from public.reports as r where r.id = any (s.report_ids)
                                           and private.is_report_party(v_actor, r.reporter_id, r.target_user_id, r.trip_id))
                       then null else s.reason end)
           order by s.created_at desc, s.id)
@@ -115,4 +119,4 @@ $function$;
 revoke all on function public.admin_get_user(uuid) from public, anon, service_role;
 grant execute on function public.admin_get_user(uuid) to authenticated;
 comment on function public.admin_get_user(uuid) is
-  'Staff member detail (06 §9.5): moderator or admin with MFA; the e-mail key for an admin only; verified and the staff-only verified_on; the id of the sanction that stands now (active_action_id); the 20 newest report links each way and the 50 newest moderation rows (reason withheld when the decision closed a report the caller is a party to); no badge, no location; audited as user.view.';
+  'Staff member detail (06 §9.5): moderator or admin with MFA; the e-mail key for an admin only; verified and the staff-only verified_on; the id of the sanction that stands now (active_action_id); the 20 newest report links each way and the 50 newest moderation rows (reason and actor withheld on the caller''s own page and when the decision closed a report the caller is a party to); no badge, no location; audited as user.view.';
