@@ -2138,6 +2138,17 @@ export type Database = {
         Args: { p_booking_id: string; p_client_event_id: string; p_client_ts?: string };
         Returns: Json;
       };
+      create_invite: {
+        Args: {
+          p_ack_late_risk?: boolean;
+          p_client_request_id?: string;
+          p_note?: string;
+          p_passenger_request_id: string;
+          p_route_quote_id?: string;
+          p_trip_id: string;
+        };
+        Returns: Json;
+      };
       create_passenger_request: {
         Args: {
           p_campus_id: string;

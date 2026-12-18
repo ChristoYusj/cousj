@@ -3,7 +3,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(560);
+select plan(566);
 
 select ok(not has_function_privilege('anon', 'private.is_active_member(uuid)', 'execute'), 'anon may not execute private.is_active_member(uuid)');
 select ok(not has_function_privilege('authenticated', 'private.is_active_member(uuid)', 'execute'), 'authenticated may not execute private.is_active_member(uuid)');
@@ -224,6 +224,12 @@ select ok(not has_function_privilege('service_role', 'private.passenger_request_
 select ok(not has_function_privilege('anon', 'private.point_area(geography)', 'execute'), 'anon may not execute private.point_area(geography)');
 select ok(not has_function_privilege('authenticated', 'private.point_area(geography)', 'execute'), 'authenticated may not execute private.point_area(geography)');
 select ok(not has_function_privilege('service_role', 'private.point_area(geography)', 'execute'), 'service_role may not execute private.point_area(geography)');
+select ok(not has_function_privilege('anon', 'private.decline_cooldown_until(uuid, uuid)', 'execute'), 'anon may not execute private.decline_cooldown_until(uuid, uuid)');
+select ok(not has_function_privilege('authenticated', 'private.decline_cooldown_until(uuid, uuid)', 'execute'), 'authenticated may not execute private.decline_cooldown_until(uuid, uuid)');
+select ok(not has_function_privilege('service_role', 'private.decline_cooldown_until(uuid, uuid)', 'execute'), 'service_role may not execute private.decline_cooldown_until(uuid, uuid)');
+select ok(not has_function_privilege('anon', 'private.check_invite_quote(uuid, uuid, uuid, uuid, timestamp with time zone)', 'execute'), 'anon may not execute private.check_invite_quote(uuid, uuid, uuid, uuid, timestamp with time zone)');
+select ok(not has_function_privilege('authenticated', 'private.check_invite_quote(uuid, uuid, uuid, uuid, timestamp with time zone)', 'execute'), 'authenticated may not execute private.check_invite_quote(uuid, uuid, uuid, uuid, timestamp with time zone)');
+select ok(not has_function_privilege('service_role', 'private.check_invite_quote(uuid, uuid, uuid, uuid, timestamp with time zone)', 'execute'), 'service_role may not execute private.check_invite_quote(uuid, uuid, uuid, uuid, timestamp with time zone)');
 select ok(not has_function_privilege('anon', 'private.job_expire_requests(timestamp with time zone)', 'execute'), 'anon may not execute private.job_expire_requests(timestamp with time zone)');
 select ok(not has_function_privilege('authenticated', 'private.job_expire_requests(timestamp with time zone)', 'execute'), 'authenticated may not execute private.job_expire_requests(timestamp with time zone)');
 select ok(not has_function_privilege('service_role', 'private.job_expire_requests(timestamp with time zone)', 'execute'), 'service_role may not execute private.job_expire_requests(timestamp with time zone)');
