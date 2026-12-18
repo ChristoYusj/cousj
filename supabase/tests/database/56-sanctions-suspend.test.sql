@@ -8,7 +8,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(75);
+select plan(77);
 set local search_path = "$user", public, extensions;
 
 create function pg_temp.uid(p_code text) returns uuid
@@ -162,7 +162,7 @@ select is(pg_temp.acct('U-DRV'), jsonb_build_object('status', 'suspended', 'unti
 select is((select (a.diff ->> 'suggested') from private.audit_log as a where a.action = 'moderation.suspend'
     and a.entity_id = pg_temp.uid('U-DRV')::text order by a.id desc limit 1), 'suspend_30d', 'the ladder: 7 days is followed by 30');
 select is((select s.paused_until from public.trip_series as s where s.id = 'a2900000-0000-4000-8000-000000000001'),
-  ((pg_temp.act('U-DRV', 'suspend', 30)).ends_at at time zone 'Asia/Beirut')::date + 1, 'the series pause moves to the later end');
+  ((pg_temp.act('U-DRV', 'suspend', 7)).ends_at at time zone 'Asia/Beirut')::date + 1, 'a paused series keeps its date when a longer suspension follows');
 select is(pg_temp.lift('MOD', (pg_temp.act('U-DRV', 'suspend', 30)).id::text, 'short') ->> 'message', 'reason_required', 'a lift needs a reason');
 select is(pg_temp.lift('MOD', (pg_temp.act('U-UNR', 'warn')).id::text) ->> 'message', 'invalid_state', 'a warning cannot be lifted');
 select is(pg_temp.lift('MOD', gen_random_uuid()::text) ->> 'message', 'not_found', 'an unknown action is not_found');
@@ -315,6 +315,12 @@ select is((select count(*) from public.profile_private as pp where pp.account_st
 select is((select n.ctx from public.notifications as n where n.user_id = pg_temp.uid('U-NEW') and n.type = 'moderation.lifted'),
   jsonb_build_object('expired', true), 'the member is told it has ended');
 select is(private.job_moderation_expiry(now() + interval '9 days'), 0, 'a second run finds nothing');
+-- The job's re-check under its lock (03 §1.5): a profile row that still says "ended" while a suspension is in force again
+-- (as when one is applied between the job's scan and its lock) stays suspended, and nobody is told it has ended.
+select pg_temp.reset(format($q$ update public.profile_private set account_status = 'suspended', suspended_until = now() - interval '1 minute'
+  where user_id = %L $q$, pg_temp.uid('U-NEW')));
+select is(private.job_moderation_expiry(now()), 0, 'a suspension applied meanwhile is not ended by the job');
+select is(pg_temp.notes('U-NEW', 'moderation.lifted'), 1::bigint, 'and the member is not told it has ended a second time');
 select cmp_ok((select count(*) from private.job_runs as j where j.job = 'moderation-expiry' and j.error is null
     and j.started_at >= clock_timestamp() - interval '10 minutes'), '>=', 3::bigint, 'each of our three runs is recorded');
 select is((select count(*) from cron.job as j where j.jobname = 'moderation-expiry' and j.schedule = '4-59/5 * * * *'), 1::bigint,

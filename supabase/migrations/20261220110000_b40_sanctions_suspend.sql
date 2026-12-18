@@ -92,7 +92,9 @@ as $$
 declare
   v_id uuid;
 begin
-  -- 03 §1.8: the trips (3) in ascending id before the member's own lock (4) and what hangs below it.
+  -- 03 §1.8: the member's series (2) first, as materialise_series takes it, then the trips (3) in ascending id before the
+  -- member's own lock (4) and what hangs below it.
+  perform 1 from public.trip_series as s where s.driver_id = p_uid and s.status in ('active', 'paused') order by s.id for update;
   perform 1 from public.trips as t where t.id in (select private.sanction_trips(p_uid, p_until)
     union select s.trip_id from private.sanction_seats(p_uid, p_until) as s) order by t.id for update;
   perform pg_catalog.pg_advisory_xact_lock(private.lock_key('user', p_uid));
@@ -115,12 +117,11 @@ begin
     perform private.cancel_request(v_id, 'party_inactive', p_now);
   end loop;
   update public.passenger_requests as p set status = 'cancelled' where p.passenger_id = p_uid and p.status = 'open';
-  -- Series: active ones pause until the day after the end (Beirut), a paused one only moves later.
+  -- Series: active ones pause until the day after the end (Beirut); one already paused keeps its date (the driver's own pause
+  -- is never ended early by a lift, and materialise_series makes nothing for a member who is not active).
   update public.trip_series as s set status = 'paused',
     paused_until = ((p_until at time zone 'Asia/Beirut')::date + 1)
   where s.driver_id = p_uid and s.status = 'active';
-  update public.trip_series as s set paused_until = ((p_until at time zone 'Asia/Beirut')::date + 1)
-  where s.driver_id = p_uid and s.status = 'paused' and s.paused_until < ((p_until at time zone 'Asia/Beirut')::date + 1);
   -- A trip that goes on (in progress, or arrived) loses its live sharing; a cancelled one ended with its cancel.
   for v_id in
     select s.trip_id from public.live_sessions as s join public.trips as t on t.id = s.trip_id
@@ -233,9 +234,12 @@ begin
       perform 1 from public.profile_private as pp where pp.user_id = v_uid for update;
       perform pg_catalog.pg_advisory_xact_lock(private.lock_key('user', v_uid));
       perform private.recompute_account_status(v_uid, p_now);
-      perform private.emit('moderation.lifted', v_uid, jsonb_build_object('expired', true),
-        'moderation.expired:' || v_uid::text || ':' || floor(extract(epoch from v_until))::bigint::text);
-      v_rows := v_rows + 1;
+      -- Re-checked under the lock (03 §1.5): a suspension applied meanwhile keeps the account suspended and says nothing.
+      if exists (select 1 from public.profile_private as pp where pp.user_id = v_uid and pp.account_status = 'active') then
+        perform private.emit('moderation.lifted', v_uid, jsonb_build_object('expired', true),
+          'moderation.expired:' || v_uid::text || ':' || floor(extract(epoch from v_until))::bigint::text);
+        v_rows := v_rows + 1;
+      end if;
     exception when others then
       v_errors := v_errors || ('expire: ' || sqlstate);
     end;
