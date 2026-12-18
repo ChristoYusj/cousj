@@ -8,7 +8,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(29);
+select plan(30);
 set local search_path = "$user", public, extensions;
 
 create function pg_temp.uid(p_code text) returns uuid
@@ -143,6 +143,12 @@ select is((select jsonb_agg(k order by k) from realtime.messages as m, jsonb_obj
 
 update public.bookings set status = 'boarded' where id = :'b2';
 select is(pg_temp.n('a2800000-0000-4000-8000-000000000002') - (select t2 from base), 2, 'a seat boarded: one more');
+
+-- A write that leaves a LIVE seat's status alone (an edit acknowledgement, a touch) sends nothing: the status-change
+-- guard, so routine writes to a seat another rider cannot see are no timing signal.
+update public.bookings set edit_seq_seen = edit_seq_seen + 1, updated_at = now() where id = :'b2';
+select is(pg_temp.n('a2800000-0000-4000-8000-000000000002') - (select t2 from base), 2,
+  'a write that leaves a boarded seat''s status alone: nothing');
 
 update public.bookings set status = 'completed' where id = :'b2';
 select is(pg_temp.n('a2800000-0000-4000-8000-000000000002') - (select t2 from base), 3, 'a seat dropped off (leaves the live set): one more');
