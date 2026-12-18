@@ -2101,6 +2101,11 @@ export type Database = {
         Returns: Json;
       };
       begin_insert_quote: { Args: { p_request_id: string }; Returns: Json };
+      begin_invite_quote: {
+        Args: { p_passenger_request_id: string; p_trip_id: string };
+        Returns: Json;
+      };
+      begin_invite_quote_for_request: { Args: { p_request_id: string }; Returns: Json };
       begin_trip_quote: {
         Args: {
           p_campus_id: string;
