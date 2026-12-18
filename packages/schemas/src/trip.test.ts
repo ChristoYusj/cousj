@@ -185,6 +185,7 @@ describe('parseDriverTrip', () => {
 
   // B38 (get_trip's trip-day state, 20261217090000): the clock marks and one entry per seat.
   const BOOKING = '3d1f6a1e-0000-4000-8000-000000000001';
+  const RIDER = '3d1f6a1e-0000-4000-8000-0000000000a1';
   const seatAnswer = {
     booking_id: BOOKING,
     status: 'confirmed',
@@ -209,6 +210,7 @@ describe('parseDriverTrip', () => {
           status: 'no_show',
           pickup_seq: null,
           at_pickup_at: '2026-12-16T05:41:00+00:00',
+          rider: { id: RIDER, first_name: 'Maya', last_name: 'Khoury', verified: true },
         },
       ],
     });
@@ -226,6 +228,7 @@ describe('parseDriverTrip', () => {
         boardedAt: null,
         hereOpensAt: '2026-12-16T05:26:00+00:00',
         absentOpensAt: '2026-12-16T05:46:00+00:00',
+        rider: null,
       },
       {
         bookingId: '3d1f6a1e-0000-4000-8000-000000000002',
@@ -235,8 +238,41 @@ describe('parseDriverTrip', () => {
         boardedAt: null,
         hereOpensAt: '2026-12-16T05:26:00+00:00',
         absentOpensAt: '2026-12-16T05:46:00+00:00',
+        rider: { id: RIDER, firstName: 'Maya', lastName: 'Khoury', verified: true },
       },
     ]);
+  });
+
+  it("reads a seat's rider as the person fields, null across a block, and drops any other key of it", () => {
+    const rider = { id: RIDER, first_name: 'Maya', last_name: 'Khoury', verified: false };
+    const read = (r: unknown) =>
+      parseDriverTrip({ ...answer, seats: [{ ...seatAnswer, rider: r }] })?.seats[0]?.rider;
+    expect(read(rider)).toEqual({
+      id: RIDER,
+      firstName: 'Maya',
+      lastName: 'Khoury',
+      verified: false,
+    });
+    expect(read(null)).toBeNull();
+    // An older server sends no key: no rider, and the seat still reads.
+    expect(parseDriverTrip({ ...answer, seats: [seatAnswer] })?.seats[0]?.rider).toBeNull();
+    // Nothing beyond the four person fields reaches the app, whatever the server sends.
+    expect(read({ ...rider, email: 'maya@demo.usj.test', badge: 'student' })).toEqual({
+      id: RIDER,
+      firstName: 'Maya',
+      lastName: 'Khoury',
+      verified: false,
+    });
+    for (const bad of [
+      { ...rider, id: 'maya' },
+      { ...rider, first_name: '' },
+      { ...rider, last_name: undefined },
+      { ...rider, verified: 'yes' },
+      'Maya Khoury',
+      [],
+    ]) {
+      expect(parseDriverTrip({ ...answer, seats: [{ ...seatAnswer, rider: bad }] })).toBeNull();
+    }
   });
 
   it('is null for a malformed trip-day key, and drops a seat key the screens do not use', () => {
@@ -264,6 +300,7 @@ describe('parseDriverTrip', () => {
       'boardedAt',
       'hereOpensAt',
       'absentOpensAt',
+      'rider',
     ]);
   });
 

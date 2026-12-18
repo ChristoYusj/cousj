@@ -13,7 +13,6 @@ Caddyfile template variables, the EAS build profiles and the `features.*` defaul
 | `VITE_API_URL` | — |
 | `VITE_SUPABASE_PUBLISHABLE_KEY` | — |
 | `VITE_APP_ENV` | local \| staging \| production |
-| `VITE_GLITCHTIP_DSN` | Empty locally |
 | `VITE_IDP_END_SESSION_URLS` | The identity providers' end-session URLs for console sign-out (06 §4.4; B19) |
 
 ## `apps/mobile/.env.example`
@@ -99,6 +98,7 @@ Caddyfile template variables, the EAS build profiles and the `features.*` defaul
 | `PROXY_DOMAIN` | Domain name for the proxy (must point to your server) |
 | `CERTBOT_EMAIL` | Email for Let's Encrypt certificate notifications (nginx only, Caddy uses PROXY_DOMAIN). This should be a valid email, not a placeholder (otherwise Certbot may fail to start). |
 | `APP_ENV` | Environment and hostnames (design 01 §7.1) staging \| production (local and ci are set by the tooling) |
+| `COUSJ_RELEASE` | Left empty: deploy.sh's compose calls set it to the commit they run, which ops-health reports (B16a) |
 | `COUSJ_DATA_DIR` | the host's state folder (01 §5.4.2): /opt/cousj/data; the stack's volumes live under it, never in a release |
 | `COMPOSE_PROFILES` | staging sets (01 §5.4.4): full, lean or PC; production never includes idp-dev, mockwallet or waf (profile-guard) |
 | `PUBLIC_BASE_DOMAIN` | the free DuckDNS name (options a/b) or <pc>.<tailnet>.ts.net (option c); never a bought domain |
@@ -131,6 +131,11 @@ Caddyfile template variables, the EAS build profiles and the `features.*` defaul
 | `INTERNAL_FUNCTIONS_SECRET` | secret; 32+ random bytes, also stored in Vault for pg_net callers |
 | `BAN_HASH_KEY` | secret; 32+ random bytes, the Vault's ban_hash_key (08 §13.3), written there by deploy.sh |
 | `OPS_HEALTH_TOKEN` | secret; the watchdog probe sends it to ops-health |
+| `RESTIC_REPOSITORY` | Encrypted backups to Azure Blob (infra/scripts/backup.sh; B17; docs/runbooks/backups.md) restic's repository: azure:<blob container>:/<folder>, staging: azure:cousj-backups:/staging |
+| `RESTIC_PASSWORD` | secret; 20+ letters or digits (gen-secrets.sh prints one); lose it and the backups cannot be read: keep a second copy |
+| `AZURE_ACCOUNT_NAME` | the Azure storage account's name (3 to 24 lower-case letters or digits) |
+| `AZURE_ACCOUNT_SAS` | secret; the SAS token of the backup container (read, add, create, write, delete, list; expiry after 18 Jan 2027). Preferred: it reaches one container only. When set, AZURE_ACCOUNT_KEY is ignored. |
+| `AZURE_ACCOUNT_KEY` | secret; the storage account's access key: the fallback when no SAS is set |
 | `TRUSTED_PROXY_CIDRS` | Edge and WAF (design 01 §7.2, §7.4) the only sources whose X-Forwarded-For Caddy believes; never 0.0.0.0/0 or ::/0 (several, space-separated: put them in single quotes, TRUSTED_PROXY_CIDRS='10.0.0.0/8 192.168.1.10/32') |
 | `EDGE_RATE_AUTH_PER_MIN` | — |
 | `EDGE_RATE_REALTIME_PER_MIN` | new WebSocket connections per client IP a minute on /realtime/v1 (Caddy, B16a) |

@@ -22,7 +22,11 @@ HOST_KEEP_BIN=5
 # The allowlists. Adding a name is a reviewed change of this file; it takes effect from the deploy after
 # the one that installs it (the installed copy decides what the next release may install).
 HOST_SCRIPTS=(deploy.sh dns-update.sh backup.sh restore.sh restore-drill.sh demo-reset.sh)
-HOST_LIBS=(common.sh host-install.sh)
+# lib/ files a host script sources (backup.sh sources lib/backup.sh): copied into the host's bin.
+HOST_LIBS=(common.sh host-install.sh backup.sh)
+# lib/ files that only scripts run from a checkout use (env-assemble.sh and gen-secrets.sh source gen-values.sh):
+# allowed in a release and syntax-checked, never copied into the host's bin.
+HOST_LIBS_CHECKOUT=(gen-values.sh)
 # A unit pair is installed only when the release has the script its service runs.
 HOST_UNIT_NAMES=(cousj-dns-update cousj-backup cousj-restore-drill)
 HOST_UNIT_SCRIPTS=(dns-update.sh backup.sh restore-drill.sh)
@@ -73,10 +77,10 @@ host_stage() {
 
   [[ -d "$src/lib" && ! -L "$src/lib" ]] || host_refuse 'infra/scripts/lib is missing'
   while IFS= read -r name; do
-    host_in_list "$name" "${HOST_LIBS[@]}" && host_plain "$src/lib/$name" ||
-      host_refuse "infra/scripts/lib/$name is not an allowed host file (a new name goes into HOST_LIBS in a commit before the one that adds the file)"
+    { host_in_list "$name" "${HOST_LIBS[@]}" || host_in_list "$name" "${HOST_LIBS_CHECKOUT[@]}"; } && host_plain "$src/lib/$name" ||
+      host_refuse "infra/scripts/lib/$name is not an allowed host file (a new name goes into HOST_LIBS or HOST_LIBS_CHECKOUT in a commit before the one that adds the file)"
     bash -n "$src/lib/$name" || host_refuse "infra/scripts/lib/$name has a syntax error"
-    cp "$src/lib/$name" "$tmp/lib/$name"
+    if host_in_list "$name" "${HOST_LIBS[@]}"; then cp "$src/lib/$name" "$tmp/lib/$name"; fi
   done < <(find "$src/lib" -mindepth 1 -maxdepth 1 -printf '%f\n')
   for name in "${HOST_LIBS[@]}"; do
     host_plain "$tmp/lib/$name" || host_refuse "infra/scripts/lib/$name is missing"
@@ -136,7 +140,7 @@ host_install() {
   if [[ -L "$HOST_BIN" ]]; then
     host_point "$HOST_BIN" "$HOST_BIN_NEW"
   elif [[ -d "$HOST_BIN" ]]; then
-    # The first copy was made by hand (runbook step 5): it becomes the first folder kept for a rollback.
+    # The first copy was made by the bootstrap script (runbook step 5): it becomes the first folder kept for a rollback.
     rm -rf "$HOST_BIN_RELEASES/initial"
     ln -sfn "$HOST_BIN_NEW" "$HOST_BIN.next"
     mv "$HOST_BIN" "$HOST_BIN_RELEASES/initial"

@@ -317,7 +317,7 @@ grant execute on function public.admin_dismiss_report(uuid, text) to authenticat
 | Rule | Error |
 |---|---|
 | No action targets the actor's own account (sanction, lift, role, contest) | `self_action_forbidden` |
-| No action on a report, contest or trip where the actor is the reporter, the target, the driver or a passenger | `involved_party` |
+| No action on a report, contest or trip where the actor is the reporter, the target, the driver or a passenger *(as built Fri 18 Dec 2026, B40 L1: for a sanction (preview, warn, suspend, lift) the actor is a party to the member when they filed a report naming them in the last `moderation.involved_report_days` (90) days, or share a trip with them (driver or live passenger, not cancelled) departing no earlier than `moderation.involved_ride_days` (30) days ago, a ride still to come included; another staff member acts instead)* | `involved_party` |
 | A moderator cannot sanction or lift a sanction on a staff member, nor take or dismiss a report about one *(as built Thu 17 Dec 2026, B40 review M1: the target holds any `user_roles` row, a suspended moderator included; after the party checks, before the state is read; escalating and releasing stay open to the moderator, so the way out is "escalate to an admin")* | `forbidden` |
 | Ban and lift-ban need `admin` | `forbidden` |
 | Any action on held money needs `admin` | `forbidden` |
@@ -430,9 +430,9 @@ Counters use the same mechanism as the app's limits (03 `limits.*`).
 - Optional production hardening, STI's choice: restrict the console site block to USJ networks or VPN with Caddy `remote_ip` matchers. Off by default (see Open questions).
 
 ### 7.2 Build and deploy
-- **Configuration (AC-5):** `apps/console/.env.example` lists only public build-time values (section 01 class C1): `VITE_API_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY`, `VITE_APP_ENV` (`local` · `staging` · `production`), `VITE_GLITCHTIP_DSN` (empty locally). 01's `env:check` refuses any `VITE_` name containing `SECRET`, `PRIVATE`, `SERVICE_ROLE`, `PASSWORD` or `KEY` (except `PUBLISHABLE_KEY`). `src/config.ts` validates them with zod at start-up.
+- **Configuration (AC-5):** `apps/console/.env.example` lists only public build-time values (section 01 class C1): `VITE_API_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY`, `VITE_APP_ENV` (`local` · `staging` · `production`), `VITE_IDP_END_SESSION_URLS` (no error-tracking DSN: the project runs none, decided Tue 15 Dec 2026). 01's `env:check` refuses any `VITE_` name containing `SECRET`, `PRIVATE`, `SERVICE_ROLE`, `PASSWORD` or `KEY` (except `PUBLISHABLE_KEY`). `src/config.ts` validates them with zod at start-up. *As built (B18c):* on a host the same four values come from `/config.js`, a script of the console's own origin that `deploy.sh` writes from the host file's public names (so one build serves any host, and the CSP of §6.2 is unchanged); the host's value wins, each one on its own, and the same zod schema checks it.
 - **Runtime public config:** at start-up, before sign-in, the console calls `get_public_config()` (section 01 class C4) for `auth.provider`, `app.environment_label` and `wallet.provider`, as the app does.
-- **Build:** `pnpm --filter console build` runs `vite build`, then `node scripts/inject-nonce.mjs`, then two assertions: (a) `dist/index.html` has no inline `<script>` without `src`; (b) no forbidden string (R-1) in `dist/**`. Because the values are baked in, one build is made per environment.
+- **Build:** `pnpm --filter console build` runs `vite build`, then `node scripts/inject-nonce.mjs`, then two assertions: (a) `dist/index.html` has no inline `<script>` without `src`; (b) no forbidden string (R-1) in `dist/**`. The build values are optional: a build with none serves any host, since `/config.js` carries them.
 - **Deploy:** section 01 §5.4.5's `deploy-staging` workflow builds the console on the runner and `deploy.sh` copies it to Caddy's root; nothing console-specific is added except a check that `VITE_API_URL`'s origin equals the `API_ORIGIN` used in the console site block. Production (STI) uses the same script from source.
 
 ### 7.3 CI jobs for the console (added to the regression suite)

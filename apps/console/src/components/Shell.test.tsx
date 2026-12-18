@@ -1,21 +1,36 @@
 // The console shell (design 06 §8.1, §3.3): the product name, the environment badge (LOCAL, STAGING,
 // nothing in production), the sidebar that collapses into a menu button under 1024 px, and the content
 // area. Queried by role and name (09 §4.10). Rendering it writes nothing to the browser's storage (R-5).
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, render, screen, within } from '@testing-library/react';
 import { act } from 'react';
 import { I18nextProvider } from 'react-i18next';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, describe, expect, it } from 'vitest';
+import type { ConsoleClient } from '../api/client';
+import { ConsoleClientProvider } from '../api/client-context';
 import type { AppEnv } from '../config';
 import { consoleI18n } from '../i18n';
 import { createRoutes } from '../router';
 
+// The index route is the Overview, which reads through the console's client: one that never answers, since
+// these tests are about the shell around the page.
+const idleClient = {
+  rpc: () => ({ abortSignal: () => new Promise(() => undefined) }),
+} as unknown as ConsoleClient;
+
 async function renderAt(path: string, env: AppEnv = 'local'): Promise<void> {
   const router = createMemoryRouter(createRoutes(env), { initialEntries: [path] });
   render(
-    <I18nextProvider i18n={consoleI18n}>
-      <RouterProvider router={router} />
-    </I18nextProvider>,
+    <QueryClientProvider
+      client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
+    >
+      <I18nextProvider i18n={consoleI18n}>
+        <ConsoleClientProvider client={idleClient}>
+          <RouterProvider router={router} />
+        </ConsoleClientProvider>
+      </I18nextProvider>
+    </QueryClientProvider>,
   );
   // The routes load lazily; under `pnpm verify`'s parallel load the first render took over the default
   // 1 s three times on Thu 12 Nov 2026 (B01b), so the wait is longer. The assertion is the same.

@@ -12,11 +12,13 @@ import {
   readFileSync,
   readlinkSync,
   rmSync,
+  statSync,
   symlinkSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
+import vm from 'node:vm';
 import { describe, expect, it } from 'vitest';
 import { parseEnvNames } from './env-check.ts';
 import { read, repoRoot } from './lib/repo.ts';
@@ -30,6 +32,8 @@ const DOMAIN = 'cousj-staging.duckdns.org';
 const TENANT = '00000000-0000-4000-8000-000000000001';
 // Fictitious values, 32+ characters where the script asks for it; never real secrets.
 const SECRET = 'fictitious-test-value-0123456789abcdef';
+// The one key the console may carry (06 R-1): a publishable key, public by design.
+const PUBLISHABLE = 'sb_publishable_0000000000000000';
 
 function bash(): string {
   const git = join(process.env['ProgramFiles'] ?? 'C:\\Program Files', 'Git', 'bin', 'bash.exe');
@@ -52,6 +56,7 @@ function stagingEnv(overrides: Record<string, string> = {}): Record<string, stri
     COUSJ_DATA_DIR: '/opt/cousj/data',
     ACME_EMAIL: 'ops@example.test',
     DASHBOARD_USERNAME: 'admin',
+    SUPABASE_PUBLISHABLE_KEY: PUBLISHABLE,
     SUPABASE_PUBLIC_URL: `https://api.${DOMAIN}`,
     API_EXTERNAL_URL: `https://api.${DOMAIN}/auth/v1`,
     SITE_URL: `https://www.${DOMAIN}`,
@@ -101,7 +106,7 @@ interface Host {
     script: string,
     args?: string[],
     env?: Record<string, string>,
-    input?: string,
+    input?: string | Buffer,
   ) => { status: number | null; out: string };
 }
 
@@ -112,6 +117,8 @@ function host(values: Record<string, string>, stubs: Record<string, string> = {}
   const bin = join(root, 'stubs');
   const log = join(root, 'calls.log');
   mkdirSync(bin);
+  // A host with plenty of memory, whatever the machine running the tests has (deploy.sh's console build checks it).
+  writeFileSync(join(root, 'meminfo'), 'MemTotal: 16000000 kB\nMemAvailable: 12000000 kB\n');
   writeFileSync(
     join(root, '.env'),
     Object.entries(values)
@@ -137,6 +144,7 @@ function host(values: Record<string, string>, stubs: Record<string, string> = {}
           ...process.env,
           PATH: `${bin}${process.platform === 'win32' ? ';' : ':'}${process.env['PATH'] ?? ''}`,
           COUSJ_ROOT: root,
+          COUSJ_MEMINFO: join(root, 'meminfo'),
           SMOKE_WAIT_SECONDS: '0',
           ...env,
         },
@@ -312,6 +320,8 @@ describe('lib/common.sh env_lint: one strict subset that preflight and Compose r
     expect(lint('JWT_KEYS=[{"kty":"EC"}]\n').out).toContain('single quotes');
   });
 
+  // Vitest's 5 s default timed out in CI on 17 Dec: `docker compose config` starts the Compose binary, which is slow
+  // on a loaded runner. The test holds no wait or retry, so only the limit grows (30 s, as RUN_MS); no assertion changes.
   it('agrees with docker compose on every value of an accepted file (when Docker Compose is installed)', () => {
     const compose = spawnSync('docker', ['compose', 'version', '--short'], { encoding: 'utf8' });
     if (compose.status !== 0) {
@@ -380,7 +390,7 @@ describe('lib/common.sh env_lint: one strict subset that preflight and Compose r
       expect(seen[name]).toBe(values[name]);
       expect(mine[index]).toBe(values[name]);
     });
-  });
+  }, 30_000);
 });
 
 describe('env_lint runs first in preflight.sh and deploy.sh', () => {
@@ -464,12 +474,14 @@ describe('preflight.sh (01 §5.4.4)', () => {
     const { status, out } = host(
       stagingEnv({
         BAN_HASH_KEY: '',
+        OPS_HEALTH_TOKEN: '', // B16a part 4, round 1: smoke.sh needs it, and ops-health answers nothing without it
         KEYCLOAK_SECRET: 'cousj-local-dev',
         POSTGRES_PASSWORD: 'your-super-secret-and-long-postgres-password',
       }),
     ).run('preflight.sh');
     expect(status).toBe(1);
     expect(out).toContain('BAN_HASH_KEY is empty');
+    expect(out).toContain('OPS_HEALTH_TOKEN is empty');
     expect(out).toContain('KEYCLOAK_SECRET still holds a default value');
     expect(out).toContain('POSTGRES_PASSWORD still holds a default value');
     expect(out).not.toContain('cousj-local-dev');
@@ -611,6 +623,44 @@ const gitEnv = {
   GIT_COMMITTER_EMAIL: 'test@example.test',
 };
 
+/**
+ * The part of a stub `docker` that answers `docker run` (the console build, B18c): it logs the call, can fail on a
+ * marker file, and writes a fake Vite build into the folder mounted at /work (a copy of the release, so the page it
+ * writes names the release's marker). The `cousj-console-install` run only succeeds or fails (install-fails marker);
+ * the `cousj-console-build` run writes the dist. DIST_MODE picks a bad build: noindex, symlink, linkdist.
+ */
+const DOCKER_RUN_STUB = [
+  'if [[ "$1" == run ]]; then',
+  '  echo "docker $*" >> "$COUSJ_ROOT/calls.log"',
+  '  if [[ "$*" == *cousj-console-install* ]]; then [[ -s "$COUSJ_ROOT/install-fails" ]] && exit 1; exit 0; fi',
+  '  [[ -s "$COUSJ_ROOT/build-fails" ]] && exit 1',
+  '  work=""',
+  '  for arg in "$@"; do [[ "$arg" == *:/work ]] && work="${arg%:/work}"; done',
+  '  [[ -n "$work" ]] || exit 2',
+  '  dist="$work/apps/console/dist"',
+  '  version="$(cat "$work/supabase/functions/hello/version.txt")"',
+  '  if [[ "${DIST_MODE:-ok}" == linkdist ]]; then',
+  '    mkdir -p "$work/elsewhere/assets"; echo "<html>$version</html>" > "$work/elsewhere/index.html"',
+  '    mkdir -p "$work/apps/console"; ln -s "$work/elsewhere" "$dist"; exit 0',
+  '  fi',
+  '  mkdir -p "$dist/assets"',
+  '  case "${DIST_MODE:-ok}" in',
+  '    noindex) echo x > "$dist/assets/a.js" ;;',
+  '    symlink) echo "<html>$version</html>" > "$dist/index.html"; ln -s /etc "$dist/link" ;;',
+  '    *)',
+  '      echo "<html>$version</html>" > "$dist/index.html"',
+  '      echo "// $version" > "$dist/assets/index-$version.js"',
+  '      echo "// the build stub" > "$dist/config.js"',
+  '      echo "x" > "$dist/assets/s.bin"; chmod 6755 "$dist/assets/s.bin"',
+  '      ;;',
+  '  esac',
+  '  exit 0',
+  'fi',
+];
+
+/** The node image the fixture releases pin (infra/compose/images.lock); the digest is fictitious. */
+const NODE_IMAGE = `node:24.23.0-alpine3.23@sha256:${'1'.repeat(64)}`;
+
 /** A file of a fixture release: its text, or a symbolic link to a path. */
 type ReleaseFile = string | { symlink: string };
 
@@ -637,8 +687,10 @@ function origin(): {
     'infra/scripts/deploy.sh': '#!/usr/bin/env bash\n# stub deploy.sh\nexit 0\n',
     'infra/scripts/lib/common.sh': '# stub common.sh\n',
     'infra/scripts/lib/host-install.sh': '# stub host-install.sh\n',
+    'infra/scripts/lib/backup.sh': '# stub lib/backup.sh\n',
     'infra/scripts/dns-update.sh': '#!/usr/bin/env bash\nexit 0\n',
     'infra/compose/docker-compose.yml': 'name: cousj\n',
+    'infra/compose/images.lock': `# fixture\n${NODE_IMAGE}\n`,
     'infra/supabase-docker/volumes/functions/main/index.ts': '// router\n',
     'infra/realtime/tenant.json': read('infra/realtime/tenant.json'),
     'supabase/migrations/20261201000000_b16a_stub.sql': 'select 1;\n',
@@ -683,6 +735,7 @@ describe('deploy.sh: the whole run, with a stub Docker (01 §5.4.5)', { timeout:
       {
         docker: [
           'if [[ "$*" == "compose version --short" ]]; then echo "${COMPOSE_STUB_VERSION:-2.30.1}"; exit 0; fi',
+          ...DOCKER_RUN_STUB,
           'echo "docker $*" >> "$COUSJ_ROOT/calls.log"',
           'cat >> "$COUSJ_ROOT/stdin.log"',
           'if [[ -s "$COUSJ_ROOT/docker-fails" ]] && grep -qEf "$COUSJ_ROOT/docker-fails" <<<"$*"; then exit 1; fi',
@@ -818,6 +871,31 @@ describe('deploy.sh: the whole run, with a stub Docker (01 §5.4.5)', { timeout:
   });
 });
 
+describe('host-audit.sh: who may sign in over SSH (01 §5.4.3)', () => {
+  const allowed = (sshdOutput: string): string =>
+    host(stagingEnv(), {
+      docker: 'exit 0',
+      sshd: `printf '%b' '${sshdOutput}'`,
+      systemctl: 'exit 0',
+    }).run('host-audit.sh').out;
+  const line = 'ssh: only deploy and admin may sign in';
+
+  it('passes deploy and admin as sshd prints them: one line per name, or one line for both', () => {
+    expect(allowed('allowusers deploy\\nallowusers admin\\n')).toContain(`PASS ${line}`);
+    expect(allowed('allowusers deploy admin\\n')).toContain(`PASS ${line}`);
+  });
+
+  it('fails a third user, a missing one and no AllowUsers at all', () => {
+    for (const out of [
+      'allowusers deploy\\nallowusers admin\\nallowusers ubuntu\\n',
+      'allowusers deploy\\n',
+      'permitrootlogin no\\n',
+    ]) {
+      expect(allowed(out)).toContain(`FAIL ${line}`);
+    }
+  });
+});
+
 describe(
   'deploy.sh: the host scripts and timers update themselves (01 §5.4.2, §6.3; B16b)',
   { timeout: RUN_MS },
@@ -850,6 +928,7 @@ describe(
         {
           docker: [
             'if [[ "$*" == "compose version --short" ]]; then echo 2.30.1; exit 0; fi',
+            ...DOCKER_RUN_STUB,
             'echo "docker $*" >> "$COUSJ_ROOT/calls.log"',
             'cat >> "$COUSJ_ROOT/stdin.log"',
             'exit 0',
@@ -1019,6 +1098,51 @@ describe(
       expect(readFileSync(join(h.root, 'bin-releases', a, 'marker.txt'), 'utf8')).toBe('kept');
     });
 
+    it("installs this repository's own host scripts and units: they pass their own allowlist", () => {
+      // The whole real tree, every file of infra/scripts/lib and infra/systemd and every host script that exists, copied
+      // into a release: the allowlists, bash -n and the unit pairs hold for what main ships. A new file under lib/
+      // that no list names (backup.sh and gen-values.sh were missed once) makes this test red, not the first deploy.
+      const real: Record<string, string> = {};
+      // Only the host scripts: the fixture's own preflight.sh and smoke.sh stay (the real ones need a real host).
+      const hostScripts = [
+        'deploy.sh',
+        'dns-update.sh',
+        'backup.sh',
+        'restore.sh',
+        'restore-drill.sh',
+        'demo-reset.sh',
+      ];
+      const scripts = hostScripts.filter((f) => existsSync(join(SCRIPTS, f)));
+      for (const file of scripts)
+        real[`infra/scripts/${file}`] = readFileSync(join(SCRIPTS, file), 'utf8');
+      for (const file of readdirSync(join(SCRIPTS, 'lib'))) {
+        real[`infra/scripts/lib/${file}`] = readFileSync(join(SCRIPTS, 'lib', file), 'utf8');
+      }
+      for (const unit of readdirSync(join(repoRoot, 'infra/systemd'))) {
+        real[`infra/systemd/${unit}`] = readFileSync(join(repoRoot, 'infra/systemd', unit), 'utf8');
+      }
+      const repo = origin();
+      const a = repo.commit('A', real);
+      const { h, units } = setup();
+      const run = runDeploy(h, repo, a, units);
+      expect(run.status, run.out).toBe(0);
+      // A unit pair is installed when the script its service runs exists in the release.
+      const pairs: Record<string, string> = {
+        'cousj-dns-update': 'dns-update.sh',
+        'cousj-backup': 'backup.sh',
+        'cousj-restore-drill': 'restore-drill.sh',
+      };
+      const want = Object.entries(pairs)
+        .filter(([, script]) => scripts.includes(script))
+        .flatMap(([unit]) => [`${unit}.service`, `${unit}.timer`])
+        .sort();
+      expect(readdirSync(units).sort()).toEqual(want);
+      expect(statSync(join(h.root, 'bin/deploy.sh')).mode & 0o111).not.toBe(0);
+      // The lib files a host script sources are installed with it; the ones only a checkout uses are not.
+      expect(existsSync(join(h.root, 'bin/lib/backup.sh'))).toBe(true);
+      expect(existsSync(join(h.root, 'bin/lib/gen-values.sh'))).toBe(false);
+    });
+
     // A link that points outside the release folder never reaches the check: tar saves it as a plain file. One that
     // points inside survives the unpacking, and the check refuses it.
     it.each([
@@ -1052,6 +1176,17 @@ describe(
       ],
       ['a script with a syntax error', { 'infra/scripts/backup.sh': 'if then\n' }, 'backup.sh'],
       ['a release without deploy.sh', { 'infra/scripts/deploy.sh': null }, 'deploy.sh'],
+      ['a release without lib/backup.sh', { 'infra/scripts/lib/backup.sh': null }, 'lib/backup.sh'],
+      [
+        'a checkout-only lib file that is a link',
+        { 'infra/scripts/lib/gen-values.sh': { symlink: 'common.sh' } },
+        'lib/gen-values.sh',
+      ],
+      [
+        'a checkout-only lib file with a syntax error',
+        { 'infra/scripts/lib/gen-values.sh': 'if then\n' },
+        'lib/gen-values.sh',
+      ],
     ] as [string, Record<string, ReleaseFile | null>, string][])(
       'refuses %s before it touches the stack or the host',
       (_label, extra, named) => {
@@ -1074,6 +1209,77 @@ describe(
     );
   },
 );
+
+describe('infra/systemd: the timers and services (01 §6.3; B16b)', () => {
+  const dir = join(repoRoot, 'infra/systemd');
+  const unit = (name: string): string => readFileSync(join(dir, name), 'utf8');
+
+  it('holds exactly the six allowlisted units', () => {
+    expect(readdirSync(dir).sort()).toEqual([
+      'cousj-backup.service',
+      'cousj-backup.timer',
+      'cousj-dns-update.service',
+      'cousj-dns-update.timer',
+      'cousj-restore-drill.service',
+      'cousj-restore-drill.timer',
+    ]);
+  });
+
+  it('runs DNS every 5 minutes, the backup at 00:30 UTC (02:30 Beirut) and the drill monthly', () => {
+    expect(unit('cousj-dns-update.timer')).toMatch(/^OnUnitActiveSec=5min$/m);
+    expect(unit('cousj-backup.timer')).toMatch(/^OnCalendar=\*-\*-\* 00:30:00 UTC$/m);
+    expect(unit('cousj-backup.timer')).toMatch(/^Persistent=true$/m);
+    expect(unit('cousj-backup.service')).toMatch(/^TimeoutStartSec=3h$/m);
+    expect(unit('cousj-restore-drill.timer')).toMatch(/^OnCalendar=\*-\*-01 05:00:00 UTC$/m);
+    expect(unit('cousj-restore-drill.timer')).toMatch(/^Persistent=true$/m);
+    expect(unit('cousj-dns-update.timer')).toMatch(/^OnBootSec=2min$/m);
+    // After a long downtime both persistent timers fire at boot: the drill must wait for the backup.
+    expect(unit('cousj-restore-drill.service')).toMatch(/^After=.*\bcousj-backup\.service\b/m);
+  });
+
+  it('runs each script from /opt/cousj/bin as a root one-shot with no token on a command line', () => {
+    for (const name of ['dns-update', 'backup', 'restore-drill']) {
+      const text = unit(`cousj-${name}.service`);
+      expect(text).toMatch(/^Type=oneshot$/m);
+      expect(text).toMatch(new RegExp(`^ExecStart=/opt/cousj/bin/${name}\\.sh$`, 'm'));
+      expect(text).toMatch(/^NoNewPrivileges=true$/m);
+      expect(text).toMatch(/^PrivateTmp=true$/m);
+      expect(text).toMatch(/^ProtectHome=true$/m);
+      expect(text).not.toMatch(/TOKEN|PASSWORD|KEY/);
+      expect(unit(`cousj-${name}.timer`)).toMatch(/^WantedBy=timers\.target$/m);
+    }
+  });
+
+  it('passes systemd-analyze verify and parses its calendars', () => {
+    // verify wants the ExecStart files to exist: copy the units beside stub scripts and point them there.
+    const scratch = mkdtempSync(join(tmpdir(), 'cousj-units-'));
+    const stubs = join(scratch, 'bin');
+    mkdirSync(stubs);
+    const files: string[] = [];
+    for (const name of readdirSync(dir)) {
+      const text = unit(name).replaceAll('/opt/cousj/bin', stubs);
+      const target = join(scratch, name);
+      writeFileSync(target, text);
+      files.push(target);
+      for (const m of text.matchAll(/^ExecStart=(\S+)$/gm)) {
+        writeFileSync(m[1] as string, '#!/bin/sh\nexit 0\n');
+        chmodSync(m[1] as string, 0o755);
+      }
+    }
+    const verify = spawnSync('systemd-analyze', ['verify', '--man=no', ...files], {
+      encoding: 'utf8',
+    });
+    // The runner's own system units may warn too (CPUAccounting= on a CI image): only lines about our files count.
+    const ours = `${verify.stdout}${verify.stderr}`
+      .split('\n')
+      .filter((line) => line.includes(scratch));
+    expect(ours).toEqual([]);
+    expect(verify.status).toBe(0);
+    for (const when of ['*-*-* 00:30:00 UTC', '*-*-01 05:00:00 UTC']) {
+      expect(spawnSync('systemd-analyze', ['calendar', when], { encoding: 'utf8' }).status).toBe(0);
+    }
+  });
+});
 
 describe('host-audit.sh: published ports (01 §5.4.3)', () => {
   const audit = (ports: string): string => {
@@ -1166,6 +1372,8 @@ describe('dns-update.sh (01 §5.6.3)', () => {
 });
 
 describe('smoke.sh (01 §5.4.5)', () => {
+  // smoke.sh's release is the folder it runs from: here the repository itself.
+  const releaseName = basename(repoRoot);
   // A stub curl that answers like the healthy stack; `broken` names the paths that answer wrongly.
   const healthyCurl = (broken: string[] = []): string => `
 url="\${@: -1}"
@@ -1176,6 +1384,10 @@ case "$path" in
   /rest/v1/) printf 'HTTP/2 401\\r\\n\\r\\n' ;;
   /rest/v1/rpc/get_public_config) [[ "$*" == *"apikey: "* && "$*" == *"-X POST"* ]] && printf 'HTTP/2 200\\r\\n\\r\\n{}' || printf 'HTTP/2 401\\r\\n\\r\\n' ;;
   /functions/v1/push-receipts) printf 'HTTP/2 405\\r\\n\\r\\n{"code":"invalid_input"}' ;;
+  /functions/v1/ops-health)
+    if [[ "$*" == *"-H @-"* ]] && grep -q '^x-ops-token: .' ; then
+      printf 'HTTP/2 503\\r\\n\\r\\n{"ok":false,"env":"staging","version":"%s","checks":{"db":true}}' "\${OPS_VERSION:-${releaseName}}"
+    else printf 'HTTP/2 401\\r\\n\\r\\n{"error":"forbidden"}'; fi ;;
   /auth/v1/settings) printf 'HTTP/2 200\\r\\n\\r\\n{"external":{"email":false,"phone":false,"anonymous_users":false,"keycloak":true,"azure":false}}' ;;
   /realms/usj-dev/.well-known/openid-configuration) printf 'HTTP/2 200\\r\\n\\r\\n{"issuer":"https://idp.${DOMAIN}/realms/usj-dev"}' ;;
   *) printf 'HTTP/2 404\\r\\n\\r\\n' ;;
@@ -1226,6 +1438,41 @@ esac`;
     expect(out).toContain('FAIL the functions runtime does not serve our functions');
     expect(out).toContain('smoke: 2 check(s) failed');
   });
+
+  // B16a part 4: ops-health refuses a caller without the token, and with it reports this release and a
+  // database that answers. Its overall ok is not asked: a job that has not run yet on a new database is stale.
+  it('fails when ops-health answers without the token, or reports another release or no database', () => {
+    for (const [curl, line] of [
+      [
+        healthyCurl().replace(
+          /if \[\[ "\$\*" == \*"-H @-"\* \]\] && grep -q '\^x-ops-token: \.' ; then/,
+          'if true; then',
+        ),
+        'FAIL ops-health answers without its token',
+      ],
+      [
+        healthyCurl().replace('${OPS_VERSION:-', '${OPS_VERSION_UNSET:-old'),
+        'FAIL ops-health does not report this release with a database that answers',
+      ],
+      [
+        healthyCurl().replace('"checks":{"db":true}', '"checks":{"db":false}'),
+        'FAIL ops-health does not report this release with a database that answers',
+      ],
+    ] as const) {
+      const { status, out } = host(stagingEnv(), { curl, docker: healthyDocker }).run('smoke.sh');
+      expect(status).toBe(1);
+      expect(out).toContain(line);
+    }
+  });
+
+  it('sends the ops token on stdin, never on the command line, and prints no value', () => {
+    const h = host(stagingEnv(), { curl: healthyCurl(), docker: healthyDocker });
+    const { out } = h.run('smoke.sh');
+    expect(out).toContain('PASS ops-health refuses a call without its token');
+    expect(out).toContain('PASS ops-health reports this release and a database that answers');
+    expect(out).not.toContain(SECRET);
+    expect(read('infra/scripts/smoke.sh')).not.toMatch(/-H "x-ops-token/i);
+  });
 });
 
 describe('gen-secrets.sh (01 §6.4)', () => {
@@ -1235,3 +1482,815 @@ describe('gen-secrets.sh (01 §6.4)', () => {
     expect(out).toContain('gen-secrets: prints to a terminal only');
   });
 });
+
+// bootstrap-host.sh (01 §5.4.1 to §5.4.3, runbook steps 5 to 9; B16a). It runs as root on a real host, so
+// the tests run it against a scratch folder (COUSJ_ROOT, COUSJ_HOST_PREFIX for /etc and /home) with stub commands
+// first on PATH: nothing real is installed, started or written outside the scratch folder.
+describe('bootstrap-host.sh (01 §5.4; runbook steps 5 to 9)', { timeout: RUN_MS }, () => {
+  const KEY = 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIJQOqfxOrX6SkIPem6S5tDVNaqtogy5DHTG/44v3RNsM';
+  const FINGERPRINT = '9DC858229FC7DD38854AE2D88D81803C0EBFCD88';
+  const SENTINEL = 'sentinel-secret-value-do-not-print-9f3a';
+
+  interface Boot {
+    root: string;
+    prefix: string;
+    log: string;
+    deployKey: string;
+    run: (
+      args: string[],
+      env?: Record<string, string>,
+    ) => { status: number | null; out: string; stdout: string };
+    read: (path: string) => string;
+    calls: () => string[];
+  }
+
+  function boot(
+    stubs: Record<string, string> = {},
+    options: { adminKeys?: string; codename?: string } = {},
+  ): Boot {
+    const scratch = mkdtempSync(join(tmpdir(), 'cousj-boot-'));
+    const prefix = join(scratch, 'host');
+    const root = join(prefix, 'opt/cousj');
+    const bin = join(scratch, 'bin');
+    const log = join(scratch, 'calls.log');
+    mkdirSync(bin);
+    mkdirSync(join(prefix, 'etc/ssh/sshd_config.d'), { recursive: true });
+    mkdirSync(join(prefix, 'etc/sudoers.d'), { recursive: true });
+    mkdirSync(join(prefix, 'home/ubuntu/.ssh'), { recursive: true });
+    mkdirSync(root, { recursive: true });
+    writeFileSync(
+      join(prefix, 'etc/os-release'),
+      `ID=ubuntu\nVERSION_ID="24.04"\nVERSION_CODENAME=noble\n`,
+    );
+    writeFileSync(
+      join(prefix, 'etc/fstab'),
+      'LABEL=cloudimg-rootfs / ext4 defaults 0 1\nproc /proc proc defaults 0 0\n',
+    );
+    writeFileSync(
+      join(prefix, 'home/ubuntu/.ssh/authorized_keys'),
+      options.adminKeys ?? `${KEY} ubuntu@laptop\n`,
+    );
+    writeFileSync(join(root, '.env'), `DUCKDNS_TOKEN=${SENTINEL}\n`, { mode: 0o600 });
+    const deployKey = join(scratch, 'deploy.pub');
+    writeFileSync(deployKey, `${KEY} cousj-deploy\n`);
+    const marks = join(scratch, 'marks');
+    mkdirSync(marks);
+    const defaults: Record<string, string> = {
+      id: `if [ "$1" = -u ]; then echo "\${FAKE_UID:-0}"; exit 0; fi
+if [ "$1" = -nG ]; then echo "\${FAKE_GROUPS:-deploy}"; exit 0; fi
+[ -e "${marks}/user-$1" ]`,
+      getent: `echo "ubuntu:x:1000:1000::${prefix}/home/ubuntu:/bin/bash"`,
+      adduser: `echo "adduser $*" >> "${log}"; touch "${marks}/user-\${!#}"`,
+      usermod: `echo "usermod $*" >> "${log}"`,
+      chown: `echo "chown $*" >> "${log}"`,
+      'apt-get': `echo "apt-get $*" >> "${log}"`,
+      dpkg: `echo amd64`,
+      curl: `echo "curl $*" >> "${log}"; out=""; while [ $# -gt 0 ]; do [ "$1" = -o ] && out="$2"; shift; done; [ -n "$out" ] && echo fake-key > "$out"; exit 0`,
+      gpg: `echo "pub:-:4096:1:8D81803C0EBFCD88:::"; echo "fpr:::::::::\${FAKE_FPR:-${FINGERPRINT}}:"; [ -z "\${FAKE_EXTRA_KEY:-}" ] || echo "pub:-:4096:1:AAAAAAAAAAAAAAAA:::"`,
+      docker: `echo "docker $*" >> "${log}"; echo "\${FAKE_COMPOSE:-2.29.7}"`,
+      systemctl: `echo "systemctl $*" >> "${log}"`,
+      mount: `echo "mount $*" >> "${log}"`,
+      sshd: `echo "sshd $*" >> "${log}"; [ -z "\${FAKE_SSHD_FAIL:-}" ]`,
+      visudo: `echo "visudo $*" >> "${log}"`,
+      ...stubs,
+    };
+    for (const [name, body] of Object.entries(defaults)) {
+      writeFileSync(join(bin, name), `#!/usr/bin/env bash\n${body}\n`);
+      chmodSync(join(bin, name), 0o755);
+    }
+    return {
+      root,
+      prefix,
+      log,
+      deployKey,
+      run: (args, env = {}) => {
+        const result = spawnSync(bash(), [join(SCRIPTS, 'bootstrap-host.sh'), ...args], {
+          encoding: 'utf8',
+          env: {
+            ...process.env,
+            PATH: `${bin}:${process.env['PATH'] ?? ''}`,
+            COUSJ_ROOT: root,
+            COUSJ_HOST_PREFIX: prefix,
+            SUDO_USER: 'ubuntu',
+            ...env,
+          },
+        });
+        return {
+          status: result.status,
+          out: `${result.stdout}${result.stderr}`,
+          stdout: result.stdout,
+        };
+      },
+      read: (path) => readFileSync(join(prefix, path), 'utf8'),
+      calls: () => (existsSync(log) ? readFileSync(log, 'utf8').split('\n').filter(Boolean) : []),
+    };
+  }
+  const good = (b: Boot): string[] => ['--deploy-key-file', b.deployKey];
+
+  it('refuses to run as anyone but root, before touching anything', () => {
+    const b = boot();
+    const { status, out } = b.run(good(b), { FAKE_UID: '1000' });
+    expect(status).toBe(1);
+    expect(out).toContain('must run as root');
+    expect(b.calls()).toEqual([]);
+    expect(existsSync(join(b.root, 'bin'))).toBe(false);
+  });
+
+  it('refuses an unknown option, a missing key file and a bad deploy key, writing nothing', () => {
+    const b = boot();
+    expect(b.run([...good(b), '--provider', 'oracle']).out).toContain('usage: bootstrap-host.sh');
+    // An option with no value is a usage error, never a silent exit (set -e on a failed shift).
+    expect(b.run(['--deploy-key-file']).out).toContain('usage: bootstrap-host.sh');
+    expect(b.run([...good(b), '--admin-key-file']).out).toContain('usage: bootstrap-host.sh');
+    expect(b.run([]).out).toContain('--deploy-key-file');
+    expect(b.run(['--deploy-key-file', '/nonexistent']).out).toContain(
+      'cannot read the deploy key file',
+    );
+    const bad: Record<string, string> = {
+      'an option before the key': `command="id" ${KEY}\n`,
+      'two keys': `${KEY}\n${KEY}\n`,
+      'an RSA key': `ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABAQDpITL968SWkdZ4XK48cD8Q\n`,
+      'a short key': 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIJQOqfx\n',
+      'a quote in the key': `${KEY.slice(0, -4)}"\\"=\n`,
+      'an empty file': '',
+    };
+    for (const [what, content] of Object.entries(bad)) {
+      writeFileSync(b.deployKey, content);
+      const result = b.run(good(b));
+      expect(result.status, what).toBe(1);
+      expect(result.out, what).toContain(
+        'deploy key file must hold exactly one ssh-ed25519 public key',
+      );
+    }
+    expect(b.calls()).toEqual([]);
+    expect(existsSync(join(b.prefix, 'home/deploy'))).toBe(false);
+    expect(existsSync(join(b.prefix, 'etc/ssh/sshd_config.d/10-cousj.conf'))).toBe(false);
+  });
+
+  it('sets up the host: users, SSH, the forced-command key, sudoers and the layout', () => {
+    const b = boot();
+    const { status, out } = b.run(good(b));
+    expect(status, out).toBe(0);
+    expect(b.read('etc/ssh/sshd_config.d/10-cousj.conf')).toBe(
+      'PasswordAuthentication no\nKbdInteractiveAuthentication no\nPermitRootLogin no\nAllowUsers deploy admin\n',
+    );
+    // Runbook step 9's line, exactly: the key, without its comment.
+    const forced = `command="sudo -n ${b.root}/bin/deploy.sh \\"$SSH_ORIGINAL_COMMAND\\"",no-port-forwarding,no-agent-forwarding,no-X11-forwarding,no-pty ${KEY}\n`;
+    const authorized = join(b.prefix, 'home/deploy/.ssh/authorized_keys');
+    expect(readFileSync(authorized, 'utf8')).toBe(forced);
+    expect(statSync(authorized).mode & 0o777).toBe(0o600);
+    expect(b.read('etc/sudoers.d/cousj-deploy')).toBe(
+      `deploy ALL=(root) NOPASSWD: ${b.root}/bin/deploy.sh\n`,
+    );
+    expect(statSync(join(b.prefix, 'etc/sudoers.d/cousj-deploy')).mode & 0o777).toBe(0o440);
+    expect(b.read('home/admin/.ssh/authorized_keys')).toBe(`${KEY}\n`);
+    expect(b.read('etc/sudoers.d/cousj-admin')).toBe('admin ALL=(ALL) NOPASSWD:ALL\n');
+    for (const dir of ['bin', 'data', 'releases']) {
+      expect(statSync(join(b.root, dir)).isDirectory(), dir).toBe(true);
+    }
+    for (const file of ['deploy.sh', 'dns-update.sh', 'lib/common.sh']) {
+      expect(readFileSync(join(b.root, 'bin', file), 'utf8')).toBe(
+        readFileSync(join(SCRIPTS, file), 'utf8'),
+      );
+    }
+    const calls = b.calls();
+    expect(calls).toContain(`chown -R root:root ${b.root}/bin`);
+    expect(calls).toContain('adduser --disabled-password --gecos  deploy');
+    expect(calls).toContain('adduser --disabled-password --gecos  admin');
+    expect(calls).toContain('usermod -aG sudo admin');
+    expect(calls.filter((c) => /^(iptables|netfilter)/.test(c))).toEqual([]);
+    const at = (call: string): number => calls.findIndex((c) => c.startsWith(call));
+    expect(at('sshd -t')).toBeGreaterThan(-1);
+    expect(at('systemctl reload ssh')).toBeGreaterThan(at('sshd -t'));
+    expect(calls.filter((c) => c.startsWith('visudo -cf'))).toHaveLength(2);
+    expect(readFileSync(join(b.root, '.env'), 'utf8')).toBe(`DUCKDNS_TOKEN=${SENTINEL}\n`);
+    expect(out).not.toContain(SENTINEL);
+    expect(out).not.toContain(KEY.split(' ')[1]);
+  });
+
+  it('leaves /opt/cousj/bin alone when a deploy has made it a link to its own copy', () => {
+    const b = boot();
+    const release = join(b.root, 'bin-releases/abc');
+    mkdirSync(release, { recursive: true });
+    writeFileSync(join(release, 'deploy.sh'), 'from the deploy\n');
+    symlinkSync(release, join(b.root, 'bin'));
+    const { status, out } = b.run(good(b));
+    expect(status, out).toBe(0);
+    expect(out).toContain('is a link kept current by deploy.sh');
+    expect(readFileSync(join(release, 'deploy.sh'), 'utf8')).toBe('from the deploy\n');
+    expect(existsSync(join(release, 'lib'))).toBe(false);
+    expect(existsSync(join(b.prefix, 'etc/systemd/system/cousj-dns-update.timer'))).toBe(false);
+    expect(b.calls().filter((c) => c.startsWith('chown -R root:root'))).toEqual([]);
+  });
+
+  it('mounts /proc with hidepid=2 in /etc/fstab, once, keeping the other lines, and remounts it now', () => {
+    const b = boot();
+    expect(b.run(good(b)).status).toBe(0);
+    const fstab =
+      'LABEL=cloudimg-rootfs / ext4 defaults 0 1\nproc /proc proc defaults,hidepid=2 0 0\n';
+    expect(b.read('etc/fstab')).toBe(fstab);
+    expect(b.calls()).toContain('mount -o remount,hidepid=2 /proc');
+    expect(b.run(good(b)).status).toBe(0);
+    expect(b.read('etc/fstab')).toBe(fstab);
+    // A proc line spelled another way is replaced, not doubled.
+    writeFileSync(
+      join(b.prefix, 'etc/fstab'),
+      '/dev/sda1 / ext4 defaults 0 1\n  none /proc proc defaults 0 0\n',
+    );
+    expect(b.run(good(b)).status).toBe(0);
+    expect(b.read('etc/fstab')).toBe(
+      '/dev/sda1 / ext4 defaults 0 1\nproc /proc proc defaults,hidepid=2 0 0\n',
+    );
+  });
+
+  it('installs the repository’s DuckDNS timer units as they are: every 5 minutes, no token in them', () => {
+    const b = boot();
+    expect(b.run(good(b)).status).toBe(0);
+    for (const unit of ['cousj-dns-update.service', 'cousj-dns-update.timer']) {
+      expect(b.read(`etc/systemd/system/${unit}`)).toBe(read(`infra/systemd/${unit}`));
+    }
+    const timer = b.read('etc/systemd/system/cousj-dns-update.timer');
+    expect(timer).toContain('OnUnitActiveSec=5min');
+    expect(b.read('etc/systemd/system/cousj-dns-update.service')).not.toMatch(
+      /token|curl|Environment|duckdns\.org/i,
+    );
+    const calls = b.calls();
+    expect(calls).toContain('systemctl daemon-reload');
+    expect(calls).toContain('systemctl enable --now cousj-dns-update.timer');
+  });
+
+  it('can run again: the same files, the environment file untouched', () => {
+    const b = boot();
+    expect(b.run(good(b)).status).toBe(0);
+    const files = [
+      'etc/ssh/sshd_config.d/10-cousj.conf',
+      'etc/sudoers.d/cousj-deploy',
+      'etc/sudoers.d/cousj-admin',
+      'home/deploy/.ssh/authorized_keys',
+      'home/admin/.ssh/authorized_keys',
+      'etc/systemd/system/cousj-dns-update.service',
+      'etc/systemd/system/cousj-dns-update.timer',
+    ];
+    const first = files.map((f) => b.read(f));
+    const second = b.run(good(b));
+    expect(second.status, second.out).toBe(0);
+    expect(files.map((f) => b.read(f))).toEqual(first);
+    expect(b.calls().filter((c) => c.startsWith('adduser'))).toHaveLength(2);
+    expect(readFileSync(join(b.root, '.env'), 'utf8')).toBe(`DUCKDNS_TOKEN=${SENTINEL}\n`);
+  });
+
+  it('keeps the key of the admin the student names, and refuses an admin with no key (a lock-out)', () => {
+    const b = boot();
+    const adminFile = join(dirname(b.deployKey), 'admin.pub');
+    writeFileSync(adminFile, `${KEY} laptop\n# a comment\n`);
+    expect(b.run([...good(b), '--admin-key-file', adminFile]).status).toBe(0);
+    expect(b.read('home/admin/.ssh/authorized_keys')).toBe(`${KEY}\n`);
+
+    const none = boot(
+      {},
+      {
+        adminKeys: `# no keys here\ncommand="id" ssh-rsa AAAA\n${KEY} google-ssh {"userName":"x","expireOn":"2026-12-17T18:00:00+0000"}\n`,
+      },
+    );
+    const result = none.run(good(none));
+    expect(result.status).toBe(1);
+    expect(result.out).toContain('no usable public key for the admin account');
+    expect(existsSync(join(none.prefix, 'etc/ssh/sshd_config.d/10-cousj.conf'))).toBe(false);
+    // The lock-out check runs before any change: not one command was called, nothing was created.
+    expect(none.calls()).toEqual([]);
+    expect(existsSync(join(none.root, 'bin'))).toBe(false);
+    expect(existsSync(join(none.prefix, 'home/deploy'))).toBe(false);
+    expect(readdirSync(join(none.prefix, 'etc/sudoers.d'))).toEqual([]);
+  });
+
+  it('changes SSH last: sshd -t and the reload come after the keys, sudoers and the timer', () => {
+    const b = boot();
+    expect(b.run(good(b)).status).toBe(0);
+    const calls = b.calls();
+    const last = (prefix: string): number =>
+      calls.map((c) => c.startsWith(prefix)).lastIndexOf(true);
+    const test = calls.indexOf('sshd -t');
+    expect(test).toBeGreaterThan(-1);
+    for (const earlier of ['chown', 'visudo', 'systemctl enable --now cousj-dns-update.timer']) {
+      expect(last(earlier), earlier).toBeGreaterThan(-1);
+      expect(last(earlier), earlier).toBeLessThan(test);
+    }
+    expect(calls.findIndex((c) => c.startsWith('systemctl reload'))).toBeGreaterThan(test);
+  });
+
+  it('puts the old SSH settings back, and does not reload, when sshd refuses the new ones', () => {
+    const b = boot();
+    const config = join(b.prefix, 'etc/ssh/sshd_config.d/10-cousj.conf');
+    writeFileSync(config, '# the earlier file\n');
+    const { status, out } = b.run(good(b), { FAKE_SSHD_FAIL: '1' });
+    expect(status).toBe(1);
+    expect(out).toContain('sshd refused the new settings');
+    expect(readFileSync(config, 'utf8')).toBe('# the earlier file\n');
+    expect(b.calls().filter((c) => c.startsWith('systemctl reload'))).toEqual([]);
+  });
+
+  it('refuses a Docker repository key that is not Docker’s, before the repository is added', () => {
+    const b = boot();
+    const { status, out } = b.run(good(b), { FAKE_FPR: 'A'.repeat(40) });
+    expect(status).toBe(1);
+    expect(out).toContain('Docker repository key has an unexpected fingerprint');
+    expect(existsSync(join(b.prefix, 'etc/apt/sources.list.d/docker.sources'))).toBe(false);
+    expect(b.calls().filter((c) => c.includes('docker-ce'))).toEqual([]);
+    // Docker's own key first and a second key after it: apt would trust both.
+    expect(b.run(good(b), { FAKE_EXTRA_KEY: '1' }).status).toBe(1);
+  });
+
+  it('adds Docker’s apt repository, pinned to Ubuntu noble and the key it checked', () => {
+    const b = boot();
+    expect(b.run(good(b)).status).toBe(0);
+    const source = b.read('etc/apt/sources.list.d/docker.sources');
+    expect(source).toContain('URIs: https://download.docker.com/linux/ubuntu');
+    expect(source).toContain('Suites: noble');
+    expect(source).toContain('Architectures: amd64');
+    expect(source).toContain('Signed-By: /etc/apt/keyrings/docker.asc');
+    expect(
+      b.calls().some((c) => c.includes('docker-ce') && c.includes('docker-compose-plugin')),
+    ).toBe(true);
+  });
+
+  it('refuses a host that is not Ubuntu 24.04, and a Compose older than 2.24.4', () => {
+    const wrong = boot();
+    writeFileSync(join(wrong.prefix, 'etc/os-release'), 'ID=debian\nVERSION_ID="12"\n');
+    expect(wrong.run(good(wrong)).out).toContain('Ubuntu 24.04 only');
+    const old = boot();
+    const { status, out } = old.run(good(old), { FAKE_COMPOSE: '2.24.3' });
+    expect(status).toBe(1);
+    expect(out).toContain('Docker Compose 2.24.4 or later is needed');
+  });
+
+  it('refuses a deploy account that is in the sudo or docker group', () => {
+    const b = boot();
+    const { status, out } = b.run(good(b), { FAKE_GROUPS: 'deploy docker' });
+    expect(status).toBe(1);
+    expect(out).toContain('deploy must be in no group but its own');
+    // Ubuntu's adduser also adds `users`, which grants nothing.
+    expect(b.run(good(b), { FAKE_GROUPS: 'deploy users' }).status).toBe(0);
+  });
+
+  it('refuses to write through a symbolic link in an account’s own folder, and sets their owners', () => {
+    const b = boot();
+    expect(b.run(good(b)).status).toBe(0);
+    expect(b.calls()).toContain(`chown -R deploy:deploy ${b.prefix}/home/deploy/.ssh`);
+    expect(b.calls()).toContain(`chown -R admin:admin ${b.prefix}/home/admin/.ssh`);
+    const dir = join(b.prefix, 'home/deploy/.ssh');
+    rmSync(dir, { recursive: true });
+    symlinkSync(join(b.prefix, 'home/admin/.ssh'), dir);
+    const result = b.run(good(b));
+    expect(result.status).toBe(1);
+    expect(result.out).toContain('is a symbolic link');
+  });
+
+  it('never reads, prints or writes a value of the environment file', () => {
+    const source = readFileSync(join(SCRIPTS, 'bootstrap-host.sh'), 'utf8');
+    const code = source.split('\n').filter((line) => !/^\s*#/.test(line));
+    expect(code.filter((line) => /env_get|ENV_FILE|\bsource\b|set -x|xtrace/.test(line))).toEqual(
+      [],
+    );
+    expect(code.filter((line) => /\.env\b/.test(line))).toEqual([]);
+  });
+
+  it('is shellcheck clean', () => {
+    const probe = spawnSync('shellcheck', ['--version'], { encoding: 'utf8' });
+    // CI's runners ship shellcheck and a missing one fails there; a developer machine without it warns (no skipped test).
+    if (probe.status !== 0) {
+      if (process.env['CI']) throw new Error('shellcheck is not installed on this CI runner');
+      console.warn('shellcheck is not installed: the bootstrap script was not checked here');
+      return;
+    }
+    const result = spawnSync(
+      'shellcheck',
+      ['-x', '-P', 'SCRIPTDIR', join(SCRIPTS, 'bootstrap-host.sh'), join(SCRIPTS, 'lib/common.sh')],
+      { encoding: 'utf8' },
+    );
+    expect(result.stdout + result.stderr).toBe('');
+    expect(result.status).toBe(0);
+  });
+
+  it('is the runbook: its steps 5 to 9 and the timer point at the script', () => {
+    const runbook = read('docs/runbooks/staging-host.md');
+    expect(runbook).toContain('infra/scripts/bootstrap-host.sh --deploy-key-file');
+    expect(runbook).not.toMatch(/--provider/);
+    expect(runbook).toContain(
+      'command="sudo -n /opt/cousj/bin/deploy.sh \\"$SSH_ORIGINAL_COMMAND\\"",no-port-forwarding,no-agent-forwarding,no-X11-forwarding,no-pty ssh-ed25519 <public key>',
+    );
+  });
+});
+
+describe(
+  "deploy.sh builds the console on the host and puts it in Caddy's folder (B18c)",
+  { timeout: RUN_MS },
+  () => {
+    /** A host and a repository of main; `deploy(commit)` runs a deploy with the stub Docker and the repository. */
+    function consoleHost(): {
+      h: Host;
+      repo: ReturnType<typeof origin>;
+      live: string;
+      deploy: (
+        commit: string,
+        env?: Record<string, string>,
+      ) => { status: number | null; out: string };
+      calls: () => string;
+    } {
+      const repo = origin();
+      const root = mkdtempSync(join(tmpdir(), 'cousj-console-'));
+      const h = host(
+        stagingEnv({
+          COUSJ_DATA_DIR: join(root, 'data'),
+          REALTIME_TENANT_MAX_CONCURRENT_USERS: '',
+        }),
+        {
+          docker: [
+            'if [[ "$*" == "compose version --short" ]]; then echo 2.30.1; exit 0; fi',
+            ...DOCKER_RUN_STUB,
+            'echo "docker $*" >> "$COUSJ_ROOT/calls.log"',
+            'cat >> "$COUSJ_ROOT/stdin.log"',
+            'exit 0',
+          ].join('\n'),
+        },
+      );
+      return {
+        h,
+        repo,
+        live: join(root, 'data', 'console'),
+        deploy: (commit, env = {}) =>
+          h.run('deploy.sh', [commit], { COUSJ_REPO_URL: repo.dir, ...env }),
+        calls: () => (existsSync(h.log) ? readFileSync(h.log, 'utf8') : ''),
+      };
+    }
+    const files = (dir: string): string[] =>
+      existsSync(dir) ? readdirSync(dir, { recursive: true }).map(String).sort() : [];
+    const index = (dir: string): string => readFileSync(join(dir, 'index.html'), 'utf8');
+
+    it('takes only "console-rollback" as a console request: an upload "console <sha>" is gone', () => {
+      for (const request of [`console ${'a'.repeat(40)}`, 'console', 'console-rollback now']) {
+        const { h } = consoleHost();
+        const { status, out } = h.run('deploy.sh', [request]);
+        expect(status).toBe(1);
+        expect(out).toContain('usage: deploy.sh <40-character commit sha>');
+        expect(existsSync(h.log)).toBe(false);
+      }
+    });
+
+    it('builds in two pinned, capped, unprivileged containers, install with the store and build without network, before the stack restarts', () => {
+      const c = consoleHost();
+      const a = c.repo.commit('A');
+      const run = c.deploy(a);
+      expect(run.status, run.out).toBe(0);
+      const calls = c.calls();
+      const runs = calls.split('\n').filter((line) => line.startsWith('docker run '));
+      expect(runs).toHaveLength(2);
+      const [install = '', build = ''] = runs;
+      expect(install).toContain('cousj-console-install');
+      expect(build).toContain('cousj-console-build');
+      for (const line of runs) {
+        expect(line).toContain(NODE_IMAGE);
+        expect(line).toContain('--init');
+        expect(line).toContain('--memory=');
+        expect(line).toContain('--cap-drop=ALL');
+        expect(line).toContain('--security-opt=no-new-privileges');
+        expect(line).toContain('--read-only');
+        expect(line).toMatch(/--user=\d+:\d+/);
+        expect(line).toMatch(/NODE_OPTIONS=--max-old-space-size=\d+/);
+        for (const forbidden of [
+          '--privileged',
+          'docker.sock',
+          '--env-file',
+          '--network=host',
+          '/opt/cousj',
+        ]) {
+          expect(line, forbidden).not.toContain(forbidden);
+        }
+        expect(line).not.toContain('fictitious-test-value');
+      }
+      // The install has the package store and the network, and runs no dependency script, with copied files (no
+      // hardlink into the store); the build has neither the store nor the network.
+      expect(install).toContain(':/pnpm-store');
+      expect(install).toContain('--ignore-scripts');
+      expect(install).toContain('--config.package-import-method=copy');
+      expect(install).not.toContain('--network=none');
+      expect(install.match(/ -v /g)).toHaveLength(2);
+      expect(build).toContain('--network=none');
+      expect(build).not.toContain('pnpm-store');
+      expect(build.match(/ -v /g)).toHaveLength(1);
+      // A container left by an earlier run is removed before each run, then both runs come before the database
+      // is touched and before the stack is brought up.
+      for (const name of ['cousj-console-install', 'cousj-console-build']) {
+        expect(calls.indexOf(`docker rm -f ${name}`), name).toBeGreaterThan(-1);
+        expect(calls.indexOf(`docker rm -f ${name}`), name).toBeLessThan(
+          calls.indexOf(`--name ${name}`),
+        );
+      }
+      expect(calls.indexOf('--name cousj-console-install')).toBeLessThan(
+        calls.indexOf('--name cousj-console-build'),
+      );
+      expect(calls.indexOf('--name cousj-console-build')).toBeLessThan(
+        calls.indexOf('exec -T db pg_dump'),
+      );
+      expect(calls.indexOf('--name cousj-console-build')).toBeLessThan(
+        calls.indexOf('up -d --wait --remove-orphans'),
+      );
+      // The build ran on this release's files, and its result is what Caddy serves, without a setuid bit.
+      expect(index(c.live)).toBe('<html>A</html>\n');
+      expect(files(c.live)).toEqual([
+        'assets',
+        'assets/index-A.js',
+        'assets/s.bin',
+        'config.js',
+        'index.html',
+      ]);
+      expect(statSync(join(c.live, 'assets', 's.bin')).mode & 0o7000).toBe(0);
+    });
+
+    it('installs the new console after the smoke test, keeps the previous one, and leaves it on a failed smoke test', () => {
+      const c = consoleHost();
+      const a = c.repo.commit('A');
+      const b = c.repo.commit('B');
+      expect(c.deploy(a).status).toBe(0);
+      writeFileSync(join(c.h.root, 'smoke-fails'), `${b}\n`);
+      const failed = c.deploy(b);
+      expect(failed.status).toBe(1);
+      expect(index(c.live)).toBe('<html>A</html>\n');
+      writeFileSync(join(c.h.root, 'smoke-fails'), '');
+      expect(c.deploy(b).status).toBe(0);
+      expect(index(c.live)).toBe('<html>B</html>\n');
+      expect(index(join(c.h.root, 'console-previous'))).toBe('<html>A</html>\n');
+      expect(statSync(join(c.live, 'index.html')).mode & 0o777).toBe(0o644);
+    });
+
+    it('stops a deploy whose install or build fails before anything changes, and removes the container', () => {
+      for (const [marker, message, name] of [
+        ['build-fails', 'the console build failed', 'cousj-console-build'],
+        ['install-fails', 'the console packages could not be installed', 'cousj-console-install'],
+      ] as const) {
+        const c = consoleHost();
+        const a = c.repo.commit('A');
+        writeFileSync(join(c.h.root, marker), 'x');
+        const run = c.deploy(a);
+        expect(run.status, marker).toBe(1);
+        expect(run.out, marker).toContain(message);
+        const calls = c.calls();
+        // A timed-out container outlives `timeout`: it is removed by name after the failed run, too.
+        expect(calls.lastIndexOf(`docker rm -f ${name}`), marker).toBeGreaterThan(
+          calls.indexOf(`--name ${name}`),
+        );
+        expect(calls, marker).not.toContain('pg_dump');
+        expect(calls, marker).not.toContain('up -d');
+        expect(existsSync(join(c.h.root, 'current')), marker).toBe(false);
+        expect(files(c.live), marker).toEqual([]);
+      }
+    });
+
+    it('refuses a build when the host has too little memory available, before anything changes', () => {
+      const c = consoleHost();
+      const a = c.repo.commit('A');
+      const meminfo = join(c.h.root, 'meminfo');
+      writeFileSync(meminfo, 'MemTotal: 8000000 kB\nMemAvailable: 1048576 kB\n');
+      const run = c.deploy(a, { COUSJ_MEMINFO: meminfo });
+      expect(run.status).toBe(1);
+      expect(run.out).toContain('not enough memory');
+      expect(c.calls()).not.toContain('docker run');
+      expect(c.calls()).not.toContain('pg_dump');
+      writeFileSync(meminfo, 'MemTotal: 8000000 kB\nMemAvailable: 4194304 kB\n');
+      expect(c.deploy(a, { COUSJ_MEMINFO: meminfo }).status).toBe(0);
+    });
+
+    it('refuses a build with a link in it, a linked dist folder or no index.html, and a release that pins no node image', () => {
+      for (const mode of ['symlink', 'noindex', 'linkdist']) {
+        const c = consoleHost();
+        const a = c.repo.commit('A');
+        const run = c.deploy(a, { DIST_MODE: mode });
+        expect(run.status, mode).toBe(1);
+        expect(run.out, mode).toContain('error:');
+        expect(c.calls(), mode).not.toContain('pg_dump');
+        expect(files(c.live), mode).toEqual([]);
+      }
+      const c = consoleHost();
+      const a = c.repo.commit('A', { 'infra/compose/images.lock': '# no node image here\n' });
+      const run = c.deploy(a);
+      expect(run.status).toBe(1);
+      expect(run.out).toContain('pins no node image');
+      expect(c.calls()).not.toContain('docker run');
+      expect(c.calls()).not.toContain('pg_dump');
+    });
+
+    /** Runs the file the way a browser does and returns what it set on window. */
+    function configOf(file: string): unknown {
+      const window: Record<string, unknown> = {};
+      vm.runInNewContext(readFileSync(file, 'utf8'), { window }, { timeout: 1000 });
+      return window['__COUSJ_CONFIG__'];
+    }
+
+    it("replaces the build's stub with a config.js written from the host file's public names, and nothing else of it (06 §7.2)", () => {
+      const c = consoleHost();
+      const a = c.repo.commit('A');
+      const file = join(c.live, 'config.js');
+      // A first deploy: no live config.js to keep, so the stub must not be what goes live.
+      expect(c.deploy(a).status).toBe(0);
+      expect(configOf(file)).toEqual({
+        apiUrl: `https://api.${DOMAIN}`,
+        publishableKey: PUBLISHABLE,
+        appEnv: 'staging',
+        idpEndSessionUrls: {
+          keycloak: `https://idp.${DOMAIN}/realms/usj-dev/protocol/openid-connect/logout`,
+        },
+      });
+      // Every other value of the host file is fictitious but secret-shaped: none may reach a file Caddy serves.
+      expect(readFileSync(file, 'utf8')).not.toContain('fictitious-test-value');
+      expect(statSync(file).mode & 0o777).toBe(0o644);
+      expect(files(c.live).filter((name) => name.includes('config.js'))).toEqual(['config.js']);
+    });
+
+    it('writes a new config.js at each deploy, over the live one, and a rollback keeps the live one', () => {
+      const c = consoleHost();
+      const a = c.repo.commit('A');
+      mkdirSync(c.live, { recursive: true });
+      writeFileSync(join(c.live, 'config.js'), 'window.__COUSJ_CONFIG__ = {old: true};\n');
+      expect(c.deploy(a).status).toBe(0);
+      expect(configOf(join(c.live, 'config.js'))).toMatchObject({
+        apiUrl: `https://api.${DOMAIN}`,
+      });
+      const b = c.repo.commit('B');
+      expect(c.deploy(b).status).toBe(0);
+      writeFileSync(join(c.live, 'config.js'), 'window.__COUSJ_CONFIG__ = {host: true};\n');
+      expect(c.h.run('deploy.sh', ['console-rollback']).status).toBe(0);
+      expect(readFileSync(join(c.live, 'config.js'), 'utf8')).toContain('host: true');
+    });
+
+    it('refuses a value that does not fit, before the database or the live console is touched, and names the variable only', () => {
+      const c = consoleHost();
+      const a = c.repo.commit('A');
+      expect(c.deploy(a).status).toBe(0);
+      const file = join(c.live, 'config.js');
+      const before = readFileSync(file, 'utf8');
+      const b = c.repo.commit('B');
+      const set = (name: string, value: string): void => {
+        writeFileSync(
+          join(c.h.root, '.env'),
+          readFileSync(join(c.h.root, '.env'), 'utf8').replace(
+            new RegExp(`^${name}=.*$`, 'm'),
+            `${name}=${value}`,
+          ),
+        );
+      };
+      const good: Record<string, string> = {
+        SUPABASE_PUBLISHABLE_KEY: PUBLISHABLE,
+        PUBLIC_BASE_DOMAIN: DOMAIN,
+        KEYCLOAK_ISSUER_URL: `https://idp.${DOMAIN}/realms/usj-dev`,
+      };
+      for (const [name, value] of [
+        ['SUPABASE_PUBLISHABLE_KEY', 'sb_secret_0000000000000000'],
+        ['SUPABASE_PUBLISHABLE_KEY', 'a-legacy-anon-key-0000'],
+        ['PUBLIC_BASE_DOMAIN', 'cousj.test"};alert(1);//'],
+        ['KEYCLOAK_ISSUER_URL', 'https://idp.other.test/realms/usj-dev'],
+        ['PUBLIC_BASE_DOMAIN', 'a..b'],
+      ] as const) {
+        set(name, value);
+        writeFileSync(c.h.log, '');
+        const run = c.deploy(b);
+        expect(run.status).toBe(1);
+        expect(run.out).toContain(name);
+        expect(run.out).not.toContain(value);
+        expect(c.calls()).not.toContain('pg_dump');
+        expect(readFileSync(file, 'utf8')).toBe(before);
+        set(name, good[name] ?? '');
+      }
+      expect(c.deploy(b).status).toBe(0);
+    });
+
+    it('omits the end-session URL when Keycloak is off', () => {
+      const c = consoleHost();
+      writeFileSync(
+        join(c.h.root, '.env'),
+        readFileSync(join(c.h.root, '.env'), 'utf8').replace(
+          /^KEYCLOAK_ENABLED=.*$/m,
+          'KEYCLOAK_ENABLED=false',
+        ),
+      );
+      const a = c.repo.commit('A');
+      expect(c.deploy(a).status).toBe(0);
+      expect(configOf(join(c.live, 'config.js'))).toMatchObject({
+        apiUrl: `https://api.${DOMAIN}`,
+        idpEndSessionUrls: {},
+      });
+    });
+
+    it('puts the previous release and console back when the console cannot be put in place', () => {
+      const c = consoleHost();
+      const a = c.repo.commit('A');
+      const b = c.repo.commit('B');
+      expect(c.deploy(a).status).toBe(0);
+      // A cp that fails once when it writes into the live folder, then works (for the restore).
+      const stub = join(c.h.bin, 'cp');
+      writeFileSync(
+        stub,
+        [
+          '#!/usr/bin/env bash',
+          'last="${*: -1}"',
+          'if [[ "$last" == */data/console/ && ! -e "$COUSJ_ROOT/cp-failed" ]]; then',
+          '  : > "$COUSJ_ROOT/cp-failed"; exit 1',
+          'fi',
+          'exec /bin/cp "$@"',
+        ].join('\n'),
+      );
+      chmodSync(stub, 0o755);
+      const run = c.deploy(b);
+      expect(run.status).toBe(1);
+      expect(run.out).toContain('the previous one is back');
+      expect(run.out).toContain(`rolling back to ${a}`);
+      expect(index(c.live)).toBe('<html>A</html>\n');
+      expect(readlinkSync(join(c.h.root, 'current'))).toBe(join(c.h.root, 'releases', a));
+    });
+
+    it('puts the previous console back with the previous release when the link switch fails after the swap', () => {
+      const c = consoleHost();
+      const a = c.repo.commit('A');
+      const b = c.repo.commit('B');
+      expect(c.deploy(a).status).toBe(0);
+      // A mv that fails once on the `current` link, the last step after the console went live.
+      const stub = join(c.h.bin, 'mv');
+      writeFileSync(
+        stub,
+        [
+          '#!/usr/bin/env bash',
+          'if [[ "$*" == *current.next* && ! -e "$COUSJ_ROOT/mv-failed" ]]; then',
+          '  : > "$COUSJ_ROOT/mv-failed"; exit 1',
+          'fi',
+          'exec /bin/mv "$@"',
+        ].join('\n'),
+      );
+      chmodSync(stub, 0o755);
+      const run = c.deploy(b);
+      expect(run.status).toBe(1);
+      expect(run.out).toContain(`rolling back to ${a}`);
+      expect(index(c.live)).toBe('<html>A</html>\n');
+      expect(readlinkSync(join(c.h.root, 'current'))).toBe(join(c.h.root, 'releases', a));
+    });
+
+    it('keeps the saved copy and says so when the restore fails too', () => {
+      const c = consoleHost();
+      const a = c.repo.commit('A');
+      const b = c.repo.commit('B');
+      expect(c.deploy(a).status).toBe(0);
+      const stub = join(c.h.bin, 'cp');
+      writeFileSync(
+        stub,
+        [
+          '#!/usr/bin/env bash',
+          'last="${*: -1}"',
+          'if [[ "$last" == */data/console/ ]]; then exit 1; fi',
+          'exec /bin/cp "$@"',
+        ].join('\n'),
+      );
+      chmodSync(stub, 0o755);
+      const run = c.deploy(b);
+      expect(run.status).toBe(1);
+      expect(run.out).not.toContain('the previous one is back');
+      expect(run.out).toContain('by hand');
+      expect(index(join(c.h.root, 'console-previous.new'))).toBe('<html>A</html>\n');
+    });
+
+    it('rolls back to the previous console, and rolling back again goes forward', () => {
+      const c = consoleHost();
+      const a = c.repo.commit('A');
+      const b = c.repo.commit('B');
+      const refused = c.h.run('deploy.sh', ['console-rollback']);
+      expect(refused.status).toBe(1);
+      expect(refused.out).toContain('no earlier console');
+      expect(c.deploy(a).status).toBe(0);
+      expect(c.deploy(b).status).toBe(0);
+      expect(c.h.run('deploy.sh', ['console-rollback']).status).toBe(0);
+      expect(index(c.live)).toBe('<html>A</html>\n');
+      expect(c.h.run('deploy.sh', ['console-rollback']).status).toBe(0);
+      expect(index(c.live)).toBe('<html>B</html>\n');
+    });
+
+    it('uses the node image pinned in images.lock, new enough for the console toolchain (24.15)', () => {
+      const lock = read('infra/compose/images.lock')
+        .split('\n')
+        .filter((line) => line.startsWith('node:'));
+      expect(lock.length).toBeGreaterThanOrEqual(1);
+      // build_console takes the first `node:` line.
+      expect(lock[0]).toMatch(/^node:24\.\d+\.\d+-[a-z0-9.-]+@sha256:[0-9a-f]{64}$/);
+      expect(Number((lock[0] ?? '').split('.')[1])).toBeGreaterThanOrEqual(15);
+    });
+
+    it('runs every python3 of the host scripts isolated (python3 -I), so a file in the cwd is never imported', () => {
+      for (const script of ['deploy.sh', 'smoke.sh']) {
+        const calls = read(`infra/scripts/${script}`)
+          .split('\n')
+          .filter((line) => /\bpython3\b/.test(line) && !line.trimStart().startsWith('#'));
+        expect(calls.length, script).toBeGreaterThan(0);
+        for (const line of calls) expect(line, `${script}: ${line}`).toMatch(/python3 -I /);
+      }
+    });
+
+    it('names the right runbook step for the first by-hand copy of the host scripts', () => {
+      expect(read('infra/scripts/lib/host-install.sh')).toContain('(runbook step 5)');
+    });
+  },
+);
