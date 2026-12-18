@@ -1284,8 +1284,8 @@ describe('the trip: topic, what the app hears of the real roster.changed (B38 pa
     const delivered = deliveredPayloads('karim', `trip:${tripId}`, 'roster.changed');
     expect(delivered).toHaveLength(1);
     expect(Object.keys(delivered[0] ?? {}).sort()).toEqual(['id', 'trip_id']);
-    expect(delivered[0]?.trip_id).toBe(tripId);
-    expect(String(delivered[0]?.id)).toMatch(UUID);
+    expect(delivered[0]?.['trip_id']).toBe(tripId);
+    expect(String(delivered[0]?.['id'])).toMatch(UUID);
     topic?.unsubscribe();
   });
 });
