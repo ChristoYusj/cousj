@@ -154,7 +154,7 @@ services:
     # Compose replaces a command, never merges it, so upstream's two flags are repeated here (config_file, and
     # log_min_messages=fatal that keeps Realtime's polling queries out of the log). The two parameter limits are
     # 01 §14.1 and AR-7: no bind value (a coordinate, a name) reaches a slow-query or an error line.
-    # compose-guard fails when either limit is missing or not 0, and when this command and upstream's drift.
+    # compose-guard fails when either limit is missing or not 0, or when upstream sets a flag here that this command lacks.
     command:
       - postgres
       - -c

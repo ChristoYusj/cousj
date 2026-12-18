@@ -1399,7 +1399,7 @@ case "$sql" in
   *private_only*) echo t ;;
   *app.env*) echo staging ;;
   *has_schema_privilege*) echo 0 ;;
-  *log_parameter_max_length*) echo "\${FAKE_PARAM_LIMITS_ZERO:-2}" ;;
+  *log_parameter_max_length*) echo "\${FAKE_PARAM_LIMITS_ZERO:-2,0}" ;;
   *) exit 1 ;;
 esac`;
 
@@ -1425,11 +1425,11 @@ esac`;
   });
 
   // 01 §14.1, AR-7: the running Postgres, not only the compose file, must keep bind values out of its logs.
-  it('fails when Postgres still logs query parameters (either limit above 0)', () => {
-    for (const zero of ['1', '0', '']) {
+  it('fails when Postgres still logs query parameters (a limit above 0, or one set for a role or database)', () => {
+    for (const zero of ['1,0', '0,0', '2,1', '2', '']) {
       const h = host(stagingEnv(), {
         curl: healthyCurl(),
-        docker: healthyDocker.replace('"${FAKE_PARAM_LIMITS_ZERO:-2}"', `"${zero}"`),
+        docker: healthyDocker.replace('"${FAKE_PARAM_LIMITS_ZERO:-2,0}"', `"${zero}"`),
       });
       const { status, out } = h.run('smoke.sh');
       expect(status).toBe(1);

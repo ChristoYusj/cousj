@@ -6,7 +6,7 @@ Postgres keeps query parameters out of its logs (01 §14.1, AR-7; B16a).
 
 ### Security
 
-- B16a: the staging and production `db` service now starts with `log_parameter_max_length=0` and `log_parameter_max_length_on_error=0`, so a slow-query or error line never prints a bind value (a coordinate, a name). `compose-guard` fails when either is missing or not 0, and `smoke.sh` reads both from the running server after a deploy.
+- B16a: the staging and production `db` service now starts with `log_parameter_max_length=0` and `log_parameter_max_length_on_error=0`, so a slow-query or error line never prints a bind value (a coordinate, a name). `compose-guard` fails when either is missing or not 0, and `smoke.sh` reads both from the running server after a deploy and checks that no role or database overrides them.
 
 ### Fixed
 

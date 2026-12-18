@@ -46,6 +46,8 @@ export interface Service {
   capAdd: string[];
   /** The `command` list, one word per item; empty when the service sets none or writes a shell string. */
   command: string[];
+  /** false when the service writes a `command` that is not a plain list (a shell string, `!reset`). */
+  commandReadable: boolean;
 }
 
 const HOST_NAMESPACES = ['network_mode', 'pid', 'ipc', 'userns_mode'];
@@ -60,6 +62,11 @@ function parse(text: string): Document {
 function strings(node: unknown): string[] {
   if (!isSeq(node)) return [];
   return node.items.map((item) => (isScalar(item) ? String(item.value) : JSON.stringify(item)));
+}
+
+function commandReadable(node: unknown): boolean {
+  if (node === undefined) return true;
+  return isSeq(node) && node.tag === undefined && node.items.every((item) => isScalar(item));
 }
 
 export function services(text: string): Map<string, Service> {
@@ -87,6 +94,7 @@ export function services(text: string): Map<string, Service> {
       ],
       capAdd: strings(map.get('cap_add', true)),
       command: strings(map.get('command', true)),
+      commandReadable: commandReadable(map.get('command', true)),
     });
   }
   return out;
@@ -113,6 +121,14 @@ export function commandSettings(command: string[]): Map<string, string> {
     else if (word.startsWith('--')) set(word.slice(2));
   });
   return out;
+}
+
+/**
+ * The words of a command line that commandSettings cannot read with certainty: a single-dash word other than
+ * `-c` and `-cNAME=VALUE` (Postgres reads `-Fc NAME=VALUE` as `-F -c NAME=VALUE`, which this reader would miss).
+ */
+export function unreadableWords(command: string[]): string[] {
+  return command.filter((word) => /^-[^-]/.test(word) && !/^-c(?:.+=.*)?$/.test(word));
 }
 
 export function lockLines(text: string): Set<string> {
@@ -197,12 +213,30 @@ export function checkStack(
     }
     if (name === DB_SERVICE) {
       // Compose replaces a command, never merges it: the override's wins when it sets one.
-      const settings = commandSettings(
-        ours.command.length > 0 ? ours.command : (up?.command ?? []),
-      );
+      if (!ours.commandReadable) {
+        findings.push(
+          `${name}: the command in ${OVERRIDE} is not a plain list of words, so its settings cannot be read (01 §14.1, AR-7)`,
+        );
+      }
+      const base = up?.command ?? [];
+      const effective = ours.command.length > 0 ? ours.command : base;
+      for (const word of unreadableWords(effective)) {
+        findings.push(`${name}: command word ${word} cannot be read (use -c NAME=VALUE)`);
+      }
+      const settings = commandSettings(effective);
       for (const setting of DB_ZERO_SETTINGS) {
-        if (settings.get(setting) !== '0') {
+        if (ours.commandReadable && settings.get(setting) !== '0') {
           findings.push(`${name}: ${setting} is not 0 on the command line (01 §14.1, AR-7)`);
+        }
+      }
+      // Upstream's own flags stay: a new vendored flag the override leaves out would be dropped silently.
+      if (ours.command.length > 0) {
+        for (const [key, value] of commandSettings(base)) {
+          if (settings.get(key) !== value) {
+            findings.push(
+              `${name}: upstream's command sets ${key}=${value} and the override's command does not (Compose replaces a command)`,
+            );
+          }
         }
       }
     }

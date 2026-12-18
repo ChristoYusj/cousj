@@ -54,6 +54,7 @@ services:
       hostPowers: [],
       capAdd: [],
       command: [],
+      commandReadable: true,
     });
   });
 
@@ -163,6 +164,54 @@ services:
     expect(checkStack(upstream, new Map([...good, ...withCommand('')]), lock, dockerfiles)).toEqual(
       [],
     );
+  });
+
+  it('refuses a db command the guard cannot read, or one that drops an upstream flag', () => {
+    const run = (command: string, up = upstream): string[] =>
+      checkStack(
+        up,
+        new Map([
+          ...good,
+          ...services(`
+services:
+  db:
+    image: ${pin('supabase/postgres:17')}
+    profiles: [core]
+    ${command}
+`),
+        ]),
+        lock,
+        dockerfiles,
+      );
+    const withFlag = services(`
+services:
+  db:
+    image: supabase/postgres:17
+    command: ['postgres', '-c', 'config_file=/etc/postgresql/postgresql.conf', '-c', 'log_parameter_max_length=0', '-c', 'log_parameter_max_length_on_error=0']
+`);
+    const flags =
+      "'-c', 'config_file=/etc/postgresql/postgresql.conf', '-c', 'log_parameter_max_length=0', '-c', 'log_parameter_max_length_on_error=0'";
+    // A shell string, and \`!reset\`: Compose would use them, the guard cannot read them, so even an upstream
+    // command that carries both limits must not stand in for them.
+    for (const command of ['command: postgres -c x=1', 'command: !reset []']) {
+      expect(run(command, withFlag)).toEqual([
+        'db: the command in infra/compose/docker-compose.cousj.yml is not a plain list of words, so its settings cannot be read (01 §14.1, AR-7)',
+      ]);
+    }
+    // Grouped getopt flags: Postgres reads "-Fc NAME=VALUE" as "-F -c NAME=VALUE".
+    expect(run(`command: ['postgres', ${flags}, '-Fc', 'log_parameter_max_length=-1']`)).toEqual([
+      'db: command word -Fc cannot be read (use -c NAME=VALUE)',
+    ]);
+    // An upstream flag the override leaves out (a vendored bump) is a finding; one kept is not.
+    expect(
+      run(
+        `command: ['postgres', '-c', 'log_parameter_max_length=0', '-c', 'log_parameter_max_length_on_error=0']`,
+        withFlag,
+      ),
+    ).toEqual([
+      "db: upstream's command sets config_file=/etc/postgresql/postgresql.conf and the override's command does not (Compose replaces a command)",
+    ]);
+    expect(run(`command: ['postgres', ${flags}]`, withFlag)).toEqual([]);
   });
 
   it('refuses an upstream service the override leaves out, and one with no profile', () => {
@@ -363,6 +412,9 @@ describe('the repository stack (B16a)', () => {
     const command = services(read(OVERRIDE)).get('db')?.command ?? [];
     expect(command).toContain('config_file=/etc/postgresql/postgresql.conf');
     expect(command).toContain('log_min_messages=fatal');
+    // Upstream's own settings are all kept (checkStack enforces it on the real files too).
+    const upstreamDb = services(read(UPSTREAM)).get('db')?.command ?? [];
+    expect(upstreamDb).toContain('log_min_messages=fatal');
     expect(command).toContain('log_parameter_max_length=0');
     expect(command).toContain('log_parameter_max_length_on_error=0');
   });

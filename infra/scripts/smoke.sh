@@ -120,10 +120,14 @@ else
 fi
 
 # 01 §14.1, AR-7: both parameter limits are 0 in the running server (pg_settings reports the base unit, so a
-# value of 0 reads "0"), so no slow-query or error line prints a bind value such as a coordinate or a name.
-param_zero="$(sql "select count(*) from pg_settings
-  where name in ('log_parameter_max_length', 'log_parameter_max_length_on_error') and setting = '0'")"
-if [[ "$param_zero" == 2 ]]; then
+# value of 0 reads "0"), so no slow-query or error line prints a bind value such as a coordinate or a name; and
+# no role or database overrides either limit (a limit is settable per role and per database, which this session's
+# pg_settings would not show). The answer is "<limits at 0>,<overrides>", wanted "2,0".
+param_check="$(sql "select (select count(*) from pg_settings
+    where name in ('log_parameter_max_length', 'log_parameter_max_length_on_error') and setting = '0')
+  || ',' || (select count(*) from pg_db_role_setting
+    where array_to_string(setconfig, ',') ilike '%log_parameter_max_length%')")"
+if [[ "$param_check" == 2,0 ]]; then
   pass 'Postgres logs no query parameters'
 else
   fail 'Postgres logs query parameters (log_parameter_max_length*)'
