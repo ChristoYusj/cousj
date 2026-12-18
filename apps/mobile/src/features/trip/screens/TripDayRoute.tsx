@@ -6,11 +6,14 @@
 // ErrorState with Try again. The clock ticks every 30 s (useNow), so a button opens without a tap, and the trip
 // topic (useTripTopic) reads the trip again when it changes, for the driver's day and the passenger's alike.
 import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
+import { useEffect } from 'react';
 import { View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { errorText } from '../../../lib/errors';
 import { useAppTheme } from '../../../theme/theme';
 import { ErrorState } from '../../../ui';
+import { endLiveSharing } from '../../live/live-start';
+import { driverDay } from '../trip-day-driver';
 import { useNow } from '../useNow';
 import { useTrip } from '../useTrip';
 import { useTripDayActions } from '../useTripDayActions';
@@ -50,6 +53,16 @@ export function TripDayRoute() {
   const now = useNow();
   const actions = useTripDayActions(tripId, refetch);
   useTripTopic(tripId, refetch);
+  // The trip is over (arrived, completed, cancelled): sharing ends with it (04 §5.7), whichever screen started it.
+  const overTrip =
+    query.status === 'ready' &&
+    query.trip.relation === 'driver' &&
+    driverDay(query.trip, now).bar === 'over'
+      ? query.trip.id
+      : null;
+  useEffect(() => {
+    if (overTrip !== null) void endLiveSharing(overTrip);
+  }, [overTrip]);
 
   if (query.status === 'loading') {
     return <View style={{ flex: 1, backgroundColor: theme.colors.surface }} />;
