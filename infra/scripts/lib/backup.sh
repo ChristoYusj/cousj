@@ -8,6 +8,11 @@
 # shellcheck disable=SC2034 # the names below are read by the scripts that source this file
 
 RELEASE="$(cd "$SCRIPT_DIR/../.." && pwd)"
+# The timers run /opt/cousj/bin/<script>, a link to a folder of the host scripts alone: two folders above it is not a
+# release. Then the release is the one the `current` link names (the one the last deploy made live).
+if [[ ! -f "$RELEASE/infra/compose/images.lock" && -e "$COUSJ_ROOT/current" ]]; then
+  RELEASE="$(readlink -f "$COUSJ_ROOT/current")"
+fi
 STAGE_DIR="$COUSJ_ROOT/backups/staging" # the dumps restic pushes off the host (01 §5.4.2, §13)
 
 # backup_config: reads and checks the settings and the pinned image; names the variable, never a value.

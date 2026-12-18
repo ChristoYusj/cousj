@@ -9,10 +9,11 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  symlinkSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { parseEnvNames } from './env-check.ts';
 import { read, repoRoot } from './lib/repo.ts';
@@ -73,7 +74,7 @@ function host(overrides: Record<string, string | undefined> = {}): Host {
     calls: () =>
       existsSync(join(root, 'calls.log')) ? readFileSync(join(root, 'calls.log'), 'utf8') : '',
     run: (script, args = [], extra = {}) => {
-      const result = spawnSync('bash', [join(SCRIPTS, script), ...args], {
+      const result = spawnSync('bash', [resolve(SCRIPTS, script), ...args], {
         encoding: 'utf8',
         env: {
           ...process.env,
@@ -256,6 +257,28 @@ describe('backup.sh (01 §13.2)', () => {
     expect(sunday.run('backup.sh', [], { STUB_WEEKDAY: '7' }).status).toBe(0);
     expect(sunday.calls()).toContain(' check --read-data-subset=5%');
     expect(stampOf(sunday)).toBeDefined();
+  });
+
+  it("finds its release when run through the host's bin link, as the timer does (B16b)", () => {
+    // /opt/cousj/bin is a link to bin-releases/<sha>, which holds only the host scripts: the release (images.lock,
+    // the Compose files) is the one /opt/cousj/current points to, not two folders above the script.
+    const h = host();
+    const bin = join(h.root, 'host/bin-releases/abc');
+    mkdirSync(join(bin, 'lib'), { recursive: true });
+    for (const file of ['backup.sh', 'lib/common.sh', 'lib/backup.sh']) {
+      writeFileSync(join(bin, file), readFileSync(join(SCRIPTS, file), 'utf8'));
+    }
+    symlinkSync('bin-releases/abc', join(h.root, 'host/bin'));
+    const release = join(h.root, 'releases/abc');
+    mkdirSync(join(release, 'infra/compose'), { recursive: true });
+    for (const file of ['images.lock', 'docker-compose.yml']) {
+      writeFileSync(join(release, 'infra/compose', file), read(`infra/compose/${file}`));
+    }
+    symlinkSync('releases/abc', join(h.root, 'current'));
+    const { status, out } = h.run(join(h.root, 'host/bin/backup.sh'));
+    expect(status, out).toBe(0);
+    expect(out).toContain('backup: done');
+    expect(h.calls()).toContain(`-f ${release}/infra/compose/docker-compose.yml`);
   });
 
   it('takes no argument', () => {
