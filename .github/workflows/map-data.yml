@@ -120,7 +120,8 @@ jobs:
           [[ "$id" =~ ^[0-9]+$ ]] || { echo 'this run has no map-tiles artifact: refusing'; exit 1; }
           gh api "repos/$GH_REPO/actions/artifacts/$id/zip" > map-tiles.zip
           [[ "$(unzip -Z1 map-tiles.zip)" == tiles.tar ]] || { echo 'the artifact is not exactly tiles.tar: refusing'; exit 1; }
-          unzip -p map-tiles.zip tiles.tar > tiles.tar
+          unzip -p map-tiles.zip tiles.tar > tiles.tar.part
+          mv tiles.tar.part tiles.tar
           got="$(sha256sum tiles.tar | cut -d' ' -f1)"
           [[ "$got" == "$DIGEST" ]] ||
             { echo 'the tar does not match the digest the build job reported: refusing'; exit 1; }
