@@ -1,5 +1,5 @@
 // The member's own `user:<uid>` topic, shared (B25, B38a part 4; 02 §7.2; 05 §8): the database sends the app
-// events on it (live.restart now, notification.created next), and the app has more than one listener. realtime-js
+// events on it (notification.created, live.restart), and the app has more than one listener. realtime-js
 // hands back the channel it still holds for a topic, so a listener that joined on its own would be given a channel
 // already joined (whose subscribe never answers again), and the first to leave would remove it for the rest. So the
 // listeners of one client and topic share one channel, made for the first and removed after the last leaves; an event
@@ -7,8 +7,8 @@
 // channel). A rejoin waits for the old channel's removal (trip-topic.ts), a client that throws reads as a
 // subscription that does nothing (the next listener tries again), and a listener that throws is swallowed, so it
 // never starves the others. The server lets in no one but the member (02 §7.2, 08 §6.8); a non-UUID id joins nothing.
-import { parseLiveRestart } from '@cousj/schemas';
-import type { LiveRestart } from '@cousj/schemas';
+import { parseLiveRestart, parseNotificationCreated } from '@cousj/schemas';
+import type { LiveRestart, NotificationCreated } from '@cousj/schemas';
 
 /** The part of a realtime-js channel the user: topic uses. */
 export interface UserTopicChannel {
@@ -26,7 +26,7 @@ export interface UserTopicClient {
   removeChannel(channel: UserTopicChannel): Promise<unknown>;
 }
 
-type UserTopicEvent = 'live.restart';
+type UserTopicEvent = 'notification.created' | 'live.restart';
 
 interface Listener {
   events: readonly UserTopicEvent[];
@@ -193,6 +193,34 @@ export function joinLiveRestart(
     onEvent: (_event, payload) => {
       const restart = parseLiveRestart(payload);
       if (restart !== null) handlers.onRestart(restart);
+    },
+    onJoined: () => {
+      handlers.onJoined();
+    },
+  });
+}
+
+export interface NotificationHandlers {
+  /** A notification.created arrived: the inbox row that was made. The app reads the inbox and its count again. */
+  onCreated(created: NotificationCreated): void;
+  /**
+   * The topic is joined, the first time and after each loss. An event sent while it was not joined is never
+   * replayed (and one sent before Realtime streams can be lost, 02 §6.10), so the caller reads the inbox again then.
+   */
+  onJoined(): void;
+}
+
+/** Joins `user:<userId>` and hands on each well-formed notification.created; null, joining nothing, for a bad id. */
+export function subscribeNotifications(
+  client: UserTopicClient,
+  userId: string,
+  handlers: NotificationHandlers,
+): { unsubscribe(): void } | null {
+  return joinUserTopic(client, userId, {
+    events: ['notification.created'],
+    onEvent: (_event, payload) => {
+      const created = parseNotificationCreated(payload);
+      if (created !== null) handlers.onCreated(created);
     },
     onJoined: () => {
       handlers.onJoined();

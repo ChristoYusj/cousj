@@ -18,6 +18,7 @@ import {
   openLiveChannel,
   subscribeConversation,
   subscribeLiveRestart,
+  subscribeNotifications,
   subscribeTrip,
   type RealtimeChannel,
 } from '@cousj/api-client';
@@ -703,8 +704,10 @@ function deliveredPayloads(
   client: string,
   topic: string,
   event: string,
+  since = 0,
 ): Record<string, unknown>[] {
   return frames
+    .slice(since)
     .filter((f) => f.client === client && f.direction === 'in' && f.topic === `realtime:${topic}`)
     .flatMap((f) => {
       const message = JSON.parse(f.text ?? 'null') as {
@@ -1287,5 +1290,41 @@ describe('the trip: topic, what the app hears of the real roster.changed (B38 pa
     expect(delivered[0]?.['trip_id']).toBe(tripId);
     expect(String(delivered[0]?.['id'])).toMatch(UUID);
     topic?.unsubscribe();
+  });
+});
+
+describe('the user: topic, what the app hears of the real notification.created (B25)', () => {
+  it("notification.created: the app's own listener is called once, with the notification, and the topic is shared with live.restart", async () => {
+    const since = frames.length;
+    const created: string[] = [];
+    const restarts: string[] = [];
+    let joined = 0;
+    let restartJoined = 0;
+    const inbox = subscribeNotifications(karim, karimId, {
+      onCreated: (n) => created.push(n.notificationId),
+      onJoined: () => (joined += 1),
+    });
+    const driver = subscribeLiveRestart(karim, karimId, {
+      onRestart: (r) => restarts.push(r.sessionId),
+      onJoined: () => (restartJoined += 1),
+    });
+    await until(() => joined >= 1 && restartJoined >= 1, 'the join of the member topic');
+    expect(
+      karim.getChannels().filter((held) => held.topic === `realtime:user:${karimId}`),
+    ).toHaveLength(1);
+    const sent = sender.send(karimId);
+    await until(() => created.length > 0, "notification.created reaching the app's handler");
+    expect(created).toEqual([sent.id]);
+    expect(restarts).toEqual([]);
+    // Realtime added the message id to the payload the parser was given: the old strict parser refused it.
+    const delivered = deliveredPayloads('karim', `user:${karimId}`, 'notification.created', since);
+    expect(delivered).toHaveLength(1);
+    expect(Object.keys(delivered[0] ?? {})).toContain('id');
+    expect(String(delivered[0]?.['id'])).toMatch(UUID);
+    // The driver's listener leaving leaves the inbox's channel up.
+    driver?.unsubscribe();
+    sender.send(karimId);
+    await until(() => created.length === 2, 'a second notification after the driver left');
+    inbox?.unsubscribe();
   });
 });
