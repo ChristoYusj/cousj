@@ -120,6 +120,27 @@ describe('ReportDetailPage', () => {
     expect(evidence.querySelector('img')).toBeNull();
   });
 
+  it('draws the note, the trip note, the request note and the reason as plain text too', async () => {
+    const base = report();
+    const { client } = fakeClient(() =>
+      ok(
+        report({
+          note: MARKUP,
+          resolution_reason: MARKUP,
+          evidence: {
+            ...base.evidence,
+            trip: { ...base.evidence.trip, notes: MARKUP },
+            request_note: MARKUP,
+          },
+        }),
+      ),
+    );
+    renderPage(client, routes, `/reports/${ID}`);
+    await screen.findByRole('heading', { level: 1, name: 'Harassment' });
+    expect(screen.getAllByText(MARKUP)).toHaveLength(5);
+    expect(document.querySelector('img')).toBeNull();
+  });
+
   it('says so when the snapshot cannot be read, and still shows the report', async () => {
     const { client } = fakeClient(() => ok(report({ evidence: { schema: 2 } })));
     renderPage(client, routes, `/reports/${ID}`);
