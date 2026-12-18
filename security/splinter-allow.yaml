@@ -101,6 +101,12 @@ allow:
     cache_key: authenticated_security_definer_function_executable_public_begin_insert_quote_p_request_id uuid
     reason: by design (03 §4.3), the trip-quote function's insert-mode call with the member's own token, so the token is checked by PostgREST and the caller is auth.uid(); an active caller who drives the request's trip and is not blocked either way (else not_found), the request pending, the trip scheduled with a free seat, and limits.quotes_per_min a minute shared with publish quotes; it answers only the caller's own id and the trip's, proved by 35-trip-quote-insert and the generated matrix (B15)
   - name: authenticated_security_definer_function_executable
+    cache_key: authenticated_security_definer_function_executable_public_begin_invite_quote_p_trip_id uuid, p_passenger_request_id uuid
+    reason: by design (03 §4.3), the trip-quote function's invite-mode call with the member's own token, so the token is checked by PostgREST and the caller is auth.uid(); an active caller who is the trip's driver (for an open pin its owner accepts invites for, outside a block either way, that matches the trip) or the pin's owner (for its pending invite on the trip), else not_found, the trip scheduled with a free seat, and limits.quotes_per_min a minute shared with the other quotes; it answers only the caller's own id, the trip's and the pin's, proved by 70-invite-quote and the generated matrix (B32)
+  - name: authenticated_security_definer_function_executable
+    cache_key: authenticated_security_definer_function_executable_public_begin_invite_quote_for_request_p_request_id uuid
+    reason: by design (03 §4.3), the invite's passenger's form of begin_invite_quote, from the invite's own request id; only the pending passenger of an invite (else not_found), then begin_invite_quote's checks and limit; it answers the caller's own id, the trip's and the pin's, proved by 70-invite-quote and the generated matrix (B32)
+  - name: authenticated_security_definer_function_executable
     cache_key: authenticated_security_definer_function_executable_public_get_my_recent_campuses_
     reason: by design (02 §7.1), the "Where to?" recent campuses are derived from the caller's own rows only (its trips as driver until B29, B31, B32 and B37), an active caller, at most 3 active campus ids with a date, proved by 22-recent-campuses and the generated matrix (B30)
   - name: authenticated_security_definer_function_executable
