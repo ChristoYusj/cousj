@@ -61,7 +61,7 @@ begin
     perform tests.authenticate_as(p_code);
     perform pg_catalog.set_config('realtime.topic', p_topic, true);
     raise exception using errcode = 'P0U01', message = (
-      select count(*)::text from realtime.messages as m where m.topic = p_topic and m.extension = 'broadcast');
+      select count(*)::text from realtime.messages as m where m.topic = p_topic and m.extension = 'broadcast' and m.event = 'probe');
   exception when others then
     get stacked diagnostics v_state = returned_sqlstate, v_message = message_text;
   end;
