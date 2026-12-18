@@ -240,6 +240,16 @@ describe('revoking a role', () => {
     expect(named('admin_revoke_role')).toHaveLength(2);
   });
 
+  it('reads the list again when the role was already taken away by another admin', async () => {
+    const { named } = setupRoles({ admin_revoke_role: () => refused('invalid_state', 409) });
+    await openRevoke('moderator', 'Omar Haddad');
+    const title = revokeTitle('moderator', 'Omar Haddad');
+    fireEvent.change(reasonBox(), { target: { value: REASON } });
+    fireEvent.click(confirmIn(title, 'console.staff.revoke.confirm'));
+    expect(await within(dialog(title)).findByText(t('errors.invalid_state'))).toBeTruthy();
+    await waitFor(() => expect(named('admin_list_staff')).toHaveLength(2));
+  });
+
   it('offers no revoke button for a role this build does not know', async () => {
     setupRoles({
       admin_list_staff: () =>

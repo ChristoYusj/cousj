@@ -78,6 +78,15 @@ export function StaffPage() {
       if (target.kind === 'grant') setGrants((count) => count + 1);
       await queryClient.invalidateQueries({ queryKey: ['staff'] });
     },
+    // The roles changed under this admin (another admin acted first): read the list again so the table is true.
+    onError: async (error) => {
+      if (
+        error instanceof CallFailed &&
+        (error.message === 'invalid_state' || error.message === 'already_has_role')
+      ) {
+        await queryClient.invalidateQueries({ queryKey: ['staff'] });
+      }
+    },
   });
   // The words the dialogs and the status line put in their sentences.
   const values = (target: RoleChange) => ({ name: target.name, role: roleLabel(t, target.role) });
