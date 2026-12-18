@@ -32,7 +32,7 @@ const detail = {
     charter: { version: 'v1', on: '2026-09-15' },
   },
   reports: { received: 2, filed: 1 },
-  reliability: { window_months: 12, no_shows: 1, late_cancellations: 3 },
+  reliability: { window_months: 12, no_shows: 1, late_cancellations: 3, late_arrivals: 2 },
   blocks: { system_cancellations: 4 },
   staff_roles: ['moderator'],
 };
@@ -112,6 +112,8 @@ describe('UserDetailPage', () => {
     const reliability = await block('Reliability');
     expect(within(reliability).getByText('Last 12 months')).toBeTruthy();
     expect(within(reliability).getByText('3')).toBeTruthy();
+    expect(within(reliability).getByText('Late arrivals')).toBeTruthy();
+    expect(within(reliability).getByText('2')).toBeTruthy();
     expect(within(await block('Blocks')).getByText('4')).toBeTruthy();
   });
 
