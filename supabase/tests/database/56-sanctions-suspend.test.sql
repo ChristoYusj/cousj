@@ -302,11 +302,11 @@ select is(pg_temp.lift('ADM', (pg_temp.act('U-PAST', 'suspend', 7)).id::text) ->
   'an admin lifts a moderator''s suspension');
 
 -- ================================================================================================================
--- 9. The ladder (L4b): 7 days, then 30, then a ban (not available yet)
+-- 9. The ladder (L4b): 7 days, then 30, then a ban (60-sanction-ban)
 -- ================================================================================================================
 select is(pg_temp.apply('MOD', 'U-CXL', 'suspend_30d') ->> 'action', 'suspend_30d', 'a first suspension may be the 30-day one');
 select is(pg_temp.preview('MOD', 'U-CXL', 'warn') ->> 'suggested', 'ban', 'after a 30-day suspension the ladder suggests a ban');
-select is(pg_temp.apply('ADM', 'U-CXL', 'ban') ->> 'message', 'invalid_input', 'and a ban is not available until its part');
+select is(pg_temp.apply('ADM', 'U-CXL', 'ban') ->> 'message', 'ban_hash_key_missing', 'and a ban without the key in Vault is refused (60-sanction-ban has the ban)');
 
 
 -- ================================================================================================================
