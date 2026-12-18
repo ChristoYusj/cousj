@@ -344,6 +344,7 @@
   "console.sanctions.confirm.suspend": "Confirm suspension",
   "console.sanctions.confirm.warn": "Confirm warning",
   "console.sanctions.dialog.informed": "The member is told, with your message if you write one.",
+  "console.sanctions.dialog.target": "Member: {{name}}",
   "console.sanctions.done.suspend": "Suspension recorded.",
   "console.sanctions.done.warn": "Warning recorded.",
   "console.sanctions.hint": "Suggested next step: {{step}}. You may choose any step, with your reason.",

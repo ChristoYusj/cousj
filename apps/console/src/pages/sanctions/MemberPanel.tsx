@@ -37,10 +37,13 @@ export function MemberPanel({
   userId,
   reportIds,
   onChange,
+  onApplied,
 }: {
   userId: string;
   reportIds: readonly string[];
   onChange: () => void;
+  /** Called once a step is recorded, so the page drops the reports it closed. */
+  onApplied: () => void;
 }) {
   const { t } = useTranslation();
   const client = useConsoleClient();
@@ -95,6 +98,7 @@ export function MemberPanel({
     onSuccess: async (data) => {
       setOutcome({ kind: 'applied', data });
       setDialog(null);
+      onApplied();
       await refresh();
     },
   });
@@ -272,6 +276,7 @@ export function MemberPanel({
         pending={apply.isPending}
         consequence={
           <div className="grid gap-1">
+            <p>{t('console.sanctions.dialog.target', { name: member.data.display_name })}</p>
             {impact}
             <p>{t('console.sanctions.dialog.informed')}</p>
             {apply.error === null ? null : (
@@ -289,6 +294,7 @@ export function MemberPanel({
         pending={lift.isPending}
         consequence={
           <div className="grid gap-1">
+            <p>{t('console.sanctions.dialog.target', { name: member.data.display_name })}</p>
             <p>{t('console.sanctions.lift.summary')}</p>
             {lift.error === null ? null : (
               <ErrorMessage code={failure(lift.error)} reference={reference} />

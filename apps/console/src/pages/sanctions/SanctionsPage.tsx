@@ -27,8 +27,18 @@ export function SanctionsPage() {
   const choose = (id: string | null) =>
     setParams((previous) => {
       const next = new URLSearchParams(previous);
-      if (id === null) next.delete('user');
-      else next.set('user', id);
+      if (id === null) {
+        // The reports belong to the member that was open: another member starts with none.
+        next.delete('user');
+        next.delete('report');
+      } else next.set('user', id);
+      return next;
+    });
+  // A step that closed the reports must not name them again: the next step starts with none.
+  const clearReports = () =>
+    setParams((previous) => {
+      const next = new URLSearchParams(previous);
+      next.delete('report');
       return next;
     });
 
@@ -43,6 +53,7 @@ export function SanctionsPage() {
           userId={userId}
           reportIds={reportIds}
           onChange={() => choose(null)}
+          onApplied={clearReports}
         />
       )}
     </div>

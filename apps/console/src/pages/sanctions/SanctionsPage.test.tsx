@@ -413,3 +413,63 @@ describe('suspending and lifting', () => {
     expect(screen.queryByRole('button', { name: t('console.sanctions.lift.button') })).toBeNull();
   });
 });
+
+describe('one step after another', () => {
+  it('names the member in the dialog, and sends the closed reports only once, with a new request id', async () => {
+    const { named, router } = setup(
+      { ...base, admin_apply_sanction: () => ok(applied()) },
+      memberPath,
+    );
+    await openStep('console.sanctions.button.warn');
+    const title = t('console.sanctions.button.warn');
+    expect(
+      within(dialog(title)).getByText(
+        t('console.sanctions.dialog.target', { name: 'Maya Khoury' }),
+      ),
+    ).toBeTruthy();
+    fireEvent.change(reasonBox(), { target: { value: REASON } });
+    fireEvent.click(confirmIn(title, 'console.sanctions.confirm.warn'));
+    await screen.findByRole('status');
+    await waitFor(() => expect(router.state.location.search).toBe(`?user=${USER}`));
+
+    fireEvent.click(radio('console.sanctions.step.suspend_7d'));
+    await waitFor(() =>
+      expect(button('console.sanctions.button.suspend_7d')).toHaveProperty('disabled', false),
+    );
+    fireEvent.click(button('console.sanctions.button.suspend_7d'));
+    expect(
+      within(dialog(t('console.sanctions.button.suspend_7d'))).queryByText(
+        t('console.sanctions.impact.reports', { count: 1 }),
+      ),
+    ).toBeNull();
+    fireEvent.change(reasonBox(), { target: { value: REASON } });
+    fireEvent.click(
+      confirmIn(t('console.sanctions.button.suspend_7d'), 'console.sanctions.confirm.suspend'),
+    );
+    await waitFor(() => expect(named('admin_apply_sanction')).toHaveLength(2));
+    const [first, second] = named('admin_apply_sanction').map(
+      (c) => c.args as Record<string, unknown>,
+    );
+    expect(first?.['p_report_ids']).toEqual([REPORT]);
+    expect(second?.['p_report_ids']).toEqual([]);
+    expect(second?.['p_client_request_id']).not.toBe(first?.['p_client_request_id']);
+  });
+
+  it('sends one request however fast Confirm is pressed twice', async () => {
+    const { named } = setup({ ...base, admin_apply_sanction: () => ok(applied()) }, memberPath);
+    await openStep('console.sanctions.button.warn');
+    fireEvent.change(reasonBox(), { target: { value: REASON } });
+    const confirm = confirmIn(t('console.sanctions.button.warn'), 'console.sanctions.confirm.warn');
+    fireEvent.click(confirm);
+    fireEvent.click(confirm);
+    await screen.findByRole('status');
+    expect(named('admin_apply_sanction')).toHaveLength(1);
+  });
+
+  it('drops the reports when another member is chosen', async () => {
+    const { router } = setup(base, memberPath);
+    await screen.findByText('Maya Khoury');
+    fireEvent.click(button('console.sanctions.member.change'));
+    expect(router.state.location.search).toBe('');
+  });
+});
