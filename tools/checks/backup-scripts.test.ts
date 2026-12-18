@@ -304,6 +304,14 @@ describe('backup.sh (01 §13.2)', () => {
       ).toEqual([]);
     });
 
+    it("sets the folder to 0755 itself, whatever mode it had or the caller's umask gives", () => {
+      const h = host();
+      mkdirSync(join(h.root, 'data/status'), { recursive: true, mode: 0o700 });
+      chmodSync(join(h.root, 'data/status'), 0o700);
+      expect(h.run('backup.sh').status).toBe(0);
+      expect(statSync(join(h.root, 'data/status')).mode & 0o777).toBe(0o755);
+    });
+
     it('writes the disk use first, so a backup that dies on a full disk still reports it', () => {
       const h = host();
       writeFileSync(join(h.root, 'df-pcent'), '93');

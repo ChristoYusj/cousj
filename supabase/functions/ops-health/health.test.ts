@@ -218,6 +218,18 @@ Deno.test('a monitored host with a fresh backup and room on the disk is ok', () 
   assert.equal(body.checks.disk_ok, true);
 });
 
+Deno.test(
+  'a backup a minute past 26 h reads 26.1, never the limit itself, and is not fresh',
+  () => {
+    const body = assess(healthy(), NOW, ABOUT, {
+      ...freshHost(),
+      backup_at: iso(BACKUP_AGE_MAX_H * 3600 + 60),
+    });
+    assert.equal(body.checks.backup_age_h, 26.1);
+    assert.equal(body.checks.backup_fresh, false);
+  },
+);
+
 Deno.test('backup age is reported in tenths of an hour and turns ok false past 26 h', () => {
   const limit = assess(healthy(), NOW, ABOUT, {
     ...freshHost(),

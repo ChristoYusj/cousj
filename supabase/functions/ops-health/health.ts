@@ -99,7 +99,8 @@ export function cronPeriodSeconds(schedule: string): number {
   return DAY_S;
 }
 
-const hours = (seconds: number): number => Math.round(seconds / 360) / 10;
+/** Hours in tenths, rounded up, so a figure at or under the limit is also fresh by the raw seconds. */
+const hours = (seconds: number): number => Math.ceil(seconds / 360) / 10;
 
 /** The host's checks. undefined: not monitored, so nothing is false. */
 function hostChecks(
