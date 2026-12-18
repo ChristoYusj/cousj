@@ -34,18 +34,13 @@ begin
   -- 2. The two askers; anyone else, an unknown trip or pin, and a block either way are all the same not_found, as every
   -- read of a pin answers (08 §9.2: no arbitrary member id; 03 §1.3: never reveal a block; no probe of a trip id).
   -- The driver's pin is one search_passenger_requests lists and create_invite would take: open and unexpired, the
-  -- passenger active and inviting, and holding no live seat for the same need or a window that meets this trip's
-  -- (03 §4.5 step 8: the driver must not learn where else the member rides, so that case is the pin's own not_found).
+  -- passenger active and inviting (the live seat of step 3 below completes it).
   if v_trip.id is null or v_pin.id is null or private.is_blocked_between(v_trip.driver_id, v_pin.passenger_id)
     or not (
       (v_trip.driver_id = v_uid and v_pin.passenger_id <> v_uid and v_pin.status = 'open' and v_pin.expires_at > v_now
         and private.is_active_member(v_pin.passenger_id)
         and exists (select 1 from public.profile_private as pp where pp.user_id = v_pin.passenger_id and pp.accept_invites)
-        and not exists (select 1 from public.bookings as b join public.trips as t on t.id = b.trip_id
-          where b.passenger_id = v_pin.passenger_id and b.status in ('confirmed', 'boarded')
-            and ((t.direction = v_trip.direction
-                and (t.departure_at at time zone 'Asia/Beirut')::date = (v_trip.departure_at at time zone 'Asia/Beirut')::date)
-              or tstzrange(t.departure_at, t.window_end_at) && tstzrange(v_trip.departure_at, v_trip.window_end_at))))
+        )
       or (v_pin.passenger_id = v_uid and exists (
         select 1 from public.ride_requests as r
         where r.kind = 'invite' and r.trip_id = v_trip.id and r.passenger_request_id = v_pin.id
@@ -60,7 +55,8 @@ begin
       hint = 'errors.invalid_state';
   end if;
   -- 3. The driver's pin must match the trip as create_invite requires (DL-18, T-CAMP-5), so a quote never prices a pin
-  -- the driver could not invite. No coordinate in the error (08 §20.7).
+  -- the driver could not invite, with a free seat and no live seat of the passenger's, in create_invite's order. No
+  -- coordinate in the error (08 §20.7).
   if v_trip.driver_id = v_uid then
     if v_pin.campus_id <> v_trip.campus_id or v_pin.direction <> v_trip.direction
       or v_pin.local_date <> v_trip.occurrence_date
@@ -74,6 +70,18 @@ begin
     if v_trip.is_full then
       raise exception using errcode = 'PT409', message = 'trip_full',
         detail = json_build_object('trip_id', v_trip.id)::text, hint = 'errors.trip_full';
+    end if;
+    -- 03 §4.5 step 8, as create_invite takes it (after the same checks, in the same order, so the answers tell no more
+    -- than create_invite's): a passenger with a live seat for the same need (the direction on the same Beirut date) or
+    -- on a trip whose window meets this one's is the pin's own not_found, with no detail. The driver must not learn
+    -- where else the member rides (08 V-3, §9.2).
+    if exists (select 1 from public.bookings as b join public.trips as t on t.id = b.trip_id
+               where b.passenger_id = v_pin.passenger_id and b.status in ('confirmed', 'boarded')
+                 and ((t.direction = v_trip.direction
+                     and (t.departure_at at time zone 'Asia/Beirut')::date = (v_trip.departure_at at time zone 'Asia/Beirut')::date)
+                   or tstzrange(t.departure_at, t.window_end_at) && tstzrange(v_trip.departure_at, v_trip.window_end_at))) then
+      raise exception using errcode = 'PT404', message = 'not_found',
+        detail = json_build_object('field', 'passenger_request_id')::text, hint = 'errors.not_found';
     end if;
   elsif v_trip.is_full then
     raise exception using errcode = 'PT409', message = 'seat_unavailable',

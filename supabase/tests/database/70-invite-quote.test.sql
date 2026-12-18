@@ -10,7 +10,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(62);
+select plan(65);
 set local search_path = "$user", public, extensions;
 
 create function pg_temp.uid(p_code text) returns uuid
@@ -286,7 +286,30 @@ select t.id, pg_temp.uid('U-PIN'), t.driver_id, 'confirmed', 'x', t.departure_at
 from public.trips as t where t.id = 'a2800000-0000-4000-8000-0000000000f1';
 select is(pg_temp.begin('U-DRV', pg_temp.k('t1'), pg_temp.k('r2')) #>> '{detail,field}', 'passenger_request_id',
   'a pin whose owner holds a live seat that meets the trip''s window: not_found, as create_invite answers');
+-- The seat is checked last, in create_invite's order, so it never hides a mismatch (no oracle across the trips).
+update public.passenger_requests set campus_id = (select c.id from public.campuses as c
+  where c.id <> (select campus_id from public.trips where id = pg_temp.k('t1')) order by c.code limit 1)
+where id = pg_temp.k('r2');
+select is(pg_temp.begin('U-DRV', pg_temp.k('t1'), pg_temp.k('r2')) #>> '{detail,rule}', 'no_match',
+  'with the seat, a pin of another campus is still no_match, not not_found');
+update public.passenger_requests set campus_id = (select campus_id from public.trips where id = pg_temp.k('t1'))
+where id = pg_temp.k('r2');
 delete from public.bookings where trip_id = 'a2800000-0000-4000-8000-0000000000f1';
+-- The same direction on the same Beirut day, on a window that does not meet T1's, is a seat for the same need too.
+insert into public.trips (id, occurrence_date, driver_id, campus_id, direction, home_pin, home_label,
+  departure_at, latest_arrival_at, planned_arrival_at, window_end_at, seats_total, route_line, route_distance_m,
+  route_duration_s, route_version)
+select 'a2800000-0000-4000-8000-0000000000f2', occurrence_date, pg_temp.uid('U-REQ'), campus_id, direction, home_pin,
+  home_label, departure_at + interval '5 hours', latest_arrival_at + interval '5 hours', planned_arrival_at + interval '5 hours',
+  window_end_at + interval '5 hours', 3, route_line, route_distance_m, route_duration_s, 1
+from public.trips where id = pg_temp.k('t1');
+insert into public.bookings (trip_id, passenger_id, driver_id, status, pickup_label, window_start_at, window_end_at,
+  confirmed_at, edit_seq_seen)
+select t.id, pg_temp.uid('U-PIN'), t.driver_id, 'confirmed', 'x', t.departure_at, t.window_end_at, now(), t.edit_seq
+from public.trips as t where t.id = 'a2800000-0000-4000-8000-0000000000f2';
+select is(pg_temp.begin('U-DRV', pg_temp.k('t1'), pg_temp.k('r2')) #>> '{detail,field}', 'passenger_request_id',
+  'a seat of the same direction on the same day, on a window that does not meet it: not_found too');
+delete from public.bookings where trip_id = 'a2800000-0000-4000-8000-0000000000f2';
 select is(pg_temp.begin('U-DRV', pg_temp.k('t1'), pg_temp.k('r2')) #>> '{ok,pin_id}', pg_temp.k('r2')::text,
   'and quoting resumes when that seat is gone');
 update public.passenger_requests set expires_at = now() - interval '1 second' where id = pg_temp.k('r2');
@@ -321,6 +344,12 @@ select is(pg_temp.call('U-INV', format('select public.begin_invite_quote_for_req
 update public.trips set status = 'boarding' where id = pg_temp.k('t1');
 select is(pg_temp.begin('U-DRV', pg_temp.k('t1'), pg_temp.k('r2')) ->> 'message', 'invalid_state',
   'a trip that is no longer scheduled: invalid_state');
+insert into public.bookings (trip_id, passenger_id, driver_id, status, pickup_label, window_start_at, window_end_at,
+  confirmed_at, edit_seq_seen)
+select t.id, pg_temp.uid('U-PIN'), t.driver_id, 'confirmed', 'x', t.departure_at, t.window_end_at, now(), t.edit_seq
+from public.trips as t where t.id = 'a2800000-0000-4000-8000-0000000000f1';
+select is(pg_temp.begin('U-DRV', pg_temp.k('t1'), pg_temp.k('r2')) ->> 'message', 'invalid_state',
+  'and with the seat too: invalid_state, not not_found');
 select is(pg_temp.ctx(pg_temp.k('t1'), pg_temp.k('r2')) ->> 'message', 'invalid_state', 'and the context says the same');
 
 select * from finish();
