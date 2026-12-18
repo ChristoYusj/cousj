@@ -13,8 +13,8 @@
 -- it broadcasts now.
 
 -- 02 §7.2, 05 §8: private.broadcast learns the live: topic family with live.ended {session_id, reason} and, on user:,
--- live.restart {session_id}. Re-created from 20261216017000_b35_conversation_topic.sql with the live additions only
--- (no other open migration re-creates it). A live event is sent only for a session the database has ended, and a
+-- live.restart {session_id}. Re-created from 20261220220000_b38_roster_changed.sql (the roster.changed lines of #543 are kept) with the live
+-- additions only. A live event is sent only for a session the database has ended, and a
 -- restart only for one ended with roster_changed whose driver is the topic's user, so a caller cannot misuse them.
 create or replace function private.broadcast(p_topic text, p_event text, p_payload jsonb) returns void
 language plpgsql volatile security definer set search_path = ''
@@ -39,7 +39,7 @@ begin
   end if;
   if p_event is null or not (
     (v_prefix = 'user' and p_event in ('notification.created', 'account.changed', 'live.restart'))
-    or (v_prefix = 'trip' and p_event = 'trip.updated')
+    or (v_prefix = 'trip' and p_event in ('trip.updated', 'roster.changed'))
     or (v_prefix = 'conversation' and p_event = 'message.created')
     or (v_prefix = 'live' and p_event = 'live.ended')) then
     raise exception using errcode = 'PT400', message = 'invalid_input',
@@ -58,6 +58,7 @@ begin
     when 'notification.created' then '{"notification_id": "uuid"}'::jsonb
     when 'account.changed' then '{"status": "account_status"}'::jsonb
     when 'trip.updated' then '{"trip_id": "topic_uuid", "edit_seq": "counter", "route_version": "counter"}'::jsonb
+    when 'roster.changed' then '{"trip_id": "topic_uuid"}'::jsonb
     when 'message.created' then '{"message_id": "row_id"}'::jsonb
     when 'live.ended' then '{"session_id": "topic_uuid", "reason": "ended_word"}'::jsonb
     when 'live.restart' then '{"session_id": "uuid"}'::jsonb
@@ -66,6 +67,7 @@ begin
     when 'notification.created' then array['notification_id']
     when 'account.changed' then array['status']
     when 'trip.updated' then array['trip_id', 'edit_seq', 'route_version']
+    when 'roster.changed' then array['trip_id']
     when 'message.created' then array['message_id']
     when 'live.ended' then array['session_id', 'reason']
     when 'live.restart' then array['session_id']
@@ -104,6 +106,11 @@ begin
     where t.id = private.topic_uuid(p_topic)
       and t.edit_seq = (p_payload ->> 'edit_seq')::integer
       and t.route_version = (p_payload ->> 'route_version')::integer) then
+    raise exception using errcode = 'PT400', message = 'invalid_input',
+      detail = json_build_object('field', 'payload', 'rule', 'current')::text, hint = 'errors.invalid_input';
+  end if;
+  if p_event = 'roster.changed' and not exists (
+    select 1 from public.trips as t where t.id = private.topic_uuid(p_topic)) then
     raise exception using errcode = 'PT400', message = 'invalid_input',
       detail = json_build_object('field', 'payload', 'rule', 'current')::text, hint = 'errors.invalid_input';
   end if;
