@@ -283,3 +283,9 @@ allow:
   - name: authenticated_security_definer_function_executable
     cache_key: authenticated_security_definer_function_executable_public_create_invite_p_trip_id uuid, p_passenger_request_id uuid, p_note text, p_route_quote_id uuid, p_ack_late_risk boolean, p_client_request_id uuid
     reason: by design (03 §4.5; 08 §9.2; 02 DM-1), the driver of a scheduled trip invites a matching open pin's owner through this SECURITY DEFINER RPC since ride_requests has no client write; it begins with private.assert_driver, the trip must be the caller's, the pin open, its owner active, accepting invites and not blocked either way (else not_found), with the cool-down, the caps and the invite quote checked, the row holding no point until accepted, proved by 58-invites and the generated matrix (B32 part 3a)
+  - name: authenticated_security_definer_function_executable
+    cache_key: authenticated_security_definer_function_executable_public_admin_list_settings_p_group text
+    reason: the settings list (06 §9.9, §9.10); it begins with private.require_staff('moderator') (MFA, good standing), a moderator gets the rules groups only and any other group is forbidden, proved by supabase/tests/database/70-admin-settings.test.sql (B45)
+  - name: authenticated_security_definer_function_executable
+    cache_key: authenticated_security_definer_function_executable_public_admin_update_settings_p_changes jsonb, p_reason text
+    reason: the settings save (06 §9.9, §11); it begins with private.require_staff('admin') and a 10 to 500 character reason, a wallet or auth.* key also needs a step-up SSO, whole or nothing, audited per key, proved by supabase/tests/database/70-admin-settings.test.sql (B45)

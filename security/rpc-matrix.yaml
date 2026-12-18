@@ -72,6 +72,38 @@ rpcs:
       ADM_aal1: mfa_required # private.require_staff checks MFA (06 §4.5, §5.2)
       svc: '42501' # 03 §1.1: service_role calls svc.* only
     others: forbidden
+  # B45 part 1 (06 §9.9, §9.10, §11; 08 §23): the settings registry. Behaviour is proven by 70-admin-settings.test.sql.
+  admin_list_settings: # the registry rows; a moderator reads the rules groups only, an admin every group
+    call: 'public.admin_list_settings(null)'
+    allow: [MOD, ADM]
+    deny:
+      anon: '42501'
+      U-UNR: forbidden
+      U-NEW: forbidden
+      U-SUS: forbidden
+      MOD_aal1: mfa_required
+      ADM_aal1: mfa_required
+      svc: '42501' # 03 §1.1: service_role calls svc.* only
+    others: forbidden # a moderator asking for a group outside the rules is forbidden too
+  admin_update_settings: # a save of one or more keys, whole or nothing, one audit row per key
+    call: 'public.admin_update_settings(''[{"key":"app.maintenance","value":true,"expected_version":1}]'', ''matrix check of the settings save'')'
+    allow: [ADM]
+    deny:
+      anon: '42501'
+      U-UNR: forbidden
+      U-NEW: forbidden
+      U-SUS: forbidden
+      MOD: forbidden # a moderator reads the rules but never saves (06 §9.9)
+      ADM_aal1: mfa_required
+      svc: '42501'
+    others: forbidden
+    rules:
+      reason_outside_10_to_500: reason_required
+      unknown_key: not_found
+      read_only_key: setting_not_editable
+      stale_expected_version: version_conflict
+      value_outside_the_schema_or_a_console_rule_or_unchanged_or_a_failed_pair: invalid_input
+    audit: settings.update
   # B19 (06 §4.2, §4.5, §5.2, §10; 08 §23 P1.3): the console's sign-in pair, drafted by Claude from 06 §10's
   # rows (cells that follow the design are Claude's, the hand-over of Tue 15 Dec 2026).
   admin_whoami: # 06 §4.2 step 4: who the caller is, so the console can route; before MFA, about no one else
@@ -1689,6 +1721,7 @@ private:
     - private.lock_key(text, uuid)
     - private.rl_hit(text, text, integer, interval)
     - private.check_settings_registry()
+    - private.check_setting_rules(text, jsonb) # B45 part 1, 06 §9.10, §11: the per-key rules of a settings save (e-mail, label length, x.y.z, https)
     # B12, 03 §1.7, 02 §7.2, 08 §6.8 (drafted by Claude from 03 §1.7 and 02 §5.1's internal-helper family): the
     # status-only Realtime send; SECURITY DEFINER RPCs call it, never a client.
     - private.broadcast(text, text, jsonb)

@@ -472,10 +472,11 @@ select is((select count(*)::int from public.app_settings as s where s.visibility
 select is(
   (select array_agg(s.key order by s.key) from public.app_settings as s where not s.editable and s.key not like 'fixture.%'
      and s.key not like 'features.%'),
-  array['cancel.driver_reason_max_chars', 'chat.purge_after_trip', 'chat.read_only_after_trip', 'moderation.ban_requires_admin',
-    'moderation.suspend_days', 'reliability.window', 'wallet.enabled', 'wallet.legal.max_balance_minor',
+  array['cancel.driver_reason_max_chars', 'chat.purge_after_trip', 'chat.read_only_after_trip', 'eta.tod_factors',
+    'moderation.ban_requires_admin', 'moderation.suspend_days', 'notify.quiet_hours', 'reliability.window',
+    'trip.local_time_window', 'trip.pin_distance_km', 'wallet.enabled', 'wallet.legal.max_balance_minor',
     'wallet.legal.max_inflow_month_minor', 'wallet.provider'],
-  'the read-only rows: 06 §9.9''s read-only rules, the legal ceilings, wallet.enabled (its own RPC, 06 §11), wallet.provider');
+  'the read-only rows: 06 §9.9''s read-only rules, the legal ceilings, wallet.enabled (its own RPC, 06 §11), wallet.provider, and since B45 part 1 the four object keys whose shape rules are not written yet');
 select is(
   (select count(*)::int from public.app_settings as s
    where s.description_key <> 'settings.' || s.key || '.help' and s.key not like 'fixture.%'),
