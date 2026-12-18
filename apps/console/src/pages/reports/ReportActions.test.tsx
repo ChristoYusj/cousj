@@ -279,3 +279,77 @@ describe('the Decide panel', () => {
     expect(within(panel).queryAllByRole('radio')).toHaveLength(0);
   });
 });
+
+describe('when the report changes under the page', () => {
+  afterEach(cleanup);
+
+  it('drops a choice the new state no longer offers, closes its dialog and shows the refusal', async () => {
+    let current = report('in_review', ME);
+    const { client, calls } = fakeClient((call) => {
+      if (call.name === 'admin_whoami') return ok(whoami(['admin']));
+      if (call.name === 'admin_get_report') return ok(current);
+      current = report('escalated', ME); // another moderator escalated it first
+      return refused('invalid_state', 409);
+    });
+    renderPage(client, routes, `/reports/${ID}`);
+    await choose('Escalate to an admin');
+    await confirmWith('Escalate to an admin');
+    expect(
+      await screen.findByText("This can't be done any more. Refresh and try again."),
+    ).toBeTruthy();
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    const panel = await screen.findByRole('region', { name: 'Decide' });
+    expect(
+      within(panel)
+        .getAllByRole<HTMLInputElement>('radio')
+        .map((r) => [r.value, r.checked]),
+    ).toEqual([['dismiss', false]]);
+    expect(
+      within(panel).getByRole<HTMLButtonElement>('button', { name: 'Choose an action' }).disabled,
+    ).toBe(true);
+    expect(calls.filter((c) => c.name === 'admin_escalate_report')).toHaveLength(1);
+  });
+
+  it('starts clean for another report: no open dialog, reason or choice carries over', async () => {
+    const OTHER_ID = '9b2e1d4f-6c3a-4d2b-8f9e-2a3b4c5d6e7f';
+    const { client, calls } = fakeClient((call) => {
+      if (call.name === 'admin_whoami') return ok(whoami(['moderator']));
+      const args = call.args as { p_report_id?: string };
+      if (call.name === 'admin_get_report')
+        return ok({
+          ...report('in_review', ME),
+          id: args.p_report_id ?? ID,
+          note: args.p_report_id === OTHER_ID ? 'The second report.' : 'Please look.',
+        });
+      return ok({});
+    });
+    const router = renderPage(client, routes, `/reports/${ID}`);
+    await screen.findByRole('radio', { name: 'Dismiss' });
+    // Both reports are in the cache, so going back renders the first at once, without a loading state in between.
+    await router.navigate(`/reports/${OTHER_ID}`);
+    await screen.findByText('The second report.');
+    await choose('Dismiss');
+    fireEvent.click(await button('Dismiss'));
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.change(within(dialog).getByRole('textbox', { name: /Reason/ }), {
+      target: { value: REASON },
+    });
+    await router.navigate(-1);
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    const panel = await screen.findByRole('region', { name: 'Decide' });
+    expect(
+      (await within(panel).findAllByRole<HTMLInputElement>('radio')).every((r) => !r.checked),
+    ).toBe(true);
+    expect(calls.filter((c) => c.name === 'admin_dismiss_report')).toHaveLength(0);
+  });
+
+  it('lets an admin take a report a moderator holds, for themself', async () => {
+    const { actions } = setup('in_review', ['admin'], OTHER);
+    fireEvent.click(await button('Take'));
+    await waitFor(() => expect(actions()).toHaveLength(1));
+    expect(actions()[0]).toEqual({
+      name: 'admin_assign_report',
+      args: { p_report_id: ID, p_assignee: ME.user_id },
+    });
+  });
+});

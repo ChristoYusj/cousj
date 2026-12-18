@@ -94,7 +94,8 @@ export function TakeRelease({ d }: { d: ReportDetail }) {
   return (
     <div className="grid gap-2">
       <div className="flex gap-2">
-        {d.status === 'open' ? (
+        {d.status === 'open' ||
+        (staff.admin && !mine && ['in_review', 'escalated'].includes(d.status)) ? (
           <Button disabled={assign.isPending} onClick={() => run(staff.id)}>
             {t('console.reports.action.take')}
           </Button>
@@ -142,25 +143,29 @@ export function DecidePanel({ d }: { d: ReportDetail }) {
   const client = useConsoleClient();
   const staff = useStaff();
   const refresh = useRefresh(d.id);
-  const [action, setAction] = useState<Action | null>(null);
+  const [picked, setPicked] = useState<Action | null>(null);
   const [open, setOpen] = useState(false);
   const [done, setDone] = useState(false);
   const inFlight = useRef(false);
-  // The reference of an unknown error is the start of the report's id for this dialog's life.
+  // The reference shown with an unknown error: a short random id for this panel's life.
   const [reference] = useState(() => crypto.randomUUID().slice(0, 8));
 
+  const choices = staff === undefined || staff === null ? [] : actionsFor(d.status, staff.admin);
+  // A choice the report's new state no longer offers (another moderator acted first) is dropped with its dialog.
+  const action = picked !== null && choices.includes(picked) ? picked : null;
   const decide = useMutation({
     mutationFn: async (result: ReasonResult) => {
       if (action === null) throw new ReadFailure('invalid_input');
       const signal = AbortSignal.timeout(CALL_LIMIT_MS);
       return unwrap(await CALLS[action](client, d.id, result.reason, signal));
     },
-    // The report changed under the moderator: read it again so the choices follow; the dialog and its text stay.
+    // The report changed under the moderator: read it again so the choices follow. A choice that is still offered
+    // keeps its dialog and text; one that is not closes with it, and the refusal is shown in the panel.
     onError: (error) => (failureCode(error) === 'invalid_state' ? refresh() : undefined),
     onSuccess: async () => {
       setDone(true);
       setOpen(false);
-      setAction(null);
+      setPicked(null);
       await refresh();
     },
     onSettled: () => {
@@ -168,11 +173,10 @@ export function DecidePanel({ d }: { d: ReportDetail }) {
     },
   });
 
-  const choices = staff === undefined || staff === null ? [] : actionsFor(d.status, staff.admin);
   const label = action === null ? null : t(`console.reports.decide.action.${action}`);
   let body;
   if (staff === undefined) {
-    body = <p role="status">{t('console.reports.loading')}</p>;
+    body = <p role="status">{t('console.reports.decide.loading')}</p>;
   } else if (staff === null) {
     body = <p>{t('console.reports.decide.noRole')}</p>;
   } else if (choices.length === 0) {
@@ -188,7 +192,10 @@ export function DecidePanel({ d }: { d: ReportDetail }) {
               value={value}
               label={t(`console.reports.decide.action.${value}`)}
               checked={action === value}
-              onSelect={() => setAction(value)}
+              onSelect={() => {
+                setPicked(value);
+                setOpen(false);
+              }}
             />
           ))}
         </fieldset>
@@ -202,8 +209,11 @@ export function DecidePanel({ d }: { d: ReportDetail }) {
         >
           {label ?? t('console.reports.decide.idle')}
         </Button>
+        {(open && action !== null) || decide.error === null ? null : (
+          <ErrorMessage code={failureCode(decide.error)} reference={reference} />
+        )}
         <ReasonDialog
-          open={open}
+          open={open && action !== null}
           onOpenChange={setOpen}
           title={t('console.reports.decide.dialogTitle')}
           confirmLabel={label ?? t('console.reports.decide.idle')}

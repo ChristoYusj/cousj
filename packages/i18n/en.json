@@ -289,6 +289,7 @@
   "console.reports.decide.dialogTitle": "Decide this report",
   "console.reports.decide.done": "The report was updated.",
   "console.reports.decide.idle": "Choose an action",
+  "console.reports.decide.loading": "Checking your role…",
   "console.reports.decide.noRole": "Your role could not be read, so no action is offered. Reload the page.",
   "console.reports.decide.none.actioned": "Only an admin can reopen a closed report.",
   "console.reports.decide.none.dismissed": "Only an admin can reopen a closed report.",

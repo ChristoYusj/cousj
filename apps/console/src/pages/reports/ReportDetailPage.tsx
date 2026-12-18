@@ -80,7 +80,7 @@ export function ReportDetailPage() {
   return (
     <div className="grid gap-4">
       {back}
-      <Detail d={query.data} now={now} />
+      <Detail key={query.data.id} d={query.data} now={now} />
     </div>
   );
 }
