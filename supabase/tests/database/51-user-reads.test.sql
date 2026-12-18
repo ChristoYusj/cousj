@@ -6,7 +6,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(103);
+select plan(104);
 set local search_path = "$user", public, extensions;
 
 create function pg_temp.uid(p_code text) returns uuid
@@ -255,10 +255,11 @@ values (pg_temp.uid('U-BLK'), 'driver', 'late_cancel', 'a2800000-0000-4000-8000-
   (pg_temp.uid('U-BLK'), 'driver', 'no_show', 'a2800000-0000-4000-8000-000000000002', null, 'confirmed', now()),
   (pg_temp.uid('U-BLK'), 'driver', 'late_cancel', 'a2800000-0000-4000-8000-000000000002', null, 'confirmed', now() - interval '13 months'),
   -- B41 (06 §9.5): the late arrivals count beside them, confirmed marks of the window only.
+  -- Two in the window against one late cancellation, so a count of the wrong kind cannot pass.
   (pg_temp.uid('U-BLK'), 'driver', 'late_arrival', 'a2800000-0000-4000-8000-000000000001', 12, 'confirmed', now()),
-  (pg_temp.uid('U-BLK'), 'driver', 'late_arrival', 'a2800000-0000-4000-8000-000000000002', 9, 'confirmed', now() - interval '13 months');
+  (pg_temp.uid('U-BLK'), 'driver', 'late_arrival', 'a2800000-0000-4000-8000-000000000002', 9, 'confirmed', now());
 select is(pg_temp.detail('MOD', 'U-BLK') -> 'reliability',
-  '{"no_shows": 1, "window_months": 12, "late_arrivals": 1, "late_cancellations": 1}'::jsonb,
+  '{"no_shows": 1, "window_months": 12, "late_arrivals": 2, "late_cancellations": 1}'::jsonb,
   'confirmed events of the window only (a pending one and a 13-month-old one are left out)');
 select is(pg_temp.detail('MOD', 'U-DRV') #> '{blocks,system_cancellations}', '0'::jsonb, 'no system cancellation yet');
 select private.audit(pg_temp.uid('U-DRV'), 'consent.grant', 'consent', 'b4100000-0000-4000-8000-000000000098', '{"purpose": "charter"}');
@@ -295,6 +296,11 @@ values (pg_temp.uid('U-PIN'), 'passenger', 'late_cancel', 'a2800000-0000-4000-80
 select is(pg_temp.detail('MOD', 'U-PIN') -> 'reliability',
   '{"no_shows": 1, "window_months": 12, "late_arrivals": 0, "late_cancellations": 0}'::jsonb,
   'a pending late cancellation and a pending late arrival are not counted, a confirmed no-show is');
+insert into public.reliability_events (user_id, role, kind, trip_id, minutes_late, status, created_at)
+values (pg_temp.uid('U-PIN'), 'driver', 'late_arrival', 'a2800000-0000-4000-8000-000000000002', 9, 'confirmed',
+  now() - interval '13 months');
+select is(pg_temp.detail('MOD', 'U-PIN') #> '{reliability,late_arrivals}', '0'::jsonb,
+  'a confirmed late arrival older than the window is not counted');
 update public.attestations set withdrawn_at = now() where user_id = pg_temp.uid('U-DRV') and kind = 'driver_licence_insurance';
 select is(pg_temp.detail('MOD', 'U-DRV') #> '{attestations,driving}', 'null'::jsonb, 'a withdrawn driving attestation is not shown');
 update public.profiles set created_at = timestamptz '2026-11-30 22:30:00+00' where id = pg_temp.uid('U-REQ');
