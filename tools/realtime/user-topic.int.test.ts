@@ -695,7 +695,7 @@ function removeTrip(tripId: string): void {
 
 /**
  * The payload Realtime delivered on a topic, read from the socket's own frames: the app's parsers see it after
- * realtime-js has added its own `id` (the message's id) to it, which a hand-written payload never carries.
+ * the Realtime server has added its own `id` (the message's id) to it, which a hand-written payload never carries.
  */
 function deliveredPayloads(
   client: string,
