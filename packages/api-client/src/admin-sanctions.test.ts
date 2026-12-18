@@ -107,8 +107,9 @@ describe('adminApplySanction', () => {
       clientRequestId: REQUEST,
     };
     const result = await adminApplySanction(client, input, signal);
-    expect(calls[0]).toMatchObject({
+    expect(calls[0]).toEqual({
       name: 'admin_apply_sanction',
+      signal,
       args: {
         p_user_id: ID,
         p_action: 'warn',
@@ -117,11 +118,13 @@ describe('adminApplySanction', () => {
         p_client_request_id: REQUEST,
       },
     });
-    expect(calls[0]?.args).not.toHaveProperty('p_user_message');
     expect(result.data?.reports_actioned).toBe(1);
 
     await adminApplySanction(client, { ...input, userMessage: 'Please keep it civil.' }, signal);
-    expect(calls[1]?.args).toHaveProperty('p_user_message', 'Please keep it civil.');
+    expect(calls[1]?.args).toEqual({
+      ...(calls[0]?.args as object),
+      p_user_message: 'Please keep it civil.',
+    });
   });
 });
 
@@ -135,8 +138,9 @@ describe('adminLiftSanction', () => {
       { actionId: ACTION, reason: 'Mistaken identity, confirmed.', clientRequestId: REQUEST },
       signal,
     );
-    expect(calls[0]).toMatchObject({
+    expect(calls[0]).toEqual({
       name: 'admin_lift_sanction',
+      signal,
       args: {
         p_moderation_action_id: ACTION,
         p_reason: 'Mistaken identity, confirmed.',
