@@ -614,6 +614,7 @@
   "notifications.invite.accepted.title.plain": "Invite accepted",
   "notifications.invite.declined.title": "Invite declined",
   "notifications.invite.expired.title": "Invite expired",
+  "notifications.invite.withdrawn.title": "Invite withdrawn",
   "notifications.trip.edited.title.plain": "Trip changed",
   "notifications.trip.route_changed.title": "Route changed",
   "notifications.trip.cancelled.title": "Trip cancelled",
