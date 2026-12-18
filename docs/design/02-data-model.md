@@ -129,7 +129,7 @@ Column grants apply to every `authenticated` user, staff included; staff-only fi
 | 35 | `reliability_events` | public | Core | the subject | – | 12 months |
 | 36 | `disputes` *(new)* | public | Core | the parties | – | decision + 12 months |
 | 37 | `ratings` | public | X4 | rater; ratee once revealed | – | account life |
-| 38 | `live_sessions` | public | Core (S0-58) | driver; confirmed passengers while active | – | trip end + 30 days (hold) |
+| 38 | `live_sessions` | public | Core (S0-58) | driver; confirmed or boarded passengers while active, unless a block separates them from the driver (§6.10.1) | – | trip end + 30 days (hold) |
 | 39 | `arrival_events` | public | Core | driver; the booking's passenger; trip-level events to the trip's passengers | yes | trip end + 30 days (hold) |
 | 40 | `vehicle_models` | public | X1 | active rows | – | reference |
 | 41 | `vehicles` | public | X1 | owner; ride context (no `plate`) | – | archived + 12 months |
@@ -348,6 +348,7 @@ $$;
 -- private.rls_trip_driver(p_trip)      = exists trips t where t.id = p_trip and t.driver_id = auth.uid()
 -- private.rls_trip_participant(p_trip) = rls_trip_driver(p_trip) or rls_trip_passenger(p_trip)
 --   (stricter than section 03's RPC helper: a cancelled passenger stops seeing the car's stops at once)
+--   *Amended Fri 18 Dec 2026 (B33 part 1b; decisions log):* as built, the passenger branch also needs an active caller and no block between the caller and the driver (DM-7, DM-8), the gate get_trip applies to a passenger; the driver stays a participant in any account state. `trip_stops_select` shows a passenger no removed stop, and no stop at all while any rider is hidden from them by `private.person` (`private.rls_trip_stops_shown`): the legs around a hidden pickup would place it, as get_trip drops the route for the same reason.
 -- private.rls_trip_requester(p_trip)   = exists ride_requests r where r.trip_id = p_trip
 --   and r.passenger_id = auth.uid() and r.status = 'pending'   (requests and invites; once accepted, the booking governs)
 --   Amended Sat 28 Nov 2026 (B31 part 1a, review round 1; decisions log): and r.driver_id not in rls_block_set() (DM-7) and the caller

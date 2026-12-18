@@ -45,6 +45,7 @@ describe('parseSanctionMember', () => {
       display_name: 'Maya Khoury',
       account_status: 'suspended',
       suspended_until: AT,
+      active_action_id: ACTION,
       email: 'maya@demo.usj.test',
     };
     expect(parseSanctionMember(answer)).toEqual({
@@ -52,7 +53,20 @@ describe('parseSanctionMember', () => {
       display_name: 'Maya Khoury',
       account_status: 'suspended',
       suspended_until: AT,
+      active_action_id: ACTION,
     });
+  });
+
+  it('reads the standing sanction as null when there is none or the key is absent', () => {
+    const base = {
+      user_id: ID,
+      display_name: 'Maya Khoury',
+      account_status: 'active',
+      suspended_until: null,
+    };
+    expect(parseSanctionMember({ ...base, active_action_id: null })?.active_action_id).toBeNull();
+    expect(parseSanctionMember(base)?.active_action_id).toBeNull();
+    expect(parseSanctionMember({ ...base, active_action_id: 'x' })).toBeNull();
   });
 
   it('accepts an active member with no end and refuses a missing name', () => {
