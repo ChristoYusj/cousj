@@ -44,6 +44,12 @@ export interface Service {
   /** `privileged: true` and the namespace keys set to `host` (network_mode, pid, ipc, userns_mode). */
   hostPowers: string[];
   capAdd: string[];
+  /** The `command` list, one word per item; empty when the service sets none or writes a shell string. */
+  command: string[];
+  /** false when the service writes a `command` that is not a plain list (a shell string, `!reset`). */
+  commandReadable: boolean;
+  /** true when the service sets an `entrypoint`, which would take the words of `command` as its own arguments. */
+  entrypoint: boolean;
 }
 
 const HOST_NAMESPACES = ['network_mode', 'pid', 'ipc', 'userns_mode'];
@@ -58,6 +64,11 @@ function parse(text: string): Document {
 function strings(node: unknown): string[] {
   if (!isSeq(node)) return [];
   return node.items.map((item) => (isScalar(item) ? String(item.value) : JSON.stringify(item)));
+}
+
+function commandReadable(node: unknown): boolean {
+  if (node === undefined) return true;
+  return isSeq(node) && node.tag === undefined && node.items.every((item) => isScalar(item));
 }
 
 export function services(text: string): Map<string, Service> {
@@ -84,9 +95,43 @@ export function services(text: string): Map<string, Service> {
         ...HOST_NAMESPACES.filter((key) => map.get(key) === 'host').map((key) => `${key}: host`),
       ],
       capAdd: strings(map.get('cap_add', true)),
+      command: strings(map.get('command', true)),
+      commandReadable: commandReadable(map.get('command', true)),
+      entrypoint: map.has('entrypoint'),
     });
   }
   return out;
+}
+
+/** The database service, and the Postgres log settings that must be 0 on its command line (01 §14.1, AR-7). */
+const DB_SERVICE = 'db';
+export const DB_ZERO_SETTINGS = ['log_parameter_max_length', 'log_parameter_max_length_on_error'];
+
+/**
+ * The server settings a Postgres command line sets, the last one winning as Postgres reads it:
+ * `-c name=value`, `-cname=value` and `--name=value`.
+ */
+export function commandSettings(command: string[]): Map<string, string> {
+  const out = new Map<string, string>();
+  const set = (text: string | undefined): void => {
+    const at = text?.indexOf('=') ?? -1;
+    if (text === undefined || at < 1) return;
+    out.set(text.slice(0, at).trim().toLowerCase().replaceAll('-', '_'), text.slice(at + 1).trim());
+  };
+  command.forEach((word, index) => {
+    if (word === '-c') set(command[index + 1]);
+    else if (word.startsWith('-c') && word.length > 2) set(word.slice(2));
+    else if (word.startsWith('--')) set(word.slice(2));
+  });
+  return out;
+}
+
+/**
+ * The words of a command line that commandSettings cannot read with certainty: a single-dash word other than
+ * `-c` and `-cNAME=VALUE` (Postgres reads `-Fc NAME=VALUE` as `-F -c NAME=VALUE`, which this reader would miss).
+ */
+export function unreadableWords(command: string[]): string[] {
+  return command.filter((word) => /^-[^-]/.test(word) && !/^-c(?:.+=.*)?$/.test(word));
 }
 
 export function lockLines(text: string): Set<string> {
@@ -167,6 +212,45 @@ export function checkStack(
     for (const volume of [...(up?.volumes ?? []), ...ours.volumes]) {
       if (/docker\.sock|DOCKER_SOCKET/.test(volume)) {
         findings.push(`${name}: ${volume} mounts the Docker socket (01 §5.4.3)`);
+      }
+    }
+    if (name === DB_SERVICE) {
+      // Compose replaces a command, never merges it: the override's wins when it sets one.
+      if (!ours.commandReadable) {
+        findings.push(
+          `${name}: the command in ${OVERRIDE} is not a plain list of words, so its settings cannot be read (01 §14.1, AR-7)`,
+        );
+      }
+      // An entrypoint, or a command that does not start with `postgres`, would wrap the words below and could
+      // drop them: neither is allowed on the database (the image's own entrypoint runs `postgres` directly).
+      if (up?.entrypoint === true || ours.entrypoint) {
+        findings.push(`${name}: an entrypoint on the database could drop the command's settings`);
+      }
+      const base = up?.command ?? [];
+      const effective = ours.command.length > 0 ? ours.command : base;
+      if (effective.length > 0 && effective[0] !== 'postgres') {
+        findings.push(
+          `${name}: the command must start with postgres (not ${String(effective[0])})`,
+        );
+      }
+      for (const word of unreadableWords(effective)) {
+        findings.push(`${name}: command word ${word} cannot be read (use -c NAME=VALUE)`);
+      }
+      const settings = commandSettings(effective);
+      for (const setting of DB_ZERO_SETTINGS) {
+        if (ours.commandReadable && settings.get(setting) !== '0') {
+          findings.push(`${name}: ${setting} is not 0 on the command line (01 §14.1, AR-7)`);
+        }
+      }
+      // Upstream's own flags stay: a new vendored flag the override leaves out would be dropped silently.
+      if (ours.command.length > 0) {
+        for (const [key, value] of commandSettings(base)) {
+          if (settings.get(key) !== value) {
+            findings.push(
+              `${name}: upstream's command sets ${key}=${value} and the override's command does not (Compose replaces a command)`,
+            );
+          }
+        }
       }
     }
     const ports = [...(ours.portsReplaced ? [] : (up?.ports ?? [])), ...ours.ports];
