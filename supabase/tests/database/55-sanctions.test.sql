@@ -87,8 +87,8 @@ select is(pg_temp.preview('MOD', 'U-DRV', 'warn'),
 select is(pg_temp.preview('MOD', 'U-ACC', 'suspend_30d') - 'suggested',
   jsonb_build_object('trips_cancelled', 0, 'bookings_cancelled', 1, 'passengers_affected', 0, 'series_affected', 0,
     'held_amount_returned_minor', 0), 'a passenger''s suspension cancels their own seat only');
-select is(pg_temp.run_as('MOD', format('select public.admin_preview_sanction(%L::uuid, ''ban'')', pg_temp.uid('U-DRV'))) ->> 'message',
-  'invalid_input', 'a ban is not available yet');
+select cmp_ok((pg_temp.preview('MOD', 'U-DRV', 'ban') ->> 'trips_cancelled')::int, '>=',
+  (pg_temp.preview('MOD', 'U-DRV', 'suspend_30d') ->> 'trips_cancelled')::int, 'a ban''s preview counts at least a 30-day suspension''s trips');
 select is(pg_temp.preview('MOD', 'U-DRV', 'suspend_90d') ->> 'message', 'invalid_input', 'an unknown step is refused');
 select is(pg_temp.preview('MOD', 'MOD', 'warn') ->> 'message', 'self_action_forbidden', 'never one''s own account');
 select is(pg_temp.preview('MOD', 'U-PIN', 'warn') ->> 'message', 'forbidden', 'a moderator cannot sanction staff');
@@ -135,8 +135,8 @@ select is(pg_temp.apply('MOD', 'U-NEW', 'warn', 'Another reason entirely.', p_ke
 -- ================================================================================================================
 -- 3. Who is refused
 -- ================================================================================================================
-select is(pg_temp.apply('MOD', 'U-DRV', 'ban') ->> 'message', 'invalid_input', 'a ban is not available in this part');
-select is(pg_temp.apply('ADM', 'U-DRV', 'ban') ->> 'message', 'invalid_input', 'not even for an admin');
+select is(pg_temp.apply('MOD', 'U-DRV', 'ban') ->> 'message', 'forbidden', 'a moderator cannot ban (60-sanction-ban has the admin''s)');
+select is(pg_temp.apply('ADM', 'ADM', 'ban') ->> 'message', 'self_action_forbidden', 'not even an admin, oneself');
 select is(pg_temp.apply('MOD', 'U-PIN', 'warn') ->> 'message', 'forbidden', 'a moderator cannot warn an admin');
 select is(pg_temp.apply('MOD', 'U-PAST', 'warn') ->> 'message', 'forbidden', 'nor a moderator');
 select is(pg_temp.apply('ADM', 'U-PAST', 'warn') ->> 'action', 'warn', 'an admin can warn staff');
@@ -150,13 +150,16 @@ select is(pg_temp.apply('MOD', 'U-NEW', 'jail') ->> 'message', 'invalid_input', 
 -- ================================================================================================================
 select pg_temp.rep(1, 'in_review', 'U-REQ', 'U-NEW');
 select pg_temp.rep(2, 'open');
-select pg_temp.rep(3, 'in_review', 'MOD');
 select pg_temp.rep(4, 'escalated');
 select pg_temp.rep(5, 'in_review');
 select is(pg_temp.apply('MOD', 'U-UNR', 'warn', p_reports => '{a3900000-0000-4000-8000-000000000301}') ->> 'message', 'invalid_input',
   'a report about someone else is refused');
 select is(pg_temp.apply('MOD', 'U-UNR', 'warn', p_reports => '{a3900000-0000-4000-8000-000000000302}') ->> 'message', 'invalid_state',
   'an open report is not in review yet');
+select pg_temp.rep(3, 'in_review', 'MOD');
+-- L1 (58-sanction-involved) refuses a moderator who filed a report in the last 90 days on any sanction; this one is aged past
+-- that window, so the refusal below can only come from the report-level guard (private.refuse_report_party).
+update public.reports set created_at = now() - interval '91 days' where id = 'a3900000-0000-4000-8000-000000000303';
 select is(pg_temp.apply('MOD', 'U-UNR', 'warn', p_reports => '{a3900000-0000-4000-8000-000000000303}') ->> 'message', 'involved_party',
   'the moderator who filed the report is a party');
 select is(pg_temp.apply('MOD', 'U-UNR', 'warn', p_reports => '{a3900000-0000-4000-8000-000000000304}') ->> 'message', 'forbidden',

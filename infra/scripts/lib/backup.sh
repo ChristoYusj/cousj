@@ -108,6 +108,57 @@ restore_snapshot() {
     die 'the snapshot holds no postgres.dump and manifest.txt'
 }
 
+# storage_space_check SNAPSHOT DIR: refuses a storage restore that does not fit, and sets STORAGE_SNAPSHOT to the
+# snapshot to restore. `latest` is resolved ONCE, to a full id, the way restore_storage picks it (the host and the
+# storage path), and that id is what is measured and then restored: measured by `latest` with the host alone, a newer
+# small decoy snapshot could stand in for the big one that is restored. restic unpacks everything of the snapshot (the
+# dump files too) into a folder of DIR, the filesystem that also holds the live database, so a snapshot too big for it
+# would stop Postgres. It needs the size restic reports, a tenth more, 4 KiB for each file or folder (a small file
+# costs a block), and 1 GiB for the database to grow; and one inode for each entry, plus 100000 spare. Called before
+# anything is restored or stopped. The message gives sizes in MiB and counts only.
+storage_space_check() {
+  local json size count avail iavail need
+  local num='^(0|[1-9][0-9]{0,14})$' # no leading zero: bash reads 099 as a broken octal number and carries on
+  STORAGE_SNAPSHOT="$1"
+  if [[ "$1" == latest ]]; then
+    json="$(restic_run -- snapshots latest --host "$RESTIC_HOSTNAME" --path /data/storage --json)" ||
+      die 'could not list the snapshots: nothing was changed'
+    STORAGE_SNAPSHOT="$(grep -oE '"id":"[0-9a-f]{64}"' <<<"$json" | head -n 1 | cut -d'"' -f4 || true)"
+    [[ "$STORAGE_SNAPSHOT" =~ ^[0-9a-f]{64}$ ]] || die 'the repository holds no snapshot with storage files: nothing was changed'
+    log "the latest snapshot with storage files is ${STORAGE_SNAPSHOT:0:8}"
+  fi
+  json="$(restic_run -- stats "$STORAGE_SNAPSHOT" --mode restore-size --host "$RESTIC_HOSTNAME" --json)" ||
+    die 'could not read the size of the snapshot: nothing was changed'
+  size="$(grep -oE '"total_size":[0-9]+' <<<"$json" | head -n 1 | cut -d: -f2 || true)"
+  count="$(grep -oE '"total_file_count":[0-9]+' <<<"$json" | head -n 1 | cut -d: -f2 || true)"
+  [[ "$size" =~ $num && "$count" =~ $num ]] ||
+    die 'could not read the size of the snapshot: nothing was changed'
+  avail="$(df --output=avail -B1 "$2" | tail -n 1 | tr -d ' ')" || avail=''
+  iavail="$(df --output=iavail "$2" | tail -n 1 | tr -d ' ')" || iavail=''
+  [[ "$avail" =~ $num && "$iavail" =~ $num ]] ||
+    die "could not read the free space of $2: nothing was changed"
+  need=$((size + size / 10 + count * 4096 + 1073741824))
+  ((avail >= need)) ||
+    die "not enough free space for the storage files: $(((need + 1048575) / 1048576)) MiB are needed, $((avail / 1048576)) MiB are free: nothing was changed"
+  ((iavail >= count + 100000)) ||
+    die "not enough free inodes for the storage files: $((count + 100000)) are needed, $((iavail)) are free: nothing was changed"
+}
+
+# restore_storage SNAPSHOT DIR: unpacks the storage files of a snapshot into DIR/storage-snap; sets STORAGE_RESTORED.
+# As for the dump, what restic unpacks is data from the repository: a link or special file refuses the restore.
+restore_storage() {
+  mkdir -p "$2/storage-snap"
+  restic_run --cap-add CHOWN --cap-add FOWNER --cap-add DAC_OVERRIDE -v "$2/storage-snap:/restore" -- \
+    restore "$1" --target /restore --host "$RESTIC_HOSTNAME" --path /data/storage --include /data/storage >&2
+  STORAGE_RESTORED="$2/storage-snap/data/storage"
+  [[ -z "$(find "$2/storage-snap" ! -type d ! -type f -print -quit)" ]] ||
+    die 'the snapshot holds a link or a special file in its storage files: refusing to restore it'
+  # restic restores owners and modes as root: a set-user-ID file or a world-writable one would be served from data/.
+  [[ -z "$(find "$2/storage-snap" \( -perm /6000 -o -perm -o+w \) -print -quit)" ]] ||
+    die 'the snapshot holds a set-user-ID, set-group-ID or world-writable file in its storage files: refusing to restore it'
+  [[ -d "$STORAGE_RESTORED" ]] || die 'the snapshot holds no storage files'
+}
+
 # verify_dump: the table of contents of the restored dump (TOC), refused when pg_restore cannot read it.
 verify_dump() {
   TOC="$(db pg_restore --list <"$STAGE_RESTORED/postgres.dump")" || die 'the dump of the snapshot does not verify'
