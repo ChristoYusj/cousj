@@ -1151,6 +1151,17 @@ describe(
       ],
       ['a script with a syntax error', { 'infra/scripts/backup.sh': 'if then\n' }, 'backup.sh'],
       ['a release without deploy.sh', { 'infra/scripts/deploy.sh': null }, 'deploy.sh'],
+      ['a release without lib/backup.sh', { 'infra/scripts/lib/backup.sh': null }, 'lib/backup.sh'],
+      [
+        'a checkout-only lib file that is a link',
+        { 'infra/scripts/lib/gen-values.sh': { symlink: 'common.sh' } },
+        'lib/gen-values.sh',
+      ],
+      [
+        'a checkout-only lib file with a syntax error',
+        { 'infra/scripts/lib/gen-values.sh': 'if then\n' },
+        'lib/gen-values.sh',
+      ],
     ] as [string, Record<string, ReleaseFile | null>, string][])(
       'refuses %s before it touches the stack or the host',
       (_label, extra, named) => {
