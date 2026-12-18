@@ -13,6 +13,15 @@ describe('parseLiveEnded', () => {
     });
   });
 
+  it("accepts the payload as Realtime delivers it (it adds the message's own id) and keeps no id", () => {
+    const id = '0b5a3c1e-7d2f-4e8a-9c6b-1f2e3d4c5b6a';
+    expect(parseLiveEnded({ id, session_id: SESSION, reason: 'ended' })).toEqual({
+      sessionId: SESSION,
+    });
+    expect(parseLiveEnded({ id: 'nope', session_id: SESSION, reason: 'ended' })).toBeNull();
+    expect(parseLiveEnded({ id, session_id: SESSION, reason: 'ended', lat: 1 })).toBeNull();
+  });
+
   it('is null for anything but exactly {session_id, reason: "ended"}', () => {
     for (const payload of [
       null,

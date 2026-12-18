@@ -23,6 +23,7 @@ import { ReadFailure, unwrap } from '../../api/read-failure';
 import { ErrorMessage } from '../../components/ErrorMessage';
 import { ReasonDialog, type ReasonResult } from '../../components/ReasonDialog';
 import { Button } from '../../components/ui/Button';
+import { useStaff } from '../../auth/useStaff';
 import { BanControl } from './BanControl';
 import { CALL_LIMIT_MS, CallFailed, Impact, type DecideMember } from './decide-shared';
 
@@ -56,6 +57,9 @@ export function DecideControls({
   const [outcome, setOutcome] = useState<Outcome | null>(null);
   const [reference, setReference] = useState(() => crypto.randomUUID().slice(0, 8));
   const queryClient = useQueryClient();
+  // The caller's role only decides which admin-only controls show (ban, lift of a ban); the server refuses the rest.
+  const staff = useStaff();
+  const admin = staff?.admin === true;
   // True from the click to the answer: the mutation's own pending flag reaches the screen a tick later.
   const inFlight = useRef(false);
 
@@ -149,7 +153,7 @@ export function DecideControls({
     );
   return (
     <div className="grid gap-4">
-      {(member.accountStatus === 'suspended' || isBan) && standingId !== null ? (
+      {standingId !== null && (member.accountStatus === 'suspended' || (isBan && admin)) ? (
         <div>
           <Button
             variant="outline"
@@ -161,6 +165,9 @@ export function DecideControls({
             {isBan ? t('console.sanctions.ban.lift.button') : t('console.sanctions.lift.button')}
           </Button>
         </div>
+      ) : null}
+      {isBan && staff !== null && staff !== undefined && !admin ? (
+        <p>{t('console.sanctions.ban.lift.adminOnly')}</p>
       ) : null}
 
       {outcome === null ? null : (
@@ -234,7 +241,7 @@ export function DecideControls({
         </section>
       )}
 
-      {sanctionable ? (
+      {sanctionable && admin ? (
         <BanControl
           member={member}
           reportIds={reportIds}

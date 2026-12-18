@@ -5,7 +5,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(22);
+select plan(23);
 set local search_path = "$user", public, extensions;
 
 create function pg_temp.uid(p_code text) returns uuid
@@ -115,6 +115,13 @@ select is(pg_temp.out(pg_temp.withdraw('U-INV')), 'not_found', 'nor can another 
 select is(pg_temp.withdraw('U-DRV', null, 'select pg_temp.st(array[''request.withdrawn''])') #>> '{probe}',
   '{"s": "withdrawn", "drv": null, "pax": ["request.withdrawn"]}', 'the driver withdraws: withdrawn, the passenger is told in-app');
 select is(pg_temp.out(pg_temp.withdraw('U-DRV')), 'withdrawn', 'the outcome is withdrawn');
+-- 03 §3.20: the passenger's request.withdrawn says it is an invite (ctx kind), so the inbox can title it "Invite
+-- withdrawn"; the request, the trip, the campus and the direction stay in the ctx as for a seat request.
+select is(pg_temp.withdraw('U-DRV', null, $q$select n.ctx - 'campus_id' from public.notifications as n
+    where n.user_id = pg_temp.uid('U-PIN') and n.type = 'request.withdrawn'$q$) #> '{probe}',
+  (select jsonb_build_object('kind', 'invite', 'request_id', r.id, 'trip_id', r.trip_id, 'direction', t.direction)
+     from public.ride_requests as r join public.trips as t on t.id = r.trip_id where r.id = pg_temp.k('ia')),
+  'the withdrawn invite''s notice carries kind invite, with the request, the trip and the direction');
 select is((select p.status::text from public.passenger_requests as p where p.id = pg_temp.k('r2')), 'open',
   'a withdrawal leaves the pin open');
 update public.ride_requests set expires_at = now() - interval '1 minute' where id = pg_temp.k('ia');
