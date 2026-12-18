@@ -3,7 +3,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(554);
+select plan(557);
 
 select ok(not has_function_privilege('anon', 'private.is_active_member(uuid)', 'execute'), 'anon may not execute private.is_active_member(uuid)');
 select ok(not has_function_privilege('authenticated', 'private.is_active_member(uuid)', 'execute'), 'authenticated may not execute private.is_active_member(uuid)');
@@ -401,6 +401,9 @@ select ok(not has_function_privilege('service_role', 'private.live_ends_block()'
 select ok(not has_function_privilege('anon', 'private.live_ends_switch()', 'execute'), 'anon may not execute private.live_ends_switch()');
 select ok(not has_function_privilege('authenticated', 'private.live_ends_switch()', 'execute'), 'authenticated may not execute private.live_ends_switch()');
 select ok(not has_function_privilege('service_role', 'private.live_ends_switch()', 'execute'), 'service_role may not execute private.live_ends_switch()');
+select ok(not has_function_privilege('anon', 'private.notify_live_ended(uuid, uuid, live_end_reason)', 'execute'), 'anon may not execute private.notify_live_ended(uuid, uuid, live_end_reason)');
+select ok(not has_function_privilege('authenticated', 'private.notify_live_ended(uuid, uuid, live_end_reason)', 'execute'), 'authenticated may not execute private.notify_live_ended(uuid, uuid, live_end_reason)');
+select ok(not has_function_privilege('service_role', 'private.notify_live_ended(uuid, uuid, live_end_reason)', 'execute'), 'service_role may not execute private.notify_live_ended(uuid, uuid, live_end_reason)');
 select ok(not has_function_privilege('anon', 'private.new_pickup_code()', 'execute'), 'anon may not execute private.new_pickup_code()');
 select ok(not has_function_privilege('authenticated', 'private.new_pickup_code()', 'execute'), 'authenticated may not execute private.new_pickup_code()');
 select ok(not has_function_privilege('service_role', 'private.new_pickup_code()', 'execute'), 'service_role may not execute private.new_pickup_code()');

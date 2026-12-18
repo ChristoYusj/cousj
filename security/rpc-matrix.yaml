@@ -1813,6 +1813,8 @@ private:
     - private.live_ends_booking()
     - private.live_ends_block()
     - private.live_ends_switch()
+    # B38a M1 (17 Dec re-review): tells the open live: channel (and the driver, on a roster change) that a session ended.
+    - private.notify_live_ended(uuid, uuid, live_end_reason)
     # B38 pickup code (03 §4.7, DL-19; drafted by Claude from 02 §5.1's internal-helper family): a new code, the
     # booking's code row, and whether the driver boarded a seat without its code.
     - private.new_pickup_code()
