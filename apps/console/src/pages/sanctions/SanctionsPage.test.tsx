@@ -27,6 +27,7 @@ const member = (over: Record<string, unknown> = {}) => ({
   display_name: 'Maya Khoury',
   account_status: 'active',
   suspended_until: null,
+  staff_roles: [] as string[],
   email: 'maya@demo.usj.test',
   ...over,
 });
