@@ -5,7 +5,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(10);
+select plan(11);
 set local search_path = "$user", public, extensions;
 
 create function pg_temp.uid(p_code text) returns uuid
@@ -44,6 +44,11 @@ insert into public.moderation_actions (id, target_user_id, moderator_id, action,
 values ('a4000000-0000-4000-8000-000000000011', pg_temp.uid('U-ACC'), pg_temp.uid('MOD'), 'suspend', 7,
   now() - interval '20 days', now() - interval '13 days', 'Fictitious, long over.');
 select is(pg_temp.standing('U-ACC'), 'none', 'an expired suspension is not standing');
+-- One that ends at this very instant is over too (now() does not move inside the transaction), as recompute_account_status reads it.
+insert into public.moderation_actions (id, target_user_id, moderator_id, action, suspend_days, starts_at, ends_at, reason)
+values ('a4000000-0000-4000-8000-000000000013', pg_temp.uid('U-ACC'), pg_temp.uid('MOD'), 'suspend', 7,
+  now() - interval '7 days', now(), 'Fictitious, over this instant.');
+select is(pg_temp.standing('U-ACC'), 'none', 'one that ends this instant is not standing either');
 
 -- Two suspensions: the one that ends last. A ban over them: the ban. (After the ban is lifted the suspension stands again: 62 lifts one.)
 insert into public.moderation_actions (id, target_user_id, moderator_id, action, suspend_days, starts_at, ends_at, reason)
