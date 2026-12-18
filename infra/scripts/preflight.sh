@@ -156,7 +156,13 @@ case "${tls_mode:-acme}" in
   acme) ;;
   http)
     [[ -n "$(env_get TRUSTED_PROXY_CIDRS)" ]] || refuse 'EDGE_TLS_MODE=http needs TRUSTED_PROXY_CIDRS (the WAF is the only client)'
-    [[ -n "$bind" ]] || refuse "EDGE_TLS_MODE=http needs EDGE_BIND_ADDRESS (the isolated network's address)"
+    if [[ -z "$bind" ]]; then
+      refuse "EDGE_TLS_MODE=http needs EDGE_BIND_ADDRESS (the isolated network's address)"
+    elif [[ ! "$bind" =~ ^(10\.|192\.168\.|172\.(1[6-9]|2[0-9]|3[01])\.) ]]; then
+      # Plain HTTP carries tokens and sign-in codes: never on a public or loopback address (Docker NATs a loopback
+      # publish, so Caddy would see the bridge gateway, not the WAF).
+      refuse 'EDGE_BIND_ADDRESS must be a private address (10/8, 172.16/12, 192.168/16) in the http mode'
+    fi
     ;;
   files)
     # STI's certificate and key, supplied by the operator and mounted read-only at /certs. Only openssl reads them,
@@ -168,6 +174,12 @@ case "${tls_mode:-acme}" in
     have_key=false
     [[ -s "$cert" ]] && have_cert=true || refuse 'EDGE_TLS_MODE=files needs certs/fullchain.pem in the data folder'
     [[ -s "$key" ]] && have_key=true || refuse 'EDGE_TLS_MODE=files needs certs/privkey.pem in the data folder'
+    # A link may point outside the folder compose mounts: the container would see it dangling.
+    if [[ -L "$cert" || -L "$key" ]]; then
+      have_cert=false
+      have_key=false
+      refuse 'certs/fullchain.pem and certs/privkey.pem must be files, not links'
+    fi
     if [[ "$have_key" == true ]]; then
       [[ "$(stat -c %a "$key" 2>/dev/null)" =~ ^[0-7]00$ ]] ||
         refuse 'certs/privkey.pem must be readable by its owner only (mode 600)'
@@ -176,6 +188,9 @@ case "${tls_mode:-acme}" in
       if ! openssl x509 -in "$cert" -noout >/dev/null 2>&1; then
         refuse 'certs/fullchain.pem is not a readable certificate'
       else
+        # -checkhost falls back to the subject name: a certificate without subjectAltName is refused (browsers do too).
+        [[ -n "$(openssl x509 -in "$cert" -noout -ext subjectAltName 2>/dev/null)" ]] ||
+          refuse 'the certificate has no subjectAltName'
         openssl x509 -in "$cert" -noout -checkend 86400 >/dev/null 2>&1 ||
           refuse 'the certificate has expired or expires within a day'
         names=(api console tiles www)
@@ -186,7 +201,7 @@ case "${tls_mode:-acme}" in
         done
         if [[ "$have_key" == true ]]; then
           cert_pub="$(openssl x509 -in "$cert" -noout -pubkey 2>/dev/null)"
-          key_pub="$(openssl pkey -in "$key" -pubout 2>/dev/null)"
+          key_pub="$(openssl pkey -in "$key" -passin pass: -pubout 2>/dev/null </dev/null)"
           if [[ "$cert_pub" != *'BEGIN PUBLIC KEY'* || "$cert_pub" != "$key_pub" ]]; then
             refuse 'certs/privkey.pem is not the key of certs/fullchain.pem'
           fi

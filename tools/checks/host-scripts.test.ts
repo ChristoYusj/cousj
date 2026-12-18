@@ -754,13 +754,82 @@ describe('preflight.sh: the edge TLS mode (01 §7.4)', () => {
     expect(ok.status).toBe(0);
   });
 
-  it('http mode: takes a loopback address too, for a proxy that runs on this host', () => {
-    const { status } = run({
-      EDGE_TLS_MODE: 'http',
-      TRUSTED_PROXY_CIDRS: '127.0.0.0/8',
-      EDGE_BIND_ADDRESS: '127.0.0.1',
-    });
-    expect(status).toBe(0);
+  it.each(['127.0.0.1', '8.8.8.8', '172.32.0.1', '192.169.0.1', '100.64.0.1'])(
+    'http mode: refuses the address %s, which is not private (plain HTTP must not leave the isolated network)',
+    (address) => {
+      const { status, out } = run({
+        EDGE_TLS_MODE: 'http',
+        TRUSTED_PROXY_CIDRS: '10.20.0.0/24',
+        EDGE_BIND_ADDRESS: address,
+      });
+      expect(status).toBe(1);
+      expect(out).toContain('EDGE_BIND_ADDRESS must be a private address');
+    },
+  );
+
+  it.each(['10.0.0.1', '172.16.9.9', '172.31.255.1', '192.168.1.1'])(
+    'http mode: takes the private address %s',
+    (address) => {
+      const { status } = run({
+        EDGE_TLS_MODE: 'http',
+        TRUSTED_PROXY_CIDRS: '10.20.0.0/24',
+        EDGE_BIND_ADDRESS: address,
+      });
+      expect(status).toBe(0);
+    },
+  );
+
+  it('files mode: refuses a certificate with no subjectAltName, even when its common name matches', () => {
+    const data = mkdtempSync(join(tmpdir(), 'cousj-certs-'));
+    const dir = join(data, 'certs');
+    mkdirSync(dir);
+    writeFileSync(
+      join(data, 'req.cnf'),
+      `[req]\ndistinguished_name = dn\nprompt = no\n[dn]\nCN = *.${DOMAIN}\n`,
+    );
+    const made = spawnSync(
+      'openssl',
+      [
+        ...['req', '-x509', '-newkey', 'ec', '-pkeyopt', 'ec_paramgen_curve:prime256v1', '-nodes'],
+        ...['-keyout', join(dir, 'privkey.pem'), '-out', join(dir, 'fullchain.pem')],
+        ...['-days', '30', '-config', join(data, 'req.cnf')],
+      ],
+      { encoding: 'utf8' },
+    );
+    expect(made.status, made.stderr).toBe(0);
+    chmodSync(join(dir, 'privkey.pem'), 0o600);
+    const { status, out } = run({ EDGE_TLS_MODE: 'files', COUSJ_DATA_DIR: data });
+    expect(status).toBe(1);
+    expect(out).toContain('the certificate has no subjectAltName');
+  });
+
+  posix('files mode: refuses a linked certificate or key', () => {
+    const data = certDir();
+    const real = join(data, 'real.pem');
+    writeFileSync(real, readFileSync(join(data, 'certs/privkey.pem')));
+    chmodSync(real, 0o600);
+    rmSync(join(data, 'certs/privkey.pem'));
+    symlinkSync(real, join(data, 'certs/privkey.pem'));
+    const { status, out } = run({ EDGE_TLS_MODE: 'files', COUSJ_DATA_DIR: data });
+    expect(status).toBe(1);
+    expect(out).toContain('certs/fullchain.pem and certs/privkey.pem must be files, not links');
+    expect(out).not.toContain('mode 600');
+  });
+
+  it('files mode: refuses an encrypted key at once, without waiting for a pass phrase', () => {
+    const data = certDir();
+    const key = join(data, 'certs/privkey.pem');
+    const sealed = spawnSync(
+      'openssl',
+      ['pkey', '-in', key, '-aes256', '-passout', 'pass:fictitious', '-out', `${key}.new`],
+      { encoding: 'utf8' },
+    );
+    expect(sealed.status, sealed.stderr).toBe(0);
+    writeFileSync(key, readFileSync(`${key}.new`));
+    chmodSync(key, 0o600);
+    const { status, out } = run({ EDGE_TLS_MODE: 'files', COUSJ_DATA_DIR: data });
+    expect(status).toBe(1);
+    expect(out).toContain('certs/privkey.pem is not the key of certs/fullchain.pem');
   });
 });
 
@@ -1636,17 +1705,22 @@ esac`;
     expect(calls).not.toMatch(/https:|:443:/);
   });
 
-  it('in the other modes calls this host on 443 as before', () => {
-    for (const mode of ['', 'acme', 'files']) {
+  it('in the other modes calls port 443 on the bind address, or on this host when none is named', () => {
+    for (const [mode, bind, target] of [
+      ['', '', '127.0.0.1'],
+      ['acme', '', '127.0.0.1'],
+      ['files', '10.20.0.5', '10.20.0.5'],
+      ['acme', '10.20.0.5', '10.20.0.5'],
+    ] as const) {
       const log = join(mkdtempSync(join(tmpdir(), 'cousj-curl-')), 'args.log');
       const logging = `printf '%s\\n' "$*" >> '${log.split('\\').join('/')}'\n${healthyCurl()}`;
-      const h = host(stagingEnv({ EDGE_TLS_MODE: mode, EDGE_BIND_ADDRESS: '10.20.0.5' }), {
+      const h = host(stagingEnv({ EDGE_TLS_MODE: mode, EDGE_BIND_ADDRESS: bind }), {
         curl: logging,
         docker: healthyDocker,
       });
       expect(h.run('smoke.sh').status).toBe(0);
       const calls = readFileSync(log, 'utf8');
-      expect(calls).toContain(`--resolve api.${DOMAIN}:443:127.0.0.1`);
+      expect(calls).toContain(`--resolve api.${DOMAIN}:443:${target}`);
       expect(calls).not.toContain(':80:');
     }
   });

@@ -22,7 +22,8 @@ fail() {
   failures=$((failures + 1))
 }
 
-# request HOST PATH [CURL ARGS...]: status line, headers and body of an HTTPS call to this host's Caddy; in the http
+# request HOST PATH [CURL ARGS...]: status line, headers and body of an HTTPS call to this host's Caddy (on its bind
+# address when EDGE_BIND_ADDRESS names one, which Docker then publishes on that address alone); in the http
 # mode (01 §7.4) a plain HTTP call to its bind address on port 80, the only way the WAF reaches it.
 request() {
   local host="$1" path="$2"
@@ -30,7 +31,8 @@ request() {
   if [[ "$(env_get EDGE_TLS_MODE)" == http ]]; then
     curl -sS --max-time 15 --resolve "$host:80:$(env_get EDGE_BIND_ADDRESS)" -D - "$@" "http://$host$path" 2>/dev/null
   else
-    curl -sS --max-time 15 --resolve "$host:443:127.0.0.1" -D - "$@" "https://$host$path" 2>/dev/null
+    curl -sS --max-time 15 --resolve "$host:443:$(env_get EDGE_BIND_ADDRESS | grep . || echo 127.0.0.1)" -D - "$@" \
+      "https://$host$path" 2>/dev/null
   fi
 }
 status_of() { head -n 1 <<<"$1" | tr -d '\r' | awk '{print $2}'; }
