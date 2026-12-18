@@ -22,6 +22,8 @@ import { useTrip } from '../../trip/useTrip';
 import { useRideRequest } from '../request-query';
 import { useAnswerRequest } from '../request-mutations';
 import type { InviteToQuote, RequestToQuote } from '../types';
+import { pickupRange } from '../../../lib/time';
+import type { InviteQuoter } from '../insert-quote';
 import { InviteAnswer } from './InviteAnswer';
 import { RequestAnswer, type AcceptWithQuote } from './RequestAnswer';
 
@@ -35,7 +37,20 @@ const CLOSED_CODES: ReadonlySet<AppError['code']> = new Set([
 
 const quoter = (id: string, signal: AbortSignal) => quoteInsert(getSupabase(), id, signal);
 /** The passenger's own quote for an invite (03 §4.3 invite): the accept's DL-13 re-quote. */
-const inviteQuoter = (id: string, signal: AbortSignal) => quoteInvite(getSupabase(), id, signal);
+// TEMPORARY until the invite-quote PR lands (quoteInviteForRequest, narrowed InviteQuote): the stand-in answer is
+// mapped to the view InviteAnswer reads.
+const inviteQuoter: InviteQuoter = async (id, signal) => {
+  const { data, error } = await quoteInvite(getSupabase(), id, signal);
+  if (error !== null) return { data: null, error };
+  const { from, to } = pickupRange(new Date(data.newStopEtaAt));
+  return {
+    data: {
+      quoteId: data.quoteId,
+      pickupWindow: { from: from.toISOString(), to: to.toISOString() },
+    },
+    error: null,
+  };
+};
 
 /** The request on my trip as RequestAnswer takes it; null for an invite or a request no longer pending. */
 export function toRequestToQuote(request: RideRequestDetail): RequestToQuote | null {
