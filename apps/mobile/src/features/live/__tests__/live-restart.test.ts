@@ -21,10 +21,10 @@ const active = (id: string, expiresAt = LATER): LiveSessionCheck => ({
   sessionId: id,
   expiresAt,
 });
-const ended = (id: string, endReason: string): LiveSessionCheck => ({
+const ended = (id: string, endReason: string, expiresAt = LATER): LiveSessionCheck => ({
   status: 'ended',
   sessionId: id,
-  expiresAt: LATER,
+  expiresAt,
   endReason,
 });
 const flush = async () => {
@@ -381,6 +381,24 @@ describe('the session check on each join of the user topic', () => {
     await flush();
     expect(w.f.calls).toEqual(['start', `switch:${S2}`]);
     expect(w.ended).toEqual([]);
+  });
+
+  it('stops, as expired, instead of restarting, when the roster-change row is past its time', async () => {
+    const w = watching();
+    w.f.state.check = ended(S1, 'roster_changed', '2026-12-18T07:30:00+00:00');
+    w.f.next.push(started(S2));
+    w.joined();
+    await flush();
+    expect(w.f.calls).toEqual(['stop']);
+    expect(w.ended).toEqual(['expired']);
+  });
+
+  it('says ended, not expired, for another end whose time has also passed', async () => {
+    const w = watching();
+    w.f.state.check = ended(S1, 'cap', '2026-12-18T07:00:00+00:00');
+    w.joined();
+    await flush();
+    expect(w.ended).toEqual(['ended']);
   });
 
   it('does not restart twice when the live.restart arrives as well', async () => {

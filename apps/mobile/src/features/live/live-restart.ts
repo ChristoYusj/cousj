@@ -168,14 +168,20 @@ export function watchLiveRestart(
     // stopped meanwhile, or the task left that session (a restart moved it, an expiry stopped it): the answer is old
     if (!listening || check === null) return;
     if (ports.currentSessionId()?.toLowerCase() !== id.toLowerCase()) return;
-    if (check.status === 'ended' && check.endReason === 'roster_changed') {
+    // A row past its time (by the device clock, as the deadline timer judges it) is over, whatever it says: a
+    // restart for it would make a session beyond the limit the driver's tap granted.
+    const late =
+      check.status !== 'missing' && !(Date.parse(check.expiresAt) > (ports.now ?? Date.now)());
+    if (check.status === 'active' && !late) return;
+    if (check.status === 'ended' && check.endReason === 'roster_changed' && !late) {
       await onRestart({ sessionId: id });
       return;
     }
-    const expired =
-      check.status === 'active' && !(Date.parse(check.expiresAt) > (ports.now ?? Date.now)());
-    if (check.status === 'active' && !expired) return;
     await ports.stop().catch(() => undefined);
+    // here an active row is late, and a roster change is only reached late
+    const expired =
+      check.status === 'active' ||
+      (check.status === 'ended' && check.endReason === 'roster_changed');
     ports.ended?.(expired ? 'expired' : 'ended');
   }
 
