@@ -7,7 +7,8 @@
 // for it. The usual drive sits under the promise: to a campus only, and not while a time is in error (the
 // S7-Time error frames). Fed by props: the form and its dispatch, the active campuses,
 // the clock (`now`) and the settings; the point comes from M17 (B27) and the drive time from `trip-quote`.
-// Not built here: the "Every week" switch (B29), the drive line's car-clock glyph and Next's arrow (no icon
+// The "Every week" switch sits under the times once the campus is chosen (S0-101): on, its line names the day's
+// weekday and says holidays are skipped. Not built here: the drive line's car-clock glyph and Next's arrow (no icon
 // token), and copy for the window and span faults (none in en.draft.json), nor for an arrival before the
 // departure while the route has no usual drive yet (the promise sentence needs its minutes): Next stays off
 // for them, with no message.
@@ -24,6 +25,7 @@ import {
   CampusPicker,
   DateChips,
   RouteCard,
+  SwitchRow,
   TimeField,
   type CampusOption,
 } from '../../../ui';
@@ -35,7 +37,7 @@ import {
   type PublishForm,
   type PublishFormAction,
 } from '../form';
-import { beirutInstant, publishDays } from '../when';
+import { beirutInstant, publishDays, weekdayName } from '../when';
 
 /** `trip.publish_horizon` (03 §1.6): the chips offer today and the 7 days after it. */
 export const PUBLISH_HORIZON_DAYS = 7;
@@ -191,6 +193,17 @@ export function PublishRouteScreen({
           <AppText role="secondary" style={{ color: theme.colors.onSurfaceVariant }}>
             {t('publish.time.usualDrive', { minutes: Math.ceil(usualDurationS / 60) })}
           </AppText>
+        )}
+        {campus === undefined ? null : (
+          <SwitchRow
+            label={t('common.everyWeek')}
+            checked={form.repeat}
+            onChange={(repeat) => dispatch({ type: 'repeat', repeat })}
+            supporting={
+              form.repeat ? t('publish.time.repeat.on', { day: weekdayName(form.day) }) : undefined
+            }
+            testID="publish-repeat"
+          />
         )}
       </ScrollView>
       <ActionBar

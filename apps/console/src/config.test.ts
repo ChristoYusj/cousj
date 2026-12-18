@@ -2,23 +2,21 @@
 // value stops the console with the variable's name, never its value (R-1: only the publishable key).
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
-import { parseConfig, type RawEnv } from './config';
+import { mergeRuntimeConfig, parseConfig, type RawEnv } from './config';
 
 const LOCAL: RawEnv = {
   VITE_API_URL: 'http://127.0.0.1:54321',
   VITE_SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_0000000000000000',
   VITE_APP_ENV: 'local',
-  VITE_GLITCHTIP_DSN: '',
   VITE_IDP_END_SESSION_URLS: '',
 };
 
 describe('parseConfig (design 06 §7.2)', () => {
-  it('accepts the local values, with no GlitchTip DSN and no end-session URL', () => {
+  it('accepts the local values, with no end-session URL', () => {
     expect(parseConfig(LOCAL)).toEqual({
       apiUrl: 'http://127.0.0.1:54321',
       publishableKey: 'sb_publishable_0000000000000000',
       appEnv: 'local',
-      glitchtipDsn: undefined,
       idpEndSessionUrls: {},
     });
   });
@@ -33,11 +31,9 @@ describe('parseConfig (design 06 §7.2)', () => {
       ...LOCAL,
       VITE_API_URL: 'https://api.cousj-staging.test',
       VITE_APP_ENV: 'staging',
-      VITE_GLITCHTIP_DSN: 'https://public@errors.cousj-staging.test/2',
       VITE_IDP_END_SESSION_URLS: JSON.stringify(urls),
     });
     expect(config.appEnv).toBe('staging');
-    expect(config.glitchtipDsn).toBe('https://public@errors.cousj-staging.test/2');
     expect(config.idpEndSessionUrls).toEqual(urls);
   });
 
@@ -51,7 +47,6 @@ describe('parseConfig (design 06 §7.2)', () => {
       { VITE_SUPABASE_PUBLISHABLE_KEY: '' },
       'VITE_SUPABASE_PUBLISHABLE_KEY',
     ],
-    ['a DSN that is no URL', { VITE_GLITCHTIP_DSN: 'dsn' }, 'VITE_GLITCHTIP_DSN'],
     [
       'end-session URLs that are no JSON',
       { VITE_IDP_END_SESSION_URLS: '{' },
@@ -88,5 +83,71 @@ describe('parseConfig, review round 1', () => {
   // though zod catches the error, and console-e2e's "0 CSP violations" gate would fail (finding 1).
   it('turns zod JIT off, so no eval breaks the strict CSP (06 §6.2)', () => {
     expect(z.config().jitless).toBe(true);
+  });
+});
+
+describe('mergeRuntimeConfig: the host writes /config.js at deploy (06 §7.2; B18c)', () => {
+  const BUILD: RawEnv = {
+    VITE_API_URL: 'http://127.0.0.1:54321',
+    VITE_SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_0000000000000000',
+    VITE_APP_ENV: 'local',
+    VITE_IDP_END_SESSION_URLS: '',
+  };
+  const RUNTIME = {
+    apiUrl: 'https://api.cousj-staging.test',
+    publishableKey: 'sb_publishable_1111111111111111',
+    appEnv: 'staging',
+    idpEndSessionUrls: {
+      keycloak: 'https://idp.cousj-staging.test/realms/usj-dev/protocol/openid-connect/logout',
+    },
+  };
+
+  it('keeps the build values when the host wrote nothing (local runs, tests, the stub file)', () => {
+    expect(mergeRuntimeConfig(BUILD, undefined)).toEqual(BUILD);
+    expect(mergeRuntimeConfig(BUILD, {})).toEqual(BUILD);
+  });
+
+  it('lets the host values win, every one of them, and the end-session URLs become the JSON of 06 §4.4', () => {
+    const merged = mergeRuntimeConfig(BUILD, RUNTIME);
+    expect(merged.VITE_API_URL).toBe(RUNTIME.apiUrl);
+    expect(merged.VITE_SUPABASE_PUBLISHABLE_KEY).toBe(RUNTIME.publishableKey);
+    expect(merged.VITE_APP_ENV).toBe('staging');
+    expect(JSON.parse(merged.VITE_IDP_END_SESSION_URLS ?? '')).toEqual(RUNTIME.idpEndSessionUrls);
+    expect(parseConfig(merged).appEnv).toBe('staging');
+  });
+
+  it('needs no build value at all: a build made with no VITE_* starts from the host values alone', () => {
+    const empty: RawEnv = {
+      VITE_API_URL: undefined,
+      VITE_SUPABASE_PUBLISHABLE_KEY: undefined,
+      VITE_APP_ENV: undefined,
+      VITE_IDP_END_SESSION_URLS: undefined,
+    };
+    expect(parseConfig(mergeRuntimeConfig(empty, RUNTIME)).apiUrl).toBe(RUNTIME.apiUrl);
+  });
+
+  it('falls back per value, and ignores anything that is not a string or a plain object', () => {
+    const merged = mergeRuntimeConfig(BUILD, {
+      apiUrl: 42,
+      publishableKey: '',
+      appEnv: ['staging'],
+      idpEndSessionUrls: 'x',
+    });
+    expect(merged).toEqual(BUILD);
+    expect(mergeRuntimeConfig(BUILD, 'config')).toEqual(BUILD);
+    expect(mergeRuntimeConfig(BUILD, null)).toEqual(BUILD);
+  });
+
+  it('still validates what the host wrote: a bad value stops the console, naming the variable (R-1)', () => {
+    const bad = mergeRuntimeConfig(BUILD, {
+      ...RUNTIME,
+      publishableKey: 'sb_secret_0000000000000000',
+    });
+    expect(() => parseConfig(bad)).toThrow('VITE_SUPABASE_PUBLISHABLE_KEY');
+    const plain = mergeRuntimeConfig(BUILD, {
+      ...RUNTIME,
+      apiUrl: 'http://api.cousj-staging.test',
+    });
+    expect(() => parseConfig(plain)).toThrow('VITE_API_URL');
   });
 });

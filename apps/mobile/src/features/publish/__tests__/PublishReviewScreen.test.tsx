@@ -51,6 +51,14 @@ describe('PublishReviewScreen (M20)', () => {
     expect(screen.getByText('3 seats')).toBeOnTheScreen();
   });
 
+  it('shows a weekly trip as its first day, then every weekday', async () => {
+    await renderWithI18n(
+      <PublishReviewScreen form={{ ...toCampus, repeat: true }} campus={campus} {...handlers} />,
+    );
+    expect(screen.getByText('Tue 15 Dec, then every Tuesday')).toBeOnTheScreen();
+    expect(screen.queryByText('Tue 15 Dec')).toBeNull();
+  });
+
   it('shows a trip from the campus with its departure and no promise', async () => {
     await renderWithI18n(<PublishReviewScreen form={fromCampus} campus={campus} {...handlers} />);
     expect(screen.getByText('From · campus')).toBeOnTheScreen();

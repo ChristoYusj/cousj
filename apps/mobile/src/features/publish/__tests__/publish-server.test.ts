@@ -3,7 +3,8 @@
 // caller's abort signal, and answers what M16 to M20 need. A refusal or a fault passes through unchanged. Without a
 // departure there is nothing to ask: the server needs one, so no call is made. The client is a fake that answers as
 // functions-js does.
-import { publishQuoter } from '../publish-server';
+import { initialPublishForm, type PublishForm } from '../form';
+import { publishQuoter, seriesInput, tripInput } from '../publish-server';
 import type { PublishQuoteRequest } from '../quote';
 
 type Reply = { data: unknown; error: unknown; response?: Response };
@@ -130,5 +131,80 @@ describe('publishQuoter', () => {
     expect(mockCalls).toHaveLength(0);
     expect(result.data).toBeNull();
     expect(result.error?.code).toBe('invalid_input');
+  });
+});
+
+// What a complete draft sends (05 M20; 03 §4.2): a one-off trip carries its two instants; a weekly one carries the
+// weekday of its day, the two local times and the first date, and no instant, no date list and no price.
+describe('tripInput and seriesInput', () => {
+  const NOW = new Date('2026-12-14T06:41:00Z');
+  const form = (patch: Partial<PublishForm> = {}): PublishForm => ({
+    ...initialPublishForm(NOW, CAMPUS),
+    direction: 'to_campus',
+    place: { label: 'Zouk Mosbeh', lat: 33.97512, lng: 35.61234 },
+    day: '2026-12-21', // a Monday
+    leaveAt: '07:25',
+    arriveBy: '08:05',
+    ...patch,
+  });
+  const REQUEST_ID = '7f9c2b1e-4a3d-4e5f-8a6b-9c0d1e2f3a4b';
+
+  it('sends a one-off trip as its two instants', () => {
+    expect(tripInput(form(), QUOTE_ID, REQUEST_ID)).toEqual({
+      direction: 'to_campus',
+      campusId: CAMPUS,
+      pin: { lat: 33.97512, lng: 35.61234, label: 'Zouk Mosbeh' },
+      departureAt: new Date('2026-12-21T05:25:00Z'),
+      latestArrivalAt: new Date('2026-12-21T06:05:00Z'),
+      seats: 3,
+      routeQuoteId: QUOTE_ID,
+      clientRequestId: REQUEST_ID,
+    });
+    expect(seriesInput(form(), QUOTE_ID, REQUEST_ID)).toBeNull();
+  });
+
+  it('sends a weekly trip as its weekday, its local times and its first date', () => {
+    const weekly = form({ repeat: true });
+    expect(seriesInput(weekly, QUOTE_ID, REQUEST_ID)).toEqual({
+      direction: 'to_campus',
+      campusId: CAMPUS,
+      pin: { lat: 33.97512, lng: 35.61234, label: 'Zouk Mosbeh' },
+      seats: 3,
+      routeQuoteId: QUOTE_ID,
+      clientRequestId: REQUEST_ID,
+      repeat: {
+        weekdays: [1],
+        localDepartureTime: '07:25',
+        localLatestArrivalTime: '08:05',
+        startsOn: '2026-12-21',
+      },
+    });
+    expect(tripInput(weekly, QUOTE_ID, REQUEST_ID)).toBeNull();
+  });
+
+  it('sends the Sunday as 7 and no promise for a trip from the campus', () => {
+    const input = seriesInput(
+      form({
+        repeat: true,
+        direction: 'from_campus',
+        day: '2026-12-27',
+        leaveAt: '17:30',
+        arriveBy: null,
+      }),
+      QUOTE_ID,
+      REQUEST_ID,
+    );
+    expect(input?.repeat).toEqual({
+      weekdays: [7],
+      localDepartureTime: '17:30',
+      localLatestArrivalTime: null,
+      startsOn: '2026-12-27',
+    });
+  });
+
+  it('is null while a part is missing, as a one-off is', () => {
+    expect(seriesInput(form({ repeat: true, leaveAt: null }), QUOTE_ID, REQUEST_ID)).toBeNull();
+    expect(seriesInput(form({ repeat: true, arriveBy: null }), QUOTE_ID, REQUEST_ID)).toBeNull();
+    expect(seriesInput(form({ repeat: true, place: null }), QUOTE_ID, REQUEST_ID)).toBeNull();
   });
 });

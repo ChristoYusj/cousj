@@ -385,8 +385,11 @@ export {
   type OpenContestInput,
   type TripIncidentClient,
 } from './src/trip-incident.ts';
-// B39: the report and block calls (file a report, the caller's reports, block and unblock a member).
+// B39: the report and block calls (file a report, the caller's reports, block and unblock a member, what a block
+// would end, the blocked list).
 export type {
+  BlockEffect,
+  BlockedUser,
   MyReport,
   ReportCreated,
   ReportTargetKind,
@@ -397,6 +400,8 @@ export { REPORT_TARGET_KINDS } from '@cousj/schemas';
 export {
   blockUser,
   createReport,
+  getBlockEffects,
+  listBlockedUsers,
   listMyReports,
   unblockUser,
   type BlockUserInput,
@@ -439,3 +444,6 @@ export {
   type DisputeResolutionInput,
   type DisputeResolveClient,
 } from './src/admin-disputes.ts';
+// B46: the console's Overview counts.
+export type { AdminOverview, OverviewCampus } from '@cousj/schemas';
+export { adminOverview, type OverviewClient } from './src/admin-overview.ts';

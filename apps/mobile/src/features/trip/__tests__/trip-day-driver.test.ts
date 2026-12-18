@@ -37,6 +37,7 @@ function seat(pickupSeq: number, over: Partial<DriverTripSeat> = {}): DriverTrip
     boardedAt: null,
     hereOpensAt: T('07:30'),
     absentOpensAt: T('07:50'),
+    rider: null,
     ...over,
   };
 }
@@ -115,6 +116,38 @@ describe('driverDay: the stops', () => {
     expect(day.next?.stop.label).toBe('Dbayeh');
     expect(day.later).toEqual([]);
     expect(day.campus).toMatchObject({ label: 'CST' });
+  });
+});
+
+describe('driverDay: who the next stop is for', () => {
+  const jad = {
+    id: '5b000000-0000-4000-8000-000000000003',
+    firstName: 'Jad',
+    lastName: 'Tannous',
+    verified: true,
+  };
+  it("names the waiting seat's rider in full, with the mark", () => {
+    const seats = [seat(1, { rider: jad }), seat(2)];
+    expect(driverDay(trip({ seats }), at('07:35')).next?.rider).toEqual({
+      name: 'Jad Tannous',
+      verified: true,
+    });
+  });
+
+  it('at a stop shared by two seats, names the one the buttons act on', () => {
+    const rana = { ...jad, firstName: 'Rana', lastName: 'Nassar', verified: false };
+    const seats = [
+      seat(1, { bookingId: '00000000-0000-4000-8000-0000000000a1', status: 'boarded', rider: jad }),
+      seat(1, { bookingId: '00000000-0000-4000-8000-0000000000a2', rider: rana }),
+    ];
+    const next = driverDay(trip({ seats }), at('07:35')).next;
+    expect(next?.bookingId).toBe('00000000-0000-4000-8000-0000000000a2');
+    expect(next?.rider).toEqual({ name: 'Rana Nassar', verified: false });
+  });
+
+  it('has no rider when the server shows none (a block, an older server) or the stop has no seat', () => {
+    expect(driverDay(trip({ seats: [seat(1), seat(2)] }), at('07:35')).next?.rider).toBeNull();
+    expect(driverDay(trip({ seats: [] }), at('07:35')).next?.rider).toBeNull();
   });
 });
 

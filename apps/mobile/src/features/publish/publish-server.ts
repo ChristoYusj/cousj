@@ -6,12 +6,17 @@
 // the caller's abort signal: it sends the campus, the direction, the point and the departure, never a price
 // (extra 3). The server needs a departure, so before one is chosen no call is made and the answer is
 // `invalid_input` (the drive time stays hidden); a refusal or a fault passes through unchanged.
-import { quotePublish, type PublishTripInput, type RpcResult } from '@cousj/api-client';
+import {
+  quotePublish,
+  type PublishSeriesInput,
+  type PublishTripInput,
+  type RpcResult,
+} from '@cousj/api-client';
 import { getSupabase } from '../../lib/supabase';
 import type { PublishRules } from './draft';
 import type { PublishForm } from './form';
 import type { PublishQuote, PublishQuoter } from './quote';
-import { beirutInstant } from './when';
+import { beirutInstant, isoWeekday } from './when';
 
 /** 03 §1.6's defaults of the publish settings. */
 export const DEFAULT_PUBLISH_RULES: PublishRules = {
@@ -39,14 +44,14 @@ export const publishQuoter: PublishQuoter = async (request, signal) => {
   return { data: { quoteId, durationS, expiresAt, route }, error: null };
 };
 
-/** publish_trip's input for a complete draft, with the quote and the key; null while a part is missing. */
+/** publish_trip's input for a complete one-off draft, with the quote and the key; null while a part is missing. */
 export function tripInput(
   form: PublishForm,
   quoteId: string,
   clientRequestId: string,
 ): PublishTripInput | null {
   const { campusId, place, leaveAt, arriveBy, direction, day } = form;
-  if (campusId === null || place === null || leaveAt === null) return null;
+  if (form.repeat || campusId === null || place === null || leaveAt === null) return null;
   const toCampus = direction === 'to_campus';
   if (toCampus && arriveBy === null) return null;
   return {
@@ -58,5 +63,36 @@ export function tripInput(
     seats: form.seats,
     routeQuoteId: quoteId,
     clientRequestId,
+  };
+}
+
+/**
+ * publish_trip's input for a complete weekly draft (S0-101: one weekday, the day's): the weekday, the two local
+ * times and the first date, never an instant or a date list, since the server makes the dates. The quote is the
+ * draft's, for the first day at the same time of day, which is what the server checks it against (03 §4.2 step 3).
+ * Null for a one-off draft, or while a part is missing.
+ */
+export function seriesInput(
+  form: PublishForm,
+  quoteId: string,
+  clientRequestId: string,
+): PublishSeriesInput | null {
+  const { campusId, place, leaveAt, arriveBy, direction, day } = form;
+  if (!form.repeat || campusId === null || place === null || leaveAt === null) return null;
+  const toCampus = direction === 'to_campus';
+  if (toCampus && arriveBy === null) return null;
+  return {
+    direction,
+    campusId,
+    pin: { lat: place.lat, lng: place.lng, label: place.label },
+    seats: form.seats,
+    routeQuoteId: quoteId,
+    clientRequestId,
+    repeat: {
+      weekdays: [isoWeekday(day)],
+      localDepartureTime: leaveAt,
+      localLatestArrivalTime: toCampus ? arriveBy : null,
+      startsOn: day,
+    },
   };
 }
