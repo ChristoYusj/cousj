@@ -380,6 +380,20 @@ describe('races and failures', () => {
     expect(sent).toEqual([]); // nothing went out on the old topic
   });
 
+  it('a start that fails after a switch leaves the switched channel too', async () => {
+    const g = gate();
+    loc.startLocationUpdatesAsync.mockImplementationOnce(async () => {
+      await g.wait;
+      throw new Error('start_failed');
+    });
+    const starting = startLiveSharing(session(), ports());
+    await new Promise((resolve) => setImmediate(resolve));
+    await switchLiveTopic(session(SESSION_2));
+    g.open();
+    await expect(starting).rejects.toThrow('start_failed');
+    expect(opened.map((o) => o.channel.closed)).toEqual([true, true]);
+  });
+
   it('a throwing eta loses one message, not the rest of the session', async () => {
     const p = ports();
     p.eta = jest.fn(() => {
@@ -497,6 +511,16 @@ describe('stop and switch', () => {
     now = 31_000;
     await deliver(fixAt(33.9002, 10, now)); // still inside the zone of the first start
     expect(sent.at(-1)).toMatchObject({ status: 'starting', seq: 2 });
+  });
+
+  it('a switch to the session already in use does nothing and does not hang', async () => {
+    const p = ports();
+    await startLiveSharing(session(), p);
+    await switchLiveTopic(session(SESSION));
+    expect(opened).toHaveLength(1);
+    expect(nth(0).channel.closed).toBe(false);
+    await deliver(fixAt(33.9));
+    expect(sent).toHaveLength(1);
   });
 
   it('switchLiveTopic with nothing shared rejects and opens nothing', async () => {
