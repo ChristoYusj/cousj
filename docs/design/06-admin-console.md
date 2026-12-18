@@ -317,7 +317,7 @@ grant execute on function public.admin_dismiss_report(uuid, text) to authenticat
 | Rule | Error |
 |---|---|
 | No action targets the actor's own account (sanction, lift, role, contest) | `self_action_forbidden` |
-| No action on a report, contest or trip where the actor is the reporter, the target, the driver or a passenger | `involved_party` |
+| No action on a report, contest or trip where the actor is the reporter, the target, the driver or a passenger *(as built Fri 18 Dec 2026, B40 L1: for a sanction (preview, warn, suspend, lift) the actor is a party to the member when they filed a report naming them in the last `moderation.involved_report_days` (90) days, or share a trip with them (driver or live passenger, not cancelled) departing no earlier than `moderation.involved_ride_days` (30) days ago, a ride still to come included; another staff member acts instead)* | `involved_party` |
 | A moderator cannot sanction or lift a sanction on a staff member, nor take or dismiss a report about one *(as built Thu 17 Dec 2026, B40 review M1: the target holds any `user_roles` row, a suspended moderator included; after the party checks, before the state is read; escalating and releasing stay open to the moderator, so the way out is "escalate to an admin")* | `forbidden` |
 | Ban and lift-ban need `admin` | `forbidden` |
 | Any action on held money needs `admin` | `forbidden` |

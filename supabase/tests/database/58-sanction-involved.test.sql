@@ -57,6 +57,9 @@ create function pg_temp.old_report(p_n int, p_reporter text, p_target text, p_da
     pg_temp.uid(p_target), 'harassment', 'chat', jsonb_build_object('schema', 1), 'open', now() - make_interval(days => p_days)) $$;
 create function pg_temp.msg(p_json jsonb) returns text language sql as $$ select p_json ->> 'message' $$;
 
+select is((select (value #>> '{}')::int from public.app_settings where key = 'moderation.involved_report_days'), 90, 'the report window defaults to 90 days');
+select is((select (value #>> '{}')::int from public.app_settings where key = 'moderation.involved_ride_days'), 30, 'the ride window defaults to 30 days');
+
 -- ================================================================================================================
 -- (a) a report the moderator filed
 -- ================================================================================================================
@@ -88,8 +91,6 @@ update public.app_settings set value = '60'::jsonb where key = 'moderation.invol
 select is(pg_temp.msg(pg_temp.preview('MOD', 'U-DRV', 'warn')), 'involved_party', 'the window is the setting: at 60 days it counts again');
 select pg_temp.reset($q$ update public.bookings set status = 'cancelled_by_passenger', cancelled_at = now() where id = 'a3300000-0000-4000-8000-000000000001' $q$);
 select is(pg_temp.msg(pg_temp.preview('MOD', 'U-DRV', 'warn')), null, 'a seat that was cancelled is no shared trip');
-select is((select (value #>> '{}')::int from public.app_settings where key = 'moderation.involved_report_days'), 90, 'the report window defaults to 90 days');
-select is((select (value #>> '{}')::int from public.app_settings where key = 'moderation.involved_ride_days'), 30, 'the ride window defaults to 30 days');
 
 select * from finish();
 rollback;
