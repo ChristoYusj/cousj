@@ -69,17 +69,18 @@ export function StaffPage() {
       return target;
     },
     onSuccess: async (target) => {
-      const values = { name: target.name, role: roleLabel(t, target.role) };
       setDone(
         target.kind === 'grant'
-          ? t('console.staff.grant.done', values)
-          : t('console.staff.revoke.done', values),
+          ? t('console.staff.grant.done', values(target))
+          : t('console.staff.revoke.done', values(target)),
       );
       setChange(null);
       if (target.kind === 'grant') setGrants((count) => count + 1);
       await queryClient.invalidateQueries({ queryKey: ['staff'] });
     },
   });
+  // The words the dialogs and the status line put in their sentences.
+  const values = (target: RoleChange) => ({ name: target.name, role: roleLabel(t, target.role) });
   const open = (next: RoleChange) => {
     save.reset();
     setDone(null);
@@ -124,54 +125,33 @@ export function StaffPage() {
       {body}
       <GrantRole key={grants} onGrant={open} />
       <ReasonDialog
-        open={change?.kind === 'grant'}
+        open={change !== null}
         onOpenChange={(next) => {
           if (!next) setChange(null);
         }}
         title={
           change === null
             ? ''
-            : t('console.staff.grant.dialogTitle', {
-                role: roleLabel(t, change.role),
-                name: change.name,
-              })
+            : change.kind === 'grant'
+              ? t('console.staff.grant.dialogTitle', values(change))
+              : t('console.staff.revoke.title', values(change))
         }
-        confirmLabel={t('console.staff.grant.confirm')}
-        confirmWord={GRANT_WORD}
+        confirmLabel={
+          change?.kind === 'grant'
+            ? t('console.staff.grant.confirm')
+            : t('console.staff.revoke.confirm')
+        }
+        confirmWord={change?.kind === 'grant' ? GRANT_WORD : undefined}
         pending={save.isPending}
         consequence={
           <div className="grid gap-1">
-            <p>{t('console.staff.grant.confidentiality')}</p>
-            <p>{t('console.staff.grant.mfa')}</p>
-            {refusal}
-          </div>
-        }
-        onConfirm={confirm}
-      />
-      <ReasonDialog
-        open={change?.kind === 'revoke'}
-        onOpenChange={(next) => {
-          if (!next) setChange(null);
-        }}
-        title={
-          change === null
-            ? ''
-            : t('console.staff.revoke.title', {
-                role: roleLabel(t, change.role),
-                name: change.name,
-              })
-        }
-        confirmLabel={t('console.staff.revoke.confirm')}
-        pending={save.isPending}
-        consequence={
-          <div className="grid gap-1">
-            {change === null ? null : (
-              <p>
-                {t('console.staff.revoke.summary', {
-                  name: change.name,
-                  role: roleLabel(t, change.role),
-                })}
-              </p>
+            {change === null ? null : change.kind === 'grant' ? (
+              <>
+                <p>{t('console.staff.grant.confidentiality')}</p>
+                <p>{t('console.staff.grant.mfa')}</p>
+              </>
+            ) : (
+              <p>{t('console.staff.revoke.summary', values(change))}</p>
             )}
             {refusal}
           </div>

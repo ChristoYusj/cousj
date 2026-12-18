@@ -188,6 +188,15 @@ async function chooseMaya(role?: string) {
   }
 }
 
+/** Fills the grant dialog's reason and typed word. */
+function fillGrant(word = 'GRANT') {
+  fireEvent.change(reasonBox(), { target: { value: REASON } });
+  fireEvent.change(
+    screen.getByRole('textbox', { name: t('console.reason.typeToConfirm', { word: 'GRANT' }) }),
+    { target: { value: word } },
+  );
+}
+
 describe('revoking a role', () => {
   it('revokes through a reason dialog, then reads the list again', async () => {
     const { named } = setupRoles({
@@ -251,23 +260,11 @@ describe('granting a role', () => {
       screen.getByText(t('console.staff.grant.selected', { name: 'Maya Khoury' })),
     ).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: t('console.staff.grant.button') }));
+    fillGrant('grant');
     const title = grantTitle('admin', 'Maya Khoury');
     expect(within(dialog(title)).getByText(t('console.staff.grant.confidentiality'))).toBeTruthy();
-    fireEvent.change(reasonBox(), { target: { value: REASON } });
     expect(confirmIn(title, 'console.staff.grant.confirm')).toHaveProperty('disabled', true);
-    fireEvent.change(
-      screen.getByRole('textbox', { name: t('console.reason.typeToConfirm', { word: 'GRANT' }) }),
-      {
-        target: { value: 'grant' },
-      },
-    );
-    expect(confirmIn(title, 'console.staff.grant.confirm')).toHaveProperty('disabled', true);
-    fireEvent.change(
-      screen.getByRole('textbox', { name: t('console.reason.typeToConfirm', { word: 'GRANT' }) }),
-      {
-        target: { value: 'GRANT' },
-      },
-    );
+    fillGrant();
     fireEvent.click(confirmIn(title, 'console.staff.grant.confirm'));
     const status = await screen.findByRole('status');
     expect(status.textContent).toBe(
@@ -283,56 +280,13 @@ describe('granting a role', () => {
     expect(screen.queryByRole('button', { name: t('console.staff.grant.button') })).toBeNull();
   });
 
-  it('grants moderator unless another role is picked', async () => {
+  it('grants moderator unless another role is picked, once however often it is confirmed', async () => {
     const { named } = setupRoles({
       admin_grant_role: () => ok({ user_id: MAYA, role: 'moderator', granted_at: AT }),
     });
     await chooseMaya();
     fireEvent.click(screen.getByRole('button', { name: t('console.staff.grant.button') }));
-    fireEvent.change(reasonBox(), { target: { value: REASON } });
-    fireEvent.change(
-      screen.getByRole('textbox', { name: t('console.reason.typeToConfirm', { word: 'GRANT' }) }),
-      {
-        target: { value: 'GRANT' },
-      },
-    );
-    fireEvent.click(
-      confirmIn(grantTitle('moderator', 'Maya Khoury'), 'console.staff.grant.confirm'),
-    );
-    await screen.findByRole('status');
-    expect(named('admin_grant_role')[0]?.args).toMatchObject({ p_role: 'moderator' });
-  });
-
-  it('shows the refusal in the dialog and keeps the member chosen', async () => {
-    setupRoles({ admin_grant_role: () => refused('already_has_role', 409) });
-    await chooseMaya();
-    fireEvent.click(screen.getByRole('button', { name: t('console.staff.grant.button') }));
-    const title = grantTitle('moderator', 'Maya Khoury');
-    fireEvent.change(reasonBox(), { target: { value: REASON } });
-    fireEvent.change(
-      screen.getByRole('textbox', { name: t('console.reason.typeToConfirm', { word: 'GRANT' }) }),
-      {
-        target: { value: 'GRANT' },
-      },
-    );
-    fireEvent.click(confirmIn(title, 'console.staff.grant.confirm'));
-    expect(await within(dialog(title)).findByText(t('errors.already_has_role'))).toBeTruthy();
-    expect((reasonBox() as HTMLTextAreaElement).value).toBe(REASON);
-  });
-
-  it('sends one grant when the dialog is confirmed twice quickly', async () => {
-    const { named } = setupRoles({
-      admin_grant_role: () => ok({ user_id: MAYA, role: 'moderator', granted_at: AT }),
-    });
-    await chooseMaya();
-    fireEvent.click(screen.getByRole('button', { name: t('console.staff.grant.button') }));
-    fireEvent.change(reasonBox(), { target: { value: REASON } });
-    fireEvent.change(
-      screen.getByRole('textbox', { name: t('console.reason.typeToConfirm', { word: 'GRANT' }) }),
-      {
-        target: { value: 'GRANT' },
-      },
-    );
+    fillGrant();
     const confirm = confirmIn(
       grantTitle('moderator', 'Maya Khoury'),
       'console.staff.grant.confirm',
@@ -341,5 +295,17 @@ describe('granting a role', () => {
     fireEvent.click(confirm);
     await screen.findByRole('status');
     expect(named('admin_grant_role')).toHaveLength(1);
+    expect(named('admin_grant_role')[0]?.args).toMatchObject({ p_role: 'moderator' });
+  });
+
+  it('shows the refusal in the dialog and keeps the typed reason', async () => {
+    setupRoles({ admin_grant_role: () => refused('already_has_role', 409) });
+    await chooseMaya();
+    fireEvent.click(screen.getByRole('button', { name: t('console.staff.grant.button') }));
+    fillGrant();
+    const title = grantTitle('moderator', 'Maya Khoury');
+    fireEvent.click(confirmIn(title, 'console.staff.grant.confirm'));
+    expect(await within(dialog(title)).findByText(t('errors.already_has_role'))).toBeTruthy();
+    expect((reasonBox() as HTMLTextAreaElement).value).toBe(REASON);
   });
 });
