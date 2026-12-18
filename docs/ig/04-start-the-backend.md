@@ -19,7 +19,7 @@ pnpm dev:up
 
 (or `pnpm dev:up:checked` to read the free memory first). The script runs four things in order and stops at the first failure:
 
-1. `supabase start -x vector,logflare`: the Supabase CLI's stack in Docker, project id `cousj`: the database (PostgreSQL), the sign-in service (GoTrue), the REST gateway, Realtime, Storage, Edge Functions, Studio, an e-mail catcher and the image resizer. The `-x` flag leaves out the log collector and its analytics database. The first start pulls the images, so it needs the internet and takes longer; how long, and how big, was not measured (UNVERIFIED).
+1. `supabase start -x vector,logflare`: the Supabase CLI's stack in Docker, project id `cousj`: the database (PostgreSQL), the sign-in service (GoTrue), the REST gateway, Realtime, Storage, Edge Functions, Studio and an e-mail catcher. The `-x` flag leaves out the log collector (`vector`) and the analytics server (`logflare`). Design 01 §5.2.2 also expects the image resizer (imgproxy) for avatars, but `supabase/config.toml` has its `[storage.image_transformation]` section commented out, so whether the CLI starts it is UNVERIFIED. The first start pulls the images, so it needs the internet and takes longer; how long, and how big, was not measured (UNVERIFIED).
 2. `docker compose -f infra/compose/docker-compose.dev.yml up -d --wait`: the **sidecar**, joined to the stack's Docker network `supabase_network_cousj`. It starts Keycloak (the fictitious identity provider, realm `usj-dev`) and waits until its health check passes. The realm is re-imported at each start because Keycloak keeps its data in memory.
 3. `node tools/keycloak/auth-gucs.ts`: sets the three sign-in allow-lists as database settings (chapter 03, section 3.7) and restarts GoTrue so it reads them. It does nothing when they are already set.
 4. `node tools/realtime/tenant.ts`: sets the Realtime tenant to private channels only, with the repository's limits (`infra/realtime/tenant.json`), and waits until Realtime refuses a public join.
@@ -49,7 +49,7 @@ The doctor now adds one line when the database answers, **local sign-in allow-li
 - **`pnpm db:test`** runs the database tests (pgTAP) against the running stack.
 - **`pnpm idp:test`** signs every fictitious persona in through Keycloak and GoTrue and checks the claims, the real end-to-end proof that the single-issuer setup works. It sets the allow-lists first (`tools/keycloak/auth-gucs.ts`). Run it when sign-in misbehaves rather than every time.
 
-Neither was run for this draft. They are what CI runs in its `db` job and `idp` job.
+Neither was run for this draft. CI runs both in its `db` job.
 
 ## 4.5 Reset, stop, start again
 

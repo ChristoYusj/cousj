@@ -19,12 +19,12 @@ On Windows clone it to `C:\dev\cousj` (chapter 01, section 1.2), then open a she
 1. **Corepack and pnpm.** `corepack enable pnpm`. The repository pins pnpm 11.28.5 in `package.json` (`packageManager`), so Corepack gives that version.
 2. **`pnpm install`.** It installs every workspace package (`apps/mobile`, `apps/console`, `packages/*`, `tools`) and, through the `prepare` script, runs `git config core.hooksPath .githooks`, so the Git hooks of the repository are on. The same install gives you the Supabase CLI (`pnpm exec supabase`).
 3. **`pnpm setup:tools`.** It reads `tools/ci/versions.json`, installs each pinned binary for your platform into one shared folder per user (so a second checkout downloads nothing), refuses a download whose SHA-256 is not the pin, and prints one line per tool: `present`, `installed`, `skipped` (no build for this platform) or `FAILED` with the reason. A tool with no pinned build for your platform is `skipped` (gitleaks, actionlint and zizmor on Windows, every tool on macOS); chapter 01 says what that means for you.
-4. **`pnpm dev:doctor`.** Checks the toolchain (chapter 01). On Windows every line should be `ok` once Docker runs.
+4. **`pnpm dev:doctor`.** Checks the toolchain (chapter 01). On Windows the lines should be `ok` once Docker runs, `.wslconfig` exists and `gitleaks` 8.30.1 is on your `PATH` (chapter 01, section 1.2).
 
 **Good to know.**
 
 - `pnpm install` refuses to run on a Node outside 24.12 to 24.x (`engineStrict` in `pnpm-workspace.yaml`), so a wrong Node stops here with a clear message.
-- The hooks matter only if you commit or push. `pre-commit` refuses the commit when `gitleaks` is not on your `PATH` (it prints "gitleaks is not installed") or when a staged file is not formatted; `commit-msg` wants `type(scope): subject` and a `Step: <id>` footer; `pre-push` refuses a push to `main` or of a tag, and runs `pnpm verify:fast` on what is pushed (CONTRIBUTING §3 has the full table). An evaluator who only reads and runs the code never meets them. Never push with `--no-verify`.
+- The hooks matter only if you commit or push. `pre-commit` refuses the commit when `gitleaks` is not on your `PATH` (it prints "gitleaks is not installed"), when it finds a secret or personal data in the staged changes, when a `.gitleaksignore` file exists, or when a staged file is not formatted; `commit-msg` wants `type(scope): subject` and a `Step: <id>` footer; `pre-push` refuses a push to `main` or of a tag, a push of anything but the checked-out commit, and a push with uncommitted files, then runs `pnpm verify:fast`, or a narrower set of checks for a documentation-only or package-only push (CONTRIBUTING §3 has the full table). An evaluator who only reads and runs the code never meets them. Never push with `--no-verify`.
 
 ## 2.3 First check
 

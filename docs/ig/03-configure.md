@@ -1,6 +1,6 @@
 # 03 · Configure
 
-> Sources: design 01 §6.1 to §6.5 (the `.env.example` files and the name checks); the four committed `.env.example` files of the local run; `supabase/config.toml`; `infra/compose/docker-compose.dev.yml`; `infra/keycloak/README.md`; `apps/mobile/src/lib/env.ts`; `apps/console/src/config.ts`; `tools/e2e-console.ts`; the generated configuration reference (CR, `docs/generated/config-reference.md`, 09 §9.2 to §9.3), on `main`, Fri 18 Dec 2026. Written at: B52 (draft), B107 (complete).
+> Sources: design 01 §6.1 to §6.5 (the `.env.example` files and the name checks); the committed `.env.example` files; `supabase/config.toml`; `infra/compose/docker-compose.dev.yml`; `infra/keycloak/README.md`; `apps/mobile/src/lib/env.ts`; `apps/console/src/config.ts`; `tools/e2e-console.ts`; the generated configuration reference (CR, `docs/generated/config-reference.md`, 09 §9.2 to §9.3), on `main`, Fri 18 Dec 2026. Written at: B52 (draft), B107 (complete).
 
 **Draft status.** Written from the files named above; no `.env` was created or read for it. A line marked UNVERIFIED has no run behind it.
 
@@ -18,13 +18,13 @@ You create an environment file only when you run a **built app or console agains
 
 ## 3.3 Which file for what
 
-| File                              | Read by                                 | Local use                                                          |
-| --------------------------------- | --------------------------------------- | ------------------------------------------------------------------ |
-| `apps/mobile/.env.example`        | the app's `app.config.ts` and its build | yes: the two public values of section 3.4                          |
-| `apps/console/.env.example`       | Vite, for the console                   | yes: the same two values, section 3.5                              |
-| `supabase/functions/.env.example` | `supabase functions serve --env-file`   | only to run Edge Functions that call outside services, section 3.6 |
-| `infra/compose/.env.example`      | a host's compose project (`deploy.sh`)  | **no**: staging and production hosts only (DG chapter 03)          |
-| `infra/watchdog/.env.example`     | the uptime probe's workflow             | **no**: staging only (runbook `uptime-probe.md`)                   |
+| File                              | Read by                                 | Local use                                                                                                                                        |
+| --------------------------------- | --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `apps/mobile/.env.example`        | the app's `app.config.ts` and its build | yes: the two public values of section 3.4                                                                                                        |
+| `apps/console/.env.example`       | Vite, for the console                   | yes: the same two values, section 3.5                                                                                                            |
+| `supabase/functions/.env.example` | `supabase functions serve --env-file`   | only to run Edge Functions that call outside services, section 3.6                                                                               |
+| `infra/compose/.env.example`      | a host's compose project (`deploy.sh`)  | **no**: staging and production hosts only (DG chapter 03)                                                                                        |
+| `infra/watchdog/.env.example`     | the optional Uptime Kuma host           | **no**: not a local file (the default watchdog is the uptime-probe workflow, which keeps its token in GitHub secrets: runbook `uptime-probe.md`) |
 
 The CR lists every name in these files with the comment written above it. It is generated, never edited by hand: `pnpm docs:gen`. Values are not listed in it, by design.
 
@@ -53,7 +53,7 @@ On a host, `deploy.sh` writes the host's public values to `/config.js`, and thos
 
 ## 3.6 Edge Functions (`supabase/functions/.env`)
 
-The CLI itself supplies `SUPABASE_URL` and the service keys. The file lists only the extra names: the Expo push service's `EXPO_ACCESS_TOKEN` and `EXPO_PUSH_URL`, `OPS_HEALTH_TOKEN`, `INTERNAL_FUNCTIONS_SECRET`, `OSRM_URL`, and the build labels `APP_ENV` and `COUSJ_RELEASE`. **Several of these are real secrets**: leave them unset for a local look at the app, and never commit the file or paste its values into a chat, an issue or a pull request. One fallback is documented in the file itself: with `OSRM_URL` unset every price quote is the straight-line estimate (design 04 §3.7). What the other functions do without their names was not checked for this draft.
+The CLI itself supplies `SUPABASE_URL` and the service keys. The file lists only the extra names: the Expo push service's `EXPO_ACCESS_TOKEN` and `EXPO_PUSH_URL`, `OPS_HEALTH_TOKEN`, `INTERNAL_FUNCTIONS_SECRET`, `OSRM_URL`, the build labels `APP_ENV` and `COUSJ_RELEASE`, and `COUSJ_STATUS_DIR`. **Several of these are real secrets**: leave them unset for a local look at the app, and never commit the file or paste its values into a chat, an issue or a pull request. What an unset name does is written in the file and in `supabase/config.toml`: with `OSRM_URL` unset every price quote is the straight-line estimate (design 04 §3.7); `EXPO_PUSH_URL` has no default, so nothing reaches a real push host until it is set, and `config.toml` says that when a push function's setting is unset "the functions then refuse every call"; `APP_ENV` and `COUSJ_RELEASE` may stay empty locally; with `COUSJ_STATUS_DIR` unset the backup and disk checks of `ops-health` are null.
 
 ## 3.7 Local sign-in settings (nothing to edit)
 
