@@ -78,13 +78,12 @@ export function subscribeTrip(
         // Only this trip's own event: the server sends the topic's id, and a stray one is not acted on.
         if (update !== null && update.tripId === tripId) handlers.onUpdated(update);
       });
-      const onRosterChanged = handlers.onRosterChanged;
-      if (onRosterChanged !== undefined) {
+      if (handlers.onRosterChanged !== undefined) {
         channel.on('broadcast', { event: 'roster.changed' }, ({ event, payload }) => {
           if (!live || event !== 'roster.changed') return;
           const changed = parseRosterChanged(payload);
           // Only this trip's own event, as for trip.updated.
-          if (changed !== null && changed.tripId === tripId) onRosterChanged(changed);
+          if (changed !== null && changed.tripId === tripId) handlers.onRosterChanged?.(changed);
         });
       }
       channel.subscribe((status) => {
