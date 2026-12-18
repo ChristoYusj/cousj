@@ -12,7 +12,7 @@ B32 part 3a, B1b2: the create_invite limit tests, and the pin search no longer l
 
 | Date            | Step | What was done                                                                                                                                        |
 | --------------- | ---- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Fri 18 Dec 2026 | B32  | Cloud thread (Claude Sonnet): the 28 create_invite limit and branch tests, two weak assertions strengthened, the live-seat filter in the pin search. |
+| Fri 18 Dec 2026 | B32  | Cloud thread (Claude Sonnet): the 40 create_invite limit and branch tests, two weak assertions strengthened, the live-seat filter in the pin search. |
 
 ## decisions-log
 
