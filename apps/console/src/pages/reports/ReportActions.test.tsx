@@ -169,21 +169,21 @@ describe('the Decide panel', () => {
   it('asks the moderator to take an open report first and offers no choice', async () => {
     setup('open', ['moderator']);
     const panel = await screen.findByRole('region', { name: 'Decide' });
-    expect(within(panel).getByText('Take this report to decide it.')).toBeTruthy();
+    expect(await within(panel).findByText('Take this report to decide it.')).toBeTruthy();
     expect(within(panel).queryAllByRole('radio')).toHaveLength(0);
   });
 
   it('offers Dismiss and Escalate on an in-review report, never Reopen, with a button that waits for a choice', async () => {
     setup('in_review', ['moderator'], ME);
     const panel = await screen.findByRole('region', { name: 'Decide' });
+    await within(panel).findAllByRole('radio');
     expect(
       within(panel)
         .getAllByRole('radio')
         .map((r) => (r as HTMLInputElement).value),
     ).toEqual(['dismiss', 'escalate']);
     expect(
-      (within(panel).getByRole('button', { name: 'Choose an action' }) as HTMLButtonElement)
-        .disabled,
+      within(panel).getByRole<HTMLButtonElement>('button', { name: 'Choose an action' }).disabled,
     ).toBe(true);
   });
 
@@ -215,7 +215,7 @@ describe('the Decide panel', () => {
   it('leaves an escalated report to the admins: a moderator is told so, an admin may dismiss', async () => {
     setup('escalated', ['moderator'], OTHER);
     const panel = await screen.findByRole('region', { name: 'Decide' });
-    expect(within(panel).getByText('An admin decides this report.')).toBeTruthy();
+    expect(await within(panel).findByText('An admin decides this report.')).toBeTruthy();
     expect(within(panel).queryAllByRole('radio')).toHaveLength(0);
     cleanup();
     setup('escalated', ['admin'], OTHER);
@@ -232,7 +232,9 @@ describe('the Decide panel', () => {
     cleanup();
     setup('dismissed', ['moderator']);
     const panel = await screen.findByRole('region', { name: 'Decide' });
-    expect(within(panel).getByText('Only an admin can reopen a closed report.')).toBeTruthy();
+    expect(
+      await within(panel).findByText('Only an admin can reopen a closed report.'),
+    ).toBeTruthy();
     expect(within(panel).queryAllByRole('radio')).toHaveLength(0);
   });
 
@@ -244,9 +246,9 @@ describe('the Decide panel', () => {
     await choose('Dismiss');
     const dialog = await confirmWith('Dismiss');
     expect(await within(dialog).findByText("You don't have permission to do this.")).toBeTruthy();
-    expect(
-      (within(dialog).getByRole('textbox', { name: /Reason/ }) as HTMLTextAreaElement).value,
-    ).toBe(REASON);
+    expect(within(dialog).getByRole<HTMLTextAreaElement>('textbox', { name: /Reason/ }).value).toBe(
+      REASON,
+    );
     fireEvent.click(within(dialog).getByRole('button', { name: 'Dismiss' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(actions()).toHaveLength(2);
@@ -273,6 +275,7 @@ describe('the Decide panel', () => {
     );
     renderPage(client, routes, `/reports/${ID}`);
     const panel = await screen.findByRole('region', { name: 'Decide' });
+    expect(await within(panel).findByText(/Your role could not be read/)).toBeTruthy();
     expect(within(panel).queryAllByRole('radio')).toHaveLength(0);
   });
 });
