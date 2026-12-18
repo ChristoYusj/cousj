@@ -124,7 +124,7 @@ The repository forces Unix line endings: `.gitattributes` says `* text=auto eol=
 
 ## 9.7 After a reset, the app or the console shows no data
 
-`pnpm db:reset` rebuilds the database from the migrations and the base seed only: the demo people and trips are gone, and the sign-in and Realtime settings with them. The remedy is `pnpm demo:reset --target local` (chapter 05), which does the reset, puts the two settings back and loads the demo data. Each of its three commands has a time limit (5, 3 and 3 minutes) and the load a fourth (2 minutes: `tools/seed/demo-reset.ts`); the script stops with a message naming the step that ran out. It refuses any target but `local`.
+`pnpm db:reset` rebuilds the database from the migrations and the base seed only: the demo people and trips are gone, and the sign-in and Realtime settings with them. The remedy is `pnpm demo:reset --target local` (chapter 05), which does the reset, puts the two settings back and loads the demo data. Each of its three commands has a time limit (5, 3 and 3 minutes) and the load a fourth (2 minutes: `tools/seed/demo-reset.ts`); the script stops with a message naming the step that ran out for the three commands; when the load runs out, Node's own timeout error (`ETIMEDOUT`) ends the run without naming the step. It refuses any target but `local`.
 
 ## 9.8 The git hooks stop a commit or a push
 
