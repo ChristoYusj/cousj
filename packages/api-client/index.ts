@@ -499,6 +499,11 @@ export { adminOverview, type OverviewClient } from './src/admin-overview.ts';
 // B41: the console's Staff list.
 export type { StaffMember } from '@cousj/schemas';
 export { adminListStaff, type ListStaffClient } from './src/admin-staff.ts';
-// B41: the console's member search.
-export type { UserHit, UserSearch } from '@cousj/schemas';
-export { adminSearchUsers, type SearchUsersClient } from './src/admin-users.ts';
+// B41: the console's Users search and detail.
+export type { UserDetail, UserHit, UserSearch } from '@cousj/schemas';
+export {
+  adminGetUser,
+  adminSearchUsers,
+  type GetUserClient,
+  type SearchUsersClient,
+} from './src/admin-users.ts';

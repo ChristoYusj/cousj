@@ -1,4 +1,4 @@
-// admin_search_users answer (B41; 06 §9.5). The console draws what is parsed here, so a malformed answer is null
+// admin_search_users and admin_get_user answers (B41; 06 §9.5). The console draws what is parsed here, so a malformed answer is null
 // (a fault, never a half-drawn page); the member role, an e-mail and any key not named are dropped.
 import { describe, expect, it } from 'vitest';
 import { parseAdminUserDetail, parseAdminUserSearch } from './admin-users.ts';

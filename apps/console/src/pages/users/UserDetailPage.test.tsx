@@ -1,7 +1,8 @@
 // C05 Users, detail (design 06 §9.5): the blocks of one member as label and value rows: identity, verified,
 // attestations, reports, reliability, blocks and staff roles. One read (it is audited as user.view). The e-mail shows
 // only when the server sent it (admin), never a member role, a place or a trip list. Queried by role and name.
-import { cleanup, screen, within } from '@testing-library/react';
+import { act, cleanup, screen, within } from '@testing-library/react';
+import { focusManager } from '@tanstack/react-query';
 import { afterEach, describe, expect, it } from 'vitest';
 import { fakeClient, ok, refused, renderPage, type Answer, type Call } from '../reports/testing';
 import { UserDetailPage } from './UserDetailPage';
@@ -35,7 +36,7 @@ function setup(answer: (call: Call) => Answer = () => ok(detail), path = `/users
     client,
     [
       { path: '/users/:id', element: <UserDetailPage /> },
-      { path: '/users', element: <p>search page</p> },
+      { path: '/users', element: null },
     ],
     path,
   );
@@ -137,5 +138,16 @@ describe('UserDetailPage', () => {
     const { calls } = setup(() => ok(detail), '/users/not-an-id');
     expect((await screen.findByRole('alert')).textContent).toBe('No member has this id.');
     expect(calls).toEqual([]);
+  });
+
+  it('does not read the member again when the window is focused again, even after a refusal', async () => {
+    const { calls } = setup(() => refused('rate_limited', 429));
+    await screen.findByRole('alert');
+    act(() => {
+      focusManager.setFocused(false);
+      focusManager.setFocused(true);
+    });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(calls).toHaveLength(1);
   });
 });

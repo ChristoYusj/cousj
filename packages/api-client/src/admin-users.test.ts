@@ -33,7 +33,7 @@ function rpcClient(answer: Answer) {
         return answer();
       },
     }),
-  } as SearchUsersClient & GetUserClient;
+  };
   return { client, calls };
 }
 
