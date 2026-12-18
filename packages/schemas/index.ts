@@ -37,3 +37,4 @@ export * from './src/safety.ts';
 export * from './src/admin-reports.ts';
 export * from './src/admin-disputes.ts';
 export * from './src/admin-overview.ts';
+export * from './src/admin-sanctions.ts';
