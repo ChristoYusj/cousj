@@ -16,6 +16,15 @@ jest.mock('expo-crypto', () => ({
     return `0000000${String(mockKeys)}-0000-4000-8000-000000000000`;
   },
 }));
+type StopReason = 'expired' | 'restart_failed' | 'ended';
+let mockOutcome: { kind: 'sharing' } | { kind: 'not_shared'; reason: string } = { kind: 'sharing' };
+let mockBegun: Array<{ tripId: string; onStopped: (reason: StopReason) => void }> = [];
+jest.mock('../../live/live-start', () => ({
+  beginLiveSharing: (tripId: string, onStopped: (reason: StopReason) => void) => {
+    mockBegun.push({ tripId, onStopped });
+    return Promise.resolve(mockOutcome);
+  },
+}));
 jest.mock('../../../lib/supabase', () => ({
   getSupabase: () => ({
     rpc: (name: string, args: Record<string, unknown>) => ({
@@ -61,6 +70,8 @@ const setup = async () => {
 beforeEach(() => {
   mockCalls.length = 0;
   mockKeys = 0;
+  mockBegun = [];
+  mockOutcome = { kind: 'sharing' };
 });
 
 describe('useTripDayActions', () => {
@@ -134,5 +145,85 @@ describe('useTripDayActions', () => {
     expect(mockCalls[0]?.args).not.toHaveProperty('p_confirm_early');
     expect(mockCalls[1]?.args).toMatchObject({ p_confirm_early: true });
     expect(result.current.notice).toBeNull();
+  });
+
+  describe('live sharing after Start trip (04 §5.2)', () => {
+    const started = ok({
+      trip_id: TRIP,
+      status: 'in_progress',
+      started_at: '2026-12-18T07:25:00+02:00',
+    });
+
+    it('begins sharing for the trip only after start_trip worked, once', async () => {
+      mockRespond = () => started;
+      const { onChanged, result } = await setup();
+      await act(() => {
+        result.current.start();
+      });
+      await waitFor(() => expect(mockBegun).toHaveLength(1));
+      expect(mockBegun[0]?.tripId).toBe(TRIP);
+      expect(onChanged).toHaveBeenCalledTimes(1);
+      expect(result.current.notice).toBeNull();
+    });
+
+    it('begins nothing when start_trip is refused', async () => {
+      mockRespond = () => raised('too_early', { opens_at: '2026-12-18T07:10:00+02:00' });
+      const { result } = await setup();
+      await act(() => {
+        result.current.start();
+      });
+      await waitFor(() => expect(result.current.notice).not.toBeNull());
+      expect(mockBegun).toEqual([]);
+    });
+
+    it('begins nothing for the other taps', async () => {
+      mockRespond = () => here;
+      const { result } = await setup();
+      await act(() => {
+        result.current.here(BOOKING);
+      });
+      await waitFor(() => expect(mockCalls).toHaveLength(1));
+      await waitFor(() => expect(result.current.busy).toBe(false));
+      expect(mockBegun).toEqual([]);
+    });
+
+    it.each([
+      ['services_off', 'live.notShared.services_off'],
+      ['permission_denied', 'live.notShared.permission_denied'],
+      ['precise_required', 'live.notShared.precise_required'],
+      ['consent_required', 'live.notShared.consent_required'],
+      ['unavailable', 'live.notShared.unavailable'],
+    ])(
+      'tells the driver when sharing did not start (%s), and the trip still started',
+      async (reason, key) => {
+        mockRespond = () => started;
+        mockOutcome = { kind: 'not_shared', reason };
+        const { onChanged, result } = await setup();
+        await act(() => {
+          result.current.start();
+        });
+        await waitFor(() =>
+          expect(result.current.notice).toEqual({ kind: 'error', key, params: {} }),
+        );
+        expect(onChanged).toHaveBeenCalledTimes(1);
+      },
+    );
+
+    it.each([
+      ['expired', 'live.ended.cap'],
+      ['restart_failed', 'live.ended.stopped'],
+      ['ended', 'live.ended.stopped'],
+    ] as const)('tells the driver when sharing stopped by itself (%s)', async (reason, key) => {
+      mockRespond = () => started;
+      const { result } = await setup();
+      await act(() => {
+        result.current.start();
+      });
+      await waitFor(() => expect(mockBegun).toHaveLength(1));
+      await act(() => {
+        mockBegun[0]?.onStopped(reason);
+      });
+      expect(result.current.notice).toEqual({ kind: 'error', key, params: {} });
+    });
   });
 });

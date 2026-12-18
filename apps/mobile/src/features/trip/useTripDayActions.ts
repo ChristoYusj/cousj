@@ -12,14 +12,28 @@ import {
   type RpcResult,
 } from '@cousj/api-client';
 import { tk } from '@cousj/i18n';
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { errorText, type AppError } from '../../lib/errors';
 import { getSupabase } from '../../lib/supabase';
 import { formatTime } from '../../lib/time';
+import { beginLiveSharing, type LiveNotShared, type LiveStopReason } from '../live/live-start';
 import { appError, useWrite } from './request-mutations';
 
 const REF = 'M36';
 const TOO_EARLY = tk('tripday.tooEarly');
+// What the driver reads when sharing did not start, or stopped by itself (04 §5.1, 08 L-5); the trip runs either way.
+const NOT_SHARED: Record<LiveNotShared, string> = {
+  services_off: tk('live.notShared.services_off'),
+  permission_denied: tk('live.notShared.permission_denied'),
+  precise_required: tk('live.notShared.precise_required'),
+  consent_required: tk('live.notShared.consent_required'),
+  unavailable: tk('live.notShared.unavailable'),
+};
+const STOPPED: Record<LiveStopReason, string> = {
+  expired: tk('live.ended.cap'),
+  restart_failed: tk('live.ended.stopped'),
+  ended: tk('live.ended.stopped'),
+};
 
 /** What a refused tap shows: a sentence (key and values), or the early Arrived waiting for its confirmation. */
 export type DayNotice =
@@ -51,11 +65,29 @@ export interface TripDayActions {
 export function useTripDayActions(tripId: string, onChanged: () => void): TripDayActions {
   const { submitting, run } = useWrite();
   const [notice, setNotice] = useState<DayNotice | null>(null);
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+
+  /** Start trip's second half (04 §5.2): share the position, or say why it is not shared. Never throws. */
+  const shareLive = useCallback(async () => {
+    const outcome = await beginLiveSharing(tripId, (reason) => {
+      if (mounted.current) setNotice({ kind: 'error', key: STOPPED[reason], params: {} });
+    });
+    if (outcome.kind === 'not_shared' && mounted.current) {
+      setNotice({ kind: 'error', key: NOT_SHARED[outcome.reason], params: {} });
+    }
+  }, [tripId]);
 
   const send = useCallback(
     async (
       asked: string,
       call: (eventId: string, signal: AbortSignal) => Promise<RpcResult<unknown>>,
+      afterOk?: () => Promise<void>,
     ) => {
       setNotice(null);
       let answer: RpcResult<unknown> | null;
@@ -66,8 +98,12 @@ export function useTripDayActions(tripId: string, onChanged: () => void): TripDa
         return;
       }
       if (answer === null) return;
-      if (answer.error === null) onChanged();
-      else setNotice(noticeOf(appError(answer.error)));
+      if (answer.error !== null) {
+        setNotice(noticeOf(appError(answer.error)));
+        return;
+      }
+      onChanged();
+      await afterOk?.();
     },
     [run, onChanged],
   );
@@ -75,7 +111,8 @@ export function useTripDayActions(tripId: string, onChanged: () => void): TripDa
   return {
     busy: submitting,
     notice,
-    start: () => void send('start', (_id, signal) => startTrip(getSupabase(), { tripId }, signal)),
+    start: () =>
+      void send('start', (_id, signal) => startTrip(getSupabase(), { tripId }, signal), shareLive),
     here: (bookingId) =>
       void send(`here:${bookingId}`, (clientEventId, signal) =>
         signalAtPickup(getSupabase(), { bookingId, clientEventId }, signal),
