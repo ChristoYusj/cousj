@@ -1,12 +1,12 @@
--- B40 part 4 (design 06 §5.7, 03 §1.8; audit lows L8 for admin_grant_role and admin_revoke_role): a suspension of a member who
--- holds a staff role takes the admin rows first, as a ban, a grant and a revoke do, and asks again whether the actor is an
--- admin, so two admins suspending each other cannot both succeed and leave no active admin. A suspension of a member with no
--- role takes no admin lock. One session cannot race, so the test reads the row locks of this transaction with pgrowlocks.
+-- B40 part 4 (design 06 §5.7, 03 §1.8; audit lows L8 for admin_grant_role and admin_revoke_role): a suspension takes the admin
+-- rows first, as a ban, a grant and a revoke do, and asks again whether the actor is still staff, so two admins suspending each
+-- other cannot both succeed and leave no active admin; a warning takes no lock. One session cannot race, so the test reads the
+-- row locks of this transaction with pgrowlocks.
 -- Fictitious people only; everything rolls back.
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(8);
+select plan(9);
 set local search_path = "$user", public, extensions;
 create extension if not exists pgrowlocks with schema extensions;
 
@@ -50,18 +50,19 @@ insert into public.user_roles (user_id, role, granted_by, reason) values
 
 select is(pg_temp.locked(true), 0::bigint, 'nothing holds the admin rows to begin with');
 
--- A member with no role: no admin lock (a suspension that cannot touch the admins does not queue behind a grant).
+-- A warning changes no standing, so it takes no admin lock.
+select is(pg_temp.apply('MOD', 'U-ACC', 'warn') ->> 'status', 'active', 'a moderator warns a member');
+select is(pg_temp.locked(true), 0::bigint, 'and the warning takes no admin lock');
+
+-- A suspension takes both admin rows first, whoever the target is (a role granted to the target meanwhile holds the same rows).
 select is(pg_temp.apply('MOD', 'U-ACC', 'suspend_7d') ->> 'status', 'suspended', 'a moderator suspends a member who has no role');
-select is(pg_temp.locked(true), 0::bigint, 'and it takes no admin lock');
-
--- A member with a role: a moderator is refused, and that leaves no lock behind.
-select is(pg_temp.apply('MOD', 'U-PAST', 'suspend_7d') ->> 'message', 'forbidden', 'a moderator cannot suspend a staff member');
-select is(pg_temp.locked(true), 0::bigint, 'and the refusal leaves no lock behind');
-
--- An admin suspends the other moderator: both admin rows are locked first (as the ban and the revoke do).
-select is(pg_temp.apply('ADM', 'U-PAST', 'suspend_7d') ->> 'status', 'suspended', 'an admin suspends a staff member');
-select is(pg_temp.locked(true), 2::bigint, 'and holds both admin rows');
+select is(pg_temp.locked(true), 2::bigint, 'and the suspension holds both admin rows');
 select is(pg_temp.locked(false), 0::bigint, 'and no other staff row');
+
+-- The rules that were there stay: the same refusals, with the same codes.
+select is(pg_temp.apply('MOD', 'MOD', 'suspend_7d') ->> 'message', 'self_action_forbidden', 'a moderator cannot suspend themselves');
+select is(pg_temp.apply('MOD', 'U-PAST', 'suspend_7d') ->> 'message', 'forbidden', 'a moderator cannot suspend a staff member');
+select is(pg_temp.apply('ADM', 'U-PAST', 'suspend_7d') ->> 'status', 'suspended', 'an admin suspends a staff member');
 
 select * from finish();
 rollback;

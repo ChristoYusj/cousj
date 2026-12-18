@@ -1,4 +1,4 @@
--- B40 part 4 (design 06 §5.7, 03 §1.8): a suspension of a staff member takes the admin rows first, as the ban, admin_grant_role
+-- B40 part 4 (design 06 §5.7, 03 §1.8): a suspension takes the admin rows first, as the ban, admin_grant_role
 -- and admin_revoke_role do, and asks again whether the actor is an admin under the lock. Before this, admin A suspending admin B
 -- while B suspended A could both commit and leave no active admin (found by the part 3 review, a low left for this part).
 -- admin_apply_sanction is replaced whole (create or replace); nothing else changes.
@@ -40,12 +40,13 @@ begin
     if not private.has_role(v_actor, 'admin') then
       raise exception using errcode = 'PT403', message = 'forbidden', hint = 'errors.forbidden';
     end if;
-  elsif v_days > 0 and exists (select 1 from public.user_roles as ur where ur.user_id = p_user_id) then
-    -- The same for a suspension of a staff member (only an admin may): a suspended admin is no longer an active admin, so two
-    -- admins suspending each other would leave none. The admin rows first, then the actor's standing again: the second of
-    -- two such calls finds itself refused. (A role granted to the target in the meantime holds this same lock.)
+  elsif v_days > 0 then
+    -- A suspension takes the admin rows first too, whoever the target is: a suspended admin is no longer an active admin, so two
+    -- admins suspending each other would leave none, and a role granted to the target meanwhile (admin_grant_role holds these
+    -- rows) is then seen by sanction_target, which reads the roles only after this lock. Then the actor's standing again: the
+    -- second of two such calls finds itself suspended and refused. Who may suspend a staff member stays sanction_target's rule.
     perform 1 from public.user_roles as ur where ur.role = 'admin' order by ur.user_id for update;
-    if not private.has_role(v_actor, 'admin') then
+    if not private.has_role(v_actor, 'moderator') then
       raise exception using errcode = 'PT403', message = 'forbidden', hint = 'errors.forbidden';
     end if;
   end if;
@@ -133,4 +134,4 @@ $$;
 
 revoke all on function public.admin_apply_sanction(uuid, text, text, text, uuid[], uuid) from public, anon, service_role;
 comment on function public.admin_apply_sanction(uuid, text, text, text, uuid[], uuid) is
-  'Warns, suspends or bans a member (06 §9.3, 03 §3.17): moderator with MFA (a ban: admin with a step-up), a reason of 10 to 500 characters, never oneself, staff only by an admin; ends what the suspension or ban covers, closes the reports it names, tells the member and the reporters; one audit row. A ban, or a suspension of a staff member, locks the admin rows first and checks the admin role again under the lock (one admin stays active).';
+  'Warns, suspends or bans a member (06 §9.3, 03 §3.17): moderator with MFA (a ban: admin with a step-up), a reason of 10 to 500 characters, never oneself, staff only by an admin; ends what the suspension or ban covers, closes the reports it names, tells the member and the reporters; one audit row. A ban or a suspension locks the admin rows first and checks the admin role again under the lock (one admin stays active).';
