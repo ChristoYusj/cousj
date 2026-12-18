@@ -3,7 +3,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(566);
+select plan(575);
 
 select ok(not has_function_privilege('anon', 'private.is_active_member(uuid)', 'execute'), 'anon may not execute private.is_active_member(uuid)');
 select ok(not has_function_privilege('authenticated', 'private.is_active_member(uuid)', 'execute'), 'authenticated may not execute private.is_active_member(uuid)');
@@ -143,6 +143,15 @@ select ok(not has_function_privilege('service_role', 'private.rl_hit(text, text,
 select ok(not has_function_privilege('anon', 'private.check_settings_registry()', 'execute'), 'anon may not execute private.check_settings_registry()');
 select ok(not has_function_privilege('authenticated', 'private.check_settings_registry()', 'execute'), 'authenticated may not execute private.check_settings_registry()');
 select ok(not has_function_privilege('service_role', 'private.check_settings_registry()', 'execute'), 'service_role may not execute private.check_settings_registry()');
+select ok(not has_function_privilege('anon', 'private.check_setting_rules(text, jsonb)', 'execute'), 'anon may not execute private.check_setting_rules(text, jsonb)');
+select ok(not has_function_privilege('authenticated', 'private.check_setting_rules(text, jsonb)', 'execute'), 'authenticated may not execute private.check_setting_rules(text, jsonb)');
+select ok(not has_function_privilege('service_role', 'private.check_setting_rules(text, jsonb)', 'execute'), 'service_role may not execute private.check_setting_rules(text, jsonb)');
+select ok(not has_function_privilege('anon', 'private.check_eta_tod_factors(text, jsonb)', 'execute'), 'anon may not execute private.check_eta_tod_factors(text, jsonb)');
+select ok(not has_function_privilege('authenticated', 'private.check_eta_tod_factors(text, jsonb)', 'execute'), 'authenticated may not execute private.check_eta_tod_factors(text, jsonb)');
+select ok(not has_function_privilege('service_role', 'private.check_eta_tod_factors(text, jsonb)', 'execute'), 'service_role may not execute private.check_eta_tod_factors(text, jsonb)');
+select ok(not has_function_privilege('anon', 'private.hhmm_seconds(jsonb, boolean)', 'execute'), 'anon may not execute private.hhmm_seconds(jsonb, boolean)');
+select ok(not has_function_privilege('authenticated', 'private.hhmm_seconds(jsonb, boolean)', 'execute'), 'authenticated may not execute private.hhmm_seconds(jsonb, boolean)');
+select ok(not has_function_privilege('service_role', 'private.hhmm_seconds(jsonb, boolean)', 'execute'), 'service_role may not execute private.hhmm_seconds(jsonb, boolean)');
 select ok(not has_function_privilege('anon', 'private.broadcast(text, text, jsonb)', 'execute'), 'anon may not execute private.broadcast(text, text, jsonb)');
 select ok(not has_function_privilege('authenticated', 'private.broadcast(text, text, jsonb)', 'execute'), 'authenticated may not execute private.broadcast(text, text, jsonb)');
 select ok(not has_function_privilege('service_role', 'private.broadcast(text, text, jsonb)', 'execute'), 'service_role may not execute private.broadcast(text, text, jsonb)');

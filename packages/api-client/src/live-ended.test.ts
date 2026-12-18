@@ -81,6 +81,18 @@ describe('openLiveChannel: live.ended', () => {
     expect(onEnded).toHaveBeenCalledTimes(1);
   });
 
+  it('hears the event as Realtime delivers it, with the message id it adds', async () => {
+    const f = fake();
+    const onEnded = vi.fn();
+    await openLiveChannel(f.client, TOPIC, onEnded);
+    f.emit('live.ended', {
+      id: 'f6c6d68a-749b-492a-a10f-f4afcf86e844',
+      session_id: SESSION,
+      reason: 'ended',
+    });
+    expect(onEnded.mock.calls).toEqual([[{ sessionId: SESSION }]]);
+  });
+
   it('says nothing after close, and a handler that throws harms nothing', async () => {
     const f = fake();
     const onEnded = vi.fn(() => {

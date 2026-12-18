@@ -230,12 +230,18 @@ export {
   type RideRequestClient,
   type RideRequestReadsClient,
 } from './src/ride-requests.ts';
+export type { PassengerPin, PassengerPinTimeKind } from '@cousj/schemas';
+export { searchPassengerRequests, type PassengerPinsClient } from './src/passenger-pins.ts';
 export type { PinQuotePlace } from '@cousj/schemas';
 export {
   quoteInsert,
+  quoteInvite,
+  quoteInviteForRequest,
   quotePin,
   quotePublish,
   type InsertQuote,
+  type InviteQuote,
+  type InviteQuoteInput,
   type PinQuote,
   type PinQuoteInput,
   type PublishQuote,
@@ -275,6 +281,14 @@ export {
   type LiveRestartHandlers,
   type LiveSessionClient,
 } from './src/live-session.ts';
+
+// B25: the member's own user: topic, shared by its listeners (live.restart now, notification.created next).
+export {
+  subscribeNotifications,
+  type NotificationHandlers,
+  type UserTopicChannel,
+  type UserTopicClient,
+} from './src/user-topic.ts';
 
 /** What bindRealtimeAuth needs of a client: its auth events and its socket (a SupabaseClient has both). */
 export interface RealtimeAuthTarget {
@@ -498,6 +512,15 @@ export {
 // B46: the console's Overview counts.
 export type { AdminOverview, OverviewCampus } from '@cousj/schemas';
 export { adminOverview, type OverviewClient } from './src/admin-overview.ts';
+// B45: the console's settings registry (Rules and App settings pages).
+export type { JsonValue, SettingRow, SettingSaved } from '@cousj/schemas';
+export {
+  adminListSettings,
+  adminUpdateSettings,
+  type ListSettingsClient,
+  type SettingChange,
+  type UpdateSettingsClient,
+} from './src/admin-settings.ts';
 // B41: the console's Staff list.
 export type { StaffMember } from '@cousj/schemas';
 export { adminListStaff, type ListStaffClient } from './src/admin-staff.ts';

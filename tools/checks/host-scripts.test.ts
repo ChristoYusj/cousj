@@ -1041,6 +1041,15 @@ describe('deploy.sh: the whole run, with a stub Docker (01 §5.4.5)', { timeout:
     expect(h.run('deploy.sh', [a], env).status).toBe(0);
     expect(current()).toBe(join(h.root, 'releases', a));
     expect(calls()).toContain(`releases/${a}/infra/compose/docker-compose.yml exec -T db pg_dump`);
+    // 01 §14.1: log_min_messages is raised for the postgres database after the db is up (its init scripts hold the
+    // database password, so the db command itself keeps fatal), before any migration runs as postgres.
+    const raise =
+      "-U supabase_admin -d postgres -c alter database postgres set log_min_messages = 'log'";
+    expect(calls()).toContain(raise);
+    expect(
+      calls().indexOf(`releases/${a}/infra/compose/docker-compose.yml up -d --wait db`),
+    ).toBeLessThan(calls().indexOf(raise));
+    expect(calls().indexOf(raise)).toBeLessThan(calls().indexOf('-U postgres'));
     expect(version()).toBe('A');
     expect(calls()).toContain(
       `releases/${a}/infra/compose/docker-compose.yml restart realtime auth functions`,
@@ -1676,6 +1685,8 @@ case "$sql" in
   *private_only*) echo t ;;
   *app.env*) echo staging ;;
   *has_schema_privilege*) echo 0 ;;
+  # The log-settings query also names auto_explain.log_parameter_max_length, so it is matched first.
+  *log_min_duration_statement*) [[ "$*" == *"-U postgres"* ]] && echo "\${FAKE_LOG_SETTINGS:-5,0}" || exit 1 ;;
   *log_parameter_max_length*) echo "\${FAKE_PARAM_LIMITS_ZERO:-2,0}" ;;
   *) exit 1 ;;
 esac`;
@@ -1752,6 +1763,42 @@ esac`;
       'smoke.sh',
     );
     expect(healthy.out).toContain('PASS Postgres logs no query parameters');
+  });
+
+  // 01 §14.1: slow queries from 1 s, DDL statements, session-level LOG lines and auto_explain's parameter limit
+  // are really set in the running server, as the role the migrations use (the image sets log_statement=none for
+  // its own three internal roles), and nothing else overrides them per role or database.
+  it('fails when Postgres does not log slow queries and DDL (a setting off, or overridden for a role or database)', () => {
+    for (const settings of ['4,0', '5,1', '0,0', '5', '']) {
+      const h = host(stagingEnv(), {
+        curl: healthyCurl(),
+        docker: healthyDocker.replace('"${FAKE_LOG_SETTINGS:-5,0}"', `"${settings}"`),
+      });
+      const { status, out } = h.run('smoke.sh');
+      expect(status).toBe(1);
+      expect(out).toContain('FAIL Postgres does not log slow queries and DDL (01 §14.1)');
+    }
+    const healthy = host(stagingEnv(), { curl: healthyCurl(), docker: healthyDocker }).run(
+      'smoke.sh',
+    );
+    expect(healthy.out).toContain('PASS Postgres logs slow queries and DDL statements');
+  });
+
+  // 01 §14.1 logs slow statements from 1 s; log_statement=none does not stop that, so the two blocks of deploy.sh
+  // that hold a secret in their SQL also switch it and auto_explain's duration off for their session.
+  it('keeps secret-bearing SQL out of the slow-statement log in deploy.sh', () => {
+    const deploy = read('infra/scripts/deploy.sh');
+    const blocks = deploy
+      .split("cat <<'SQL'\n")
+      .slice(1)
+      .filter((block) => /password|secret/i.test(block.split('\nSQL\n')[0] ?? ''));
+    expect(blocks.length).toBeGreaterThanOrEqual(2);
+    for (const block of blocks) {
+      const head = block.split('\n').slice(0, 6).join('\n');
+      expect(head).toContain('set log_statement = none;');
+      expect(head).toContain('set log_min_duration_statement = -1;');
+      expect(head).toContain('set auto_explain.log_min_duration = -1;');
+    }
   });
 
   it('fails when PostgREST or the functions runtime is down behind a healthy gateway', () => {

@@ -4,7 +4,15 @@ import { focusManager } from '@tanstack/react-query';
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { consoleI18n } from '../../i18n';
-import { fakeClient, ok, refused, renderPage, type Answer, type Call } from '../reports/testing';
+import {
+  asStaff,
+  fakeClient,
+  ok,
+  refused,
+  renderPage,
+  type Answer,
+  type Call,
+} from '../reports/testing';
 import { SanctionsPage } from './SanctionsPage';
 
 const t = (key: string, options?: Record<string, unknown>) => consoleI18n.t(key, options);
@@ -19,6 +27,7 @@ const member = (over: Record<string, unknown> = {}) => ({
   display_name: 'Maya Khoury',
   account_status: 'active',
   suspended_until: null,
+  staff_roles: [] as string[],
   email: 'maya@demo.usj.test',
   ...over,
 });
@@ -31,12 +40,18 @@ const preview = (over: Record<string, unknown> = {}) => ({
   suggested: 'suspend_7d',
   ...over,
 });
-function setup(answers: Record<string, (call: Call) => Answer>, path: string) {
-  const { client, calls } = fakeClient((call) => {
-    const answer = answers[call.name];
-    if (answer === undefined) throw new Error(`unexpected call ${call.name}`);
-    return answer(call);
-  });
+function setup(
+  answers: Record<string, (call: Call) => Answer>,
+  path: string,
+  roles: string[] = ['admin'],
+) {
+  const { client, calls } = fakeClient(
+    asStaff(roles, (call) => {
+      const answer = answers[call.name];
+      if (answer === undefined) throw new Error(`unexpected call ${call.name}`);
+      return answer(call);
+    }),
+  );
   const router = renderPage(client, routes, path);
   return { calls, router, named: (name: string) => calls.filter((c) => c.name === name) };
 }
@@ -451,6 +466,51 @@ describe('suspending and lifting', () => {
     );
     await screen.findByText('Maya Khoury');
     expect(screen.queryByRole('button', { name: t('console.sanctions.lift.button') })).toBeNull();
+  });
+});
+
+describe('banning from the sanctions page', () => {
+  it('shows a moderator the steps but no Ban button (the server would refuse it)', async () => {
+    const { named } = setup(base, memberPath, ['moderator']);
+    await screen.findByText('Maya Khoury');
+    await waitFor(() => expect(named('admin_whoami')).toHaveLength(1));
+    expect(radio('console.sanctions.step.warn')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: t('console.sanctions.ban.button') })).toBeNull();
+  });
+
+  it('shows an admin the Ban button', async () => {
+    setup(base, memberPath);
+    await screen.findByText('Maya Khoury');
+    expect(
+      await screen.findByRole('button', { name: t('console.sanctions.ban.button') }),
+    ).toBeTruthy();
+  });
+
+  it('names the report the ban closes and sends it with the ban', async () => {
+    const { named } = setup(
+      {
+        ...base,
+        admin_apply_sanction: () =>
+          ok(applied({ action: 'ban', status: 'banned', ends_at: null, reports_actioned: 1 })),
+      },
+      memberPath,
+    );
+    await screen.findByText('Maya Khoury');
+    fireEvent.click(await screen.findByRole('button', { name: t('console.sanctions.ban.button') }));
+    const title = t('console.sanctions.ban.title');
+    await within(dialog(title)).findByText(t('console.sanctions.impact.reports', { count: 1 }));
+    fireEvent.change(reasonBox(), { target: { value: REASON } });
+    fireEvent.change(
+      screen.getByRole('textbox', { name: t('console.reason.typeToConfirm', { word: 'BAN' }) }),
+      { target: { value: 'BAN' } },
+    );
+    fireEvent.click(confirmIn(title, 'console.sanctions.ban.confirm'));
+    const status = await screen.findByRole('status');
+    expect(status.textContent).toContain(t('console.sanctions.ban.done'));
+    expect(named('admin_apply_sanction')[0]?.args).toMatchObject({
+      p_action: 'ban',
+      p_report_ids: [REPORT],
+    });
   });
 });
 

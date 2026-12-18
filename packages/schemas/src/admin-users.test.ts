@@ -35,7 +35,7 @@ const detail = {
     charter: { version: 'v1', on: '2026-09-14' },
   },
   reports: { received: 2, filed: 0 },
-  reliability: { window_months: 12, no_shows: 1, late_cancellations: 3 },
+  reliability: { window_months: 12, no_shows: 1, late_cancellations: 3, late_arrivals: 2 },
   blocks: { system_cancellations: 0 },
   staff_roles: [],
 };
@@ -72,7 +72,7 @@ describe('parseAdminUserDetail', () => {
       verified: true,
       verified_on: '2026-10-02',
       reports: { received: 2, filed: 0 },
-      reliability: { window_months: 12, no_shows: 1, late_cancellations: 3 },
+      reliability: { window_months: 12, no_shows: 1, late_cancellations: 3, late_arrivals: 2 },
     });
     expect(parsed?.email).toBeUndefined();
   });
@@ -85,6 +85,21 @@ describe('parseAdminUserDetail', () => {
     delete older['active_action_id'];
     expect(parseAdminUserDetail(older)?.active_action_id).toBeNull();
     expect(parseAdminUserDetail({ ...detail, active_action_id: 'abc' })).toBeNull();
+  });
+
+  it('reads the late-arrivals count, and takes a missing one as none (an older answer)', () => {
+    expect(parseAdminUserDetail(detail)?.reliability.late_arrivals).toBe(2);
+    const older = {
+      ...detail,
+      reliability: { window_months: 12, no_shows: 1, late_cancellations: 3 },
+    };
+    expect(parseAdminUserDetail(older)?.reliability.late_arrivals).toBe(0);
+    expect(
+      parseAdminUserDetail({
+        ...detail,
+        reliability: { ...detail.reliability, late_arrivals: -1 },
+      }),
+    ).toBeNull();
   });
 
   it('keeps the admin read’s e-mail, and drops a key it does not name', () => {
@@ -110,6 +125,118 @@ describe('parseAdminUserDetail', () => {
       attestations: { age_18_plus: null, driving: null, charter: null },
     };
     expect(parseAdminUserDetail(quiet)?.verified_on).toBeNull();
+  });
+
+  describe('the report links and sanction rows (admin_get_user, 20261221150000)', () => {
+    const R1 = '00000000-0000-4000-8000-0000000000b1';
+    const S1 = '00000000-0000-4000-8000-0000000000c1';
+    const S2 = '00000000-0000-4000-8000-0000000000c2';
+    const withHistory = {
+      ...detail,
+      reports: {
+        received: 1,
+        filed: 0,
+        received_recent: [
+          {
+            id: R1,
+            category: 'harassment',
+            status: 'open',
+            created_at: '2026-12-17T08:00:00+00:00',
+          },
+        ],
+        filed_recent: [],
+      },
+      sanctions: [
+        {
+          id: S2,
+          action: 'lift',
+          suspend_days: null,
+          starts_at: '2026-12-18T08:00:00+00:00',
+          ends_at: null,
+          created_at: '2026-12-18T08:00:00+00:00',
+          lifts_action_id: S1,
+          lifted: false,
+          actor: { user_id: ID, display_name: 'Rita Nader' },
+          reason: 'Appeal accepted',
+        },
+        {
+          id: S1,
+          action: 'suspend',
+          suspend_days: 7,
+          starts_at: '2026-12-17T08:00:00+00:00',
+          ends_at: '2026-12-24T08:00:00+00:00',
+          created_at: '2026-12-17T08:00:00+00:00',
+          lifts_action_id: null,
+          lifted: true,
+          actor: null,
+          reason: null,
+        },
+      ],
+    };
+
+    it('keeps the report links and the sanction rows, in the server order', () => {
+      const parsed = parseAdminUserDetail(withHistory);
+      expect(parsed?.reports.received_recent).toEqual(withHistory.reports.received_recent);
+      expect(parsed?.sanctions.map((s) => s.id)).toEqual([S2, S1]);
+      expect(parsed?.sanctions[0]?.actor).toEqual({ user_id: ID, display_name: 'Rita Nader' });
+      expect(parsed?.sanctions[1]).toMatchObject({ actor: null, reason: null, lifted: true });
+    });
+
+    it('reads an answer without the new keys as no links and no rows', () => {
+      const parsed = parseAdminUserDetail(detail);
+      expect(parsed?.reports.received_recent).toEqual([]);
+      expect(parsed?.reports.filed_recent).toEqual([]);
+      expect(parsed?.sanctions).toEqual([]);
+    });
+
+    it('drops a key a link or a row is not meant to carry (a note, a message, a report id list)', () => {
+      const parsed = parseAdminUserDetail({
+        ...withHistory,
+        reports: {
+          ...withHistory.reports,
+          received_recent: [{ ...withHistory.reports.received_recent[0], note: 'private' }],
+        },
+        sanctions: [{ ...withHistory.sanctions[1], user_message: 'x', report_ids: [R1] }],
+      });
+      expect(parsed?.reports.received_recent[0]).not.toHaveProperty('note');
+      expect(parsed?.sanctions[0]).not.toHaveProperty('user_message');
+      expect(parsed?.sanctions[0]).not.toHaveProperty('report_ids');
+    });
+
+    it.each([
+      [
+        'a report link without an id',
+        {
+          received_recent: [
+            { category: 'spam', status: 'open', created_at: '2026-12-17T08:00:00+00:00' },
+          ],
+        },
+      ],
+      [
+        'a report date without an offset',
+        {
+          filed_recent: [
+            { id: R1, category: 'spam', status: 'open', created_at: '2026-12-17T08:00:00' },
+          ],
+        },
+      ],
+    ])('is null on %s', (_name, patch) => {
+      expect(
+        parseAdminUserDetail({ ...withHistory, reports: { received: 1, filed: 0, ...patch } }),
+      ).toBeNull();
+    });
+
+    it.each([
+      ['a row without an id', { ...withHistory.sanctions[1], id: undefined }],
+      ['a lifted flag that is text', { ...withHistory.sanctions[1], lifted: 'no' }],
+      ['an actor without a name', { ...withHistory.sanctions[0], actor: { user_id: ID } }],
+      [
+        'a start without an offset',
+        { ...withHistory.sanctions[1], starts_at: '2026-12-17T08:00:00' },
+      ],
+    ])('is null on %s', (_name, row) => {
+      expect(parseAdminUserDetail({ ...withHistory, sanctions: [row] })).toBeNull();
+    });
   });
 
   it.each([
