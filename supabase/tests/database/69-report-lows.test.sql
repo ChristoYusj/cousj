@@ -6,7 +6,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(45);
+select plan(47);
 set local search_path = "$user", public, extensions;
 
 
@@ -24,13 +24,14 @@ declare
   v jsonb;
   v_state text;
   v_message text;
+  v_detail text;
 begin
   begin
     perform tests.authenticate_as(p_code, false, p_aal1);
     execute p_sql into v;
   exception when others then
-    get stacked diagnostics v_state = returned_sqlstate, v_message = message_text;
-    v := jsonb_build_object('state', v_state, 'message', v_message);
+    get stacked diagnostics v_state = returned_sqlstate, v_message = message_text, v_detail = pg_exception_detail;
+    v := jsonb_build_object('state', v_state, 'message', v_message, 'detail', v_detail);
   end;
   reset role;
   perform pg_catalog.set_config('request.jwt.claims', '', true);
@@ -114,6 +115,8 @@ select set_config('app.staff_mfa_required', 'off', true);
 select pg_temp.rep(60, 'escalated', 'MOD');
 select is(pg_temp.assign('ADM', 'a3900000-0000-4000-8000-000000000260', pg_temp.uid('U-PAST')::text) ->> 'message', 'invalid_input',
   'an admin cannot assign an escalated report to a moderator');
+select is((pg_temp.assign('ADM', 'a3900000-0000-4000-8000-000000000260', pg_temp.uid('U-PAST')::text) ->> 'detail')::jsonb,
+  jsonb_build_object('field', 'assignee', 'rule', 'admin'), 'the refusal names the assignee field and the admin rule');
 select is(pg_temp.state('a3900000-0000-4000-8000-000000000260'),
   jsonb_build_object('status', 'escalated', 'assigned_to', pg_temp.uid('MOD'), 'closed_by', null, 'closed', false,
     'resolution_reason', null), 'and nothing changes');
@@ -200,7 +203,14 @@ select is(pg_temp.reopen('ADM', 'a3900000-0000-4000-8000-000000000269') ->> 'sta
 select is(pg_temp.notes('U-PIN', 'staff.report_escalated'), 5::bigint, 'the admin who blocked them is told, as the system''s notice');
 -- A banned admin (the role row stays) is told nothing: admins in good standing only.
 select is(pg_temp.notes('U-BAN', 'staff.report_escalated'), 0::bigint, 'a banned admin was told nothing');
--- The request claims are put back: the next call still runs as its persona.
+-- The request claims are put back after the notices: auth.uid() read in the same statement, right after a reopening that
+-- told admins, is still the caller.
+select pg_temp.rep(70, 'in_review', 'MOD', 'U-REQ', 'U-UNR');
+select pg_temp.escalate('MOD', 'a3900000-0000-4000-8000-000000000270');
+select pg_temp.dismiss('ADM', 'a3900000-0000-4000-8000-000000000270');
+select is(pg_temp.run_as('ADM', format('select public.admin_reopen_report(%L, %L) || jsonb_build_object(%L, auth.uid())',
+    'a3900000-0000-4000-8000-000000000270', 'New evidence came in later.', 'uid')) ->> 'uid', pg_temp.uid('ADM')::text,
+  'the caller is still the caller right after the notices went out');
 select is(pg_temp.reopen('U-PAST', 'a3900000-0000-4000-8000-000000000269') ->> 'message', 'forbidden', 'a moderator still cannot reopen');
 
 select * from finish();
