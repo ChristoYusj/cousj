@@ -108,6 +108,10 @@ trap 'exit 129' HUP
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
+if ((storage)); then
+  storage_space_check "$snapshot" "$data_dir"
+  snapshot="$STORAGE_SNAPSHOT" # the one that was measured is the one that is restored
+fi
 restore_snapshot "$snapshot" "$restore_dir"
 if ((storage)); then
   restore_storage "$snapshot" "$restore_dir"

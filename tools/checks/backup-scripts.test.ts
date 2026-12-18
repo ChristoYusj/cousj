@@ -84,6 +84,12 @@ function host(overrides: Record<string, string | undefined> = {}): Host {
     join(root, 'snapshot/manifest.txt'),
     '# cousj backup manifest\nmigrations|3|20261201000000\nrows|public.trips|10|10\nrows|svc.jobs|2|2\n',
   );
+  // Free space and inodes of the data filesystem, set by the tests (a lot by default).
+  writeFileSync(
+    join(root, 'bin/df'),
+    `#!/usr/bin/env bash\nf=df-avail; [[ "$*" == *iavail* ]] && f=df-iavail\nprintf 'Avail\\n%s\\n' "$(cat "$COUSJ_ROOT/$f" 2>/dev/null || echo 9000000000000)"\n`,
+  );
+  chmodSync(join(root, 'bin/df'), 0o755);
   writeFileSync(join(root, 'bin/docker'), DOCKER);
   writeFileSync(join(root, 'bin/date'), DATE);
   chmodSync(join(root, 'bin/docker'), 0o755);
@@ -691,6 +697,181 @@ describe('restore.sh --storage: failures say what state they left', () => {
     expect(status).toBe(1);
     expect(out).toContain('mountpoint is not installed');
     expect(h.calls()).not.toMatch(/ stop /);
+  });
+});
+
+describe('restore.sh --storage: the free space (a snapshot must fit beside the live database)', () => {
+  const GIB = 1024 ** 3;
+  function withStorage(): Host {
+    const h = host();
+    writeFileSync(join(h.root, 'data/storage/live.txt'), 'live');
+    mkdirSync(join(h.root, 'snapshot-storage/bucket'), { recursive: true });
+    writeFileSync(join(h.root, 'snapshot-storage/bucket/photo.txt'), 'from the snapshot');
+    return h;
+  }
+  const phrase = 'restore storage abcd1234\n';
+  // The free bytes and free inodes of the filesystem of data/, as the df stub of host() prints them.
+  const stubFree = (h: Host, bytes: number, inodes = 1e12): void => {
+    writeFileSync(join(h.root, 'df-avail'), String(bytes));
+    writeFileSync(join(h.root, 'df-iavail'), String(inodes));
+  };
+  const stubSize = (h: Host, bytes: number, files = 9): void => {
+    writeFileSync(
+      join(h.root, 'stats.json'),
+      `{"total_size":${String(bytes)},"total_file_count":${String(files)},"snapshots_count":1}`,
+    );
+  };
+  // What the check asks for: the size, a tenth more, and one GiB for the database to grow.
+  const need = (size: number, files = 9): number =>
+    size + Math.floor(size / 10) + files * 4096 + GIB;
+
+  it('reads the size of the snapshot before it restores anything, and goes on when it fits', () => {
+    const h = withStorage();
+    stubSize(h, 5 * GIB);
+    stubFree(h, need(5 * GIB));
+    const { status, out } = h.run('restore.sh', ['abcd1234', '--storage']);
+    expect(status, out).toBe(0);
+    const calls = h.calls();
+    const stats = calls.indexOf('stats abcd1234 --mode restore-size');
+    expect(stats).toBeGreaterThan(-1);
+    expect(stats).toBeLessThan(calls.indexOf(' restore abcd1234'));
+    expect(calls).toMatch(/stats abcd1234 --mode restore-size --host cousj-staging --json/);
+  });
+
+  it('refuses when one byte is missing, before anything is restored or stopped, and says the sizes', () => {
+    for (const args of [
+      ['abcd1234', '--storage'],
+      ['abcd1234', '--storage', '--live'],
+    ]) {
+      const h = withStorage();
+      stubSize(h, 5 * GIB);
+      stubFree(h, need(5 * GIB) - 1);
+      const { status, out } = h.run('restore.sh', args, phrase);
+      expect(status, out).toBe(1);
+      expect(out).toContain('not enough free space');
+      expect(out).toContain(`${String(Math.ceil(need(5 * GIB) / 1024 ** 2))} MiB`);
+      expect(h.calls()).not.toMatch(/ restore abcd1234| stop /);
+      expect(readdirSync(join(h.root, 'data')).sort()).toEqual(['storage']);
+      expect(readFileSync(join(h.root, 'data/storage/live.txt'), 'utf8')).toBe('live');
+    }
+  });
+
+  it('refuses when restic cannot tell the size, or tells none, and changes nothing', () => {
+    const failing = withStorage();
+    writeFileSync(join(failing.root, 'restic-fails'), 'stats\n');
+    const a = failing.run('restore.sh', ['abcd1234', '--storage']);
+    expect(a.status, a.out).toBe(1);
+    expect(a.out).toContain('could not read the size of the snapshot');
+    const empty = withStorage();
+    writeFileSync(join(empty.root, 'stats.json'), '{"snapshots_count":0}');
+    const b = empty.run('restore.sh', ['abcd1234', '--storage']);
+    expect(b.status, b.out).toBe(1);
+    expect(b.out).toContain('could not read the size of the snapshot');
+    for (const h of [failing, empty]) {
+      expect(h.calls()).not.toMatch(/ restore abcd1234| stop /);
+      expect(readdirSync(join(h.root, 'data')).sort()).toEqual(['storage']);
+    }
+  });
+
+  it('refuses when df cannot tell the free space', () => {
+    const h = withStorage();
+    writeFileSync(join(h.root, 'bin/df'), '#!/usr/bin/env bash\nexit 1\n');
+    chmodSync(join(h.root, 'bin/df'), 0o755);
+    const { status, out } = h.run('restore.sh', ['abcd1234', '--storage']);
+    expect(status, out).toBe(1);
+    expect(out).toContain('could not read the free space');
+    expect(h.calls()).not.toMatch(/ restore abcd1234/);
+  });
+
+  it('resolves latest once, by host and storage path, then measures and restores that very snapshot', () => {
+    const h = withStorage();
+    const id = 'b'.repeat(64);
+    writeFileSync(join(h.root, 'snapshots.json'), `[{"id":"${id}","short_id":"bbbbbbbb"}]`);
+    const { status, out } = h.run('restore.sh', ['latest', '--storage']);
+    expect(status, out).toBe(0);
+    const calls = h.calls();
+    expect(calls).toMatch(/snapshots latest --host cousj-staging --path \/data\/storage --json/);
+    expect(calls).toContain(`stats ${id} --mode restore-size`);
+    expect(calls).not.toContain('stats latest');
+    expect(calls).not.toMatch(/restore latest/);
+    expect(calls.match(new RegExp(`restore ${id} `, 'g'))?.length).toBe(2); // the dump files and the storage files
+  });
+
+  it('refuses latest when no snapshot holds storage files, or the id is not a full id', () => {
+    for (const body of ['[]', '[{"id":"abc"}]', '[{"id":"zzzz"}]']) {
+      const h = withStorage();
+      writeFileSync(join(h.root, 'snapshots.json'), body);
+      const { status, out } = h.run('restore.sh', ['latest', '--storage']);
+      expect(status, out).toBe(1);
+      expect(out).toContain('no snapshot with storage files');
+      expect(h.calls()).not.toMatch(/ restore | stats /);
+      expect(readdirSync(join(h.root, 'data')).sort()).toEqual(['storage']);
+    }
+  });
+
+  it('counts a block for each small file: a million tiny files do not fit in the room of their bytes', () => {
+    const h = withStorage();
+    stubSize(h, 1_000_000, 1_000_000); // one MB of bytes in a million files: 4 GiB of blocks
+    stubFree(h, need(1_000_000, 0) + 10 * GIB - 1); // the bytes alone would fit with 10 GiB to spare
+    const refused = h.run('restore.sh', ['abcd1234', '--storage']);
+    expect(refused.status, refused.out).toBe(0); // 4 GiB of blocks fit in 10 GiB
+    const tight = withStorage();
+    stubSize(tight, 1_000_000, 1_000_000);
+    stubFree(tight, need(1_000_000, 1_000_000) - 1);
+    const { status, out } = tight.run('restore.sh', ['abcd1234', '--storage']);
+    expect(status, out).toBe(1);
+    expect(out).toContain('not enough free space');
+  });
+
+  it('refuses when there are not enough free inodes, and at the exact limit goes on', () => {
+    const h = withStorage();
+    stubSize(h, 1000, 50_000);
+    stubFree(h, 9e12, 150_000 - 1);
+    const refused = h.run('restore.sh', ['abcd1234', '--storage']);
+    expect(refused.status, refused.out).toBe(1);
+    expect(refused.out).toContain('not enough free inodes');
+    expect(h.calls()).not.toMatch(/ restore abcd1234/);
+    stubFree(h, 9e12, 150_000);
+    const ok = h.run('restore.sh', ['abcd1234', '--storage']);
+    expect(ok.status, ok.out).toBe(0);
+  });
+
+  it('refuses a size or a count with a leading zero (bash would read it as octal and carry on)', () => {
+    for (const body of [
+      '{"total_size":099,"total_file_count":9,"snapshots_count":1}',
+      '{"total_size":99,"total_file_count":009,"snapshots_count":1}',
+    ]) {
+      const h = withStorage();
+      writeFileSync(join(h.root, 'stats.json'), body);
+      const { status, out } = h.run('restore.sh', ['abcd1234', '--storage']);
+      expect(status, out).toBe(1);
+      expect(out).toContain('could not read the size of the snapshot');
+      expect(out).not.toContain('value too great');
+      expect(h.calls()).not.toMatch(/ restore abcd1234/);
+    }
+  });
+
+  it('refuses free bytes or inodes with a leading zero, and reads a plain zero as zero', () => {
+    for (const file of ['df-avail', 'df-iavail']) {
+      const h = withStorage();
+      stubFree(h, 9e12);
+      writeFileSync(join(h.root, file), '0999999999999');
+      const { status, out } = h.run('restore.sh', ['abcd1234', '--storage']);
+      expect(status, out).toBe(1);
+      expect(out).toContain('could not read the free space');
+      expect(out).not.toContain('value too great');
+    }
+    const empty = withStorage();
+    stubFree(empty, 0);
+    const { status, out } = empty.run('restore.sh', ['abcd1234', '--storage']);
+    expect(status, out).toBe(1);
+    expect(out).toContain('not enough free space');
+  });
+
+  it('does not ask for the size of a database restore', () => {
+    const h = host();
+    expect(h.run('restore.sh', ['abcd1234']).status).toBe(0);
+    expect(h.calls()).not.toContain('--mode restore-size');
   });
 });
 

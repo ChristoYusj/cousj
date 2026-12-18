@@ -88,6 +88,8 @@ export type RequestDetail =
       trip: TripRef;
       /** The requester's exact point, as the driver sees it ("Jal el Dib, by the bus stop"). */
       stopLabel: string;
+      /** Where that point is on the map (M29's map); absent when the read gave none. */
+      stopPoint?: { lat: number; lng: number };
       extraMinutes: number;
       /** The new arrival at the campus with the stop. */
       campusEtaAt: string;
