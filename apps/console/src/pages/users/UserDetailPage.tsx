@@ -130,6 +130,9 @@ function Detail({ member }: { member: UserDetail }) {
             </p>
             <Row label={t('console.users.reliability.noShows')}>{reliability.no_shows}</Row>
             <Row label={t('console.users.reliability.late')}>{reliability.late_cancellations}</Row>
+            <Row label={t('console.users.reliability.lateArrivals')}>
+              {reliability.late_arrivals}
+            </Row>
           </Block>
           <Block title={t('console.users.block.blocks')}>
             <Row label={t('console.users.blocks.system')}>{member.blocks.system_cancellations}</Row>

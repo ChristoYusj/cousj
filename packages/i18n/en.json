@@ -513,6 +513,7 @@
   "console.users.hit.since": "Member since {{month}}",
   "console.users.notGiven": "Not given",
   "console.users.reliability.late": "Late cancellations",
+  "console.users.reliability.lateArrivals": "Late arrivals",
   "console.users.reliability.noShows": "No-shows",
   "console.users.reliability.window": "Last {{months}} months",
   "console.users.reports.categoryUnknown": "Another category",
