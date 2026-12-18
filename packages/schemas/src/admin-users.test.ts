@@ -81,7 +81,8 @@ describe('parseAdminUserDetail', () => {
     expect(parseAdminUserDetail(detail)?.active_action_id).toBe(
       '00000000-0000-4000-8000-0000000000c3',
     );
-    const { active_action_id: _gone, ...older } = detail;
+    const older: Record<string, unknown> = { ...detail };
+    delete older['active_action_id'];
     expect(parseAdminUserDetail(older)?.active_action_id).toBeNull();
     expect(parseAdminUserDetail({ ...detail, active_action_id: 'abc' })).toBeNull();
   });

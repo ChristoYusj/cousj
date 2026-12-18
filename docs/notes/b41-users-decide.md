@@ -2,6 +2,8 @@
 
 B41 (C05): the Decide panel on the console's member page, `/users/:id` (design 06 §9.5), and a fix to the older Sanctions page's queries.
 
+As built: `DecideControls` (apps/console/src/pages/sanctions) holds the step choice, the preview, apply and lift with their dialogs; `MemberPanel` keeps the member read and header. On the member page the lift uses `active_action_id` from `admin_get_user` (now parsed by `parseAdminUserDetail`, a missing key reads as none). Still owed on the member page: the Sanctions block (needs a DB part: `admin_get_user` returns no `moderation_actions` rows), report links (needs report ids in the answer or a member filter on `admin_list_reports`), ban, Manage roles, the X blocks, sidebar link, late-arrivals count.
+
 ## CHANGELOG
 
 ### Added
@@ -31,8 +33,3 @@ steps:
   B41:
     status: in-progress
 ```
-
-## Notes as built
-
-- `DecideControls` (apps/console/src/pages/sanctions) holds the step choice, the preview, apply and lift with their dialogs; `MemberPanel` keeps the member read and header. On the member page the lift uses `active_action_id` from `admin_get_user` (now parsed by `parseAdminUserDetail`, a missing key reads as none).
-- Still owed on the member page: the Sanctions block (needs a DB part: `admin_get_user` returns no `moderation_actions` rows), report links (needs report ids in the answer or a member filter on `admin_list_reports`), ban, Manage roles, the X blocks, sidebar link, late-arrivals count.

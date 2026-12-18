@@ -220,11 +220,12 @@ describe('UserDetailPage', () => {
     const answers =
       (over: Record<string, (call: Call) => Answer> = {}) =>
       (call: Call): Answer => {
-        const answer = {
+        const table: Record<string, (call: Call) => Answer> = {
           admin_get_user: () => ok(active),
           admin_preview_sanction: () => ok(preview),
           ...over,
-        }[call.name];
+        };
+        const answer = table[call.name];
         if (answer === undefined) throw new Error(`unexpected call ${call.name}`);
         return answer(call);
       };
