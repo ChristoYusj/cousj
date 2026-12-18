@@ -102,9 +102,17 @@ database restore_<time>"` when done.
   `compose exec -T db pg_restore -U supabase_admin -d template1 --create --exit-on-error < that file` (the dump was
   made with `--create`), then `deploy.sh <sha of the current release>`. If it says the database was not touched,
   only `deploy.sh <sha>` is needed to start the services again.
-- **The storage files and the roles** (`globals.sql`) are in the same snapshot, and **no script restores them yet**
-  (owed: a `--storage` option of `restore.sh`). A rebuilt host has the roles from the database image, and staging's
-  storage holds only fictitious photos, so a restore without them still gives a working staging.
+- **The storage files:** `sudo /opt/cousj/current/infra/scripts/restore.sh <snapshot id> --storage` unpacks them into
+  `/opt/cousj/data/storage.restored-<time>` and leaves the live folder alone (look inside, copy what you need).
+  To replace the live files, add `--live` and type `restore storage <snapshot id>`: it stops every service except the
+  database, moves the live folder to `storage.pre-restore-<time>`, puts the restored one in place and tells you to run
+  `deploy.sh <sha of the current release>`. `data/storage` must be a plain folder (a mount point is refused before anything stops). If the second move fails it puts the old folder back and says so; if that fails too it says `data/storage is MISSING` and names `storage.pre-restore-<time>`: `mv -T` it back to `data/storage` **before** running `deploy.sh`, which would otherwise start the services on an empty folder. A snapshot with a set-user-ID, set-group-ID or world-writable file in its storage is refused. Remove
+  `storage.pre-restore-<time>` once the files are checked. A restore of the database and of the storage from one
+  snapshot is two runs; do the database first.
+- **The roles** (`globals.sql`): `--storage` copies the snapshot's file to `/opt/cousj/backups/restored-globals-<time>.sql`
+  (mode 0600, the password hashes are in it) and applies nothing. A rebuilt host has the roles from the database image
+  and the passwords from `.env`; applying the old hashes over them could lock the services out. Read the file, apply a
+  single statement by hand only if a role is truly missing, and delete the copy afterwards.
 - **A rebuilt host:** follow `staging-host.md`, put the same four names in the new `.env`, deploy once, then restore
   `--live`.
 
