@@ -10,7 +10,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(49);
+select plan(62);
 set local search_path = "$user", public, extensions;
 
 create function pg_temp.uid(p_code text) returns uuid
@@ -110,8 +110,8 @@ select is(pg_temp.begin('U-ACC', pg_temp.k('t1'), pg_temp.k('r2')) #>> '{detail,
   'another member: not_found (passenger_request_id)');
 select is(pg_temp.begin('U-INV', pg_temp.k('t1'), pg_temp.k('r2')) ->> 'message', 'not_found',
   'a member who is not the pin''s owner nor the trip''s driver: not_found');
-select is(pg_temp.begin('U-DRV', gen_random_uuid(), pg_temp.k('r2')) #>> '{detail,field}', 'trip_id',
-  'an unknown trip: not_found (trip_id)');
+select is(pg_temp.begin('U-DRV', gen_random_uuid(), pg_temp.k('r2')) #>> '{detail,field}', 'passenger_request_id',
+  'an unknown trip answers as another member does: no probe of a trip id');
 select is(pg_temp.begin('U-DRV', pg_temp.k('t1'), gen_random_uuid()) #>> '{detail,field}', 'passenger_request_id',
   'an unknown pin: not_found (passenger_request_id)');
 select is(pg_temp.begin('U-DRV', pg_temp.k('t1'), pg_temp.k('r3')) ->> 'message', 'not_found',
@@ -256,12 +256,72 @@ select is(pg_temp.store(pg_temp.vq('{"mode": "insert"}')) #>> '{detail,rule}',
 select is(pg_temp.store(pg_temp.vq('{"mode": "refine"}')) #>> '{detail,rule}', 'publish_insert_or_invite',
   'a mode other than publish, insert and invite: refused');
 
+-- 4. More refusals of the store: the pin must be open and of the trip's campus and direction; only an invite quote names one.
+update public.passenger_requests set status = 'cancelled' where id = pg_temp.k('r2');
+select is(pg_temp.store(pg_temp.vq()) #>> '{detail,rule}', 'open_pin_on_trip', 'a pin no longer open: refused');
+update public.passenger_requests set status = 'open' where id = pg_temp.k('r2');
+update public.passenger_requests set direction = 'from_campus', time_kind = 'depart_at' where id = pg_temp.k('r2');
+select is(pg_temp.store(pg_temp.vq()) #>> '{detail,rule}', 'open_pin_on_trip', 'a pin of the other direction: refused');
+update public.passenger_requests set direction = 'to_campus', time_kind = 'arrive_by' where id = pg_temp.k('r2');
+update public.passenger_requests set campus_id = (select c.id from public.campuses as c
+  where c.id <> (select campus_id from public.trips where id = pg_temp.k('t1')) order by c.code limit 1)
+where id = pg_temp.k('r2');
+select is(pg_temp.store(pg_temp.vq()) #>> '{detail,rule}', 'open_pin_on_trip', 'a pin of another campus: refused');
+update public.passenger_requests set campus_id = (select campus_id from public.trips where id = pg_temp.k('t1'))
+where id = pg_temp.k('r2');
+select is(pg_temp.store(pg_temp.vq('{"mode": "publish", "trip_id": null, "route_version": null, "base_distance_m": 1, "base_duration_s": 1}')) #>> '{detail,rule}', 'only_an_invite_names_a_pin',
+  'a publish quote naming a pin: refused');
+
+-- 5. The driver learns nothing of where else the passenger rides (03 §4.5 step 8, 08 V-3, §9.2): a live seat of U-PIN on
+-- another trip whose window meets T1's makes R2 the pin's own not_found, as create_invite and the search answer it.
+insert into public.trips (id, occurrence_date, driver_id, campus_id, direction, home_pin, home_label,
+  departure_at, latest_arrival_at, planned_arrival_at, window_end_at, seats_total, route_line, route_distance_m,
+  route_duration_s, route_version)
+select 'a2800000-0000-4000-8000-0000000000f1', occurrence_date, pg_temp.uid('U-REQ'), campus_id, 'from_campus', home_pin,
+  home_label, departure_at, null, planned_arrival_at, window_end_at, 3, route_line, route_distance_m, route_duration_s, 1
+from public.trips where id = pg_temp.k('t1');
+insert into public.bookings (trip_id, passenger_id, driver_id, status, pickup_label, window_start_at, window_end_at,
+  confirmed_at, edit_seq_seen)
+select t.id, pg_temp.uid('U-PIN'), t.driver_id, 'confirmed', 'x', t.departure_at, t.window_end_at, now(), t.edit_seq
+from public.trips as t where t.id = 'a2800000-0000-4000-8000-0000000000f1';
+select is(pg_temp.begin('U-DRV', pg_temp.k('t1'), pg_temp.k('r2')) #>> '{detail,field}', 'passenger_request_id',
+  'a pin whose owner holds a live seat that meets the trip''s window: not_found, as create_invite answers');
+delete from public.bookings where trip_id = 'a2800000-0000-4000-8000-0000000000f1';
+select is(pg_temp.begin('U-DRV', pg_temp.k('t1'), pg_temp.k('r2')) #>> '{ok,pin_id}', pg_temp.k('r2')::text,
+  'and quoting resumes when that seat is gone');
+update public.passenger_requests set expires_at = now() - interval '1 second' where id = pg_temp.k('r2');
+select is(pg_temp.begin('U-DRV', pg_temp.k('t1'), pg_temp.k('r2')) ->> 'message', 'not_found',
+  'a pin past its expiry (the search hides it too): not_found');
+update public.passenger_requests set expires_at = needed_at - interval '15 minutes' where id = pg_temp.k('r2');
+
+-- 6. The quote limit (03 §4.3): limits.quotes_per_min a minute, shared with the other quotes. Kept calls count.
+update public.app_settings set value = '2'::jsonb where key = 'limits.quotes_per_min';
+select is(pg_temp.run('U-DRV', format('select public.begin_invite_quote(%L, %L)', pg_temp.k('t1'), pg_temp.k('r2'))) #>> '{pin_id}',
+  pg_temp.k('r2')::text, 'the first quote of a minute');
+select is(pg_temp.run('U-DRV', format('select public.begin_invite_quote(%L, %L)', pg_temp.k('t1'), pg_temp.k('r2'))) #>> '{pin_id}',
+  pg_temp.k('r2')::text, 'the second');
+select is(pg_temp.run('U-DRV', format('select public.begin_invite_quote(%L, %L)', pg_temp.k('t1'), pg_temp.k('r2'))) ->> 'message',
+  'rate_limited', 'the third: rate_limited');
+update public.app_settings set value = '30'::jsonb where key = 'limits.quotes_per_min';
+
+-- 7. The owner's invite past its expiry has nothing to quote.
+update public.ride_requests set expires_at = now() - interval '1 second' where id = pg_temp.k('iv1');
+select is(pg_temp.begin('U-INV', pg_temp.k('t1'), pg_temp.k('r1')) ->> 'message', 'not_found',
+  'an invite past its expiry: not_found');
+update public.ride_requests set expires_at = now() + interval '1 hour' where id = pg_temp.k('iv1');
+
 -- Kept last: a declined invite never goes back to pending.
 update public.ride_requests set status = 'declined', decided_at = now() where id = pg_temp.k('iv1');
 select is(pg_temp.begin('U-INV', pg_temp.k('t1'), pg_temp.k('r1')) ->> 'message', 'not_found',
   'an invite no longer pending: the owner has nothing to quote (not_found)');
 select is(pg_temp.call('U-INV', format('select public.begin_invite_quote_for_request(%L)', pg_temp.k('iv1'))) ->> 'message',
   'not_found', 'and the request-id form says the same');
+
+-- Kept last: a trip never goes back to scheduled.
+update public.trips set status = 'boarding' where id = pg_temp.k('t1');
+select is(pg_temp.begin('U-DRV', pg_temp.k('t1'), pg_temp.k('r2')) ->> 'message', 'invalid_state',
+  'a trip that is no longer scheduled: invalid_state');
+select is(pg_temp.ctx(pg_temp.k('t1'), pg_temp.k('r2')) ->> 'message', 'invalid_state', 'and the context says the same');
 
 select * from finish();
 rollback;
