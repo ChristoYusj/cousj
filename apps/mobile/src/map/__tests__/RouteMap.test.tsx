@@ -235,4 +235,45 @@ describe('RouteMap', () => {
     expect(calls).not.toContain('request');
     expect(calls).not.toContain('markAsked');
   });
+  it('adds the dashed preview and the requester dot above the route, below the campus (M29)', async () => {
+    await renderWithI18n(
+      <RouteMap
+        urls={URLS}
+        locationPorts={NEVER_ASKED}
+        route={[KASLIK, CST]}
+        previewRoute={[KASLIK, ZOUK, CST]}
+        requestPin={ZOUK}
+        campus={{ at: CST, code: 'CST' }}
+      />,
+    );
+    expect(layers()).toEqual([
+      'cousj-route-casing',
+      'cousj-route',
+      'cousj-preview-casing',
+      'cousj-preview',
+      'cousj-request-pin',
+      'cousj-campus-pins',
+      'cousj-campus-block',
+      'cousj-stops',
+      'cousj-departure-pin',
+      'cousj-my-pickup-pin',
+    ]);
+    expect(data('cousj-preview').features.map((f) => f.geometry.coordinates.length)).toEqual([3]);
+    expect(data('cousj-request-pin').features.map((f) => f.geometry.coordinates)).toEqual([
+      [ZOUK.lng, ZOUK.lat],
+    ]);
+  });
+
+  it('mounts neither extra source when the screen gives no preview and no dot', async () => {
+    await renderWithI18n(
+      <RouteMap
+        urls={URLS}
+        locationPorts={NEVER_ASKED}
+        route={[KASLIK, CST]}
+        campus={{ at: CST, code: 'CST' }}
+      />,
+    );
+    expect(screen.queryByTestId('source:cousj-preview', HIDDEN)).toBeNull();
+    expect(screen.queryByTestId('source:cousj-request-pin', HIDDEN)).toBeNull();
+  });
 });
