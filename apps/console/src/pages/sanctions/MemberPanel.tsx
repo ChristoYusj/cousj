@@ -88,6 +88,7 @@ export function MemberPanel({
           displayName: member.data.display_name,
           accountStatus: member.data.account_status,
           activeActionId: member.data.active_action_id,
+          staffTarget: member.data.staff_roles.length > 0,
         }}
         reportIds={reportIds}
         onApplied={onApplied}
