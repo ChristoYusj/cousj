@@ -4,6 +4,7 @@
 // DuckDNS token off the command line; smoke.sh fails on any broken check; gen-secrets.sh writes no file.
 import { spawn, spawnSync } from 'node:child_process';
 import {
+  appendFileSync,
   chmodSync,
   existsSync,
   mkdirSync,
@@ -1525,6 +1526,16 @@ describe('deploy.sh push-test (B13c): one fixed test push, no free SQL', () => {
     expect(run.status).toBe(1);
     expect(run.out).toContain('push-test runs on staging only');
     expect(existsSync(production.log)).toBe(false);
+  });
+
+  it('refuses an environment file outside the strict subset, as a deploy does, before touching Docker', () => {
+    const h = pushHost();
+    appendFileSync(join(h.root, '.env'), 'APP_ENV="staging"x\n');
+    const { status, out } = h.run('deploy.sh', ['push-test karim.haddad 12-1']);
+    expect(status).toBe(1);
+    expect(out).toContain('env_lint:');
+    expect(out).toContain('not in the strict subset');
+    expect(existsSync(h.log)).toBe(false);
   });
 
   it('refuses before the first deploy (no current release)', () => {

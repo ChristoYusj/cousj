@@ -47,6 +47,8 @@ push_test() {
   local persona="$1" run="$2" sub current uid tokens
   sub="${PUSH_TEST_PERSONAS[$persona]:-}"
   [[ -n "$sub" ]] || die "push-test: unknown persona (allowed: $(printf '%s\n' "${!PUSH_TEST_PERSONAS[@]}" | sort | paste -sd' '))"
+  # Same strict reading of the environment file as a deploy gets (env_get below must read what Compose reads).
+  env_lint || die 'the environment file is not in the strict subset (lines above): nothing was changed'
   [[ "$(env_get APP_ENV)" == staging ]] || die 'push-test runs on staging only'
   [[ -L "$COUSJ_ROOT/current" ]] || die 'push-test: no release is deployed yet'
   current="$(readlink -f "$COUSJ_ROOT/current")"
