@@ -52,6 +52,7 @@ const PINNED: [path: string, name: string, body: string][] = [
   ['package.json', 'native-guard', 'node tools/checks/native-guard.ts'],
   ['package.json', 'profile-guard', 'node tools/checks/profile-guard.ts'],
   ['package.json', 'compose-guard', 'node tools/checks/compose-guard.ts'],
+  ['package.json', 'images-arch', 'node tools/checks/images-arch.ts'],
   [
     'package.json',
     'idp:test',
@@ -1011,6 +1012,7 @@ describe('the B03a db job, its static checks and the local stack', () => {
     'node tools/checks/sql-conventions.ts',
     'node tools/checks/stack-parity.ts',
     'pnpm compose-guard',
+    'pnpm images-arch',
   ])('runs %s in static', (command) => {
     expect(runs('static').some((run) => run.includes(command))).toBe(true);
   });
