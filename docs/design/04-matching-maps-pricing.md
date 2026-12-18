@@ -661,8 +661,8 @@ await Location.startLocationUpdatesAsync(LIVE_TASK, {
 | Capacity | Supabase Free: 200 concurrent connections and 100 msg/s, so about 40–50 shared trips at once; a self-hosted stack has no plan quota [V, research 09 §3.3] |
 
 ### 5.5 RLS on `realtime.messages` (section 02 §7.2 owns the SQL)
-- `SELECT` on topics `live:*` when `private.rls_can_watch_live(private.topic_uuid(topic))`; `INSERT` when `private.rls_can_send_live(…)`. Each policy checks its own topic prefix, because policies are OR-combined and a chat policy must never open a `live:` topic [research 09 §3.2]. No staff branch.
-- pgTAP matrix: accepted passenger ✓; pending, declined or cancelled passenger ✗; another trip's passenger ✗; driver send ✓; stranger ✗; admin ✗; expired session ✗; malformed topic ✗.
+- `SELECT` on topics `live:*` when `private.rls_live_topic(topic)`: `private.rls_can_watch_live` (a confirmed or boarded passenger while the session is active) and no block between the viewer and the driver, in either direction, or the driver sending; `INSERT` when `private.rls_can_send_live(…)`. Each policy checks its own topic prefix, because policies are OR-combined and a chat policy must never open a `live:` topic [research 09 §3.2]. No staff branch.
+- pgTAP matrix: confirmed or boarded passenger ✓; a passenger blocked by the driver, or who blocked the driver ✗; pending, declined or cancelled passenger ✗; another trip's passenger ✗; driver send ✓; stranger ✗; admin ✗; expired session ✗; malformed topic ✗.
 
 ### 5.6 Live ETA
 Inside the driver's task, every `live.eta_refresh_s` (60 s) or after moving `live.eta_refresh_move_m` (500 m), `POST eta-live {session_id, pos: {lng, lat} (5 dp), remaining_seqs}`:
