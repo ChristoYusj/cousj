@@ -32,9 +32,9 @@
    cd ~/cousj && sudo infra/scripts/bootstrap-host.sh --deploy-key-file ~/cousj-deploy.pub --admin-key-file ~/cousj-admin.pub
    ```
 
-   It works on any checkout of `main`. Once `infra/scripts/lib/host-install.sh` is on `main` (B16b), the first deploy
-   makes `bin` a link to its own copy and keeps it and the timers current, and running the script again leaves `bin`
-   alone; until then, run the script again after a change to the host scripts. The script never writes `/opt/cousj/.env` and prints no value. It stops before it changes SSH if `admin` would
+   It works on any checkout of `main`. The first deploy makes `bin` a link to its own copy and keeps it and the
+   timers current (`lib/host-install.sh`, B16b); running the script again leaves `bin` alone, but it writes its own
+   simpler DNS timer units again until the next deploy puts the deploy's units back. The script never writes `/opt/cousj/.env` and prints no value. It stops before it changes SSH if `admin` would
    have no key, so always pass `--admin-key-file` (the console's "SSH in browser" keys expire, and the script ignores
    them). **Keep the browser window open** until you have signed in as `admin` from a second terminal
    (`ssh -i cousj-admin admin@<external IP of step 1>`). If you are locked out, use that button's gear menu, "Change Linux username",

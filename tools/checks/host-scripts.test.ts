@@ -1597,7 +1597,7 @@ if [ "$1" = -nG ]; then echo "\${FAKE_GROUPS:-deploy}"; exit 0; fi
     expect(b.read('etc/ssh/sshd_config.d/10-cousj.conf')).toBe(
       'PasswordAuthentication no\nKbdInteractiveAuthentication no\nPermitRootLogin no\nAllowUsers deploy admin\n',
     );
-    // Runbook step 6's line, exactly: the key, without its comment.
+    // Runbook step 9's line, exactly: the key, without its comment.
     const forced = `command="sudo -n ${b.root}/bin/deploy.sh \\"$SSH_ORIGINAL_COMMAND\\"",no-port-forwarding,no-agent-forwarding,no-X11-forwarding,no-pty ${KEY}\n`;
     const authorized = join(b.prefix, 'home/deploy/.ssh/authorized_keys');
     expect(readFileSync(authorized, 'utf8')).toBe(forced);
@@ -2238,7 +2238,7 @@ describe(
     });
 
     it('names the right runbook step for the first by-hand copy of the host scripts', () => {
-      expect(read('infra/scripts/lib/host-install.sh')).toContain('(runbook step 8)');
+      expect(read('infra/scripts/lib/host-install.sh')).toContain('(runbook step 5)');
     });
   },
 );
