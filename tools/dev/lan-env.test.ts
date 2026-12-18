@@ -207,7 +207,7 @@ describe('where the issuer host is set', () => {
       `GOTRUE_CALLBACK_URL: \${GOTRUE_CALLBACK_URL:-${defaults.GOTRUE_CALLBACK_URL}}`,
     );
     // Containers reach the LAN name without leaving the Docker network (design 01 §5.2.3).
-    expect(compose).toContain('aliases: [idp.${COUSJ_LAN_IP:-127.0.0.1}.sslip.io]');
+    expect(compose).toContain("aliases: ['idp.${COUSJ_LAN_IP:-127.0.0.1}.sslip.io']");
     expect(compose).not.toMatch(/KC_HOSTNAME and GOTRUE_CALLBACK_URL to the PC's LAN name/);
   });
 });
