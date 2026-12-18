@@ -151,16 +151,27 @@ services:
     # (tools/checks/stack-parity.ts; 01 §6.5).
     image: supabase/postgres:17.12.0.002@sha256:0b64586fb84124b9070525a6528616594a1aa84a75d84cd4c3d43acc8de3ba92
     profiles: [core]
-    # Compose replaces a command, never merges it, so upstream's two flags are repeated here (config_file, and
-    # log_min_messages=fatal that keeps Realtime's polling queries out of the log). The two parameter limits are
-    # 01 §14.1 and AR-7: no bind value (a coordinate, a name) reaches a slow-query or an error line.
-    # compose-guard fails when either limit is missing or not 0, or when upstream sets a flag here that this command lacks.
+    # Compose replaces a command, never merges it, so upstream's flags are repeated here (config_file, and
+    # log_min_messages). The Postgres log settings are 01 §14.1 and AR-7:
+    # - log_parameter_max_length and _on_error = 0: no bind value (a coordinate, a name) reaches a log line;
+    # - log_min_duration_statement = 1000: a query slower than a second is logged;
+    # - log_statement = ddl: a schema change is logged (the image sets log_statement=none for its own three
+    #   internal roles, supabase_admin, supabase_auth_admin and supabase_storage_admin, whose statements may hold
+    #   a password; those stay as the image has them);
+    # - log_min_messages = log, not upstream's fatal: slow-query and DDL lines are written at level LOG, which
+    #   fatal hides (shown on the pinned image, B16a); an ERROR line stays unlogged, as at upstream's fatal.
+    # compose-guard fails when any of these is missing or different, or when upstream sets another flag that this
+    # command lacks.
     command:
       - postgres
       - -c
       - config_file=/etc/postgresql/postgresql.conf
       - -c
-      - log_min_messages=fatal
+      - log_min_messages=log
+      - -c
+      - log_min_duration_statement=1000
+      - -c
+      - log_statement=ddl
       - -c
       - log_parameter_max_length=0
       - -c

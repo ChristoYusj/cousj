@@ -6,10 +6,13 @@
 // - an image, or a FROM line of a built image, is not pinned by digest or is missing from images.lock;
 // - a published port binds anything but 127.0.0.1, except Caddy's 80 and 443 (Docker-published ports
 //   bypass ufw, 01 §5.4.3);
-// - our override mounts a file of the release checkout read-write (state lives under COUSJ_DATA_DIR).
+// - our override mounts a file of the release checkout read-write (state lives under COUSJ_DATA_DIR);
+// - either file uses a YAML merge key (<<), an alias (other than the shared `logging` block), `extends`, or a
+//   service that is not a plain mapping: Compose follows them, this reader does not, so a rule could be hidden;
+// - the db command does not set the Postgres log settings of 01 §14.1 (DB_SETTINGS below).
 // Usage: node tools/checks/compose-guard.ts
 import { dirname, join } from 'node:path';
-import { isMap, isScalar, isSeq, parseDocument, type Document } from 'yaml';
+import { isMap, isNode, isPair, isScalar, isSeq, parseDocument, visit, type Document } from 'yaml';
 import { exists, read } from './lib/repo.ts';
 
 export const UPSTREAM = 'infra/supabase-docker/docker-compose.yml';
@@ -103,9 +106,19 @@ export function services(text: string): Map<string, Service> {
   return out;
 }
 
-/** The database service, and the Postgres log settings that must be 0 on its command line (01 §14.1, AR-7). */
+/**
+ * The database service, and the Postgres log settings that must hold on its command line (01 §14.1, AR-7).
+ * log_min_messages is `log`, not upstream's `fatal`: slow-query and DDL lines are written at level LOG, which
+ * `fatal` hides, so the other two settings would do nothing (shown on the pinned image).
+ */
 const DB_SERVICE = 'db';
-export const DB_ZERO_SETTINGS = ['log_parameter_max_length', 'log_parameter_max_length_on_error'];
+export const DB_SETTINGS: ReadonlyArray<readonly [name: string, value: string, why: string]> = [
+  ['log_min_messages', 'log', '01 §14.1'],
+  ['log_min_duration_statement', '1000', '01 §14.1'],
+  ['log_statement', 'ddl', '01 §14.1'],
+  ['log_parameter_max_length', '0', '01 §14.1, AR-7'],
+  ['log_parameter_max_length_on_error', '0', '01 §14.1, AR-7'],
+];
 
 /**
  * The server settings a Postgres command line sets, the last one winning as Postgres reads it:
@@ -132,6 +145,57 @@ export function commandSettings(command: string[]): Map<string, string> {
  */
 export function unreadableWords(command: string[]): string[] {
   return command.filter((word) => /^-[^-]/.test(word) && !/^-c(?:.+=.*)?$/.test(word));
+}
+
+/**
+ * What Compose follows and `services()` does not: a merge key (`<<`) or an alias can bring in a port, a mount or a
+ * command that no rule sees; `extends` takes a service's keys from another file or service; a service that is an
+ * alias or a scalar has no keys to read at all. The one alias allowed is the shared `logging` block, which holds no
+ * rule's subject. Each finding names where it sits (`services.db`, `x-base`).
+ */
+export function unseenYaml(text: string, file: string): string[] {
+  const findings: string[] = [];
+  const doc = parse(text);
+  const where = (path: readonly unknown[]): string =>
+    path
+      .map((node) => (isPair(node) && isScalar(node.key) ? String(node.key.value) : undefined))
+      .filter((key): key is string => key !== undefined)
+      .join('.');
+  visit(doc, {
+    Pair(_, pair, path) {
+      const key = isScalar(pair.key) ? String(pair.key.value) : undefined;
+      const here = where(path);
+      if (key === '<<') {
+        findings.push(
+          `${file}: ${here === '' ? 'the top level' : here} uses a YAML merge key (<<), which compose-guard cannot read through`,
+        );
+      }
+      if (key === 'extends' && here.split('.').length === 2 && here.startsWith('services.')) {
+        findings.push(`${file}: ${here} uses extends, which compose-guard cannot read through`);
+      }
+    },
+    Alias(_, alias, path) {
+      const parent = path[path.length - 1];
+      const key = isPair(parent) && isScalar(parent.key) ? String(parent.key.value) : '';
+      // The merge key is reported once, by its own pair.
+      if (key === 'logging' || key === '<<') return;
+      const here = where(path);
+      findings.push(
+        `${file}: ${here} uses a YAML alias (*${alias.source}), which compose-guard cannot read through`,
+      );
+    },
+  });
+  const root = doc.get('services', true);
+  if (isMap(root)) {
+    for (const pair of root.items) {
+      if (isNode(pair.value) && isMap(pair.value)) continue;
+      const name = isScalar(pair.key) ? String(pair.key.value) : '?';
+      findings.push(
+        `${file}: services.${name} is not a plain mapping (an alias or a scalar), so compose-guard cannot read it`,
+      );
+    }
+  }
+  return findings;
 }
 
 export function lockLines(text: string): Set<string> {
@@ -237,14 +301,16 @@ export function checkStack(
         findings.push(`${name}: command word ${word} cannot be read (use -c NAME=VALUE)`);
       }
       const settings = commandSettings(effective);
-      for (const setting of DB_ZERO_SETTINGS) {
-        if (ours.commandReadable && settings.get(setting) !== '0') {
-          findings.push(`${name}: ${setting} is not 0 on the command line (01 §14.1, AR-7)`);
+      for (const [setting, value, why] of DB_SETTINGS) {
+        if (ours.commandReadable && settings.get(setting) !== value) {
+          findings.push(`${name}: ${setting} is not ${value} on the command line (${why})`);
         }
       }
       // Upstream's own flags stay: a new vendored flag the override leaves out would be dropped silently.
+      // The settings above are the one place the override differs on purpose (log_min_messages).
       if (ours.command.length > 0) {
         for (const [key, value] of commandSettings(base)) {
+          if (DB_SETTINGS.some(([setting]) => setting === key)) continue;
           if (settings.get(key) !== value) {
             findings.push(
               `${name}: upstream's command sets ${key}=${value} and the override's command does not (Compose replaces a command)`,
@@ -286,7 +352,11 @@ function main(): void {
     const path = join(dirname(UPSTREAM), service.build, 'Dockerfile').split('\\').join('/');
     dockerfiles.set(name, exists(path) ? read(path) : undefined);
   }
-  const findings = checkStack(upstream, override, lockLines(read(LOCK)), dockerfiles);
+  const findings = [
+    ...unseenYaml(read(UPSTREAM), UPSTREAM),
+    ...unseenYaml(read(OVERRIDE), OVERRIDE),
+    ...checkStack(upstream, override, lockLines(read(LOCK)), dockerfiles),
+  ];
   if (findings.length > 0) {
     console.error('compose-guard: failed (design 01 §5.4.3, §5.4.4)');
     for (const finding of findings) console.error(`  - ${finding}`);
