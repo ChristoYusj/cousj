@@ -4,6 +4,7 @@ import { read } from '../checks/lib/repo.ts';
 import {
   authSettingsProblems,
   DEFAULT_LAN_IP,
+  keycloakSettingsProblems,
   parseLanIp,
   phoneValues,
   stackEnv,
@@ -107,6 +108,24 @@ describe('the stack environment (stackEnv)', () => {
   });
 });
 
+describe('the running Keycloak (keycloakSettingsProblems)', () => {
+  const env = stackEnv('192.168.1.20');
+
+  it('finds nothing when KC_HOSTNAME is the expected host', () => {
+    expect(
+      keycloakSettingsProblems(env, ['KC_HOSTNAME=http://idp.192.168.1.20.sslip.io:8080']),
+    ).toEqual([]);
+  });
+
+  it('names a Keycloak recreated for another host, or without one', () => {
+    for (const lines of [['KC_HOSTNAME=http://idp.127.0.0.1.sslip.io:8080'], ['PATH=/bin']]) {
+      const problems = keycloakSettingsProblems(env, lines);
+      expect(problems).toHaveLength(1);
+      expect(problems[0]).toContain('pnpm dev:down');
+    }
+  });
+});
+
 describe('the running GoTrue (authSettingsProblems)', () => {
   const env = stackEnv('192.168.1.20');
   const ok = [
@@ -170,14 +189,15 @@ describe('where the issuer host is set', () => {
     const compose = steps.find((step) => step.includes('docker-compose.dev.yml up'));
     expect(start).toMatch(/^node tools\/dev\/lan-env\.ts supabase start /);
     expect(compose).toMatch(/^node tools\/dev\/lan-env\.ts docker compose /);
-    expect(steps).toContain('node tools/dev/lan-env.ts --check');
-    // The check comes after the start and before the steps that need a working sign-in.
-    expect(steps.indexOf('node tools/dev/lan-env.ts --check')).toBeGreaterThan(
-      steps.findIndex((step) => step === compose),
+    // The check runs right after the start (a stack that was already up for another address is refused
+    // before Keycloak is touched) and again after Keycloak, before the steps that need a working sign-in.
+    const checks = steps.flatMap((step, index) =>
+      step === 'node tools/dev/lan-env.ts --check' ? [index] : [],
     );
-    expect(steps.indexOf('node tools/dev/lan-env.ts --check')).toBeLessThan(
-      steps.findIndex((step) => step.includes('auth-gucs')),
-    );
+    expect(checks).toHaveLength(2);
+    expect(checks[0]).toBe(steps.findIndex((step) => step === start) + 1);
+    expect(checks[1]).toBe(steps.findIndex((step) => step === compose) + 1);
+    expect(checks[1]).toBeLessThan(steps.findIndex((step) => step.includes('auth-gucs')));
   });
 
   it('`pnpm dev:down` takes the compose file down with the same variables', () => {

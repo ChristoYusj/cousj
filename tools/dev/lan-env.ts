@@ -19,6 +19,9 @@
 import { execFileSync, spawnSync } from 'node:child_process';
 import { AUTH_CONTAINER } from '../keycloak/auth-gucs.ts';
 
+/** The sidecar's Keycloak container (compose project cousj-dev). */
+const KEYCLOAK_CONTAINER = 'cousj-dev-keycloak-1';
+
 /** The address used when COUSJ_LAN_IP is unset: the PC itself, which `adb reverse` also reaches. */
 export const DEFAULT_LAN_IP = '127.0.0.1';
 
@@ -110,6 +113,16 @@ export function authSettingsProblems(expected: StackEnv, containerEnv: string[])
   return problems;
 }
 
+/** What is wrong with the running Keycloak's host, given its `NAME=value` environment lines. */
+export function keycloakSettingsProblems(expected: StackEnv, containerEnv: string[]): string[] {
+  const line = containerEnv.find((entry) => entry.startsWith('KC_HOSTNAME='));
+  const actual = line?.slice('KC_HOSTNAME='.length);
+  if (actual === expected.KC_HOSTNAME) return [];
+  return [
+    `KC_HOSTNAME is ${actual ?? 'not set'} in the Keycloak container, expected ${expected.KC_HOSTNAME}: it was started another way. Run pnpm dev:down, then pnpm dev:up (never a bare docker compose up)`,
+  ];
+}
+
 /* v8 ignore next -- @preserve */
 function main(argv: string[]): number {
   let env: NodeJS.ProcessEnv;
@@ -127,12 +140,20 @@ function main(argv: string[]): number {
     return 0;
   }
   if (argv[0] === '--check') {
-    const dump = execFileSync(
-      'docker',
-      ['inspect', '--format', '{{range .Config.Env}}{{println .}}{{end}}', AUTH_CONTAINER],
-      { encoding: 'utf8' },
-    );
-    const problems = authSettingsProblems(expected, dump.split(/\r?\n/));
+    const containerEnv = (container: string): string[] =>
+      execFileSync(
+        'docker',
+        ['inspect', '--format', '{{range .Config.Env}}{{println .}}{{end}}', container],
+        { encoding: 'utf8' },
+      ).split(/\r?\n/);
+    const problems = authSettingsProblems(expected, containerEnv(AUTH_CONTAINER));
+    // Keycloak is not up yet when the check runs right after `supabase start`: then GoTrue alone is checked.
+    const keycloakUp =
+      spawnSync('docker', ['inspect', '--format', '{{.State.Running}}', KEYCLOAK_CONTAINER], {
+        encoding: 'utf8',
+      }).stdout.trim() === 'true';
+    if (keycloakUp)
+      problems.push(...keycloakSettingsProblems(expected, containerEnv(KEYCLOAK_CONTAINER)));
     for (const problem of problems) console.error(`lan-env: ${problem}`);
     if (problems.length === 0)
       console.log(`lan-env: GoTrue signs in through ${expected.KEYCLOAK_ISSUER_URL}`);
@@ -142,8 +163,14 @@ function main(argv: string[]): number {
     console.error('lan-env: usage: node tools/dev/lan-env.ts <command ...> | --check | --print');
     return 2;
   }
-  // The command line comes from package.json scripts; the shell lets Windows find the .cmd shims of pnpm.
-  const result = spawnSync(argv.join(' '), { env, shell: true, stdio: 'inherit' });
+  // The command comes from package.json scripts. Only Windows needs a shell (to find pnpm's and the Supabase
+  // CLI's .cmd shims); elsewhere the arguments go through untouched, quotes included.
+  const [command = '', ...args] = argv;
+  const result = spawnSync(command, args, {
+    env,
+    shell: process.platform === 'win32',
+    stdio: 'inherit',
+  });
   return result.status ?? 1;
 }
 
