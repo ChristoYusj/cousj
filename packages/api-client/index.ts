@@ -106,6 +106,7 @@ export {
 } from './src/console-staff.ts';
 // B40: the console's report reads.
 export type {
+  ReportAction,
   ReportCategory,
   ReportDetail,
   ReportList,
@@ -114,8 +115,12 @@ export type {
   ReportStatus,
 } from '@cousj/schemas';
 export {
+  adminAssignReport,
+  adminDismissReport,
+  adminEscalateReport,
   adminGetReport,
   adminListReports,
+  adminReopenReport,
   DEFAULT_REPORT_STATUSES,
   REPORT_CATEGORIES,
   REPORT_SOURCES,
@@ -123,6 +128,7 @@ export {
   reportFilterArgs,
   type GetReportClient,
   type ListReportsClient,
+  type ReportActionClient,
   type ReportFilter,
   type ReportListRequest,
 } from './src/console-reports.ts';
