@@ -1,6 +1,5 @@
-// M28 Find passengers, the driver's sheet over the map (05 M28 as amended by S0-104, §4.9; B32 part M28-P3): the
-// peek says how many pins match and shows the best one, half lists the others, full adds the notes; a row or a
-// badge selects; the map is given one memoized array of areas. Read only: no Invite yet (P4). The map is a probe.
+// M28 Find passengers sheet (05 M28 as amended by S0-104, §4.9; B32 part M28-P3): peek = count and best pin, half =
+// the others, full = notes; a row or a badge selects; the map gets one memoized areas array. Read only (Invite is P4).
 import type { DriverTrip, PassengerPin } from '@cousj/api-client';
 import { act, fireEvent, screen, within } from '@testing-library/react-native';
 import { renderWithI18n } from '../../../test/render';

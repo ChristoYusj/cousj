@@ -40,7 +40,6 @@ export {
   type NavApp,
   type PreferenceStore,
 } from './nav-preference';
-// B32 (M28): the driver's Find passengers screen (read only; the Invite action is a later part).
 export { FindPassengersRoute } from './screens/FindPassengersRoute';
 export {
   FindPassengersScreen,
