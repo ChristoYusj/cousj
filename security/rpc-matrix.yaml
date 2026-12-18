@@ -72,7 +72,7 @@ rpcs:
       ADM_aal1: mfa_required # private.require_staff checks MFA (06 §4.5, §5.2)
       svc: '42501' # 03 §1.1: service_role calls svc.* only
     others: forbidden
-  # B45 part 1 (06 §9.9, §9.10, §11; 08 §23): the settings registry. Behaviour is proven by 69-admin-settings.test.sql.
+  # B45 part 1 (06 §9.9, §9.10, §11; 08 §23): the settings registry. Behaviour is proven by 70-admin-settings.test.sql.
   admin_list_settings: # the registry rows; a moderator reads the rules groups only, an admin every group
     call: 'public.admin_list_settings(null)'
     allow: [MOD, ADM]
@@ -84,9 +84,7 @@ rpcs:
       MOD_aal1: mfa_required
       ADM_aal1: mfa_required
       svc: '42501' # 03 §1.1: service_role calls svc.* only
-    others: forbidden
-    rules:
-      a_moderator_asks_for_a_group_outside_the_rules: forbidden
+    others: forbidden # a moderator asking for a group outside the rules is forbidden too
   admin_update_settings: # a save of one or more keys, whole or nothing, one audit row per key
     call: 'public.admin_update_settings(''[{"key":"app.maintenance","value":true,"expected_version":1}]'', ''matrix check of the settings save'')'
     allow: [ADM]

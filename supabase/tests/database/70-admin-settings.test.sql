@@ -1,8 +1,5 @@
--- B45 part 1 (design 06 §9.9, §9.10, §11; 03 §1.6; 02 §6.11.8): admin_list_settings (a moderator reads the rules groups,
--- an admin everything) and admin_update_settings (admin, one reason, a batch applied whole or not at all, one
--- version and one audit row per key, version_conflict, setting_not_editable, the registry's schema, the console's
--- per-key rules and the cross-key checks), and the cap on wallet.step_up_max_age (08 §5.9; B41 follow-up).
--- Who may execute what is the generated matrix (supabase/tests/rpc/). Fictitious personas only; rolled back.
+-- B45 part 1 (06 §9.9, §9.10, §11; 08 §5.9): admin_list_settings, admin_update_settings and the step-up cap. Who may
+-- execute what is the generated matrix (supabase/tests/rpc/). Fictitious personas only; rolled back.
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
@@ -162,8 +159,7 @@ select is(
 select is(pg_temp.ver('request.ttl') || '|' || pg_temp.val('request.ttl')::text, '1|12', 'its good change was not applied');
 select is(pg_temp.audits('settings.update'), 2::bigint, 'and wrote no audit row');
 
--- 5b. Critique M1, M2 and the survivors: integers are plain digits, the shapeless object keys are read-only, a
--- future version is a conflict, the pairs hold when only one key of them moves, 50 changes at most.
+-- 5b. Integers are plain digits, shapeless object keys are read-only, a future version conflicts, pairs hold.
 select is(pg_temp.save('[{"key":"wallet.step_up_max_age","value":11.0,"expected_version":1}]') -> 'detail' ->> 'rule', 'integer',
   'an integer written 11.0 is refused (a reader casting it to int would fail)');
 select is(pg_temp.save('[{"key":"request.ttl","value":100000000000000000000,"expected_version":1}]') -> 'detail' ->> 'rule',
@@ -194,8 +190,7 @@ select is(
     ->> 'message', 'invalid_input', 'a maximum balance over the legal one is refused at commit');
 select is(pg_temp.ver('wallet.max_balance_minor'), 1, 'and nothing of it was kept');
 
--- 5c. Round 2 and the security review: integers stay inside what the readers cast, a wallet or auth.* save needs the
--- step-up window, a list or a string is bounded, and an audit row keeps a number the log takes for a coordinate.
+-- 5c. Integer maxima, step-up for wallet.* and auth.* keys, bounded lists, audit of coordinate-like numbers.
 select is(pg_temp.save('[{"key":"chat.max_chars","value":3000000000,"expected_version":1}]') -> 'detail' ->> 'rule', 'value_schema',
   'a key with no unit has a maximum of 1,000,000');
 select is(pg_temp.save('[{"key":"trip.publish_horizon","value":100000000,"expected_version":1}]') -> 'detail' ->> 'rule', 'value_schema',

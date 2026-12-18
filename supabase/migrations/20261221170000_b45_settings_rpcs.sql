@@ -1,17 +1,10 @@
--- B45 part 1 (design 06 §9.9, §9.10, §11; 03 §1.6; 02 §6.11.8; 08 §5.9): the settings registry's console RPCs.
---   1. admin_list_settings(p_group): the registry rows with their schema, version and help key. A moderator reads the
---      rules groups (06 §9.9: cancellations to money), an admin every group; nobody reads who saved a key.
---   2. admin_update_settings(p_changes, p_reason): admin, MFA, one reason for the whole save; every change names its
---      expected_version (version_conflict), is refused when the key is read-only (setting_not_editable), must match the
---      key's value_schema and its console rule (an auth.* or wallet.* key also needs the step-up SSO), and the cross-key pairs hold afterwards (late.grace_s under
---      late.full_refund_after_s; every top-up preset at most the maximum balance). The save is whole or nothing;
---      each key gets one new version and one settings.update audit row holding the old and the new value ("withheld" for
---      a value the audit log refuses, such as an e-mail address).
---   3. wallet.step_up_max_age gets a maximum of 60 minutes: admin_grant_role and admin_revoke_role read it as their
---      step-up window (B41), and without a maximum a saved huge value would turn that step-up off.
--- Not here, the next parts: admin_settings_history, the "applies to" and system-facts blocks, the production-only
--- refusals (auth.provider = keycloak, profile = demo; they need app.env, which is not a registry key yet) and the
--- console page. Forward-only: the audit catalogue is replaced whole (main's list plus settings.update).
+-- B45 part 1 (06 §9.9, §9.10, §11; 03 §1.6; 08 §5.9): the settings registry's console RPCs.
+--   admin_list_settings(p_group): a moderator reads the rules groups (06 §9.9), an admin every group; never who saved.
+--   admin_update_settings(p_changes, p_reason): admin, MFA, one reason; each change names its expected_version; the save
+--   is whole or nothing, one version and one settings.update audit row per key; an auth.* or wallet.* key needs the
+--   step-up SSO. wallet.step_up_max_age gets a maximum of 60 minutes (B41: it is the window of role changes).
+-- Not here: admin_settings_history, the page, the production-only refusals (they need app.env). Forward-only: the
+-- audit catalogue is replaced whole (main's list plus settings.update).
 
 create or replace function private.audit_catalogue() returns jsonb
 language sql immutable set search_path = ''
@@ -47,8 +40,7 @@ as $$
   }'::jsonb
 $$;
 
--- 06 §9.10, §11: the per-key rules `value_schema` cannot say. The value already matches the schema's type (the caller
--- runs private.validate_setting first); each refusal is invalid_input with the key and the rule.
+-- 06 §9.10, §11: the per-key rules `value_schema` cannot say (run after private.validate_setting).
 create function private.check_setting_rules(p_key text, p_value jsonb) returns void
 language plpgsql immutable set search_path = ''
 as $$
@@ -56,7 +48,6 @@ declare
   v_text constant text := p_value #>> '{}';
 begin
   if p_key = 'support.contact_email' then
-    -- Valid e-mail; empty is allowed (06 §9.10 allows it outside production only; app.env is not a registry key yet).
     if v_text <> '' and not (char_length(v_text) <= 254 and v_text ~ '^[^@[:space:]]+@[^@[:space:]]+[.][^@[:space:]]+$') then
       perform private.invalid_input(p_key, 'email');
     end if;
@@ -78,7 +69,6 @@ begin
       perform private.invalid_input(p_key, 'format');
     end if;
   elsif p_key = 'moderation.denylist' then
-    -- Security review F2: every chat send scans this list; 500 terms of at most 100 characters.
     if jsonb_array_length(p_value) > 500 or exists (select 1 from jsonb_array_elements_text(p_value) as t where char_length(t) > 100) then
       perform private.invalid_input(p_key, 'max_length');
     end if;
@@ -91,8 +81,7 @@ end;
 $$;
 revoke all on function private.check_setting_rules(text, jsonb) from public, anon, authenticated, service_role;
 
--- 06 §9.9, §9.10: the registry rows. A moderator reads the rules groups only (the key prefix is the group: 06 §9.9's
--- tables); an admin reads every group. Not audited (06 §10). The row shape is 06 §11's; `updated_by` stays out.
+-- 06 §9.9, §9.10: a moderator reads the rules groups (06 §9.9's key prefixes), an admin every group; not audited.
 create or replace function public.admin_list_settings(p_group text default null) returns jsonb
 language plpgsql stable security definer set search_path = ''
 as $$
@@ -153,8 +142,7 @@ begin
     end if;
   end loop;
   v_keys := array(select e ->> 'key' from jsonb_array_elements(p_changes) as e);
-  -- Security review F1, 08 §5.9: a change to a wallet limit or an auth.* setting needs a step-up SSO within
-  -- wallet.step_up_max_age (that key and the kill switches are wallet.* keys too). Checked before any value is read.
+  -- 08 §5.9: a wallet limit, a kill switch (wallet.*) or an auth.* setting needs a step-up SSO.
   if exists (select 1 from unnest(v_keys) as k where k like 'auth.%' or k like 'wallet.%') then
     perform private.assert_recent_sso(
       pg_catalog.make_interval(mins => (private.setting('wallet.step_up_max_age') #>> '{}')::int));
@@ -186,9 +174,7 @@ begin
     end if;
     perform private.validate_setting(v_row.key, v_item -> 'value');
     perform private.check_setting_rules(v_row.key, v_item -> 'value');
-    -- Opus critique M1: value_matches accepts 11.0 for an integer key, and a reader that casts it with ::int then fails
-    -- (22P02). An integer is stored as plain digits, at most 15 of them; so is each item of an integer list.
-    -- Round 2: and inside the range of the int4 the readers cast to (2147483647); the units below get a real maximum.
+    -- An integer is plain digits inside int4 (value_matches accepts 11.0, which ::int readers cannot cast).
     if v_row.value_schema ->> 'type' = 'integer'
        and ((v_item ->> 'value') !~ '^-?[0-9]{1,10}$' or abs((v_item ->> 'value')::numeric) > 2147483647) then
       perform private.invalid_input(v_row.key, 'integer');
@@ -221,8 +207,7 @@ begin
     v_out := v_out || jsonb_build_object(
       'key', v_row.key, 'value', v_item -> 'value', 'version', v_row.version + 1, 'updated_at', v_updated_at);
   end loop;
-  -- 06 §9.9, §11: the cross-key checks, once every key of the save is in place (the wallet and trip pairs are the
-  -- registry trigger's, at commit).
+  -- 06 §11: the cross-key pairs once the whole save is in place (the wallet and trip pairs are the trigger's).
   if v_keys && array['late.grace_s', 'late.full_refund_after_s']
      and (select (g.value #>> '{}')::numeric >= (f.value #>> '{}')::numeric
           from public.app_settings as g, public.app_settings as f
@@ -244,25 +229,21 @@ grant execute on function public.admin_update_settings(jsonb, text) to authentic
 comment on function public.admin_update_settings(jsonb, text) is
   'Saves registry keys (06 §9.9, §11): admin with MFA, a 10-500 character reason shared by the save, each change {key, value, expected_version} (version_conflict, setting_not_editable, the key''s value_schema and console rule, no unchanged value), the cross-key pairs after it; whole or nothing; one new version and one settings.update audit row (old and new value) per key.';
 
--- Opus critique M2: four object-valued keys have only {"type":"object"} for a schema, so a save of {} would pass and a
--- reader's time-window guard would stop checking. Each stays read-only (06 §11: editable = false until its own
--- rules exist) until the part that writes its shape rules (06 §9.10: ETA windows, quiet hours, the local time window,
--- the pin distance); app.min_version has its rule in check_setting_rules. The version is not moved.
+-- Four object keys have only {"type":"object"} for a schema (a saved {} would switch a reader's guard off): read-only
+-- until their shape rules are written (06 §9.10, §11). The version is not moved.
 update public.app_settings
 set editable = false
 where key in ('eta.tod_factors', 'notify.quiet_hours', 'trip.local_time_window', 'trip.pin_distance_km');
 
--- Round 2 (an in-range integer such as chat.max_chars = 3000000000, or trip.publish_horizon = 100000000, makes the
--- readers that cast or multiply it fail): every integer key with a unit and no maximum gets one that keeps the readers'
--- arithmetic inside int4; the keys with no unit are held to 1,000,000 by the same update. No stored value is above them.
+-- A huge in-range integer (chat.max_chars, trip.publish_horizon) breaks the readers that cast or multiply it: every
+-- integer key without a maximum gets one by unit, so their arithmetic stays inside int4.
 update public.app_settings
 set value_schema = value_schema || jsonb_build_object('maximum', case value_schema ->> 'unit'
   when 'days' then 366 when 'hours' then 8760 when 'minutes' then 525600 when 'seconds' then 604800
   when 'months' then 120 when 'metres' then 100000 when 'minor' then 100000000 else 1000000 end)
 where value_schema ->> 'type' = 'integer' and not value_schema ? 'maximum' and key not like 'fixture.%';
 
--- 08 §5.9: the step-up window (wallet.step_up_max_age, minutes) is at most an hour. The stored value is kept, or
--- lowered to the maximum; the version is not moved (a migration is not a save).
+-- 08 §5.9: the step-up window is at most an hour (a stored value is kept or lowered; the version is not moved).
 update public.app_settings
 set value_schema = '{"type":"integer","unit":"minutes","minimum":1,"maximum":60}'::jsonb,
     value = to_jsonb(least((value #>> '{}')::integer, 60))
