@@ -31,7 +31,14 @@ export interface LiveRestartPorts {
   start: () => Promise<LiveSessionStarted | null>;
   switchTopic: (session: LiveSession) => Promise<void>;
   stop: () => Promise<void>;
+  /** The task moved to the new session (the caller moves its deadline). Never called for a stale restart. */
+  switched?: (session: LiveSessionStarted) => void;
+  /** The restart stopped the task after a failure (the caller tells the driver). Not called for a stale restart. */
+  stopped?: () => void;
 }
+
+/** What a caller of watchLiveRestart hears about the restarts it does not run itself. */
+export type LiveRestartHooks = Pick<LiveRestartPorts, 'switched' | 'stopped'>;
 
 /** True while the task still shares on the session the restart names (ids are lowercase UUIDs on both sides). */
 function isCurrent(ports: LiveRestartPorts, restart: LiveRestart): boolean {
@@ -58,11 +65,13 @@ export function createLiveRestart(
       if (!isCurrent(ports, restart)) return;
       if (next === null) throw new Error('live_start_failed');
       await ports.switchTopic({ sessionId: next.sessionId, topic: next.topic });
+      ports.switched?.(next);
     } catch {
       // a failed start or switch leaves the old channel on an ended session: stop it, but only while that is still
       // this restart's task (a switch that was joining while sharing moved to another trip must not end the new one)
       if (!isCurrent(ports, restart)) return;
       await ports.stop().catch(() => undefined);
+      ports.stopped?.();
     }
   }
 
@@ -114,8 +123,9 @@ export function watchLiveRestart(
   userId: string,
   tripId: string,
   deps: LiveRestartDeps = defaultDeps(tripId),
+  hooks: LiveRestartHooks = {},
 ): { stop(): void } {
-  const onRestart = createLiveRestart(deps.ports);
+  const onRestart = createLiveRestart({ ...deps.ports, ...hooks });
   let listening = true;
   const subscription = deps.subscribe(userId, {
     onRestart: (restart) => {
