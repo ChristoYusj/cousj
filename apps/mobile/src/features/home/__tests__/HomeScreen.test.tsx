@@ -1,6 +1,6 @@
 // M11 Home (05 M11, S0-84 to S0-87; B30): the Where to? card opens M22 ('/find') and Offer a ride the publish flow
 // ('/publish', which sends a member who has not attested to M08 itself). On top of the field, from get_home: the
-// attention line when something waits, then the next ride. The read is faked; the map and the bell come later.
+// attention line when something waits, then the next ride. The reads are faked; the map is a stub (CampusesMap has its own test).
 import type { CampusPoint, Home } from '@cousj/api-client';
 import { fireEvent, screen } from '@testing-library/react-native';
 import { renderWithI18n } from '../../../test/render';
@@ -146,6 +146,11 @@ describe('HomeScreen (M11)', () => {
     await render();
     expect(screen.queryByTestId('home.map', { includeHiddenElements: true })).toBeNull();
     expect(screen.getByRole('button', { name: 'Where to?' })).toBeOnTheScreen();
+    await screen.unmount();
+    // No active campus: no map with nothing on it
+    mockPoints = { status: 'ready', points: [] };
+    await render();
+    expect(screen.queryByTestId('home.map', { includeHiddenElements: true })).toBeNull();
     await screen.unmount();
     mockPoints = { status: 'ready', points: [CST_POINT, CSH_POINT] };
     await render();

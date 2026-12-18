@@ -65,7 +65,7 @@ export function HomeScreen({ now: fixed }: HomeScreenProps = {}) {
         {...(intro.visible ? hiddenFromAccessibility : {})}
         style={{ flex: 1, justifyContent: 'flex-end', backgroundColor: theme.colors.background }}
       >
-        {points.status === 'ready' ? (
+        {points.status === 'ready' && points.points.length > 0 ? (
           <CampusesMap
             campuses={points.points}
             padding={MAP_PADDING}
