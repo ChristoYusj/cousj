@@ -187,9 +187,11 @@ services:
       api-gw:
         condition: service_healthy
     ports:
-      # The only public ports (01 §5.4.3). TCP only: HTTP/3 is off (protocols h1 h2, 01 §7.4).
-      - 0.0.0.0:80:80
-      - 0.0.0.0:443:443
+      # The only public ports (01 §5.4.3). TCP only: HTTP/3 is off (protocols h1 h2, 01 §7.4). EDGE_BIND_ADDRESS
+      # names the one address of this host that serves them (the isolated network behind USJ's WAF, 01 §7.4);
+      # empty means every address, as on staging. In the http mode nothing listens on 443.
+      - ${EDGE_BIND_ADDRESS:-0.0.0.0}:80:80
+      - ${EDGE_BIND_ADDRESS:-0.0.0.0}:443:443
     cap_drop: [ALL]
     cap_add: [NET_BIND_SERVICE]
     security_opt: ['no-new-privileges:true']
@@ -200,6 +202,11 @@ services:
       # `-on` only when the list above is not empty: it picks sites/trusted-proxies-on.caddy, so with an
       # empty list the Caddyfile has no trusted_proxies line (01 §7.2). Derived here, never in the host file.
       CADDY_TRUSTED_PROXIES: ${TRUSTED_PROXY_CIDRS:+-on}
+      # How TLS ends (01 §7.4): acme (Caddy's automatic HTTPS, the default), files (STI's certificate from
+      # $COUSJ_DATA_DIR/certs) or http (plain HTTP from the WAF on an isolated network). The site scheme is
+      # derived from it by lib/common.sh's compose(), which sets EDGE_SITE_SCHEME to http:// for http only.
+      EDGE_TLS_MODE: ${EDGE_TLS_MODE:-acme}
+      EDGE_SITE_SCHEME: ${EDGE_SITE_SCHEME:-}
       EDGE_RATE_AUTH_PER_MIN: ${EDGE_RATE_AUTH_PER_MIN:-}
       EDGE_RATE_REALTIME_PER_MIN: ${EDGE_RATE_REALTIME_PER_MIN:-}
       EDGE_RATE_API_PER_MIN: ${EDGE_RATE_API_PER_MIN:-}
@@ -212,6 +219,8 @@ services:
       - ../caddy/sites:/etc/caddy/sites:ro
       - ${COUSJ_DATA_DIR:?}/caddy:/data
       - ${COUSJ_DATA_DIR:?}/caddy-config:/config
+      # STI's certificate and key for EDGE_TLS_MODE=files (fullchain.pem, privkey.pem); read-only, never in the repo.
+      - ${COUSJ_DATA_DIR:?}/certs:/certs:ro
       - ${COUSJ_DATA_DIR:?}/console:/srv/console:ro
       - ${COUSJ_DATA_DIR:?}/tiles:/srv/tiles:ro
       - ${COUSJ_DATA_DIR:?}/www:/srv/www:ro
