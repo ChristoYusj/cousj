@@ -93,7 +93,7 @@ What the design says you will be able to do:
 1. "What happened?" Pick one: _Unsafe driving_, _Harassment or threats_, _Inappropriate messages_, _Asked for cash or more money_, _Didn't respect the charter_, _Fake or impersonated profile_ or _Other_. (A _Payment problem_ row is added when the wallet is on.)
 2. Add details if you like (up to 1,000 characters), choose **Also block** if you want to, and tap **Send report**.
 
-The sheet reminds you: "A moderator reviews every report. <name> isn't told who reported." There is a daily limit; past it, the app says "You've sent too many reports today. Try again tomorrow." Under **Profile**, then **My reports**, each report shows only its status: _Received_, _Under review_ or _Closed_. You are not told what the moderator decided about the other member. A moderator can warn, suspend or close an account.
+The sheet reminds you that a moderator reviews every report and that the member isn't told who reported. There is a daily limit; past it, the app says "You've sent too many reports today. Try again tomorrow." Under **Profile**, then **My reports**, each report shows only its status: _Received_, _Under review_ or _Closed_. You are not told what the moderator decided about the other member. A moderator can warn, suspend or close an account.
 
 ## 5.5 In danger
 
