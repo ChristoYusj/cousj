@@ -704,6 +704,39 @@ rpcs:
       trip_not_scheduled: invalid_state
       trip_full: seat_unavailable # as accept_ride_request
       more_than_limits_quotes_per_min_a_minute: rate_limited # shared with begin_trip_quote
+  begin_invite_quote: # B32 part 4; 03 §3.7, §4.3: trip-quote's invite mode calls it with the member's own token
+    call: public.begin_invite_quote('a2800000-0000-4000-8000-000000000001', 'a3200000-0000-4000-8000-000000000002')
+    # The trip's driver quoting an open pin that matches the trip; the pin's owner quoting its pending invite (the rules
+    # are proven by 70-invite-quote). Everyone else is not_found.
+    allow: [U-DRV]
+    deny:
+      anon: '42501'
+      U-NEW: account_inactive # 03 §1.2: an active member (onboarding_incomplete)
+      U-SUS: account_inactive # 02 §12.1
+      U-BAN: account_inactive # 02 §12.1
+      svc: '42501'
+    others: not_found
+    rules:
+      not_the_driver_or_the_invited_owner_or_blocked_either_way_or_pin_not_open: not_found # 08 §9.2, 03 §1.3
+      trip_not_scheduled: invalid_state
+      pin_not_matching_the_trip: invalid_input # no_match, T-CAMP-5
+      trip_full: trip_full # the owner: seat_unavailable, as accept answers
+      more_than_limits_quotes_per_min_a_minute: rate_limited # shared with begin_trip_quote
+  begin_invite_quote_for_request: # B32 part 4; 03 §4.3: the passenger's form, from the invite's own request id
+    call: public.begin_invite_quote_for_request('a3100000-0000-4000-8000-000000000002')
+    # IV1 does not exist in the shared fixtures yet (58-invites builds it), so every persona gets not_found here; the
+    # allowed path is proven by 70-invite-quote.
+    allow: []
+    deny:
+      anon: '42501'
+      U-NEW: account_inactive
+      U-SUS: account_inactive
+      U-BAN: account_inactive
+      svc: '42501'
+    others: not_found
+    rules:
+      not_the_invites_passenger_or_not_a_pending_invite_or_blocked: not_found
+      more_than_limits_quotes_per_min_a_minute: rate_limited # as begin_invite_quote
   search_trips:
     call: >-
       public.search_trips('to_campus', (select c.id from public.campuses as c where c.code = 'CST'), 33.97, 35.60,
@@ -1650,6 +1683,16 @@ rpcs:
     rules:
       request_missing: not_found
       request_not_pending: invalid_state
+      trip_not_scheduled: invalid_state
+      trip_full: seat_unavailable
+  svc.invite_quote_context: # B32 part 4; 03 §4.3: trip-quote's invite read with the service key
+    call: svc.invite_quote_context('a2800000-0000-4000-8000-000000000001', 'a3200000-0000-4000-8000-000000000002')
+    allow: [svc]
+    deny:
+      anon: '42501'
+    others: '42501'
+    rules:
+      trip_or_pin_missing_or_pin_closed_without_invite: not_found
       trip_not_scheduled: invalid_state
       trip_full: seat_unavailable
   svc.pin_context: # B15 pin mode; 03 §4.3, 04 §3.3.6: trip-quote's pin check reads it with the service key
