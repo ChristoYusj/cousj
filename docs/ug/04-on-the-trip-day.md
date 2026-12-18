@@ -35,7 +35,7 @@ Open the trip from **Trips** (or the notification). The screen shows the map and
 
 Open the trip from **Trips**.
 
-1. The screen shows **Your pickup** with its time range, the driver, **Promise: at the campus by …**, and a status line: _Ride hasn't started yet_, then _On the way · live_ (the word "live" shows although the live car is not built, see below).
+1. The screen shows **Your pickup** with its time range, the driver, **by …** (your arrival time), and a status line: _Ride hasn't started yet_, then _On the way · live_ (the word "live" shows although the live car is not built, see below).
 2. At the pickup, use the quick replies, or **Message** the driver.
 3. When you get in the car, tap **I'm on board**.
 4. If the driver has not come 15 minutes after the pickup time, **Driver didn't come** opens (greyed with its time before that). Tap it to report it.

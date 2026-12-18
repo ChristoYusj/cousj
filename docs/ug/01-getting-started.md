@@ -8,7 +8,7 @@ This chapter takes a new member from the first launch to the first screen they c
 
 ## 1.1 Who can use CoUSJ
 
-CoUSJ is a closed carpool for the USJ community: all aged 18 or over. Only signed-in members can see or offer a ride. The welcome page says it in one line: _Only USJ members can see and offer rides._
+CoUSJ is a closed carpool for the USJ community. All members are 18 or over. Only signed-in members can see or offer a ride. The welcome page says it in one line: _Only USJ members can see and offer rides._
 
 ## 1.2 Sign in
 
@@ -49,7 +49,7 @@ If you only ride, you can skip this part. The first time you tap **Publish** on 
 
 We do not collect documents. A false statement can lead to a suspension. The page also reminds you that, when you drive, your booked passengers see your position from **Start trip** until the trip ends. You only do this once.
 
-Also at the first **Publish**, a sheet asks for your consent to share your live position while you drive (**Live location while you drive**, then **Share my location**). **Not now** closes it and nothing is published. You can change your answer later in the privacy centre (chapter 05).
+When you publish (after "Before you drive", if it came up), a sheet asks for your consent to share your live position while you drive (**Live location while you drive**, then **Share my location**). **Not now** closes it and nothing is published. You can change your answer later in the privacy centre (chapter 05).
 
 > **Status.** Built on `main`: the "Before you drive" page and the live-location consent sheet. What happens to your position during a trip is in chapter 04.
 
