@@ -121,6 +121,10 @@ export function useInbox(client: InboxClient): InboxQuery {
   // markAllSeen was called in this visit; the mark was sent.
   const wanted = useRef(false);
   const marked = useRef(false);
+  // The visit's first mark waits for a read of the newest page again (see `refresh`): markAllSeen sends nothing meanwhile.
+  const firstPending = useRef(false);
+  // Counts the replacements of the held rows; an older page asked for before one is dropped when it answers.
+  const replaced = useRef(0);
 
   // Sends the mark once, when it is wanted. Not tied to the mount: leaving the inbox at once still marks it
   // read. Its outcome is not shown.
@@ -146,6 +150,9 @@ export function useInbox(client: InboxClient): InboxQuery {
   const refresh = useCallback(
     (run: Life, first = false) => {
       void timed((signal) => listNotifications(client, {}, signal), run).then(({ data }) => {
+        // The run ended (closed, or a new client began): the close, or the new run's page, sends the mark.
+        if (run.ended) return;
+        if (first) firstPending.current = false;
         const held = current.current;
         const fresh =
           data === null || held.kind !== 'ready'
@@ -157,15 +164,22 @@ export function useInbox(client: InboxClient): InboxQuery {
           // A whole page of new rows with more behind it: rows between it and the held ones could be missed, so
           // the newest page replaces the held ones (the member scrolls for the older ones again).
           const gap = data.hasMore && fresh.length === data.notifications.length;
+          if (gap) replaced.current += 1;
           put(
             run,
             gap
-              ? { ...held, notifications: data.notifications, hasMore: true, olderError: null }
+              ? {
+                  ...held,
+                  notifications: data.notifications,
+                  hasMore: true,
+                  loadingOlder: false,
+                  olderError: null,
+                }
               : { ...held, notifications: [...fresh, ...held.notifications] },
           );
           if (!run.ended) marked.current = false;
         }
-        if (first || (fresh.length > 0 && !run.ended)) mark();
+        if (first || fresh.length > 0) mark();
       });
     },
     [client, mark, put],
@@ -183,6 +197,7 @@ export function useInbox(client: InboxClient): InboxQuery {
         // mark goes, or the missed row could come back already read.
         if (stale.current) {
           stale.current = false;
+          firstPending.current = true;
           refresh(run, true);
         } else mark();
       }
@@ -210,6 +225,7 @@ export function useInbox(client: InboxClient): InboxQuery {
   useEffect(() => {
     const run = begin();
     life.current = run;
+    firstPending.current = false;
     void newest(run).then((next) => shown(run, next));
     return () => end(run);
   }, [newest, shown]);
@@ -247,11 +263,12 @@ export function useInbox(client: InboxClient): InboxQuery {
     const last = now.notifications[now.notifications.length - 1];
     if (last === undefined) return;
     const run = life.current;
+    const generation = replaced.current;
     put(run, { ...now, loadingOlder: true, olderError: null });
     void timed((signal) => listNotifications(client, { before: last.id }, signal), run).then(
       ({ data, error }) => {
         const held = current.current;
-        if (held.kind !== 'ready') return;
+        if (held.kind !== 'ready' || generation !== replaced.current) return;
         const settled = { ...held, loadingOlder: false };
         if (data !== null) {
           put(run, {
@@ -271,7 +288,7 @@ export function useInbox(client: InboxClient): InboxQuery {
 
   const markAllSeen = useCallback(() => {
     wanted.current = true;
-    if (current.current.kind === 'ready') mark();
+    if (current.current.kind === 'ready' && !firstPending.current) mark();
   }, [mark]);
 
   return { state, retry, loadOlder, markAllSeen };

@@ -780,6 +780,80 @@ describe('a notification coming in (B25; the shell signals it, lib/notification-
     );
   });
 
+  it("the route's second markAllSeen, once the page shows, sends nothing while the read again is pending", async () => {
+    const first = held();
+    const again = held();
+    const { client, calls } = fakeClient({
+      list_notifications: [first.reply, again.reply],
+      mark_notifications_read: [ok(3), ok(1)],
+    });
+    const { result } = await renderHook(() => useInbox(client));
+    await step(() => result.current.markAllSeen());
+    await step(() => signalNotification());
+    await step(() => first.answer(firstPage));
+    await step(() => result.current.markAllSeen());
+    expect(calls.map((call) => call.name)).toEqual(['list_notifications', 'list_notifications']);
+    await step(() =>
+      again.answer({
+        notifications: [row(freshId, null), ...firstPage.notifications],
+        has_more: true,
+      }),
+    );
+    await settled();
+    expect(calls.map((call) => call.name)).toEqual([
+      'list_notifications',
+      'list_notifications',
+      'mark_notifications_read',
+    ]);
+  });
+
+  it('an older page asked for before a whole new page replaced the held rows is dropped when it answers', async () => {
+    const older = held();
+    const ids = ['11111111-1111-4111-8111-111111111111', '22222222-2222-4222-8222-222222222222'];
+    const { client } = fakeClient({
+      list_notifications: [
+        ok(firstPage),
+        older.reply,
+        ok({ notifications: ids.map((id) => row(id, null)), has_more: true }),
+      ],
+    });
+    const { result } = await renderHook(() => useInbox(client));
+    await settled();
+    await step(() => result.current.loadOlder());
+    await step(() => signalNotification());
+    await settled();
+    await step(() => older.answer(olderPage));
+    expect(result.current.state).toEqual(
+      ready(
+        ids.map((id) => parsed(id, null)),
+        true,
+      ),
+    );
+  });
+
+  it('a new client while the read again is pending: the old visit sends no mark before the new page shows', async () => {
+    const first = held();
+    const old = fakeClient({
+      list_notifications: [first.reply, silent],
+      mark_notifications_read: [ok(1)],
+    });
+    const page = held();
+    const next = fakeClient({ list_notifications: [page.reply], mark_notifications_read: [ok(1)] });
+    const { result, rerender } = await renderHook(
+      ({ client }: { client: InboxClient }) => useInbox(client),
+      { initialProps: { client: old.client } },
+    );
+    await step(() => result.current.markAllSeen());
+    await step(() => signalNotification());
+    await step(() => first.answer(firstPage));
+    await act(async () => {
+      await rerender({ client: next.client });
+    });
+    await settled();
+    expect(old.named('mark_notifications_read')).toHaveLength(0);
+    expect(next.named('mark_notifications_read')).toHaveLength(0);
+  });
+
   it('a read that comes back after the inbox closed changes nothing', async () => {
     const late = held();
     const { client } = fakeClient({ list_notifications: [ok(firstPage), late.reply] });
