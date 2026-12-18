@@ -82,6 +82,8 @@ export interface CousjMapProps {
   /** Where the map came to rest after a move (a pan, a zoom, or the camera's own move). */
   onMoveEnd?: (center: LatLng) => void;
   ref?: Ref<CousjMapHandle>;
+  /** The style loaded or failed to load, or its URLs are unusable: Home shows "Map unavailable" over a failure. */
+  onLoadState?: (state: 'loaded' | 'failed') => void;
   /** Asks for the member's position on the first open (the pin picker only, 05 §10.1); off by default. */
   askLocation?: boolean;
   /** Called once when the OS location grant was just given (the pin picker records its consent then). */
@@ -113,6 +115,7 @@ export function CousjMap({
   onMoveEnd,
   ref,
   askLocation = false,
+  onLoadState,
   onLocationGranted,
   attributionBottom,
   children,
@@ -134,9 +137,16 @@ export function CousjMap({
   // The explainer's answer, while it is on screen
   const [explainer, setExplainer] = useState<((go: boolean) => void) | null>(null);
   const grantedRef = useRef(onLocationGranted);
+  const loadStateRef = useRef(onLoadState);
   useEffect(() => {
     grantedRef.current = onLocationGranted;
+    loadStateRef.current = onLoadState;
   });
+  // URLs were read and cannot make a style: the same as a style that failed. While they are read there is no news.
+  const unusable = urls !== null && mapStyle === null;
+  useEffect(() => {
+    if (unusable) loadStateRef.current?.('failed');
+  }, [unusable]);
 
   // The one explainer card: every ask that needs it waits on the same answer (a second card would orphan the
   // first ask), and leaving the map answers it "Not now" so no ask waits for ever.
@@ -211,6 +221,8 @@ export function CousjMap({
             const [lng, lat] = event.nativeEvent.lngLat;
             onPress?.({ lat, lng });
           }}
+          onDidFinishLoadingMap={() => onLoadState?.('loaded')}
+          onDidFailLoadingMap={() => onLoadState?.('failed')}
           onRegionDidChange={(event: NativeSyntheticEvent<ViewStateChangeEvent>) => {
             const { center: rest, zoom: restZoom } = event.nativeEvent;
             restingZoom.current = restZoom;
