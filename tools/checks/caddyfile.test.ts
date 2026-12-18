@@ -76,6 +76,85 @@ describe('the trusted-proxies line exists only when a proxy is named (01 §7.2, 
   });
 });
 
+describe('the TLS mode: ACME by default, STI certificates, or plain HTTP behind the WAF (01 §7.4)', () => {
+  const body = code(caddyfile);
+  const global = body.slice(0, body.indexOf('(headers)'));
+  const compose = read('infra/compose/docker-compose.cousj.yml');
+  const caddy = compose.slice(compose.indexOf('\n  caddy:'), compose.indexOf('\n  keycloak:'));
+  const siteFiles = (name: string): string => code(read(`infra/caddy/sites/${name}.caddy`)).trim();
+
+  it('opens every site with the scheme the mode derives, empty (so ACME HTTPS) unless plain HTTP', () => {
+    for (const label of ['api', 'console', 'tiles', 'www']) {
+      expect(body).toContain(`\n{$EDGE_SITE_SCHEME}${label}.{$PUBLIC_BASE_DOMAIN} {`);
+    }
+    expect(code(idpOn)).toContain('{$EDGE_SITE_SCHEME}idp.{$PUBLIC_BASE_DOMAIN} {');
+  });
+
+  it('gives every site the tls snippet, and never writes a tls line, a scheme or a certificate path itself', () => {
+    for (const label of ['api', 'console', 'tiles', 'www']) {
+      expect(site(body, label)).toMatch(/^\s*import edge_tls$/m);
+    }
+    expect(site(code(idpOn), 'idp')).toMatch(/^\s*import edge_tls$/m);
+    expect(body).toMatch(/\(edge_tls\) \{\s*import sites\/tls-\{\$EDGE_TLS_MODE\}\.caddy\s*\}/);
+    expect(body).not.toMatch(/^\s*tls\s/m);
+    expect(body).not.toMatch(/^\s*(?:auto_https|https?:\/\/)/m);
+    expect(body).not.toContain('/certs/');
+  });
+
+  it('picks the global options of the mode inside the options block', () => {
+    expect(global).toMatch(/^\s*import sites\/global-\{\$EDGE_TLS_MODE\}\.caddy$/m);
+  });
+
+  it('the acme mode is today: no tls line, no global option', () => {
+    expect(siteFiles('tls-acme')).toBe('');
+    expect(siteFiles('global-acme')).toBe('');
+  });
+
+  it('the files mode serves STI certificates from /certs, read-only, with no ACME', () => {
+    expect(siteFiles('tls-files')).toBe('tls /certs/fullchain.pem /certs/privkey.pem');
+    expect(siteFiles('global-files')).toBe('');
+    expect(caddy).toContain('      - ${COUSJ_DATA_DIR:?}/certs:/certs:ro\n');
+  });
+
+  it('the http mode turns automatic HTTPS off and gives the sites no tls line', () => {
+    expect(siteFiles('tls-http')).toBe('');
+    expect(siteFiles('global-http')).toBe('auto_https off');
+  });
+
+  it('has a file for each mode and no other, so a mistyped mode stops Caddy at start', () => {
+    const modes = (prefix: string): string[] =>
+      sites
+        .map((path) => new RegExp(`/${prefix}-(\\w+)\\.caddy$`).exec(path)?.[1])
+        .filter((mode): mode is string => mode !== undefined)
+        .sort();
+    expect(modes('tls')).toEqual(['acme', 'files', 'http']);
+    expect(modes('global')).toEqual(['acme', 'files', 'http']);
+  });
+
+  it('is told its mode by compose, which defaults to acme, and the scheme comes from the host script', () => {
+    expect(caddy).toContain('      EDGE_TLS_MODE: ${EDGE_TLS_MODE:-acme}\n');
+    expect(caddy).toContain('      EDGE_SITE_SCHEME: ${EDGE_SITE_SCHEME:-}\n');
+  });
+
+  it('binds the public ports to the named address, all addresses by default', () => {
+    expect(caddy).toContain('      - ${EDGE_BIND_ADDRESS:-0.0.0.0}:80:80\n');
+    expect(caddy).toContain('      - ${EDGE_BIND_ADDRESS:-0.0.0.0}:443:443\n');
+  });
+
+  it('commits no certificate or key: they are files the operator supplies', () => {
+    const found = walk('infra').filter((path) => /\.(pem|key|crt|cer|p12|pfx)$/i.test(path));
+    expect(found).toEqual([]);
+  });
+
+  it('keeps the names in the example, empty, and derived ones ignored', () => {
+    for (const file of ['infra/compose/.env.example', 'infra/compose/staging.plain.env']) {
+      for (const name of ['EDGE_TLS_MODE', 'EDGE_BIND_ADDRESS', 'EDGE_SITE_SCHEME']) {
+        expect(read(file)).toMatch(new RegExp(`^${name}=$`, 'm'));
+      }
+    }
+  });
+});
+
 describe('the access log keeps no personal data (01 §7.2, AR-7)', () => {
   const log = code(caddyfile).slice(code(caddyfile).indexOf('(access_log)'));
 
@@ -199,7 +278,7 @@ describe('the console site (06 §6.2)', () => {
 
   it('adds nothing of its own but the access log: no second header, root or file server', () => {
     expect(console).not.toMatch(/header|Content-Security-Policy|root|file_server|templates/);
-    expect(console.split('\n').filter((line) => /^\s*import /.test(line))).toHaveLength(2);
+    expect(console.split('\n').filter((line) => /^\s*import /.test(line))).toHaveLength(3);
   });
 
   it('keeps upgrade-insecure-requests: the edge container is never given CSP_UPGRADE (06 §6.2)', () => {
@@ -237,6 +316,10 @@ describe('the Caddy container gets every name the Caddyfile reads', () => {
         'infra/caddy/sites/idp.on.caddy',
         'infra/caddy/sites/trusted-proxies-on.caddy',
         'infra/caddy/sites/trusted-proxies.caddy',
+        'infra/caddy/sites/tls-acme.caddy',
+        'infra/caddy/sites/tls-files.caddy',
+        'infra/caddy/sites/tls-http.caddy',
+        'infra/caddy/sites/global-http.caddy',
       ]),
     );
     expect(read('infra/compose/docker-compose.cousj.yml')).toContain(

@@ -76,6 +76,8 @@ describe('portBinding', () => {
     ['0.0.0.0:443:443', '0.0.0.0', '443'],
     ['8000:8000/tcp', '0.0.0.0', '8000'],
     ['5432', '0.0.0.0', '5432'],
+    ['${EDGE_BIND_ADDRESS:-0.0.0.0}:80:80', '${EDGE_BIND_ADDRESS:-0.0.0.0}', '80'],
+    ['${EDGE_BIND_ADDRESS:-0.0.0.0}:443:443/tcp', '${EDGE_BIND_ADDRESS:-0.0.0.0}', '443'],
   ])('%s binds %s, published %s', (spec, host, published) => {
     expect(portBinding(spec)).toEqual({ host, published });
   });
@@ -293,6 +295,31 @@ services:
     expect(checkStack(upstream, ours, lock, dockerfiles)).toEqual([
       'api-gw: port 0.0.0.0:8000:8000 is published beyond 127.0.0.1 (01 §5.4.3)',
       'caddy: port 2019:2019 is published beyond 127.0.0.1 (01 §5.4.3)',
+    ]);
+  });
+
+  it('reads a bind-address variable as its own host: Caddy may publish 80 and 443 on it, nothing else may', () => {
+    const ours = services(`
+services:
+  api-gw:
+    image: ${pin('envoyproxy/envoy:v1')}
+    profiles: [core]
+    ports: !override
+      - \${EDGE_BIND_ADDRESS:-127.0.0.1}:8000:8000
+  db:
+    image: ${pin('supabase/postgres:17')}
+    profiles: [core]
+  caddy:
+    build: ../caddy
+    profiles: [edge]
+    ports:
+      - \${EDGE_BIND_ADDRESS:-0.0.0.0}:80:80
+      - \${EDGE_BIND_ADDRESS:-0.0.0.0}:443:443
+      - \${EDGE_BIND_ADDRESS:-0.0.0.0}:2019:2019
+`);
+    expect(checkStack(upstream, ours, lock, dockerfiles)).toEqual([
+      'api-gw: port ${EDGE_BIND_ADDRESS:-127.0.0.1}:8000:8000 is published beyond 127.0.0.1 (01 §5.4.3)',
+      'caddy: port ${EDGE_BIND_ADDRESS:-0.0.0.0}:2019:2019 is published beyond 127.0.0.1 (01 §5.4.3)',
     ]);
   });
 
