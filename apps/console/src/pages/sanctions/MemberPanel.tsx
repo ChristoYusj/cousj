@@ -80,8 +80,10 @@ export function MemberPanel({
   });
   const admin = whoami.data?.roles.includes('admin') === true;
   const steps = SANCTION_ACTIONS.filter((value) => value !== 'ban' || admin);
-  // A step the caller may no longer take (the caller's role read again) falls back to the warning.
-  const action = steps.includes(picked) ? picked : 'warn';
+  // A step the caller may no longer take (the caller's role read again) falls back to the warning, except while its
+  // dialog is open: that dialog keeps the step it opened with, and the server answers for the role (a ban never turns
+  // into a warning under the member's eyes).
+  const action = steps.includes(picked) || dialog === 'apply' ? picked : 'warn';
   const preview = useQuery({
     queryKey: ['sanction', 'preview', userId, action],
     enabled: sanctionable,
@@ -290,6 +292,7 @@ export function MemberPanel({
               disabled={preview.data === undefined}
               onClick={() => {
                 apply.reset();
+                setPicked(action);
                 setDialog('apply');
               }}
             >
@@ -300,8 +303,7 @@ export function MemberPanel({
       )}
 
       <ReasonDialog
-        // Closed if the caller's role is read again and the chosen step is no longer theirs (a ban never turns into a warning).
-        open={dialog === 'apply' && action === picked}
+        open={dialog === 'apply'}
         onOpenChange={(open) => setDialog(open ? 'apply' : null)}
         title={step}
         confirmLabel={

@@ -1,6 +1,6 @@
 // The sanctions page, read side (design 06 §9.3, DS-08): find a member, read the account, preview a step. Queried by role
 // and name (09 §4.10); the page shows only a name, an account state and counts, never an e-mail.
-import { focusManager } from '@tanstack/react-query';
+import { focusManager, QueryClient } from '@tanstack/react-query';
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { consoleI18n } from '../../i18n';
@@ -42,7 +42,11 @@ const whoami = (roles: string[]) => ({
   wallet_provider: null,
   flags: {},
 });
-function setup(answers: Record<string, (call: Call) => Answer>, path: string) {
+function setup(
+  answers: Record<string, (call: Call) => Answer>,
+  path: string,
+  queries?: QueryClient,
+) {
   const { client, calls } = fakeClient((call) => {
     // Who the caller is only decides which controls show: a moderator unless a test says otherwise.
     const answer =
@@ -51,7 +55,7 @@ function setup(answers: Record<string, (call: Call) => Answer>, path: string) {
     if (answer === undefined) throw new Error(`unexpected call ${call.name}`);
     return answer(call);
   });
-  const router = renderPage(client, routes, path);
+  const router = renderPage(client, routes, path, queries);
   return { calls, router, named: (name: string) => calls.filter((c) => c.name === name) };
 }
 
@@ -650,5 +654,41 @@ describe('banning and lifting a ban (admin only)', () => {
     expect(
       screen.queryByRole('button', { name: t('console.sanctions.lift.ban.button') }),
     ).toBeNull();
+  });
+
+  it('keeps the ban dialog while it is open if the role is read again without admin, then falls back', async () => {
+    let roles = ['moderator', 'admin'];
+    const queries = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const { named } = setup(
+      {
+        ...base,
+        admin_whoami: () => ok(whoami(roles)),
+        admin_apply_sanction: () => refused('forbidden', 403),
+      },
+      memberPath,
+      queries,
+    );
+    fireEvent.click(await screen.findByRole('radio', { name: t('console.sanctions.step.ban') }));
+    await waitFor(() =>
+      expect(button('console.sanctions.button.ban')).toHaveProperty('disabled', false),
+    );
+    fireEvent.click(button('console.sanctions.button.ban'));
+    fireEvent.change(reasonBox(), { target: { value: REASON } });
+    roles = ['moderator'];
+    await act(() => queries.invalidateQueries({ queryKey: ['whoami'] }));
+    const title = t('console.sanctions.button.ban');
+    fireEvent.change(wordBox(), { target: { value: word() } });
+    fireEvent.click(confirmIn(title, 'console.sanctions.confirm.ban'));
+    await screen.findByText(t('errors.forbidden'));
+    expect(named('admin_apply_sanction')[0]?.args).toMatchObject({ p_action: 'ban' });
+    fireEvent.click(
+      within(dialog(title)).getByRole('button', { name: t('console.reason.cancel') }),
+    );
+    await waitFor(() =>
+      expect(screen.queryByRole('radio', { name: t('console.sanctions.step.ban') })).toBeNull(),
+    );
+    expect((radio('console.sanctions.step.warn') as HTMLInputElement).checked).toBe(true);
+    fireEvent.click(button('console.sanctions.button.warn'));
+    expect(dialog(t('console.sanctions.button.warn'))).toBeTruthy();
   });
 });

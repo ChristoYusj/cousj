@@ -44,9 +44,10 @@ export function renderPage(
   client: ConsoleClient,
   routes: RouteObject[],
   path: string,
+  // A test that needs to change what the cache holds passes its own.
+  queries = new QueryClient({ defaultOptions: { queries: { retry: false } } }),
 ): ReturnType<typeof createMemoryRouter> {
   const router = createMemoryRouter(routes, { initialEntries: [path] });
-  const queries = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={queries}>
       <I18nextProvider i18n={consoleI18n}>
