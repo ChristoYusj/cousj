@@ -141,19 +141,31 @@ export function useInbox(client: InboxClient): InboxQuery {
   // The newest page again, its rows not yet held put in front of the held ones (a notification came in while the
   // inbox is open); older pages already loaded stay as they are. A failed read changes nothing: the next signal,
   // or the next visit, reads again. Rows that came in are marked read, as the visit's first mark did for the rest.
+  // `first`: the visit's mark is still unsent (the signal came while the page loaded); it goes only once this read
+  // has answered, for the reason `shown` gives, whatever the answer was.
   const refresh = useCallback(
-    (run: Life) => {
+    (run: Life, first = false) => {
       void timed((signal) => listNotifications(client, {}, signal), run).then(({ data }) => {
         const held = current.current;
-        if (data === null || held.kind !== 'ready') return;
-        const known = new Set(held.notifications.map((notification) => notification.id));
-        const fresh = data.notifications.filter((notification) => !known.has(notification.id));
-        if (fresh.length === 0) return;
-        put(run, { ...held, notifications: [...fresh, ...held.notifications] });
-        if (!run.ended && marked.current) {
-          marked.current = false;
-          mark();
+        const fresh =
+          data === null || held.kind !== 'ready'
+            ? []
+            : data.notifications.filter(
+                (notification) => !held.notifications.some((known) => known.id === notification.id),
+              );
+        if (data !== null && held.kind === 'ready' && fresh.length > 0) {
+          // A whole page of new rows with more behind it: rows between it and the held ones could be missed, so
+          // the newest page replaces the held ones (the member scrolls for the older ones again).
+          const gap = data.hasMore && fresh.length === data.notifications.length;
+          put(
+            run,
+            gap
+              ? { ...held, notifications: data.notifications, hasMore: true, olderError: null }
+              : { ...held, notifications: [...fresh, ...held.notifications] },
+          );
+          if (!run.ended) marked.current = false;
         }
+        if (first || (fresh.length > 0 && !run.ended)) mark();
       });
     },
     [client, mark, put],
@@ -167,11 +179,12 @@ export function useInbox(client: InboxClient): InboxQuery {
     (run: Life, next: InboxQueryState) => {
       put(run, next);
       if (!run.ended && next.kind === 'ready') {
-        mark();
+        // A signal came while this page loaded: it may have missed that row, so the page is read again before the
+        // mark goes, or the missed row could come back already read.
         if (stale.current) {
           stale.current = false;
-          refresh(run);
-        }
+          refresh(run, true);
+        } else mark();
       }
     },
     [mark, put, refresh],

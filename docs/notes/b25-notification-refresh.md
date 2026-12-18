@@ -23,3 +23,9 @@ steps:
     status: in-progress
     notes: 'on main: the inbox M43, the tabs, the bell (now refreshed live), push registration and Android channels, deep-link routing, the list, mark-read and push-token RPCs, the user: Realtime channel client and its shell listener; left: the in-context push pre-prompt sheet, the notif-01 and link-01 flows, and the device evidence (staging push clip, TalkBack)'
 ```
+
+## decisions-log
+
+| Date            | Id  | Decision                                                                                                                                                                               | Recorded in full |
+| --------------- | --- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------- |
+| Fri 18 Dec 2026 | B25 | Decided by Claude: rows that arrive while the inbox is open are marked read as the visit's mark did for the rest, since the member sees them; a whole new page replaces the held rows. | this note        |

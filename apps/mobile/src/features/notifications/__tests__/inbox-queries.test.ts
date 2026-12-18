@@ -725,6 +725,61 @@ describe('a notification coming in (B25; the shell signals it, lib/notification-
     );
   });
 
+  it("a signal while the first page loads: the page is read again before the visit's mark goes", async () => {
+    const first = held();
+    const { client, calls } = fakeClient({
+      list_notifications: [
+        first.reply,
+        ok({ notifications: [row(freshId, null), ...firstPage.notifications], has_more: true }),
+      ],
+      mark_notifications_read: [ok(3)],
+    });
+    const { result } = await renderHook(() => useInbox(client));
+    await step(() => result.current.markAllSeen());
+    await step(() => signalNotification());
+    await step(() => first.answer(firstPage));
+    await settled();
+    expect(calls.map((call) => call.name)).toEqual([
+      'list_notifications',
+      'list_notifications',
+      'mark_notifications_read',
+    ]);
+  });
+
+  it("a signal while the first page loads, and the read again fails: the visit's mark still goes once", async () => {
+    const first = held();
+    const { client, named } = fakeClient({
+      list_notifications: [first.reply, noNetwork],
+      mark_notifications_read: [ok(2)],
+    });
+    const { result } = await renderHook(() => useInbox(client));
+    await step(() => result.current.markAllSeen());
+    await step(() => signalNotification());
+    await step(() => first.answer(firstPage));
+    await settled();
+    expect(named('mark_notifications_read')).toHaveLength(1);
+  });
+
+  it('a whole new page with more behind it replaces the held rows, so none in between are missed', async () => {
+    const ids = ['11111111-1111-4111-8111-111111111111', '22222222-2222-4222-8222-222222222222'];
+    const { client } = fakeClient({
+      list_notifications: [
+        ok(firstPage),
+        ok({ notifications: ids.map((id) => row(id, null)), has_more: true }),
+      ],
+    });
+    const { result } = await renderHook(() => useInbox(client));
+    await settled();
+    await step(() => signalNotification());
+    await settled();
+    expect(result.current.state).toEqual(
+      ready(
+        ids.map((id) => parsed(id, null)),
+        true,
+      ),
+    );
+  });
+
   it('a read that comes back after the inbox closed changes nothing', async () => {
     const late = held();
     const { client } = fakeClient({ list_notifications: [ok(firstPage), late.reply] });
