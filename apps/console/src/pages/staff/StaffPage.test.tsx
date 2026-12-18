@@ -66,12 +66,25 @@ describe('StaffPage', () => {
     const omar = rowOf(table, 'Omar Haddad');
     expect(within(rita).getByText('Active')).toBeTruthy();
     expect(within(rita).getByText('Admin')).toBeTruthy();
-    expect(within(rita).getByText('Granted by the console bootstrap')).toBeTruthy();
+    expect(within(rita).getByText('No granting member on record')).toBeTruthy();
     expect(within(rita).getByText('Yes')).toBeTruthy();
     expect(within(omar).getByText('Suspended')).toBeTruthy();
     expect(within(omar).getByText('Moderator')).toBeTruthy();
     expect(within(omar).getAllByText(/Granted by Rita Nader/)).toHaveLength(2);
     expect(within(omar).getByText('No')).toBeTruthy();
+  });
+
+  it('shows the last sign-in and each grant date in Beirut time', async () => {
+    setup();
+    const table = await screen.findByRole('table');
+    const rita = rowOf(table, 'Rita Nader');
+    // one <time> for the role's grant, one for the last sign-in (the instant is the same in the fixture)
+    const times = within(rita).getAllByTitle('Beirut');
+    expect(times).toHaveLength(2);
+    for (const time of times)
+      expect(time.getAttribute('datetime')).toBe('2026-12-17T08:00:00.000Z');
+    // Omar has two grants and no sign-in: two <time> only
+    expect(within(rowOf(table, 'Omar Haddad')).getAllByTitle('Beirut')).toHaveLength(2);
   });
 
   it('says "Never" for a member who has not signed in to the console', async () => {

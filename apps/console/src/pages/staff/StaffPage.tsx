@@ -1,8 +1,8 @@
 // C06 Staff and roles, read side (design 06 §9.6): every member who holds a staff role, one row each: name, account
 // state, roles with who granted them and when, last console sign-in, and whether MFA is enrolled (admin_list_staff;
-// a read, not audited). Granting and revoking a role are the next part's. The router's guard and the server's
-// `require_staff` decide who may open it (admin only); a refusal shows the console's sentence and no table. No
-// e-mail, member role or id is read or shown.
+// a read, not audited). Granting and revoking a role are the next part's. The page has no guard of its own yet
+// (B19's AuthProvider is a separate pull request); the server's `require_staff` decides who may read (admin only),
+// and a refusal shows the console's sentence and no table. No e-mail, member role or id is read or shown.
 import { adminListStaff, type StaffMember } from '@cousj/api-client';
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
@@ -71,7 +71,7 @@ function StaffTable({ staff }: { staff: StaffMember[] }) {
                     <span className="font-medium">{roleLabel(t, role.role)}</span>
                     <span className="text-muted-foreground">
                       {role.granted_by === null
-                        ? t('console.staff.grantedByBootstrap')
+                        ? t('console.staff.grantedByNone')
                         : t('console.staff.grantedBy', { name: role.granted_by.display_name })}
                     </span>
                     <span className="text-muted-foreground">

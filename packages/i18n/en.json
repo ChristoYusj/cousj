@@ -423,7 +423,7 @@
   "console.staff.col.signIn": "Last console sign-in",
   "console.staff.empty": "No one holds a staff role.",
   "console.staff.grantedBy": "Granted by {{name}}",
-  "console.staff.grantedByBootstrap": "Granted by the console bootstrap",
+  "console.staff.grantedByNone": "No granting member on record",
   "console.staff.loading": "Loading the staff list",
   "console.staff.mfa.no": "No",
   "console.staff.mfa.yes": "Yes",
