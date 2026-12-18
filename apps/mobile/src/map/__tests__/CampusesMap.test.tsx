@@ -22,7 +22,7 @@ jest.mock('@maplibre/maplibre-react-native', () => {
   return {
     Map: (props: Record<string, unknown>) => <View testID="maplibre-map" {...props} />,
     Camera: (props: Record<string, unknown>) => <View testID="maplibre-camera" {...props} />,
-    UserLocation: () => null,
+    UserLocation: () => <View testID="maplibre-user-location" />,
     Images: (props: Record<string, unknown>) => <View testID="maplibre-images" {...props} />,
     GeoJSONSource: named('source:'),
     Layer: named('layer:'),
@@ -115,6 +115,25 @@ describe('CampusesMap', () => {
     await render({ campuses: [CST] });
     expect(camera()).toMatchObject({ center: [35.5632, 33.8653] });
     expect(camera().bounds).toBeUndefined();
+  });
+
+  it('opens on the focus: the rounded area with its campus, centred, zoom 9 to 13, and no bounds', async () => {
+    await render({ focus: { area: { lat: 33.84, lng: 35.88 }, campus: CST.at } });
+    const view = camera();
+    expect(view.bounds).toBeUndefined();
+    const [lng, lat] = view.center as number[];
+    expect(lng).toBeCloseTo((35.88 + 35.5632) / 2, 4);
+    expect(lat).toBeCloseTo((33.84 + 33.8653) / 2, 3);
+    expect(view.zoom as number).toBeGreaterThanOrEqual(9);
+    expect(view.zoom as number).toBeLessThanOrEqual(13);
+  });
+
+  it('draws the position dot only when told the permission was given earlier, and never asks', async () => {
+    await render();
+    expect(screen.queryByTestId('maplibre-user-location', HIDDEN)).toBeNull();
+    await screen.unmount();
+    await render({ showPosition: true });
+    expect(screen.getByTestId('maplibre-user-location', HIDDEN)).toBeTruthy();
   });
 
   it('gives the tapped campus id, and ignores a tap that is not on a pin', async () => {
