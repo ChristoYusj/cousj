@@ -54,6 +54,13 @@ describe('parseLiveRestart', () => {
     expect(parseLiveRestart({ session_id: SESSION })).toEqual({ sessionId: SESSION });
   });
 
+  it("accepts the payload as Realtime delivers it (it adds the message's own id) and keeps no id", () => {
+    const id = '0b5a3c1e-7d2f-4e8a-9c6b-1f2e3d4c5b6a';
+    expect(parseLiveRestart({ id, session_id: SESSION })).toEqual({ sessionId: SESSION });
+    expect(parseLiveRestart({ id: 'nope', session_id: SESSION })).toBeNull();
+    expect(parseLiveRestart({ id, session_id: SESSION, reason: 'ended' })).toBeNull();
+  });
+
   it.each([
     ['not an object', 'live.restart'],
     ['no id', {}],
