@@ -348,6 +348,7 @@ $$;
 -- private.rls_trip_driver(p_trip)      = exists trips t where t.id = p_trip and t.driver_id = auth.uid()
 -- private.rls_trip_participant(p_trip) = rls_trip_driver(p_trip) or rls_trip_passenger(p_trip)
 --   (stricter than section 03's RPC helper: a cancelled passenger stops seeing the car's stops at once)
+--   *Amended Fri 18 Dec 2026 (B33 part 1b; decisions log):* as built, the passenger branch also needs an active caller and no block between the caller and the driver (DM-7, DM-8), the gate get_trip applies to a passenger; the driver stays a participant in any account state. `trip_stops_select` shows a passenger no removed stop and no stop of a rider `private.person` hides from them (`private.rls_stop_shown`), so the table never shows what get_trip hides.
 -- private.rls_trip_requester(p_trip)   = exists ride_requests r where r.trip_id = p_trip
 --   and r.passenger_id = auth.uid() and r.status = 'pending'   (requests and invites; once accepted, the booking governs)
 --   Amended Sat 28 Nov 2026 (B31 part 1a, review round 1; decisions log): and r.driver_id not in rls_block_set() (DM-7) and the caller

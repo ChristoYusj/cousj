@@ -244,7 +244,7 @@ tables:
       t1: "id = 'a2800000-0000-4000-8000-000000000001'" # T1: to CST, tomorrow 07:30, 3 seats (02 §12.1)
       t2: "id = 'a2800000-0000-4000-8000-000000000002'" # T2: to CSM, in two days 07:30; U-BLK's booking, cancelled by the driver (B33 1a round 2)
     select:
-      t1: [U-DRV, U-REQ] # 02 §12.2: U-REQ through RQ1 (B31); ACC and CXL join with B33, INV with B32's invite
+      t1: [U-DRV, U-REQ, U-ACC] # 02 §12.2: U-REQ through RQ1 (B31), U-ACC through B1 (B33 part 1b, rls_trip_participant); CXL (the 24 h branch) joins with the next B33 part, INV with B32's invite
       t2: [U-DRV] # no request and no live booking on T2 (02 §12.1 as built): U-BLK's cancelled one is across the block (no link); strangers reach trips through search_trips only
     columns:
       # B33 part 2b review round 1 (08 V-4, V-9): the line runs through every rider's exact pickup, so no member
@@ -255,11 +255,13 @@ tables:
     rls: required
     rows:
       t1_ends: "trip_id = 'a2800000-0000-4000-8000-000000000001' and kind in ('origin', 'destination')"
-      t1_pickup: "trip_id = 'a2800000-0000-4000-8000-000000000001' and kind = 'pickup'" # B31's planted pickup
+      t1_pickup: "trip_id = 'a2800000-0000-4000-8000-000000000001' and kind = 'pickup' and status <> 'removed'" # B1's pickup
+      t1_removed: "trip_id = 'a2800000-0000-4000-8000-000000000001' and status = 'removed'" # U-CXL's cancelled seat's pickup (B31's planted stop)
       t2_stops: "trip_id = 'a2800000-0000-4000-8000-000000000002'"
     select:
-      t1_ends: [U-DRV] # 02 §12.2 ◐ said REQ too; B31 round 2 (fail closed): the ends reach a requester through get_trip (1c); ACC with B33
-      t1_pickup: [U-DRV] # never a requester: other stops reach it as areas through get_trip (only the two ends as points; 08 V-9)
+      t1_ends: [U-DRV, U-ACC] # 02 §12.2 ◐ said REQ too; B31 round 2 (fail closed): the ends reach a requester through get_trip (1c); ACC since B33 part 1b
+      t1_pickup: [U-DRV, U-ACC] # never a requester: other stops reach it as areas through get_trip (only the two ends as points; 08 V-9); the car sees every stop it is shown (V-4)
+      t1_removed: [U-DRV] # a removed stop is the driver's alone (B33 part 1b): the passenger's table read never shows more than get_trip, which lists live stops
       t2_stops: [U-DRV]
     columns:
       owner_id: { select: [] } # names come only from get_trip (02 §6.3.4, 08 V-4): ◐ for every reader
@@ -484,5 +486,5 @@ topics:
     select: [driver, passengers] # the driver (to send) and the confirmed or boarded passengers while the session is active, unless a block separates them from the driver (rls_live_topic); 49-live-topic
     insert: [driver] # the session's driver while it is active (rls_live_send_topic); a passenger, staff and anon send nothing (PT-LIVE-03)
   'trip:': # B28 part 2b: trip:<trip_id>, trip.updated {trip_id, edit_seq, route_version} (02 §7.2)
-    select: [driver] # the trip's participants (rls_trip_participant), in any account state as user:; the driver alone until B33 adds the car. Suggested; waits for the student (doc item 15)
+    select: [driver, passengers] # the trip's participants (rls_trip_participant): the driver in any account state as user:, and since B33 part 1b a passenger with a seat, active, no block with the driver; 64-trip-participant. Suggested; waits for the student (doc item 15)
     insert: [] # nobody: the database sends through private.broadcast (08 §6.8)
