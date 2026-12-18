@@ -1,6 +1,8 @@
 -- B40 part 3, last piece (FC1c): the moderation-expiry job (design 03 §6 moderation-expiry, §3.17). A suspension whose end
 -- has passed returns the account to active (or keeps it suspended while a later suspension remains), and the member is told.
 -- Every five minutes; each account in its own block, so one failing never stops the others. Owner only (no grant).
+-- A member whose profile row an apply or lift holds is left for the next run (03 §1.8: jobs skip locked work rows), so the
+-- job never waits on a row while it holds another account's locks. The series a suspension paused resume with the account (03 §6).
 create function private.job_moderation_expiry(p_now timestamptz default now()) returns integer
 language plpgsql volatile security definer set search_path = ''
 as $$
@@ -18,12 +20,20 @@ begin
     where pp.account_status = 'suspended' and pp.suspended_until <= p_now order by pp.user_id
   loop
     begin
-      -- 03 §1.8's order, as the apply takes it: the member's profile row, then their user lock.
-      perform 1 from public.profile_private as pp where pp.user_id = v_uid for update;
+      -- 03 §1.8's order, as the apply takes it: the member's profile row, their series, then their user lock.
+      perform 1 from public.profile_private as pp where pp.user_id = v_uid for update skip locked;
+      if not found then
+        continue;
+      end if;
+      perform 1 from public.trip_series as s where s.driver_id = v_uid and s.status in ('active', 'paused') order by s.id for update;
       perform pg_catalog.pg_advisory_xact_lock(private.lock_key('user', v_uid));
       perform private.recompute_account_status(v_uid, p_now);
       -- Re-checked under the lock (03 §1.5): a suspension applied meanwhile keeps the account suspended and says nothing.
       if exists (select 1 from public.profile_private as pp where pp.user_id = v_uid and pp.account_status = 'active') then
+        -- The series it paused (until the Beirut day after its end, or an earlier date of the member's own) resume now,
+        -- as an early lift resumes them; one paused beyond that day is the member's own pause and stays.
+        update public.trip_series as s set status = 'active', paused_until = null
+        where s.driver_id = v_uid and s.status = 'paused' and s.paused_until <= ((v_until at time zone 'Asia/Beirut')::date + 1);
         perform private.emit('moderation.lifted', v_uid, jsonb_build_object('expired', true),
           'moderation.expired:' || v_uid::text || ':' || floor(extract(epoch from v_until))::bigint::text);
         v_rows := v_rows + 1;

@@ -4,7 +4,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(18);
+select plan(22);
 set local search_path = "$user", public, extensions;
 
 create function pg_temp.uid(p_code text) returns uuid
@@ -24,6 +24,7 @@ create function pg_temp.acct(p_code text) returns jsonb language sql as $$
 create function pg_temp.notes(p_code text) returns bigint language sql as $$
   select count(*) from public.notifications as n where n.user_id = pg_temp.uid(p_code) and n.type = 'moderation.lifted' $$;
 
+create temp table t0 as select clock_timestamp() as t;
 select pg_temp.suspend('U-ACC', 7);
 select pg_temp.suspend('U-INV', 7);
 select pg_temp.suspend('U-REQ', 30);
@@ -52,6 +53,26 @@ select pg_temp.suspend('U-UNR', 30);
 select is(private.job_moderation_expiry(now() + interval '8 days'), 0, 'a member with a longer suspension still to run is not ended');
 select is(pg_temp.notes('U-UNR'), 0::bigint, 'and is not told');
 
+-- The series a suspension paused resume with the account (03 §6): S1 is U-DRV's, paused as the suspension sets it, until the
+-- Beirut day after its end. A series paused beyond that day is the member's own pause and stays.
+select pg_temp.suspend('U-DRV', 7);
+update public.trip_series set status = 'paused', paused_until = ((now() + interval '7 days') at time zone 'Asia/Beirut')::date + 1
+  where id = 'a2900000-0000-4000-8000-000000000001';
+select is(private.job_moderation_expiry(now() + interval '3 days'), 0, 'U-DRV is not ended three days in');
+select is((select s.status::text from public.trip_series as s where s.id = 'a2900000-0000-4000-8000-000000000001'), 'paused',
+  'and the series stays paused');
+select private.job_moderation_expiry(now() + interval '8 days');
+select is((select jsonb_build_object('status', s.status, 'until', s.paused_until) from public.trip_series as s
+  where s.id = 'a2900000-0000-4000-8000-000000000001'), jsonb_build_object('status', 'active', 'until', null),
+  'when the suspension ends the series is active again');
+select pg_temp.suspend('U-DRV', 7);
+update public.trip_series set status = 'paused', paused_until = ((now() + interval '40 days') at time zone 'Asia/Beirut')::date
+  where id = 'a2900000-0000-4000-8000-000000000001';
+select private.job_moderation_expiry(now() + interval '8 days');
+select is((select s.status::text || ' ' || pg_temp.acct('U-DRV')::text from public.trip_series as s
+  where s.id = 'a2900000-0000-4000-8000-000000000001'), 'paused {"until": null, "status": "active"}',
+  'a pause of the member''s own, beyond that day, stays while the account is active');
+
 -- The job's re-check under its lock (03 §1.5): a profile row that still says "ended" while a suspension is in force
 -- (as when one is applied between the job's scan and its lock) stays suspended, and nobody is told it has ended.
 update public.profile_private set suspended_until = now() - interval '1 minute' where user_id = pg_temp.uid('U-REQ');
@@ -59,7 +80,7 @@ select is(private.job_moderation_expiry(now()), 0, 'a suspension applied meanwhi
 select is(pg_temp.acct('U-REQ') ->> 'status', 'suspended', 'and the account stays suspended');
 
 select cmp_ok((select count(*) from private.job_runs as j where j.job = 'moderation-expiry' and j.error is null
-    and j.started_at >= clock_timestamp() - interval '10 minutes'), '>=', 5::bigint, 'each of our five runs is recorded without an error');
+    and j.started_at >= (select t from t0)), '=', 8::bigint, 'each of our eight runs is recorded without an error');
 select is((select count(*) from cron.job as j where j.jobname = 'moderation-expiry' and j.schedule = '4-59/5 * * * *'), 1::bigint,
   'and the job is scheduled every five minutes');
 
