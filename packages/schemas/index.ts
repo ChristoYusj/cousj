@@ -32,6 +32,7 @@ export * from './src/my-trips.ts';
 export * from './src/passenger-trip.ts';
 export * from './src/ride-request.ts';
 export * from './src/ride-requests.ts';
+export * from './src/passenger-pins.ts';
 export * from './src/trip-day.ts';
 export * from './src/chat.ts';
 export * from './src/trip-topic.ts';

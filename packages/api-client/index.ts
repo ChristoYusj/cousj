@@ -230,6 +230,8 @@ export {
   type RideRequestClient,
   type RideRequestReadsClient,
 } from './src/ride-requests.ts';
+export type { PassengerPin, PassengerPinTimeKind } from '@cousj/schemas';
+export { searchPassengerRequests, type PassengerPinsClient } from './src/passenger-pins.ts';
 export type { PinQuotePlace } from '@cousj/schemas';
 export {
   quoteInsert,
