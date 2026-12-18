@@ -544,6 +544,7 @@
   "errors.route_too_short": "This point is too close to the campus to share a ride. Choose a point farther away.",
   "errors.seat_unavailable": "No seats left on this trip.",
   "errors.self_action_forbidden": "You can't do this to your own account.",
+  "errors.setting_not_editable": "This setting cannot be changed here.",
   "errors.target_not_active": "Roles can only be given to active members.",
   "errors.timeout": "No connection. Check your network and try again.",
   "errors.too_late": "The time to do this has passed.",

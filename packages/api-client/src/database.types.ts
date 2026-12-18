@@ -2068,6 +2068,7 @@ export type Database = {
         Args: { p_cursor?: string; p_filter?: Json; p_limit?: number };
         Returns: Json;
       };
+      admin_list_settings: { Args: { p_group?: string }; Returns: Json };
       admin_list_staff: { Args: Record<PropertyKey, never>; Returns: Json };
       admin_overview: { Args: { p_campus_id?: string }; Returns: Json };
       admin_preview_sanction: { Args: { p_action: string; p_user_id: string }; Returns: Json };
@@ -2095,6 +2096,7 @@ export type Database = {
       };
       admin_search_users: { Args: { p_mode: string; p_query: string }; Returns: Json };
       admin_session_start: { Args: Record<PropertyKey, never>; Returns: Json };
+      admin_update_settings: { Args: { p_changes: Json; p_reason: string }; Returns: Json };
       admin_whoami: { Args: Record<PropertyKey, never>; Returns: Json };
       attest_driver: {
         Args: { p_has_insurance: boolean; p_has_licence: boolean; p_version: string };
