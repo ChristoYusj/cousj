@@ -148,7 +148,7 @@ steps:
     status: done
     pr: 76
   B08b:
-    notes: 'depends on B05b part 5, not on the gallery (S0-165; the student, Questions tab Q28, Thu 26 Nov 2026)'
+    notes: 'on main: the sign-in screens M01 to M03, the sign-out tests and the errors.<code> strings; left: the iOS privacy-manifest data types (Name, EmailAddress, UserID), Maestro auth-01 to auth-03 and the device checks'
   B09:
     status: done
     pr: 80
@@ -209,33 +209,33 @@ steps:
     notes: 'merged as "B18 part 1"; started out of order in its own lane (S0-166, Wed 11 Nov 2026); its record stays evidence/steps/b18/scaffold.md'
   B18b:
     status: in-progress
-    notes: 'part 1: the shared StatusBadge, UserChip and DateTime; part 2: shadcn/ui, ReasonDialog, DetailSheet, Toaster, MoneyText and get_public_config() at start-up; part 4: DataTable, CampusFilter and the --success and --warning tokens (Q44); open, local only: Playwright, axe, the Caddy CSP (part 3); needs nothing from B16 or B17'
+    notes: "on main: the console's Playwright and axe tests, the Caddy CSP and nonce, get_public_config at start-up, the shared components and the console tokens; left: the three carried lines (Lucide check of the console half of UI-6, the Semgrep R-2 rule, the logical-class lint inside cva) and the three-browser run, which today runs only nightly"
   B18c:
     notes: 'hosting; waits for B16c'
   B23:
     status: in-progress
-    notes: 'part a1: the demo members; a2: the trips with their stops and the Verified marks; a3: demo:reset --target local; part b1: the holidays table, private.is_holiday and the 2026-27 days to Thu 11 Mar 2027; part b: faculties, legal texts v1, places and pinned routes (after B15) to come; staging with B16'
+    notes: 'part a1: the demo members; a2: the trips with their stops and the Verified marks; a3: demo:reset --target local; part b1: the holidays table, private.is_holiday and the 2026-27 days to Thu 11 Mar 2027; part IE1: the seats, requests, chats and demo profile (7 upcoming and 6 completed seats, 6 pending requests); part b: faculties, legal texts v1, places and pinned routes (after B15) to come; staging with B16'
   B24:
     status: in-progress
     notes: "parts merged: the first-run RPCs (#123), the account state and legal reads (#126), the update and not-found pages (#135), the first-run and driver pages (#136), their typed reads and writes (#152, #155), the boot runner and account_state_cache (#156), the restricted page and route (#158, #165), the environment ribbon (#162), the boot gate (#163, #179), what M06 and M08 send (#164), the How CoUSJ works sheet (#168), M06's route (#170), the driver page wired (#176), M10's route (#188), How CoUSJ works shown once on Home after Continue (#262), the /welcome and auth/callback sign-in routes (M02, M03); open: onb-01 (it needs B28's publish screens). Carries T-SEC-4 (03 §8.1) from B11a: each client RPC on the B11a tables (confirm_age_18, record_consent, attest_driver ...) called by a non-participant returns not_found, through its rpc-matrix.yaml others code; carries the boot runner from B11c (05 §6.1: get_my_account_state, the 10 s timeout, the offline account_state_cache), since B24 builds get_my_account_state"
   B25:
     status: in-progress
-    notes: 'parts merged: the inbox reads (#127), the deep-link parser and notification routes (#130), the notification row (#144), the inbox page parsing, typed calls and data hooks (#157, #171, #174); the tabs, inbox screen and push registration to come'
+    notes: 'on main: the inbox M43, the tabs, the bell, push registration and Android channels, deep-link routing and the list, mark-read and push-token RPCs; left: the user: Realtime channel client, the in-context push pre-prompt sheet, the notif-01 and link-01 flows, and the device evidence (staging push clip, TalkBack)'
   B26:
     status: in-progress
-    notes: "the own profile, faculties and the person card database merged (#128); the legal texts' Markdown reader (lib/markdown-lite.ts) built ahead of M66 (#161); the own profile's typed calls (getMyProfile, updateMyProfile) (#169) and data hooks (#175); the person card and faculty list typed reads (getPersonCard, listFaculties) (#177) and hooks (#178); open: the screens M15, M35, M44, M64, M66, M66b, M67, their RPC calls and routes"
+    notes: "the own profile, faculties and the person card database merged (#128); the legal texts' Markdown reader (lib/markdown-lite.ts) built ahead of M66 (#161); the own profile's typed calls (getMyProfile, updateMyProfile) (#169) and data hooks (#175); the person card and faculty list typed reads (getPersonCard, listFaculties) (#177) and hooks (#178); M64 Settings built (the Settings screen and route, the per-device navigation app preference that M37 will read); open: the other screens of the card (M15, M35, M44, M66, M66b, M67 as far as not yet on main), their RPC calls and routes"
   B27:
     status: in-progress
-    notes: "part built: the location guard, a lint rule that refuses requestBackgroundPermissionsAsync, useBackgroundPermissions and startGeofencingAsync in every app TypeScript file (08 L-2); the database reads list_places and get_my_recent_pins; the map sheet AppBottomSheet and the CousjMap camera handle; the pin picker screen M17 (#311); trip-quote's pin mode (#329, #343, #351); the pin route (app/(app)/pin.tsx) and the point check to come"
+    notes: 'on main: the pin picker M17 with its route and lists, the trip-quote pin mode, the bottom sheet, the location guard and the location consent; left: expo-animation is not vendored, the device flows pin-01, map-01 and priv-01, and the M17 screenshots at three heights'
   B28:
     status: in-progress
-    notes: 'part merged: the trips and trip_stops tables (#129); publish_trip (one-off), get_trip, svc.get_trip_for_quote and the trip: topic (batch 1 of the merge train); the screens to come'
+    notes: "on main: trips and trip_stops, publish_trip, get_trip, the trip topic and the publish screens M16, M19, M20, M21 and M38 with the driver view; left: M20's route map (an empty slot until B14b), the S0-78 first-publish sheet (needs B25's pre-prompt), the Find passengers now button (its M28 screen comes with B32), and pub-01 on the phone"
   B30:
     status: in-progress
-    notes: 'part merged: the trip card and the Beirut time helpers (#141); search_trips, the stop view and the screens to come'
+    notes: "on main: the search_trips and recent-campus RPCs, the WhereTo and results screens M22 and M23 (no map), the trip card and the Home card M11; left: the search-trips Edge Function, trip-quote's refine mode, the M11 full map, the M23 map and sheet, the EXPLAIN and p95 evidence, and the find and home device flows"
   B31:
     status: in-progress
-    notes: 'part merged: the trip sheet and the request sheet (#145); the request database and screens to come'
+    notes: 'on main: ride_requests and its RPCs, the passenger and driver trip sheets and the request sheet M27; left: the M26 map and three-height sheet, the RU-EXP and RU-SEAT checks by name, and the M26 screenshots and flows'
   B34:
     status: in-progress
     notes: 'parts merged: each push names its Android channel (notify-dispatch sends channelId); the T-60 and T-15 reminders in the minute tick; the notification catalogue screens next'
@@ -247,7 +247,7 @@ steps:
     notes: "part merged: the Trips list, its rows and the weekly line (#146); part 1 built: the cancel RPCs and get_cancel_terms; part 2 built: list_my_trips; part 3a built: update_trip for the seats and the note, trip_changes, get_last_trip_change, acknowledge_trip_change; part 3b built: the departure, latest arrival and pin edits with an edit quote; part 3c built: private.emit's push key (one push per recipient per operation, DL-17); the screens follow"
   B38:
     status: in-progress
-    notes: "parts built: the Navigate URL builders (04 §4.4.2); the trip-day columns of trips and bookings and private.mark_verified (1a); reliability_events (1b), arrival_events (1c), disputes (1d); the trip clock, start trip, I'm here and boarding (2a); the no-shows, conflicting claims and contests (2b); the arrival taps, the auto-close, the completion with the Verified milestone and the interrupt (2c); the reads, the completed-trip fixtures and the screens follow"
+    notes: 'built: the Navigate URL builders; the trip-day columns, reliability and arrival events, disputes; the trip clock, start trip, I am here and boarding; the no-shows, contests, arrival taps, auto-close and completion; the reads, the driver trip day and the booked passenger trip day (M36); left: M39 to M41, the pickup code, the wrap-up and the live car'
   B62:
     notes: 'moved to B38a (S0-58); nothing is built under this id'
   B63:
@@ -269,13 +269,42 @@ steps:
     notes: 'parts 1 (block_user) and 2 (reports) merged; part 3a merged: the report, My reports, block and Blocked members screens, props-fed; open: typed calls, routes and the sheet host, the `charter` category, the chat menu Report'
   B32:
     status: in-progress
-    notes: 'part 1a built: the passenger_requests table; the pin RPCs (1b), the expiry and recent campuses (1c), the area search (2), the invites (3) and the screens follow'
+    notes: 'parts 1a (table), 1b (pin RPCs), 1c (expiry, recent) and 2 (the area search for drivers) built; the invites (3) and the screens follow'
   B19:
     status: in-progress
     notes: 'part 1, the database: private.require_staff (role in good standing and MFA, app.staff_mfa_required fails closed), admin_whoami, admin_session_start, the MFA check on the role RPCs; open: the sign-in, callback, MFA and no-access pages, the timeouts and consoleAuthStorage'
   B43:
     status: in-progress
-    notes: 'part 1 built: the Privacy centre page (M58); the list page, consents, export, deletion, retention and the notice follow'
+    notes: 'part 1 built: the Privacy centre page (M58); part a built: list_my_consents and its typed read (listMyConsents, withdrawConsent); the Consents page, export, deletion, retention and the notice follow'
   B29:
     status: in-progress
-    notes: 'part 1a: the trip_series table; part 1b (exceptions and the trips link), materialisation and the repeat next'
+    notes: 'part 1a: the trip_series table; part 1b (exceptions and the trips link), materialisation, the repeat checks and publishing a repeat (P3b) landed; the app side and the series RPCs follow'
+  B38a:
+    status: in-progress
+    notes: 'part 1 built: live_sessions, live_end_reason, trips.driver_started_at, rls_can_watch_live, start_live_session and stop_live_session (features.live_location still off); the live: topic policies, rls_can_send_live, the stop jobs and rules, start_trip setting driver_started_at, the app, and turning the flag on follow'
+  B42:
+    status: in-progress
+    notes: 'part 1: admin_list_disputes and admin_get_dispute (database); admin_resolve_dispute and the C04 page next'
+  B47:
+    status: in-progress
+    notes: core-invariants job landed; limits, deep links, offline and multi-campus hardening still open
+  B38b:
+    status: in-progress
+    notes: 'part 1a built: the pure plan of eta-live and OSRM legs; open: the eta-live HTTP shell and its config entry (part 1b), the observed pace and eta.stops in the live task, the pickup range and the status line on M23, M11, M26 and M36'
+  B40:
+    notes: 'review M1 fixed: moderators take and dismiss no report about a staff member'
+  B38c:
+    status: in-progress
+    notes: "part 1 built: the late evaluation, the driver's mark, late_arrival.marked and the wrap-up's late; part 2 (report_arrival geofence, flags, the contest, T-CAMP-8) and the on-device detector follow"
+  B99:
+    status: planned
+    notes: after the freeze (student decision 17 Dec 2026)
+  B100:
+    status: planned
+    notes: after the freeze (student decision 17 Dec 2026)
+  B101:
+    status: planned
+    notes: after the freeze (student decision 17 Dec 2026)
+  B102:
+    status: planned
+    notes: after the freeze (student decision 17 Dec 2026)

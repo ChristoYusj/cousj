@@ -1,8 +1,10 @@
 // M36's route for the trip's driver (05 M36, §3.2 `(app)/trip/[tripId]/day.tsx`; B38): reads get_trip (useTrip) under
 // 05 §4.4's 10 s, shows the driver's trip day, and reads the trip again after each tap (Start trip, « I'm here »,
-// « Absent », Arrived). Navigate opens M37 (`trip/[tripId]/navigate`). Another member's view is part 2: a passenger,
-// and a trip no read knows, go to the trip's page (M26), which says what there is to say. A failed read is an
-// ErrorState with Try again. The clock ticks every 30 s (useNow), so a button opens without a tap.
+// « Absent », Arrived). Navigate opens M37 (`trip/[tripId]/navigate`). A booked passenger stays here too (the
+// passenger's day: PassengerDayScreen); anyone else, and a trip no read knows, go to the trip's page (M26), which says
+// what there is to say. A failed read is an
+// ErrorState with Try again. The clock ticks every 30 s (useNow), so a button opens without a tap, and the trip
+// topic (useTripTopic) reads the trip again when it changes, for the driver's day and the passenger's alike.
 import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
 import { View } from 'react-native';
 import { useTranslation } from 'react-i18next';
@@ -12,9 +14,32 @@ import { ErrorState } from '../../../ui';
 import { useNow } from '../useNow';
 import { useTrip } from '../useTrip';
 import { useTripDayActions } from '../useTripDayActions';
+import { useTripTopic } from '../useTripTopic';
+import { usePassengerDayActions } from '../usePassengerDayActions';
+import { PassengerDayScreen, type PassengerDayPage } from './PassengerDayScreen';
 import { TripDayScreen } from './TripDayScreen';
 
 const REF = 'M36';
+
+/** The booked passenger's page: its hooks live here so a driver's day makes no chat read. */
+function PassengerDayRoute({ trip, onChanged }: { trip: PassengerDayPage; onChanged: () => void }) {
+  const router = useRouter();
+  const { tripId = '' } = useLocalSearchParams<{ tripId?: string }>();
+  const now = useNow();
+  const actions = usePassengerDayActions(tripId, trip.myBooking.id, onChanged);
+  return (
+    <PassengerDayScreen
+      trip={trip}
+      now={now}
+      actions={actions}
+      onBack={() => router.back()}
+      onDriver={(userId) => router.push({ pathname: '/person/[userId]', params: { userId } })}
+      onMessage={(conversationId) =>
+        router.push({ pathname: '/chat/[conversationId]', params: { conversationId } })
+      }
+    />
+  );
+}
 
 export function TripDayRoute() {
   const theme = useAppTheme();
@@ -24,6 +49,7 @@ export function TripDayRoute() {
   const { query, refetch } = useTrip(tripId);
   const now = useNow();
   const actions = useTripDayActions(tripId, refetch);
+  useTripTopic(tripId, refetch);
 
   if (query.status === 'loading') {
     return <View style={{ flex: 1, backgroundColor: theme.colors.surface }} />;
@@ -41,6 +67,10 @@ export function TripDayRoute() {
         />
       </View>
     );
+  }
+  // get_trip's passenger page is the booked passenger's (parsePassengerTrip).
+  if (query.status === 'ready' && query.trip.relation === 'passenger') {
+    return <PassengerDayRoute trip={query.trip} onChanged={refetch} />;
   }
   if (query.status === 'notFound' || query.trip.relation !== 'driver') {
     return <Redirect href={`/trip/${tripId}`} />;

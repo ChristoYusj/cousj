@@ -1,0 +1,257 @@
+// C03 Report detail (design 06 §9.3 Detail): one report with its header and the reporter's text, the evidence
+// snapshot as filed (the trip with stop labels, the captured messages, the request note), the reported member's
+// history and the related reports. The read is audited as report.view by the server. Take and Release sit in the header
+// and the Decide panel in the right-hand column (S0-136); both live in ReportActions.tsx. Everything a member
+// wrote (the note, a trip note, a message, a request note) is drawn as plain text, never as markup (06 §2), and no
+// coordinate is ever shown (R-8: the snapshot holds stop labels only). The router's guard and the server's
+// `require_staff` decide who may open it.
+import { adminGetReport, type ReportDetail } from '@cousj/api-client';
+import { useQuery } from '@tanstack/react-query';
+import { useId, useState, type ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
+import { Link, useParams } from 'react-router';
+import { useConsoleClient } from '../../api/client-context';
+import { unwrap, ReadFailure } from '../../api/read-failure';
+import { DateTime } from '../../components/DateTime';
+import { ErrorMessage } from '../../components/ErrorMessage';
+import { StatusBadge } from '../../components/StatusBadge';
+import { UserChip } from '../../components/UserChip';
+import { REPORT_STATUS_TONE } from './labels';
+import { DecidePanel, TakeRelease } from './ReportActions';
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const LINK =
+  'inline-flex min-h-12 items-center rounded-md text-primary underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-ring';
+
+function Section({ title, children }: { title: string; children: ReactNode }) {
+  const id = useId();
+  return (
+    <section aria-labelledby={id} className="grid gap-2 rounded-md border border-border p-4">
+      <h2 id={id} className="text-lg font-semibold">
+        {title}
+      </h2>
+      {children}
+    </section>
+  );
+}
+
+function Row({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="flex flex-wrap gap-x-3">
+      <dt className="font-medium">{label}</dt>
+      <dd>{children}</dd>
+    </div>
+  );
+}
+
+export function ReportDetailPage() {
+  const { t } = useTranslation();
+  const client = useConsoleClient();
+  const { id = '' } = useParams();
+  const [reference] = useState(() => crypto.randomUUID().slice(0, 8));
+  const [now] = useState(() => new Date());
+  const valid = UUID.test(id);
+  const query = useQuery({
+    queryKey: ['report', id],
+    enabled: valid,
+    queryFn: async ({ signal }) => unwrap(await adminGetReport(client, id, signal)),
+  });
+
+  const back = (
+    <Link to="/reports" className={LINK}>
+      {t('console.reports.back')}
+    </Link>
+  );
+  // A failed re-read keeps the report already shown: only a failed first read is an error page.
+  if (!valid || (query.isError && query.data === undefined)) {
+    const code = !valid
+      ? 'not_found'
+      : query.error instanceof ReadFailure
+        ? query.error.code
+        : 'unknown';
+    return (
+      <div className="grid gap-4">
+        {back}
+        <ErrorMessage code={code} reference={reference} />
+      </div>
+    );
+  }
+  if (query.data === undefined) return <p role="status">{t('console.reports.loading')}</p>;
+  return (
+    <div className="grid gap-4">
+      {back}
+      <Detail key={query.data.id} d={query.data} now={now} />
+    </div>
+  );
+}
+
+function Detail({ d, now }: { d: ReportDetail; now: Date }) {
+  const { t } = useTranslation();
+  return (
+    <>
+      <h1 className="text-2xl font-semibold">{t(`console.reports.category.${d.category}`)}</h1>
+      <TakeRelease d={d} />
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_20rem] lg:items-start">
+        <div className="grid gap-4">
+          <Section title={t('console.reports.detail.report')}>
+            <dl className="grid gap-1">
+              <Row label={t('console.reports.col.status')}>
+                <StatusBadge
+                  tone={REPORT_STATUS_TONE[d.status]}
+                  label={t(`console.reports.status.${d.status}`)}
+                />
+              </Row>
+              <Row label={t('console.reports.col.source')}>
+                {t(`console.reports.source.${d.source}`)}
+              </Row>
+              <Row label={t('console.reports.col.filed')}>
+                <DateTime at={d.createdAt} now={now} />
+              </Row>
+              <Row label={t('console.reports.col.target')}>
+                <UserChip member={d.target} />
+              </Row>
+              <Row label={t('console.reports.col.reporter')}>
+                <UserChip member={d.reporter} />
+              </Row>
+              <Row label={t('console.reports.col.assignee')}>
+                {d.assignedTo === null ? (
+                  <span className="text-muted-foreground">{t('console.reports.unassigned')}</span>
+                ) : (
+                  <UserChip member={d.assignedTo} />
+                )}
+              </Row>
+              {d.closedAt === null ? null : (
+                <Row label={t('console.reports.detail.closed')}>
+                  <DateTime at={d.closedAt} now={now} />
+                </Row>
+              )}
+            </dl>
+            {d.note === null ? (
+              <p className="text-muted-foreground">{t('console.reports.detail.noNote')}</p>
+            ) : (
+              <p className="whitespace-pre-wrap">{d.note}</p>
+            )}
+            {d.resolutionReason === null ? null : (
+              <>
+                <h3 className="font-medium">{t('console.reports.detail.resolution')}</h3>
+                <p className="whitespace-pre-wrap">{d.resolutionReason}</p>
+              </>
+            )}
+          </Section>
+          <Evidence d={d} now={now} />
+          <History d={d} now={now} />
+          {d.related.length === 0 ? null : (
+            <Section title={t('console.reports.detail.related')}>
+              <ul>
+                {d.related.map((r) => (
+                  <li key={r.id} className="flex flex-wrap items-center gap-x-3">
+                    <Link to={`/reports/${encodeURIComponent(r.id)}`} className={LINK}>
+                      {t(`console.reports.category.${r.category}`)}
+                    </Link>
+                    <StatusBadge
+                      tone={REPORT_STATUS_TONE[r.status]}
+                      label={t(`console.reports.status.${r.status}`)}
+                    />
+                    <DateTime at={r.createdAt} now={now} />
+                  </li>
+                ))}
+              </ul>
+            </Section>
+          )}
+        </div>
+        <div className="grid gap-4 lg:sticky lg:top-4">
+          <DecidePanel d={d} />
+        </div>
+      </div>
+    </>
+  );
+}
+
+function Evidence({ d, now }: { d: ReportDetail; now: Date }) {
+  const { t } = useTranslation();
+  const e = d.evidence;
+  if (e === null) {
+    return (
+      <Section title={t('console.reports.detail.evidence')}>
+        <p>{t('console.reports.detail.noEvidence')}</p>
+      </Section>
+    );
+  }
+  return (
+    <Section title={t('console.reports.detail.evidence')}>
+      <p className="text-muted-foreground">
+        {t('console.reports.detail.captured')} <DateTime at={e.capturedAt} now={now} />
+      </p>
+      {e.target === null || e.target.faculty === null ? null : (
+        <p>{t('console.reports.detail.faculty', { faculty: e.target.faculty })}</p>
+      )}
+      {e.trip === null ? null : (
+        <div className="grid gap-1">
+          <p>
+            {t(`console.reports.direction.${e.trip.direction}`)}{' '}
+            <DateTime at={e.trip.departureAt} />{' '}
+            {t(`console.reports.tripStatus.${e.trip.status}`, { defaultValue: e.trip.status })}
+          </p>
+          {e.trip.notes === null ? null : <p className="whitespace-pre-wrap">{e.trip.notes}</p>}
+          <ol aria-label={t('console.reports.detail.stops')} className="list-inside list-decimal">
+            {e.trip.stops.map((s) => (
+              <li key={s.seq}>{s.label}</li>
+            ))}
+          </ol>
+        </div>
+      )}
+      {e.messages.length === 0 ? null : (
+        <ul aria-label={t('console.reports.detail.messages')} className="grid gap-2">
+          {e.messages.map((m) => (
+            <li
+              key={m.id}
+              className={`grid max-w-prose gap-1 rounded-md border border-border p-2 ${
+                m.sender === 'target' ? 'justify-self-start' : 'justify-self-end'
+              }`}
+            >
+              <span className="text-sm text-muted-foreground">
+                {t(`console.reports.sender.${m.sender}`)} <DateTime at={m.sentAt} />
+              </span>
+              <span className="whitespace-pre-wrap">{m.body}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {e.requestNote === null ? null : (
+        <>
+          <h3 className="font-medium">{t('console.reports.detail.requestNote')}</h3>
+          <p className="whitespace-pre-wrap">{e.requestNote}</p>
+        </>
+      )}
+    </Section>
+  );
+}
+
+function History({ d, now }: { d: ReportDetail; now: Date }) {
+  const { t } = useTranslation();
+  const h = d.targetHistory;
+  const status =
+    h.accountStatus === null
+      ? t('console.reports.account.none')
+      : t(`console.reports.account.${h.accountStatus}`, { defaultValue: h.accountStatus });
+  return (
+    <Section title={t('console.reports.detail.history')}>
+      <p>{t('console.reports.detail.account', { status })}</p>
+      <p>{t('console.reports.detail.received', { count: h.reportsReceived12m })}</p>
+      <p>{t('console.reports.detail.blocking', { count: h.blockingCancellations })}</p>
+      {h.sanctions.length === 0 ? (
+        <p className="text-muted-foreground">{t('console.reports.detail.noSanctions')}</p>
+      ) : (
+        <ul>
+          {h.sanctions.map((s, index) => (
+            <li key={index}>
+              {t(`console.reports.sanction.${s.action}`, { days: s.suspendDays ?? 0 })}{' '}
+              <DateTime at={s.startsAt} now={now} />
+              {s.lifted ? ` (${t('console.reports.detail.lifted')})` : ''}
+            </li>
+          ))}
+        </ul>
+      )}
+    </Section>
+  );
+}

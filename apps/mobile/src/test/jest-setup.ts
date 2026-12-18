@@ -13,7 +13,6 @@ jest.mock('../lib/build-env', () => {
     env: {
       supabaseUrl: 'http://api.127.0.0.1.sslip.io:54321',
       supabasePublishableKey: 'sb_publishable_0000000000000000',
-      glitchtipDsn: undefined,
       idpEndSessionUrl: undefined,
     },
   };

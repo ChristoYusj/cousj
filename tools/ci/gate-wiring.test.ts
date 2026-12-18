@@ -735,6 +735,9 @@ describe('the security-critical label covers the merge gate', () => {
     // B01b review round 2: a .semgrepignore entry takes a file out of the Semgrep scan.
     '.semgrepignore',
     'apps/console/.semgrepignore',
+    // B18b: our own Semgrep rules and their fixtures define what the scan blocks.
+    'security/semgrep/rules/console-table-write.yaml',
+    'security/semgrep/tests/console-table-write.tsx',
   ])('labels %s, since a change there can relax a check', (path) => {
     expect(globs.some((glob) => matchesGlob(path, glob))).toBe(true);
   });
@@ -1303,6 +1306,8 @@ describe('the B10 persona matrix harness in CI (design 09 §4.3, §5.2; 08 §7.5
     'tools/security/matrix.ts',
     'tools/security/canary.ts',
     'tools/security/db.ts',
+    // B16b: units that run as root on the host.
+    'infra/systemd/cousj-backup.service',
   ])('labels %s security-critical (.github/labeler.yml)', (path) => {
     const labeler = parse(repoFile('.github/labeler.yml')) as Record<
       string,

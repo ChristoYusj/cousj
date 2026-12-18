@@ -25,6 +25,7 @@ import {
   StatusStrip,
 } from '../../../ui';
 import { AppBottomSheet } from '../../../ui/AppBottomSheet';
+import { VerifiedBadge } from '../../../ui/VerifiedBadge';
 import { driverDay, type DayStop } from '../trip-day-driver';
 import type { TripDayActions } from '../useTripDayActions';
 
@@ -190,6 +191,25 @@ export function TripDayScreen({ trip, now, actions, onBack, onNavigate }: TripDa
                   </AppText>
                 </View>
                 <AppText role="cardTitle">{next.stop.label}</AppText>
+                {next.rider === null ? null : (
+                  <View
+                    style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space['1'] }}
+                  >
+                    <AppText
+                      role="body"
+                      accessibilityLabel={
+                        next.rider.verified
+                          ? `${next.rider.name}, ${t('common.verified')}`
+                          : next.rider.name
+                      }
+                      style={{ flexShrink: 1 }}
+                      testID="tripday.rider"
+                    >
+                      {next.rider.name}
+                    </AppText>
+                    <VerifiedBadge verified={next.rider.verified} variant="inline" decorative />
+                  </View>
+                )}
                 {next.here === 'none' ? null : (
                   <View style={{ flexDirection: 'row', gap: theme.space['3'] }}>
                     <View style={{ flex: 1 }}>

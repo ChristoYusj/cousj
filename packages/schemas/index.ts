@@ -4,6 +4,7 @@
 // nothing of a refused input in its answer: no token, no authorisation code, no server text.
 export * from './src/account-state.ts';
 export * from './src/auth-callback.ts';
+export * from './src/campus-points.ts';
 export * from './src/campuses.ts';
 export * from './src/consents.ts';
 export * from './src/first-run-writes.ts';
@@ -28,10 +29,14 @@ export * from './src/ride-request.ts';
 export * from './src/ride-requests.ts';
 export * from './src/trip-day.ts';
 export * from './src/chat.ts';
+export * from './src/trip-topic.ts';
 export * from './src/home.ts';
 export * from './src/staff-whoami.ts';
 export * from './src/trip-arrival.ts';
 export * from './src/trip-incident.ts';
 export * from './src/trip-day-reads.ts';
+export * from './src/safety.ts';
 export * from './src/admin-reports.ts';
 export * from './src/admin-disputes.ts';
+export * from './src/admin-overview.ts';
+export * from './src/admin-sanctions.ts';

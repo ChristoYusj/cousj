@@ -21,6 +21,15 @@ jest.mock('expo-crypto', () => ({
   },
 }));
 jest.mock('../useNow', () => ({ useNow: () => mockNow }));
+// The live refresh joins trip:<id> (useTripTopic.test.tsx); here the test fires its callback.
+let mockTopicChanged: (() => void) | undefined;
+const mockTopicTrip = jest.fn<undefined, [string]>();
+jest.mock('../useTripTopic', () => ({
+  useTripTopic: (tripId: string, onChanged: () => void) => {
+    mockTopicTrip(tripId);
+    mockTopicChanged = onChanged;
+  },
+}));
 const mockMapStops = jest.fn<undefined, [number]>();
 jest.mock('../../../map', () => {
   const { View } = jest.requireActual<typeof import('react-native')>('react-native');
@@ -67,7 +76,19 @@ const stop = (seq: number, kind: string, label: string, eta: string) => ({
   promised_at: null,
   status: 'pending',
 });
-const seat = (id: string, pickupSeq: number, here: string, absent: string) => ({
+const person = (first: string, last: string, verified: boolean) => ({
+  id: '5b000000-0000-4000-8000-000000000003',
+  first_name: first,
+  last_name: last,
+  verified,
+});
+const seat = (
+  id: string,
+  pickupSeq: number,
+  here: string,
+  absent: string,
+  rider: ReturnType<typeof person> | null = null,
+) => ({
   booking_id: id,
   status: 'confirmed',
   pickup_seq: pickupSeq,
@@ -75,6 +96,7 @@ const seat = (id: string, pickupSeq: number, here: string, absent: string) => ({
   boarded_at: null,
   here_opens_at: T(here),
   absent_opens_at: T(absent),
+  rider,
 });
 
 function page(over: Record<string, unknown> = {}) {
@@ -112,7 +134,10 @@ function page(over: Record<string, unknown> = {}) {
     boarding_at: T('07:10'),
     started_at: null,
     arrived_at: null,
-    seats: [seat(BOOKING, 1, '07:31', '07:51'), seat(OTHER, 2, '07:43', '08:03')],
+    seats: [
+      seat(BOOKING, 1, '07:31', '07:51', person('Jad', 'Tannous', true)),
+      seat(OTHER, 2, '07:43', '08:03'),
+    ],
     ...over,
   };
 }
@@ -132,6 +157,8 @@ function serve(answers: Record<string, () => Answer> = {}) {
 
 beforeEach(() => {
   mockCalls.length = 0;
+  mockTopicChanged = undefined;
+  mockTopicTrip.mockClear();
   mockPush.mockClear();
   mockBack.mockClear();
   mockKeys = 0;
@@ -145,8 +172,21 @@ describe('TripDayRoute', () => {
     await renderWithI18n(<TripDayRoute />);
     expect(await screen.findByText('Next stop · 07:46')).toBeOnTheScreen();
     expect(screen.getByText('Jdeideh bridge')).toBeOnTheScreen();
+    // The passenger the buttons act on: the full name, and the mark said once, in the name (S0-35).
+    expect(screen.getByLabelText('Jad Tannous, Verified')).toBeOnTheScreen();
+    expect(screen.getByText('Jad Tannous')).toBeOnTheScreen();
     expect(screen.getByRole('button', { name: "I'm here" })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Absent · 07:51' })).toBeDisabled();
+  });
+
+  it('shows the name with no mark and no gap when the server gives no rider', async () => {
+    current = page({
+      seats: [seat(BOOKING, 1, '07:31', '07:51'), seat(OTHER, 2, '07:43', '08:03')],
+    });
+    await renderWithI18n(<TripDayRoute />);
+    expect(await screen.findByText('Jdeideh bridge')).toBeOnTheScreen();
+    expect(screen.queryByText('Jad Tannous')).not.toBeOnTheScreen();
+    expect(screen.queryByLabelText(/Verified/)).not.toBeOnTheScreen();
   });
 
   it("« I'm here » opens from the server's instant and sends one fresh event id per tap", async () => {
@@ -261,6 +301,18 @@ describe('TripDayRoute', () => {
   });
 });
 
+describe('TripDayRoute: live refresh', () => {
+  it("joins the trip's topic and reads the trip again when it says the trip changed", async () => {
+    await renderWithI18n(<TripDayRoute />);
+    await screen.findByText('Next stop · 07:46');
+    expect(mockTopicTrip).toHaveBeenCalledWith(TRIP);
+    expect(calls('get_trip')).toHaveLength(1);
+    current = page({ pending_requests_count: 0, seats_left: 0, is_full: true });
+    await act(() => mockTopicChanged?.());
+    await waitFor(() => expect(calls('get_trip')).toHaveLength(2));
+  });
+});
+
 describe('TripDayRoute: the sheet and the bar', () => {
   it('half shows the other stops as plain rows, then the campus with its arrival and promise', async () => {
     await renderWithI18n(<TripDayRoute />);
@@ -317,7 +369,7 @@ describe('TripDayRoute: the sheet and the bar', () => {
 });
 
 describe('TripDayRoute: other states', () => {
-  it('sends a passenger to the trip page (their trip day is part 2)', async () => {
+  it('sends a requester (no seat yet) to the trip page', async () => {
     serve({
       get_trip: () =>
         ok({

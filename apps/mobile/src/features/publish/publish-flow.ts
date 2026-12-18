@@ -36,7 +36,8 @@ export type PublishFlowState =
   | { step: 'granting' }
   | { step: 'attestation' }
   | { step: 'failed'; error: AppError }
-  | { step: 'published'; tripId: string };
+  /** The first trip; none when a weekly publish has no date inside the horizon yet (B29). */
+  | { step: 'published'; tripId: string | null };
 
 // A call that threw, or an answer with no trip: nothing of it is kept.
 const UNKNOWN: AppError = { code: 'unknown', params: {} };
@@ -109,10 +110,11 @@ export function usePublishFlow(deps: PublishFlowDeps): {
         if (result.error === null) {
           const [tripId] = result.data.tripIds;
           key.current = null;
+          // A one-off publish makes its trip; a series may have none yet (it starts later, or every date is skipped).
           set(
-            tripId === undefined
+            tripId === undefined && result.data.seriesId === null
               ? { step: 'failed', error: UNKNOWN }
-              : { step: 'published', tripId },
+              : { step: 'published', tripId: tripId ?? null },
           );
           return;
         }
