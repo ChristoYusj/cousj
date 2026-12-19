@@ -133,8 +133,15 @@ console-rollback` swaps the live and previous console (again to go forward). The
     lockfile's hashes) and some 1 GB of disk for the store and the build. The first deploy after a change to this step
     runs the previous `deploy.sh` (step 14); the console is built from the deploy after it.
 16. **Map data (B15, RD).** The monthly map files (the tiles archive, glyphs and sprite) reach the host over the deploy
-    key, as one tar on standard input, so the host needs no registry, token or download tool. The build workflow
-    sends it with `ssh ... "mapdata tiles <yyyymmdd> <sha256 of the tar>" < tiles.tar`; `deploy.sh` accepts only that
+    key, as one tar on standard input, so the host needs no registry, token or download tool. The workflow
+    `map-data` (`.github/workflows/map-data.yml`) builds the files on a GitHub runner on the 3rd of each month at
+    03:17 UTC (and on **Run workflow** from `main`; first run: once `STAGING_DEPLOY` is `on` and step 14 has deployed
+    a commit with `mapdata`) and sends them with `ssh ... "mapdata tiles <yyyymmdd> <sha256 of the tar>" < tiles.tar`.
+    Its `build` job runs the repository's tiles tool with no secret; its `send` job holds the `staging` environment
+    (the same three secrets as `deploy-staging`), runs no repository code and sends only the tar the build job made,
+    after checking its digest. A run that finds a deploy in progress tries again twice (90 seconds apart). The archive's date is the
+    date of Geofabrik's extract (published once a day), not of the run: a second run that gets the same extract
+    sends other bytes under a date the host already installed and is refused; a run after the next extract works. `deploy.sh` accepts only that
     request and only a tar that holds exactly the files `pnpm tiles:build` writes for that date (the glyph ranges of
     the three fonts, the four sprite files, `lebanon-<date>.pmtiles` as PMTiles version 3; never `sources/`), at most
     256 MiB, with the digest asked for. Anything else is refused before the served folder changes. Caddy serves
