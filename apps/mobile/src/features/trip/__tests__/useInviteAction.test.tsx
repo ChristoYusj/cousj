@@ -141,20 +141,35 @@ describe('useInviteAction', () => {
     expect(markInvited).toHaveBeenCalledWith(PIN_A);
   });
 
-  it.each(['route_changed', 'quote_expired'])(
-    'asks for one new quote after %s and sends on it, once',
-    async (code) => {
-      mockQuote.mockResolvedValueOnce(quoted(Q1)).mockResolvedValueOnce(quoted(Q2));
+  it.each([
+    ['route_changed', false, false],
+    ['quote_expired', false, false],
+    ['route_changed', true, false],
+    ['quote_expired', true, true],
+  ])(
+    'a stale %s (after a yes: %s) asks one new quote; it is late again: %s, and the old yes never goes on it',
+    async (code, afterYes, againLate) => {
+      mockQuote
+        .mockResolvedValueOnce(quoted(Q1, afterYes))
+        .mockResolvedValueOnce(quoted(Q2, againLate));
       mockCreate.mockResolvedValueOnce(refusal(code)).mockResolvedValueOnce(created);
       const { result } = await setup();
       await tap(result);
-      expect(mockQuote).toHaveBeenCalledTimes(2);
-      expect(mockCreate).toHaveBeenLastCalledWith(
-        'client',
-        expect.objectContaining({ routeQuoteId: Q2 }),
-        expect.any(AbortSignal),
-      );
-      expect(markInvited).toHaveBeenCalledWith(PIN_A);
+      if (afterYes) {
+        await act(async () => {
+          result.current.confirmLate();
+          await new Promise((resolve) => setTimeout(resolve, 0));
+        });
+      }
+      const onQ2 = mockCreate.mock.calls.filter((call) => call[1]['routeQuoteId'] === Q2);
+      if (againLate) {
+        expect(result.current.late).toMatchObject({ quote: { quoteId: Q2 } });
+        expect(onQ2).toHaveLength(0);
+      } else {
+        expect(onQ2).toHaveLength(1);
+        expect(onQ2[0]?.[1]['ackLateRisk']).toBe(false);
+        expect(markInvited).toHaveBeenCalledWith(PIN_A);
+      }
     },
   );
 

@@ -1,7 +1,6 @@
-// B32's driver invite (03 §4.5 `create_invite`; 05 M28 Writes; S0-109): createInvite invites the owner of one open
-// pin to the driver's own trip, on the invite quote the driver was shown (`quoteInvite`), idempotent by the
-// caller's key. The answer has a seat request's shape (its id and expiry, `price_seen_minor` null until X3). It
-// sends the trip, the pin, the quote, the late-risk answer and the key: no note, no price, no fuel figure.
+// B32's driver invite (03 §4.5 `create_invite`; 05 M28 Writes; S0-109): invites the owner of one open pin to the
+// driver's trip on the invite quote shown (`quoteInvite`), idempotent by the caller's key. The answer has a seat
+// request's shape. Sends the trip, pin, quote, late-risk answer and key: no note, no price, no fuel figure.
 import { parseRideRequestCreated, type RideRequestCreated } from '@cousj/schemas';
 import type { Database } from './database.types.ts';
 import { settle, type Pending, type RpcResult } from './first-run-reads.ts';

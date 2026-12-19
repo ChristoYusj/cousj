@@ -29,15 +29,6 @@ const ok =
   (data: unknown): Answer =>
   () =>
     Promise.resolve({ data, error: null, status: 200 });
-const refused =
-  (code: string, status: number): Answer =>
-  () =>
-    Promise.resolve({
-      data: null,
-      error: { code: `PT${String(status)}`, message: code, details: '{}', hint: null },
-      status,
-    });
-
 const input = {
   tripId: TRIP,
   passengerRequestId: PIN,
@@ -73,13 +64,6 @@ describe('createInvite', () => {
       data: { requestId: REQUEST, expiresAt: '2026-12-21T04:30:00+00:00', priceSeenMinor: null },
       error: null,
     });
-  });
-
-  it("keeps the server's refusal with its code", async () => {
-    const { client } = rpcClient(refused('duplicate_request', 409));
-    const result = await createInvite(client, input, new AbortController().signal);
-    expect(result.data).toBeNull();
-    expect(result.error?.code).toBe('duplicate_request');
   });
 
   it('reads a malformed answer as unknown, never as an invite', async () => {

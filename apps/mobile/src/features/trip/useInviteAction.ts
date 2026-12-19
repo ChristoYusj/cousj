@@ -1,6 +1,6 @@
-// The driver's Invite on M28 (05 M28 Writes, S0-104, S0-109; 03 §4.5; B32 part P4): one tap asks for the invite
-// quote of the pin and, when the stop keeps the promise, sends create_invite on it at once (I1). Only a quote
-// that breaks the promise waits in `late` for "Invite anyway?", and only that yes sends `ackLateRisk` (the search
+// The driver's Invite on M28 (05 M28, S0-104, S0-109; 03 §4.5): one tap asks for the invite quote of the pin
+// and, when the stop keeps the promise, sends create_invite on it at once (I1). Only a quote that breaks the
+// promise waits in `late` for "Invite anyway?", and only that yes sends `ackLateRisk` (the search
 // rows never carry it, decided 18 Dec 2026). One key per send (useWrite). route_changed, quote_expired and an
 // unmatched late risk ask for one new quote and send again, once; duplicate_request means already invited;
 // not_found drops the row; any other refusal is shown. No note and no price are sent; no name is logged.
