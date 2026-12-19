@@ -11,6 +11,10 @@ import type { TripQuery } from '../useTrip';
 const TRIP = '7a1d0c3e-5b2f-4c1a-9e8d-1f2a3b4c5d6e';
 let mockTrip: TripQuery;
 let mockPins: PassengerPinsQuery;
+let mockFailure: { kind: 'gone' } | { kind: 'tripGone' } | null = null;
+const mockInviteHook = jest.fn<undefined, [string]>();
+const mockMarkInvited = jest.fn();
+const mockDropPin = jest.fn();
 const mockTripRefetch = jest.fn();
 const mockPinsRefetch = jest.fn();
 const mockPinsRead = jest.fn<undefined, [string]>();
@@ -23,7 +27,28 @@ jest.mock('../useTrip', () => ({ useTrip: () => ({ query: mockTrip, refetch: moc
 jest.mock('../usePassengerPins', () => ({
   usePassengerPins: (tripId: string) => {
     mockPinsRead(tripId);
-    return { query: mockPins, refetch: mockPinsRefetch, markInvited: jest.fn() };
+    return {
+      query: mockPins,
+      refetch: mockPinsRefetch,
+      markInvited: mockMarkInvited,
+      dropPin: mockDropPin,
+    };
+  },
+}));
+jest.mock('../useInviteAction', () => ({
+  useInviteAction: (tripId: string, rows: unknown) => {
+    mockInviteHook(tripId);
+    expect(rows).toEqual({ markInvited: mockMarkInvited, dropPin: mockDropPin });
+    return {
+      busy: false,
+      late: null,
+      failure: mockFailure,
+      sent: null,
+      invite: jest.fn(),
+      confirmLate: jest.fn(),
+      cancelLate: jest.fn(),
+      clearSent: jest.fn(),
+    };
   },
 }));
 jest.mock('../../../map', () => {
@@ -66,6 +91,7 @@ beforeEach(() => {
   mockCanGoBack = true;
   mockTrip = { status: 'ready', trip: driver };
   mockPins = { status: 'ready', pins: [] };
+  mockFailure = null;
 });
 
 describe('FindPassengersRoute', () => {
@@ -83,6 +109,20 @@ describe('FindPassengersRoute', () => {
     mockTrip = { status: 'ready', trip: { ...driver, relation: 'passenger' } as never };
     await rerender(<FindPassengersRoute />);
     expect(mockPinsRead).not.toHaveBeenCalled();
+    expect(mockHref).toHaveBeenCalledWith(`/trip/${TRIP}`);
+  });
+
+  it('wires the invite action to the trip, the marking and the dropping of rows', async () => {
+    await renderWithI18n(<FindPassengersRoute />);
+    expect(mockInviteHook).toHaveBeenCalledWith(TRIP);
+  });
+
+  it('goes to the trip page when an invite finds the trip itself gone, not for a gone request', async () => {
+    mockFailure = { kind: 'gone' };
+    const { rerender } = await renderWithI18n(<FindPassengersRoute />);
+    expect(mockHref).not.toHaveBeenCalled();
+    mockFailure = { kind: 'tripGone' };
+    await rerender(<FindPassengersRoute />);
     expect(mockHref).toHaveBeenCalledWith(`/trip/${TRIP}`);
   });
 

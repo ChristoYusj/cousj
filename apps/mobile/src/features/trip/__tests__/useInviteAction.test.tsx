@@ -210,6 +210,18 @@ describe('useInviteAction', () => {
     expect(markInvited).not.toHaveBeenCalled();
   });
 
+  it('leaves the rows alone when it is the trip that is gone (create_invite says field trip_id)', async () => {
+    mockQuote.mockResolvedValue(quoted(Q1));
+    mockCreate.mockResolvedValue({
+      data: null,
+      error: { code: 'not_found', params: { field: 'trip_id' } },
+    } as RpcResult<Created>);
+    const { result } = await setup();
+    await tap(result);
+    expect(result.current.failure).toEqual({ kind: 'tripGone' });
+    expect(dropPin).not.toHaveBeenCalled();
+  });
+
   it.each(['trip_full', 'rate_limited'])('shows %s as it is and marks nothing', async (code) => {
     mockQuote.mockResolvedValue(quoted(Q1));
     mockCreate.mockResolvedValue(refusal(code));
