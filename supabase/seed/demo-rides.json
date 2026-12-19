@@ -1,0 +1,204 @@
+{
+  "$comment": "The rides layer of the demo seed (design 02 §14.4, demo script §8; B23 IE1). Fictitious only: the people are personas by username, the trips are demo.json's keys, a pickup is one of that trip's own named points. A seat on a completed trip is completed, one on a scheduled trip is confirmed; the completed ones are exactly demo.json's passengers. A request is asked through create_ride_request, as the passenger. Each seat opens one chat; chat is the optional hand-written one (from: driver or passenger), else the template of chat. A message's at is c (the seat's confirmation), e (its pickup time) or a (the trip's arrival), plus or minus minutes. settings are 03 §1.6's demo column: profile demo, and its short windows in minutes.",
+  "settings": {
+    "profile": "demo",
+    "trip.publish_min_lead": 2,
+    "trip.min_lead": 2,
+    "request.expiry_before_departure": 1,
+    "trip.auto_close_after": 5,
+    "trip.arrival_reminder_after": 1,
+    "noshow.absent_after_pickup": 1,
+    "noshow.driver_report_after_pickup": 1,
+    "contest.window": 3,
+    "release.t1_window": 1,
+    "release.t2_window": 3
+  },
+  "bookings": [
+    {
+      "trip": "T3",
+      "passenger": "maya.khoury",
+      "pickup": "Kaslik exit"
+    },
+    {
+      "trip": "T0",
+      "passenger": "lea.azar",
+      "pickup": "Zouk Mosbeh"
+    },
+    {
+      "trip": "T0",
+      "passenger": "tarek.daher",
+      "pickup": "Antelias square"
+    },
+    {
+      "trip": "MAYA_RIDE",
+      "passenger": "maya.khoury",
+      "pickup": "Kaslik exit",
+      "chat": [
+        {
+          "from": "driver",
+          "text": "Hi {first}, I will pass the {pickup} at {time}.",
+          "at": "c+10"
+        },
+        {
+          "from": "passenger",
+          "text": "Perfect, I will be waiting by the road.",
+          "at": "c+17"
+        },
+        {
+          "from": "driver",
+          "text": "Please bring some cash on top of the share for the fuel, thanks.",
+          "at": "c+24"
+        },
+        {
+          "from": "passenger",
+          "text": "Oh, I thought the share in the app was all of it.",
+          "at": "c+31"
+        }
+      ]
+    },
+    {
+      "trip": "P05",
+      "passenger": "hiba.zein",
+      "pickup": "Jal el Dib",
+      "chat": [
+        {
+          "from": "driver",
+          "text": "Hi {first}, I will be at {pickup} around {time}.",
+          "at": "c+10"
+        },
+        { "from": "passenger", "text": "Great, thank you. I will be there.", "at": "c+17" },
+        { "from": "passenger", "quick": "at_pickup", "at": "e-2" },
+        {
+          "from": "driver",
+          "text": "Bring some cash for the fuel on top of the share, please.",
+          "at": "e+3"
+        },
+        {
+          "from": "passenger",
+          "text": "I paid the share in the app. Is cash really needed?",
+          "at": "a+0"
+        }
+      ]
+    },
+    {
+      "trip": "P06",
+      "passenger": "sarah.azar",
+      "pickup": "Furn el Chebbak"
+    },
+    {
+      "trip": "TODAY",
+      "passenger": "maya.khoury",
+      "pickup": "Kaslik exit"
+    },
+    {
+      "trip": "T1",
+      "passenger": "maya.khoury",
+      "pickup": "Kaslik exit"
+    },
+    {
+      "trip": "U05",
+      "passenger": "hiba.zein",
+      "pickup": "Jal el Dib"
+    },
+    {
+      "trip": "U07",
+      "passenger": "joelle.hayek",
+      "pickup": "Furn el Chebbak"
+    },
+    {
+      "trip": "U08",
+      "passenger": "ali.fares",
+      "pickup": "Bahsas"
+    },
+    {
+      "trip": "U09",
+      "passenger": "fadi.salameh",
+      "pickup": "Saida, Elia square"
+    },
+    {
+      "trip": "U10",
+      "passenger": "aya.karam",
+      "pickup": "Zahle, Boulevard"
+    }
+  ],
+  "requests": [
+    {
+      "trip": "T1",
+      "passenger": "lea.azar",
+      "pickup": "Zouk Mosbeh",
+      "note": "One small bag, thank you."
+    },
+    {
+      "trip": "T1",
+      "passenger": "jad.tannous",
+      "pickup": "Jal el Dib"
+    },
+    {
+      "trip": "U05",
+      "passenger": "christelle.saliba",
+      "pickup": "Dora"
+    },
+    {
+      "trip": "U06",
+      "passenger": "mira.haddad",
+      "pickup": "Jal el Dib"
+    },
+    {
+      "trip": "U07",
+      "passenger": "nour.salameh",
+      "pickup": "Hazmieh"
+    },
+    {
+      "trip": "U12",
+      "passenger": "zeina.rizk",
+      "pickup": "Mansourieh",
+      "note": "Dropping off near the church, if that suits you."
+    }
+  ],
+  "chat": {
+    "confirmed": [
+      {
+        "from": "driver",
+        "text": "Hi {first}, I will be at {pickup} around {time}.",
+        "at": "c+10"
+      },
+      {
+        "from": "passenger",
+        "text": "Great, thank you. I will be there.",
+        "at": "c+17"
+      },
+      {
+        "from": "driver",
+        "text": "See you then.",
+        "at": "c+24"
+      }
+    ],
+    "completed": [
+      {
+        "from": "driver",
+        "text": "Hi {first}, I will be at {pickup} around {time}.",
+        "at": "c+10"
+      },
+      {
+        "from": "passenger",
+        "text": "Great, thank you. I will be there.",
+        "at": "c+17"
+      },
+      {
+        "from": "passenger",
+        "quick": "at_pickup",
+        "at": "e-2"
+      },
+      {
+        "from": "passenger",
+        "quick": "boarded",
+        "at": "e+1"
+      },
+      {
+        "from": "driver",
+        "text": "Thanks for riding with me.",
+        "at": "a+0"
+      }
+    ]
+  }
+}

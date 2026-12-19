@@ -1,9 +1,9 @@
 // M21, the Published page (05 M21, S0-103; the S7-Published F0 board): a white page, the pale-teal disc with
 // the teal check (good news), "Your trip is published" (the page's header), the trip in one line ("Tue 15 Dec ·
 // To CST Mar Roukoz"), then at the bottom Find passengers now (filled, M28), Add the return trip (outlined; only
-// after a trip to the campus) and Done (a text button, M26). An action whose screen is not built yet has no
-// handler and is not drawn (05 M12: a dead link is not allowed): Find passengers now waits for M28 (B32). The
-// one-day line is the trip title's (`trip.title.*`); the weekly line ("…, then every Monday") comes with B29.
+// after a trip to the campus) and Done (a text button, M26). An action without a handler is not drawn
+// (05 M12: a dead link is not allowed): Find passengers now has none for a series with no trip yet. The
+// one-day line is the trip title's (`trip.title.*`); the weekly line ("…, then every Monday · To CST") is a repeating trip's (B29).
 // The first-publish notifications sheet (S0-78) belongs to the push lane (B25) and is drawn over this page by
 // the route. The disc is the 64 dp avatar size: the tokens have no 72 dp size (notes as built).
 import { tokens } from '@cousj/design-tokens';
@@ -14,14 +14,16 @@ import { formatDate } from '../../../lib/time';
 import { useAppTheme } from '../../../theme/theme';
 import { AppButton, AppIcon, AppText } from '../../../ui';
 import type { LocalDate } from '../when';
-import { beirutInstant } from '../when';
+import { beirutInstant, weekdayName } from '../when';
 
 export interface PublishedScreenProps {
   day: LocalDate;
   direction: TripDirection;
   /** The campus's short_name. */
   campus: string;
-  /** Opens M28; absent until M28 exists. */
+  /** A weekly trip: the line says "then every Monday" (05 S0-103). */
+  repeat?: boolean;
+  /** Opens M28; absent when there is no trip to search for yet. */
   onFindPassengers?: () => void;
   /** Opens M16 for the trip back; offered only after a trip to the campus. */
   onAddReturn?: () => void;
@@ -32,6 +34,7 @@ export function PublishedScreen({
   day,
   direction,
   campus,
+  repeat = false,
   onFindPassengers,
   onAddReturn,
   onDone,
@@ -39,10 +42,16 @@ export function PublishedScreen({
   const theme = useAppTheme();
   const { t } = useTranslation();
   const date = formatDate(beirutInstant(day, '12:00'));
-  const line =
-    direction === 'to_campus'
-      ? t('trip.title.to', { date, campus })
-      : t('trip.title.from', { date, campus });
+  const to = direction === 'to_campus';
+  const weekday = weekdayName(day);
+  let line: string;
+  if (repeat) {
+    line = to
+      ? t('publish.done.summary.repeat.to', { date, day: weekday, campus })
+      : t('publish.done.summary.repeat.from', { date, day: weekday, campus });
+  } else {
+    line = to ? t('trip.title.to', { date, campus }) : t('trip.title.from', { date, campus });
+  }
   const disc = theme.size.avatarLg;
   return (
     <View style={{ flex: 1, backgroundColor: theme.colors.surface }}>

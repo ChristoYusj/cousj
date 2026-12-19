@@ -3,7 +3,7 @@
 -- is the drift test); its account id is its Keycloak `sub`. A generated test file (security/rls-gen.ts) sets
 -- cousj_fixtures and includes this file inside its own transaction, so everything here rolls back with it.
 -- The rows exist for the tables of B03, B09, B11a, B11b, B13a, B28, B31, B33, B35 and B39; each later step adds its fixture rows of 02 §12.1
--- (V1, C1 …) with its tables. U-BAN's banned_subjects row arrives with that table (B40).
+-- (V1, C1 …) with its tables. MA1, MA2 and U-BAN's banned_subjects row came with those tables (B40 part 1a).
 --
 -- pg_prove runs every .sql file under supabase/tests, this one too: run on its own, it loads nothing and
 -- checks that no fixture persists.
@@ -306,6 +306,39 @@ select 'a3900000-0000-4000-8000-000000000001', a.user_id, 'member', d.user_id, '
 from tests.personas as a, tests.personas as d, tests.personas as m
 where a.code = 'U-ACC' and d.code = 'U-DRV' and m.code = 'MOD';
 
+-- B40 part 1a (02 §12.1, §6.7.3, §6.1.11): MA1, MOD's 7-day suspension of U-SUS (the persona is suspended for 7 days
+-- above; the action starts now and ends 7 days later, as suspended_until says), and MA2, ADM's ban of U-BAN with its banned_subjects row
+-- (a keyed hash in production; here the sha256 of a fictitious label). Written as the owner; fictitious text only.
+insert into public.moderation_actions (id, target_user_id, moderator_id, action, suspend_days, starts_at, ends_at, reason,
+  user_message)
+select 'a4000000-0000-4000-8000-000000000001', t.user_id, m.user_id, 'suspend', 7, now(),
+  now() + interval '7 days', 'Repeated rude messages to a co-passenger.',
+  'Your account is paused for 7 days after rude messages.'
+from tests.personas as t, tests.personas as m where t.code = 'U-SUS' and m.code = 'MOD';
+insert into public.moderation_actions (id, target_user_id, moderator_id, action, starts_at, reason, user_message)
+select 'a4000000-0000-4000-8000-000000000002', t.user_id, m.user_id, 'ban', now() - interval '30 days',
+  'Fictitious persona banned after a confirmed safety report.', 'Your account was closed after a safety report.'
+from tests.personas as t, tests.personas as m where t.code = 'U-BAN' and m.code = 'ADM';
+insert into private.banned_subjects (subject_hash, action_id)
+values (pg_catalog.sha256('fixture:omar.zein'::bytea), 'a4000000-0000-4000-8000-000000000002');
+
+-- B29 part 1a (02 §12.1): U-DRV's series S1, to CST every weekday at 07:30, at CST by 07:55, 3 seats, from the
+-- Kaslik corner with Q0's base route (20.3 km, 22 min), started on Mon 30 Nov 2026 (a fixed date, so the job's
+-- tests at 2027 instants never expire). U-ACC's standing booking SB1 comes with series_bookings (B37).
+insert into public.trip_series (id, driver_id, campus_id, direction, home_pin, home_label, weekdays,
+  local_departure_time, local_latest_arrival_time, seats_total, starts_on, route_line, route_distance_m,
+  route_duration_s)
+select 'a2900000-0000-4000-8000-000000000001', p.user_id, c.id, 'to_campus', 'SRID=4326;POINT(35.6267 33.9817)',
+  'Kaslik', '{1,2,3,4,5}', '07:30', '07:55', 3, '2026-11-30',
+  extensions.st_makeline(extensions.st_geomfromtext('POINT(35.6267 33.9817)', 4326), c.location::extensions.geometry)::extensions.geography,
+  20300, 1320
+from tests.personas as p join public.campuses as c on c.code = 'CST' where p.code = 'U-DRV';
+
+-- B29 part 1b (02 §6.3.2, §12.1): S1's skipped date, written by U-DRV (a fixed date, so no instant makes it stale).
+insert into public.trip_series_exceptions (series_id, local_date, kind, created_by)
+select 'a2900000-0000-4000-8000-000000000001', '2027-07-05', 'skip', p.user_id
+from tests.personas as p where p.code = 'U-DRV';
+
 -- B15 slice (02 §6.4.2): Q0, U-DRV's publish quote from the Kaslik corner to CST, 10 minutes valid. Written as
 -- the owner, as svc.store_route_quote would write it; nobody but the server reads it. It is for the departure
 -- the publish tests send, in three days at 07:30 Beirut time: publish_trip refuses a quote made for another
@@ -351,6 +384,33 @@ join public.trip_stops as b on b.trip_id = t.id and b.kind = 'pickup' and b.stat
 join public.trip_stops as d on d.trip_id = t.id and d.kind = 'destination'
 where t.id = 'a2800000-0000-4000-8000-000000000001';
 
+-- B32 part 3a (02 §6.4.2): QI2, U-DRV's invite quote for R2 on T1 at route version 2, 10 minutes valid, as part 4's
+-- trip-quote invite mode will store it: the live stops with their ids, R2's new pickup (Jal el Dib's roundabout)
+-- after B1's, then the campus; 90 s and 400 m of detour, the promise kept.
+insert into private.route_quotes (id, trip_id, route_version, mode, subject_passenger_request_id, requested_by,
+  inputs_hash, stops, route_line, distance_m, duration_s, detour_m, detour_s, campus_eta_at, provider, base_distance_m,
+  base_duration_s, expires_at)
+select 'a1500000-0000-4000-8000-000000000003', t.id, 2, 'invite', 'a3200000-0000-4000-8000-000000000002', t.driver_id,
+  repeat('3', 64),
+  jsonb_build_array(
+    jsonb_build_object('seq', 0, 'kind', 'origin', 'stop_id', o.id, 'point', '[35.6267, 33.9817]'::jsonb, 'label', 'Kaslik',
+      'eta_at', t.departure_at),
+    jsonb_build_object('seq', 1, 'kind', 'pickup', 'stop_id', b.id, 'point', '[35.6106, 33.9532]'::jsonb,
+      'label', 'Zouk Mosbeh roundabout', 'eta_at', t.departure_at + interval '11 minutes',
+      'promised_at', t.departure_at + interval '11 minutes', 'leg_distance_m', 3600, 'leg_duration_s', 660),
+    jsonb_build_object('seq', 2, 'kind', 'pickup', 'point', '[35.5951, 33.9235]'::jsonb, 'label', 'Jal el Dib roundabout',
+      'eta_at', t.departure_at + interval '16 minutes', 'leg_distance_m', 3700, 'leg_duration_s', 300),
+    jsonb_build_object('seq', 3, 'kind', 'destination', 'stop_id', d.id,
+      'point', jsonb_build_array(extensions.st_x(c.location::extensions.geometry), extensions.st_y(c.location::extensions.geometry)),
+      'label', c.short_name, 'eta_at', t.departure_at + interval '23 minutes', 'leg_distance_m', 13400, 'leg_duration_s', 450)),
+  extensions.st_makeline(extensions.st_geomfromtext('POINT(35.6267 33.9817)', 4326), c.location::extensions.geometry)::extensions.geography,
+  20700, 1410, 400, 90, t.departure_at + interval '23 minutes', 'osrm', 20300, 1320, now() + interval '10 minutes'
+from public.trips as t join public.campuses as c on c.id = t.campus_id
+join public.trip_stops as o on o.trip_id = t.id and o.kind = 'origin'
+join public.trip_stops as b on b.trip_id = t.id and b.kind = 'pickup' and b.status = 'pending'
+join public.trip_stops as d on d.trip_id = t.id and d.kind = 'destination'
+where t.id = 'a2800000-0000-4000-8000-000000000001';
+
 -- B28 part 2a (03 §4.2 step 11; the student, Sat 28 Nov 2026): publishing needs the current live-location
 -- consent, so the fixtures publish a live_location@v2 notice, a PLACEHOLDER text (the real one is the
 -- student's, doc item 7), and U-DRV grants it.
@@ -367,6 +427,12 @@ select repeat('e', 64),
   extensions.st_makeline(extensions.st_geomfromtext('POINT(35.6267 33.9817)', 4326), c.location::extensions.geometry)::extensions.geography,
   20300, 1320, '[{"distance_m": 20300, "duration_s": 1320}]', 'osrm'
 from public.campuses as c where c.code = 'CST';
+
+-- B38a part 1 (02 §6.10.1): LS1, T1's live session, active for two hours, as start_live_session would write it
+-- (metadata only; no position exists anywhere). The tests that start a session end this one first.
+insert into public.live_sessions (id, trip_id, driver_id, consent_version, started_at, expires_at)
+select 'a3a00000-0000-4000-8000-000000000001', t.id, t.driver_id, 'live_location@v2', now(), now() + interval '2 hours'
+from public.trips as t where t.id = 'a2800000-0000-4000-8000-000000000001';
 
 -- The canary (08 §7.5): the harness's own table, with RLS on and no policy and no grant, as the matrix
 -- says. In the canary run the test-only supabase/canary/canary-wrong-policy.sql has created it first, with

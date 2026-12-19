@@ -159,3 +159,21 @@ describe('TripDetailSheet, the driver (05 §4.2 P1, §4.3)', () => {
     expect(visibleTexts().join('|')).not.toMatch(/student|teacher|staff|PSG|faculty/i);
   });
 });
+
+describe('TripDetailSheet, a booked passenger (05 M26; B38)', () => {
+  it('shows "You\'re booked" with the card and no action bar', async () => {
+    await renderWithI18n(sheet({ viewer: { role: 'booked', status: 'confirmed' } }));
+    expect(screen.getByText("You're booked")).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: KARIM })).toBeOnTheScreen();
+    expect(screen.queryByTestId('trip.action-primary')).toBeNull();
+    expect(screen.queryByText('Request pending')).toBeNull();
+  });
+
+  it.each([
+    ['boarded', "You're on board"],
+    ['completed', 'Completed'],
+  ] as const)('a %s seat reads "%s"', async (status, text) => {
+    await renderWithI18n(sheet({ viewer: { role: 'booked', status } }));
+    expect(screen.getByText(text)).toBeOnTheScreen();
+  });
+});

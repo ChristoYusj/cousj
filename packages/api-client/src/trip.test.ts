@@ -9,14 +9,18 @@ import {
   createClient,
   getTrip,
   listCampuses,
+  listCampusPoints,
+  publishSeries,
   publishTrip,
   recordConsent,
   type ConsentClient,
   type Database,
+  type PublishSeriesInput,
   type PublishTripClient,
   type PublishTripInput,
   type RpcResult,
   type TripClient,
+  withdrawConsent,
 } from '../index.ts';
 
 type Client = PublishTripClient & TripClient & ConsentClient;
@@ -115,6 +119,23 @@ const calls: Call[] = [
       null,
       { purpose: 'notifications', action: 'grant', recorded: true },
       { purpose: 'live_location', action: 'withdraw', recorded: true },
+    ],
+    refused: {
+      code: 'invalid_input',
+      status: 400,
+      params: { field: 'text_version', rule: 'stale_version' },
+    },
+  },
+  {
+    // B43 M59: a withdrawal names the version its grant named (03 §4.1).
+    name: 'record_consent',
+    call: (client, signal) => withdrawConsent(client, 'live_location', 'live_location@v2', signal),
+    args: { p_purpose: 'live_location', p_text_version: 'live_location@v2', p_action: 'withdraw' },
+    answer: { purpose: 'live_location', action: 'withdraw', recorded: true },
+    malformed: [
+      null,
+      { purpose: 'notifications', action: 'withdraw', recorded: true },
+      { purpose: 'live_location', action: 'grant', recorded: true },
     ],
     refused: {
       code: 'invalid_input',
@@ -286,6 +307,43 @@ describe('getTrip', () => {
     expect(result.data?.id).toBe(TRIP);
   });
 
+  it("reads a booked passenger's page (B38; 02 §7.1)", async () => {
+    const page = {
+      relation: 'passenger',
+      id: TRIP,
+      status: 'scheduled',
+      is_full: false,
+      direction: 'from_campus',
+      campus: { id: CAMPUS, code: 'CST', short_name: 'CST Mar Roukoz' },
+      departure_at: '2026-12-21T05:20:00+00:00',
+      latest_arrival_at: null,
+      seats_left: 2,
+      edit_seq: 0,
+      route_version: 1,
+      notes: null,
+      route: null,
+      driver: null,
+      stops: [],
+      co_riders: [],
+      my_booking: {
+        id: QUOTE,
+        status: 'confirmed',
+        pickup_label: 'CST',
+        planned_eta_at: null,
+        promised_at: null,
+        changed: false,
+      },
+    };
+    const read = (answer: unknown) =>
+      getTrip(rpcClient(ok(answer)).client, TRIP, new AbortController().signal);
+    expect((await read(page)).data).toMatchObject({
+      relation: 'passenger',
+      id: TRIP,
+      myBooking: { id: QUOTE },
+    });
+    expect(await read({ ...page, id: DRIVER })).toEqual({ data: null, error: unknownError });
+  });
+
   it('refuses the page of another trip than the one asked for', async () => {
     const other = { ...driverTrip, id: DRIVER };
     expect(await getTrip(rpcClient(ok(other)).client, TRIP, new AbortController().signal)).toEqual({
@@ -362,5 +420,148 @@ describe('listCampuses', () => {
       data: null,
       error: { code: 'timeout', params: {}, hint: null, status: 0 },
     });
+  });
+});
+
+// B29 (03 §4.2 steps 3, 6 to 9; SE-1): a weekly repeat. The client sends the weekday, the two local times and the
+// first date, never an instant, a date list or a price: the server makes the dates (CLAUDE.md, extra 3).
+describe('publishSeries', () => {
+  const SERIES = '5e6f7a8b-9c0d-4e1f-8a2b-4c5d6e7f8a9b';
+  const series: PublishSeriesInput = {
+    direction: 'to_campus',
+    campusId: CAMPUS,
+    pin: { lat: 33.95123, lng: 35.62456, label: 'Zouk Mosbeh' },
+    seats: 3,
+    routeQuoteId: QUOTE,
+    clientRequestId: IDEMPOTENCY,
+    repeat: {
+      weekdays: [1],
+      localDepartureTime: '07:25',
+      localLatestArrivalTime: '08:05',
+      startsOn: '2026-12-21',
+    },
+  };
+  const weekly = {
+    series_id: SERIES,
+    trip_ids: [TRIP],
+    first_departure_at: '2026-12-21T05:25:00+00:00',
+  };
+  const signal = () => new AbortController().signal;
+
+  it('sends the repeat and no one-off time', async () => {
+    const { client, sent } = rpcClient(ok(weekly));
+    const result = await publishSeries(client, series, signal());
+    expect(sent[0]?.name).toBe('publish_trip');
+    expect(sent[0]?.args).toEqual({
+      p_direction: 'to_campus',
+      p_campus_id: CAMPUS,
+      p_pin_lat: 33.95123,
+      p_pin_lng: 35.62456,
+      p_pin_label: 'Zouk Mosbeh',
+      p_repeat: {
+        weekdays: [1],
+        local_departure_time: '07:25',
+        local_latest_arrival_time: '08:05',
+        starts_on: '2026-12-21',
+      },
+      p_seats: 3,
+      p_route_quote_id: QUOTE,
+      p_client_request_id: IDEMPOTENCY,
+    });
+    expect(result).toEqual({
+      data: { seriesId: SERIES, tripIds: [TRIP], firstDepartureAt: '2026-12-21T05:25:00+00:00' },
+      error: null,
+    });
+  });
+
+  it('sends a null promise for a trip from the campus', async () => {
+    const { client, sent } = rpcClient(ok(weekly));
+    await publishSeries(
+      client,
+      {
+        ...series,
+        direction: 'from_campus',
+        repeat: { ...series.repeat, localLatestArrivalTime: null },
+      },
+      signal(),
+    );
+    expect(sent[0]?.args).toMatchObject({
+      p_repeat: { local_departure_time: '07:25', local_latest_arrival_time: null },
+    });
+  });
+
+  it('takes a series that has no trip yet: it starts later, or every date was skipped', async () => {
+    const later = { series_id: SERIES, trip_ids: [], first_departure_at: null };
+    expect(await publishSeries(rpcClient(ok(later)).client, series, signal())).toEqual({
+      data: { seriesId: SERIES, tripIds: [], firstDepartureAt: null },
+      error: null,
+    });
+  });
+
+  it('refuses an answer with no series: a repeat makes one', async () => {
+    const oneOff = { ...weekly, series_id: null };
+    expect(await publishSeries(rpcClient(ok(oneOff)).client, series, signal())).toEqual({
+      data: null,
+      error: unknownError,
+    });
+  });
+
+  it('passes a refusal through, such as a quote that leaves at another time', async () => {
+    const params = { field: 'p_route_quote_id', rule: 'quote_mismatch' };
+    const { client } = rpcClient(raised('invalid_input', 400, params));
+    const result = await publishSeries(client, series, signal());
+    expect(result.data).toBeNull();
+    expect(result.error?.code).toBe('invalid_input');
+  });
+});
+
+describe('listCampusPoints', () => {
+  const row = {
+    id: CAMPUS,
+    code: 'CST',
+    short_name: 'CST Mar Roukoz',
+    location: '0101000020E6100000B98D06F016C84140499D8026C2EE4040',
+  };
+  const serve =
+    (body: unknown, urls: string[] = []): Fetch =>
+    (request) => {
+      urls.push(request instanceof Request ? request.url : request.toString());
+      return Promise.resolve(
+        new Response(JSON.stringify(body), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      );
+    };
+
+  it('reads the active campuses by sort: id, code, short name and the point only', async () => {
+    const urls: string[] = [];
+    const result = await listCampusPoints(
+      realClient(serve([row], urls)),
+      new AbortController().signal,
+    );
+    expect(result).toEqual({
+      data: [
+        {
+          id: CAMPUS,
+          code: 'CST',
+          shortName: 'CST Mar Roukoz',
+          at: { lat: 33.8653, lng: 35.5632 },
+        },
+      ],
+      error: null,
+    });
+    const url = new URL(urls[0] ?? '');
+    expect(url.pathname).toBe('/rest/v1/campuses');
+    expect(url.searchParams.get('select')).toBe('id,code,short_name,location');
+    expect(url.searchParams.get('active')).toBe('eq.true');
+    expect(url.searchParams.get('order')).toBe('sort.asc');
+  });
+
+  it('is unknown on a malformed list, keeping nothing the server sent', async () => {
+    const signal = new AbortController().signal;
+    expect(
+      await listCampusPoints(realClient(serve([{ ...row, location: 'POINT(1 2)' }])), signal),
+    ).toEqual({ data: null, error: unknownError });
   });
 });

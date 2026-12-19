@@ -49,9 +49,11 @@ $$;
 create temp table p1 as select (pg_temp.t1('U-ACC') -> 'ok') as v;
 select is((select v ->> 'relation' from p1), 'passenger', 'U-ACC, booked on T1, reads it as a passenger (02 §7.1)');
 select is((select array_agg(k order by k) from p1, jsonb_object_keys(v) as k),
-  array['campus', 'co_riders', 'departure_at', 'direction', 'driver', 'edit_seq', 'id', 'is_full', 'latest_arrival_at',
-    'my_booking', 'notes', 'relation', 'route', 'route_version', 'seats_left', 'status', 'stops'],
-  'the passenger''s keys and nothing more: no request, ends, request count, route status, badge, e-mail or faculty');
+  array['arrived_at', 'boarding_at', 'campus', 'co_riders', 'departure_at', 'direction', 'driver', 'driver_started_at',
+    'edit_seq', 'id',
+    'is_full', 'latest_arrival_at', 'my_booking', 'notes', 'relation', 'route', 'route_version', 'seats_left',
+    'started_at', 'status', 'stops'],
+  'the passenger''s keys and nothing more: the trip-day clock marks (B38) and driver_started_at (B38a), no request, ends, request count, route status, badge, e-mail or faculty');
 select is((select row(v ->> 'id', v ->> 'status', v ->> 'direction', v #>> '{campus,short_name}', v ->> 'seats_left',
     v ->> 'edit_seq', v ->> 'route_version', v ->> 'is_full')::text from p1),
   '(a2800000-0000-4000-8000-000000000001,scheduled,to_campus,"CST Mar Roukoz",2,1,2,false)',
@@ -85,7 +87,7 @@ select ok((select bool_and((e ->> 'eta_at')::timestamptz is not distinct from s.
     and s.status <> 'removed'), 'each stop''s eta_at and promised_at are the stored ones');
 
 -- 3. The caller's own seat (05 M26 my_booking; 02 §7.1: the pickup stop's planned and promised times).
-select is((select v -> 'my_booking' from p1),
+select is((select (v -> 'my_booking') - array['at_pickup_at', 'boarded_at', 'driver_report_opens_at'] from p1),
   (select jsonb_build_object('id', b.id, 'status', 'confirmed', 'pickup_label', 'Zouk Mosbeh roundabout',
      'planned_eta_at', s.planned_eta_at, 'promised_at', s.promised_at, 'changed', false)
    from public.bookings as b join public.trip_stops as s on s.id = b.pickup_stop_id
@@ -140,11 +142,11 @@ select is((pg_temp.t1('U-ACC') #>> '{ok,route}'),
 insert into public.blocks (blocker_id, blocked_id) values (pg_temp.uid('U-ACC'), pg_temp.uid('U-PIN'));
 select is((select row(r #> '{ok,co_riders}', jsonb_array_length(r #> '{ok,stops}'),
     jsonb_path_exists(r -> 'ok', '$.stops[*] ? (@.label == "Jounieh highway exit")'))::text
-    from (select pg_temp.t1('U-ACC') as r) as x), '([],3,f)', 'across a block: no co-rider and no stop of theirs');
+    from (select pg_temp.t1('U-ACC') as r) as x), '([],3,f)', 'T-BLK-02: across a block: no co-rider and no stop of theirs');
 select is((pg_temp.t1('U-ACC') #> '{ok,route}'), 'null'::jsonb,
-  'and no route, which would trace their exact pickup (DM-7; review round 1)');
+  'T-BLK-02: and no route, which would trace their exact pickup (DM-7; review round 1)');
 select is((select row(r #> '{ok,co_riders}', jsonb_array_length(r #> '{ok,stops}'), r #> '{ok,route}')::text
-    from (select pg_temp.t1('U-PIN') as r) as x), '([],3,null)', 'either way');
+    from (select pg_temp.t1('U-PIN') as r) as x), '([],3,null)', 'T-BLK-02: either way');
 delete from public.blocks where blocker_id = pg_temp.uid('U-ACC') and blocked_id = pg_temp.uid('U-PIN');
 update public.profile_private set account_status = 'suspended', suspended_until = now() + interval '1 day'
 where user_id = pg_temp.uid('U-PIN');

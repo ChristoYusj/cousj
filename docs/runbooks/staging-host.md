@@ -1,59 +1,182 @@
 # Runbook: set up the staging host (B16a, B16c)
 
 - **Purpose:** turn the bare Ubuntu 24.04 VM of ADR 0017 into the staging host, ready for the first deploy.
+- **The host:** the Google Cloud free-trial VM `cousj-staging` (zone `europe-west1-b`, `e2-standard-2`: x86_64,
+  2 vCPU and 8 GB, 50 GB disk, Ubuntu 24.04). Its firewall opens inbound 22, 80 and 443 only. It answers at
+  `cousj-staging.duckdns.org` (DuckDNS). The trial is free until Sun 28 Feb 2027; do not upgrade it or add billing.
+  Staging does not use an Azure or Oracle host.
 - **Trigger:** once, before B16c's first deploy; again after a rebuild or a move to another host.
 - **Who:** the student, signed in to the VM as the administrator. Claude never signs in to the host, never
   sees a value and never runs these steps (01 §6.4; CLAUDE.md hard rules).
-- **Sources:** design 01 §5.4.1 to §5.4.5, §6.3, §6.4, §7.1; ADR 0017.
+- **Sign-in:** staging signs in through Keycloak (`AUTH_PROVIDER=keycloak`). It has no Microsoft (Entra) test
+  directory, no app registration and no test users; the Azure for Students subscription holds backup storage only
+  (ADR 0017; the 17 Dec 2026 correction in the decisions log).
+- **Sources:** design 01 §5.4.1 to §5.4.5, §6.3, §6.4, §7.1; ADR 0017; `docs/notes/correction-staging-host.md`.
 
 ## Steps
 
-1. **Packages.** `sudo apt-get update && sudo apt-get install -y ca-certificates curl git python3 postgresql-client
-fail2ban chrony unattended-upgrades`, then Docker Engine and the Compose plugin from Docker's own apt
-   repository (docs.docker.com, "Install Docker Engine on Ubuntu"). `docker compose version` must be 2.24.4 or
-   later (`include:` with a list of paths, the `!override` and `!reset` tags); `deploy.sh` refuses an older one (that floor is UNVERIFIED).
-2. **Users.** One administrator account (`admin`, in the `sudo` group) and one deploy account:
-   `sudo adduser --disabled-password --gecos '' deploy`. `deploy` joins no group: not `sudo`, not `docker`.
-3. **SSH** (`/etc/ssh/sshd_config.d/10-cousj.conf`): `PasswordAuthentication no`,
-   `KbdInteractiveAuthentication no`, `PermitRootLogin no`, `AllowUsers deploy admin`; then
-   `sudo systemctl reload ssh`. Keep a second session open until a new sign-in works.
-4. **Firewall.** In the Google Cloud console, the VM's network allows inbound 22, 80 and 443 only.
-5. **The layout.** `sudo mkdir -p /opt/cousj/bin /opt/cousj/data /opt/cousj/releases` (01 §5.4.2), then copy
-   the host scripts of the commit being deployed, root-owned and read-only for others:
-   `sudo cp -r infra/scripts/deploy.sh infra/scripts/lib /opt/cousj/bin/ && sudo chown -R root:root /opt/cousj/bin && sudo chmod -R go-w /opt/cousj/bin`.
-6. **The deploy key.** On the student's own PC, make an Ed25519 key pair for GitHub Actions. Its public part
-   goes on one line of `/home/deploy/.ssh/authorized_keys` (owned by `deploy`, mode 0600):
+1. **Confirm the host.** The student confirms `cousj-staging` (the Google VM) as the host on Fri 18 Dec 2026.
+   Check it is running and note its external IP.
+2. **Open the VM's shell.** Google Cloud console, Compute Engine, VM instances, `cousj-staging`, then the "SSH"
+   button (a browser window; no key needed for this step).
+3. **Get the code.** `git clone https://github.com/christoyaz/cousj.git ~/cousj && cd ~/cousj` (the `main` branch).
+4. **Make two key pairs on the student's PC.** One for `deploy` (GitHub Actions) and one for `admin` (you):
+   in Git Bash or WSL: `ssh-keygen -t ed25519 -N '' -f cousj-deploy -C cousj-deploy` and `ssh-keygen -t ed25519 -f cousj-admin -C cousj-admin`
+   (a passphrase for this one). Upload only the two public files, `cousj-deploy.pub` and `cousj-admin.pub`, with the SSH
+   window's "Upload file" button. The deploy private file goes into GitHub later (step 13) and is
+   then deleted from the PC; never add either key through `gcloud compute ssh` or the instance's SSH-key metadata
+   (Google's guest agent would add an unrestricted key and extra groups to `deploy` or `admin`).
+5. **Run the bootstrap** (steps 5 to 9 in one run, as root; it can be run again and changes nothing already right):
+
+   ```
+   cd ~/cousj && sudo infra/scripts/bootstrap-host.sh --deploy-key-file ~/cousj-deploy.pub --admin-key-file ~/cousj-admin.pub
+   ```
+
+   It works on any checkout of `main`. It installs the DuckDNS timer units of `infra/systemd` (the same files `deploy.sh`
+   keeps current from the first deploy on, when `bin` becomes a link; running the script again then leaves `bin` and the
+   units alone). The script never writes `/opt/cousj/.env` and prints no value. It stops before it changes SSH if `admin` would
+   have no key, so always pass `--admin-key-file` (the console's "SSH in browser" keys expire, and the script ignores
+   them). **Keep the browser window open** until you have signed in as `admin` from a second terminal
+   (`ssh -i cousj-admin admin@<external IP of step 1>`). If you are locked out, use that button's gear menu, "Change Linux username",
+   and enter `admin` (never `deploy`), then delete the key it adds. Keep both `.pub` files: a re-run needs them again.
+   In order it does: packages (6), users (7), layout and deploy key (9), the DuckDNS timer (12), and SSH last (8).
+   **From here on, work as `admin`** (the browser window's own user can no longer sign in): sign in from the PC, then
+   `git clone https://github.com/christoyaz/cousj.git ~/cousj && cd ~/cousj` again, since steps 10 to 12 and the
+   verification run scripts from a checkout.
+
+6. **Packages** (done by the script). `ca-certificates curl gnupg git python3 postgresql-client fail2ban chrony
+unattended-upgrades`, then Docker Engine and the Compose plugin from Docker's own apt repository (its key is accepted
+   only with Docker's published fingerprint and as a single key). `docker compose version` must be 2.24.4 or later
+   (`include:` with a list of paths, the `!override` and `!reset` tags); the script and `deploy.sh` refuse an older one
+   (that floor is UNVERIFIED). It also mounts `/proc` with `hidepid=2` (a line in `/etc/fstab`, applied at once), so
+   other accounts cannot read a secret that is briefly on a command line.
+7. **Users** (done by the script). `admin` (the `sudo` group, key only, `sudo` without a password since it has none) and
+   `deploy` (`adduser --disabled-password --gecos '' deploy`, no privileged group: not `sudo`, not `docker`; the script
+   stops if it finds one; Ubuntu's own `users` group, which grants nothing, is accepted).
+8. **SSH** (done by the script: `/etc/ssh/sshd_config.d/10-cousj.conf`): `PasswordAuthentication no`,
+   `KbdInteractiveAuthentication no`, `PermitRootLogin no`, `AllowUsers deploy admin`; tested with `sshd -t` (the old
+   settings come back if it fails), then `systemctl reload ssh`. It is the last thing the script does.
+9. **The layout and the deploy key** (done by the script). `/opt/cousj/bin`, `/opt/cousj/data` and `/opt/cousj/releases`
+   (01 §5.4.2); `deploy.sh`, `dns-update.sh` and `lib/` of the checkout copied into `bin`, root-owned and read-only for
+   others. The public part of the deploy key goes on one line of `/home/deploy/.ssh/authorized_keys` (owned by
+   `deploy`, mode 0600), its comment dropped:
    `command="sudo -n /opt/cousj/bin/deploy.sh \"$SSH_ORIGINAL_COMMAND\"",no-port-forwarding,no-agent-forwarding,no-X11-forwarding,no-pty ssh-ed25519 <public key>`
-   and one sudoers file, `sudo visudo -f /etc/sudoers.d/cousj-deploy`:
-   `deploy ALL=(root) NOPASSWD: /opt/cousj/bin/deploy.sh`. The private part goes only into GitHub (B16b's
-   secret names), then is deleted from the PC.
-7. **The values.** Copy `infra/compose/.env.example` to `/opt/cousj/.env`, then
-   `sudo chown root:root /opt/cousj/.env && sudo chmod 600 /opt/cousj/.env`. Fill it in by hand:
-   - `infra/scripts/gen-secrets.sh` prints fresh random values on the terminal for the names it lists.
-   - The Supabase key set (`JWT_SECRET`, `ANON_KEY`, `SERVICE_ROLE_KEY`, `SUPABASE_PUBLISHABLE_KEY`,
-     `SUPABASE_SECRET_KEY`, `JWT_KEYS`, `JWT_JWKS`, `ANON_KEY_ASYMMETRIC`, `SERVICE_ROLE_KEY_ASYMMETRIC`):
-     run upstream's `utils/generate-keys.sh`, then `utils/add-new-auth-keys.sh`, in a scratch copy of
-     `infra/supabase-docker` on the host (`/root/keys-scratch`), copy the values over, then delete the copy.
-   - Staging's plain settings: `APP_ENV=staging`, `PUBLIC_BASE_DOMAIN=cousj-staging.duckdns.org`,
-     `PUBLIC_HOST_MODE=subdomains`, `COMPOSE_PROFILES=core,pooler,studio,edge,idp-dev`,
-     `CADDY_IDP_SITE=on`, `COUSJ_DATA_DIR=/opt/cousj/data`, `AUTH_PROVIDER=keycloak`,
-     `KEYCLOAK_ENABLED=true`, the `https://api.<domain>` URLs, `KEYCLOAK_ISSUER_URL` ending
-     `/realms/usj-dev`, `TRUSTED_PROXY_CIDRS` empty (nothing in front of Caddy), `EXPO_PUSH_URL=https://exp.host/--/api/v2` (push sends; `EXPO_ACCESS_TOKEN` is a secret).
-   - Every value goes into the password manager too. `DUCKDNS_TOKEN`: a new token (the old one was shown
-     once).
-8. **The name.** From a checkout of the commit, `sudo infra/scripts/dns-update.sh` once the token is in the
-   file, and again whenever the VM's address changes.
-9. **Later changes to `deploy.sh` or `lib/`** are not picked up by themselves: after one lands, repeat step 5
-   (the release notes of that change say so).
+   and one sudoers file, `/etc/sudoers.d/cousj-deploy` (checked with `visudo -cf`):
+   `deploy ALL=(root) NOPASSWD: /opt/cousj/bin/deploy.sh`. The private part goes only into GitHub (step 13), then is deleted from the PC.
+10. **The DuckDNS name.** The student makes a new DuckDNS token (the old one was shown once) and points
+    `cousj-staging` at the VM's external IP on duckdns.org.
+11. **The values.** First `sudo mount -o remount,hidepid=2 /proc` (skip it if the bootstrap script already did):
+    while upstream's key scripts run (a few seconds) a secret is on their command line, and this hides other users'
+    processes from `/proc` until the next reboot (the VM has one administrator, so it is a second line only; ADR
+    0022). Then, from a checkout of the commit, run `sudo infra/scripts/env-assemble.sh` once. It writes
+    `/opt/cousj/.env` (root-owned, mode 0600) with every name of `infra/compose/.env.example`: the plain staging
+    values of `infra/compose/staging.plain.env`, fresh random secrets, and the Supabase key set (upstream's
+    `utils/generate-keys.sh` and `utils/add-new-auth-keys.sh`, run in a scratch folder with the pinned node image and
+    no network, then deleted). It prints no value, only
+    `filled N names; type these 7 by hand: DUCKDNS_TOKEN EXPO_ACCESS_TOKEN ACME_EMAIL RESTIC_REPOSITORY
+AZURE_ACCOUNT_NAME AZURE_ACCOUNT_SAS AZURE_ACCOUNT_KEY`. It refuses to overwrite an existing file (`--force` keeps the old one beside the
+    new one; new secrets would lock a running database out).
+    - Then `sudo nano /opt/cousj/.env` and type the blank names: `DUCKDNS_TOKEN` (the new token of step 10),
+      `EXPO_ACCESS_TOKEN` (the push-send token from Expo), `ACME_EMAIL` (the project account address) and the four
+      backup names (`docs/runbooks/backups.md`): `RESTIC_REPOSITORY` (`azure:cousj-backups:/staging`),
+      `AZURE_ACCOUNT_NAME`, and one of `AZURE_ACCOUNT_SAS` (a container SAS, preferred) or `AZURE_ACCOUNT_KEY`
+      (the fallback; leave the other one blank). `RESTIC_PASSWORD` is already filled: copy it to the password
+      manager. No Azure sign-in value is set, and no Google key file is needed for the VM itself.
+    - One value per line; a value with spaces goes in single quotes, no comment after a value, no backslash (the
+      script already quotes `JWT_KEYS`, `JWT_JWKS` and every plain value that needs it; `preflight.sh` refuses any
+      other shape and says which line).
+    - Copy every value of the file into the password manager now: nothing else keeps them.
+    - `sudo infra/scripts/preflight.sh` must print `preflight: OK` before step 12. To change a plain value later,
+      change `infra/compose/staging.plain.env` in a pull request and edit the host's file by hand to match.
+12. **The name stays current.** The script installed `cousj-dns-update.timer`: every 5 minutes, as root, it runs
+    `dns-update.sh`, which reads the token from `/opt/cousj/.env` itself (no token on any command line). Until that
+    file holds `DUCKDNS_TOKEN` the runs fail and are only noise in the journal. Run `sudo infra/scripts/dns-update.sh`
+    once by hand after the token is in the file, to see its answer; `journalctl -u cousj-dns-update` shows the last timer
+    run.
+13. **GitHub (B16b, ADR 0020).** In the repository's `staging` environment, three secrets: `STAGING_SSH_KEY`
+    (the private file `cousj-deploy` of step 4, not `cousj-admin`), `STAGING_HOST` (the host's bare name) and `STAGING_KNOWN_HOSTS` (the line
+    `ssh-keyscan -t ed25519 <host>` prints, checked against the VM's console). Under the environment's
+    deployment branches, choose selected branches and allow `main` only: a workflow edited on another branch
+    then never receives these secrets. That rule stays when the required reviewer is removed after B16c.
+    Then the repository variable `STAGING_DEPLOY=on` turns the automatic deploys on (B16c).
+14. **The host keeps its own scripts current.** After a release's smoke test passes, `deploy.sh` copies the release's
+    host scripts (`deploy.sh`, `lib/`, `dns-update.sh`, `backup.sh`, `restore.sh`, `restore-drill.sh`,
+    `demo-reset.sh`, and nothing else) into a new folder `/opt/cousj/bin-releases/<sha>` and makes `/opt/cousj/bin` a
+    link to it with one rename; the `bin` folder the bootstrap script made (step 5) is kept as `bin-releases/initial`, and the five
+    newest folders stay for a rollback. It also installs the systemd units of `infra/systemd` (a `.service` and
+    its `.timer`: `cousj-dns-update` every 5 minutes, `cousj-backup` at 00:30 UTC (02:30 in Beirut in winter, 03:30 in summer), `cousj-restore-drill` monthly) into `/etc/systemd/system`,
+    reloads systemd and enables the timers; a unit is installed only once its script exists in the release. A
+    file outside those lists, a link, a script with a syntax error or a service without its timer refuses the
+    deploy before anything changes; a failure after the swap puts the previous scripts and units back, with the
+    release. A new copy runs from the _next_ deploy, and the installed copy decides what a release may carry: a new
+    script, lib file or unit name goes into the lists of `lib/host-install.sh` in one commit, and the file itself in
+    a later one. A commit from before this change (no `lib/host-install.sh`) can no longer be deployed. If a bad
+    `deploy.sh` ever blocks every deploy, run `sudo rm /opt/cousj/bin` (it is only a link) and run the bootstrap script (step 5) again from a
+    good commit.
+15. **The console is built on the host, by the deploy.** The host has no Node, so after its preflight and before it
+    touches the database or the stack, `deploy.sh` copies the release to `/opt/cousj/console-build` and builds the
+    console in two `docker run` containers of the node image pinned in the release's `infra/compose/images.lock`
+    (ADR 0023): an install (network, the package store `/opt/cousj/cache/pnpm-store`, no dependency script) and a
+    build (no network, no store). Each has no host value and no Docker socket, drops every capability, has a
+    read-only root, 2.5 GB of memory and swap, Node's heap capped at 1.5 GB and 20 minutes at most; the deploy is
+    refused before anything changes when `MemAvailable` is under 2.5 GB, and a container left by a timeout is removed
+    by name. Nothing is uploaded: the deploy key carries a commit name only. The result (a plain folder tree with an
+    `index.html`, no link, no setuid bit) waits in `/opt/cousj/console-incoming` and goes live after the smoke test:
+    the contents of `/opt/cousj/data/console` (the folder Caddy mounts, never renamed) are saved in
+    `/opt/cousj/console-previous`, then replaced. A failed build refuses the deploy with nothing changed; a failed
+    copy, or a failure after it, puts the saved contents back and rolls the release back. `ssh deploy@<host>
+console-rollback` swaps the live and previous console (again to go forward). The host's `config.js` is kept over
+    the build's stub. A crash between the two renames that end an install can lose the rollback copy (the live
+    console is fine); a failed install that could not restore the old console leaves it in
+    `/opt/cousj/console-previous.new` for a hand copy, to be done before any further deploy or `console-rollback`.
+    The host needs `registry-1.docker.io` (the node image, once) and `registry.npmjs.org` (the packages, by the
+    lockfile's hashes) and some 1 GB of disk for the store and the build. The first deploy after a change to this step
+    runs the previous `deploy.sh` (step 14); the console is built from the deploy after it.
+16. **Map data (B15, RD).** The monthly map files (the tiles archive, glyphs and sprite) reach the host over the deploy
+    key, as one tar on standard input, so the host needs no registry, token or download tool. The build workflow
+    sends it with `ssh ... "mapdata tiles <yyyymmdd> <sha256 of the tar>" < tiles.tar`; `deploy.sh` accepts only that
+    request and only a tar that holds exactly the files `pnpm tiles:build` writes for that date (the glyph ranges of
+    the three fonts, the four sprite files, `lebanon-<date>.pmtiles` as PMTiles version 3; never `sources/`), at most
+    256 MiB, with the digest asked for. Anything else is refused before the served folder changes. Caddy serves
+    `/opt/cousj/data/tiles/`; this archive, the one the previous run installed and the newest other one stay. A new archive reaches members only when the setting
+    `map.tiles_url` names it (`pmtiles://https://tiles.<domain>/lebanon-<date>.pmtiles`, printed at the end of the
+    run); the setting is changed in the console, not here. `/opt/cousj/mapdata.log` lists every run. By hand (an
+    administrator on the host, with the tar from `tar -cf tiles.tar -C .tiles lebanon-<date>.pmtiles fonts sprites`):
+    `sudo /opt/cousj/bin/deploy.sh "mapdata tiles <date> $(sha256sum tiles.tar | cut -d' ' -f1)" < tiles.tar`.
+    The sub-command exists from the first deploy of a commit that has it (step 14).
+
+## Test push (B13c)
+
+Sends one push to the phone from the staging host, with no login to the server. The host's `deploy.sh` (the copy
+from step 5, from a commit that has `push-test`) takes the request `push-test <persona> <run>` over the same
+forced-command key, and queues one `request.created` event for that persona. The persona is one of a fixed list in
+the script (fictitious students of `packages/test-fixtures/personas.json`); the request holds no SQL.
+
+1. On the phone, sign in as that persona (username in `infra/keycloak/personas.example.md`) in the staging build, and
+   allow notifications. The host refuses with a clear message until the persona has signed in and has a push token.
+2. GitHub, Actions, **push-test**, **Run workflow** on `main`, pick the same persona. It runs only on `main`, in the
+   `staging` environment, and only once the repository variable `STAGING_DEPLOY` is `on`.
+3. The lock screen shows the generic text "You have a new ride request" (no name, place or time). One run sends one
+   push (its run number is the dedupe key), and leaves one `request.created` row in that persona's inbox; to send
+   another, run it again. During a deploy the host refuses with "another deploy is running": wait, then run it again. The lock works both ways: a deploy that arrives in the few seconds a test push
+   holds it is refused the same way, so re-run `deploy-staging` if one goes red with that message right after a test push.
 
 ## Verification
 
+- `sudo infra/scripts/host-audit.sh` right after the bootstrap checks the SSH settings, the sudo line and `bin/`. Expect one
+  FAIL line until step 11 is done: the environment file.
 - `sudo infra/scripts/preflight.sh` (from a checkout of the commit) prints `preflight: OK`, or the names of
   the variables to fix, never a value.
 - After the first deploy (B16c): `sudo infra/scripts/host-audit.sh` prints `host-audit: OK`, and the deploy
   run's `smoke.sh` lines all read PASS.
+- After the first deploy of a commit with `infra/scripts/lib/host-install.sh`: `ls -l /opt/cousj/bin` shows a link
+  into `bin-releases/`, and `systemctl list-timers 'cousj-*'` lists the DNS timer (the backup and drill timers once
+  their scripts exist).
+- After the first map data run (step 16): `/opt/cousj/mapdata.log` has a line for it, and
+  `curl -sI https://tiles.<domain>/lebanon-<date>.pmtiles` answers 200 with `accept-ranges: bytes`.
 
 ## Rollback
 
-Nothing here changes data. A wrong value: fix the file and deploy the same commit again. A lost or leaked key:
-remove its `authorized_keys` line, make a new pair (step 6) and replace the GitHub secret.
+Nothing here changes data. Running the script again puts every file it owns back as it should be (not `bin`, once deploys keep it). A wrong value: fix the file and deploy the same commit again. A lost or leaked key:
+remove its `authorized_keys` line, make a new pair (step 4) and replace the GitHub secret. The trial VM can be
+stopped and its data kept; do not delete it without the student's yes.

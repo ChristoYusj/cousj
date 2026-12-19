@@ -55,3 +55,15 @@ its dependency.
 - About 1.3 GB of Planetiler sources are cached on the first run; the archive itself is expected near 40 MB
   (01 §9.3).
 - Refreshing the glyphs or the sprite means a new pin in `sources.json`, in a PR.
+
+## Amendment, Thu 17 Dec 2026 (B15, RD): how the files reach a host
+
+The build runs in Actions (or on the PC), never on the host (01 §9.1, §5.6.3). The files reach the host as one tar sent
+over the deploy SSH key to `deploy.sh mapdata tiles <yyyymmdd> <sha256>` (runbook step 16), not through a registry.
+Options weighed: (a) a ghcr.io image by digest (`cousj-data`): a public package needs the student's click in the package
+settings, `docker pull` needs a registry-capable host, and the digest would be a new pin PR every month; (b) a GitHub
+Release asset: only the student makes releases; (c) the SSH stream: no new account step, no credential or download
+tool on the host, and the host's own reader checks the stream against an exact list of names. The cost: the host
+keeps no copy of its provenance beyond `mapdata.log`, and a rebuilt host waits for the next run of the workflow. The
+sender is the workflow run from main in the `staging` environment, the same principal that deploys; the digest in the
+request catches a cut or corrupted stream, not a forged sender. $0, no new dependency.

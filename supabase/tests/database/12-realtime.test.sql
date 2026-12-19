@@ -2,7 +2,7 @@
 -- private.broadcast. Realtime authorises a join by reading realtime.messages as the joining member, with the
 -- topic in the setting realtime.topic (realtime.topic()); this file reads the same way. The `user:` branch is
 -- this file's; `trip:` came in B28 (20-trip-read proves it), `conversation:` in B35 (35-conversation-topic) and
--- `live:` comes in B38a, each as its own branch, so the refusals of a later prefix here use `live:`. Who may
+-- `live:` in B38a part 2 (49-live-topic), each as its own branch. Who may
 -- execute private.broadcast is the generated matrix (supabase/tests/rpc/private-helpers.test.sql). The live
 -- joins (a refused public join, the token refresh, the latency) are the integration suite (pnpm int:test).
 -- Fictitious people only (the personas of 08 §7.1); everything rolls back.
@@ -103,17 +103,17 @@ $$;
 
 -- ---------------------------------------------------------------------------------------------------------
 -- The policies, exactly: one SELECT policy for authenticated, and no INSERT, UPDATE or DELETE policy (08 §6.8:
--- on `user:` only the database sends; the client sends of `live:` come with B38a).
+-- on `user:` only the database sends; the one client send, the driver's on `live:`, is realtime_insert, 49-live-topic).
 select ok((select c.relrowsecurity from pg_catalog.pg_class as c where c.oid = 'realtime.messages'::regclass),
   'RLS is on for realtime.messages');
 select is(
-  (select string_agg(concat_ws(' ', p.policyname, p.cmd, p.roles::text, p.permissive), ', ')
+  (select string_agg(concat_ws(' ', p.policyname, p.cmd, p.roles::text, p.permissive), ', ' order by p.policyname)
     from pg_catalog.pg_policies as p where p.schemaname = 'realtime' and p.tablename = 'messages'),
-  'realtime_select SELECT {authenticated} PERMISSIVE',
-  'realtime.messages has one policy: realtime_select, SELECT, to authenticated (02 §7.2)');
+  'realtime_insert INSERT {authenticated} PERMISSIVE, realtime_select SELECT {authenticated} PERMISSIVE',
+  'realtime.messages has two policies: the SELECT and the driver''s live: INSERT, to authenticated (02 §7.2)');
 select ok((select p.qual from pg_catalog.pg_policies as p
     where p.schemaname = 'realtime' and p.tablename = 'messages' and p.policyname = 'realtime_select')
-    !~ '''live:', 'no branch of a later step yet (live: B38a; trip: came in B28, conversation: in B35)');
+    ~ 'live:', 'the live: branch came in B38a part 2 (trip: in B28, conversation: in B35)');
 
 -- Who reads a user: topic: that user only (02 §7.2, 08 §6.8; PT-RT-01, the user part).
 select is(pg_temp.reads('U-DRV', 'user:' || pg_temp.uid('U-DRV')), '1', 'a member reads their own user: topic');
@@ -166,11 +166,12 @@ select is(pg_temp.error_of(format(
   '{"state": "none"}', 'account.changed with its status');
 
 select is(pg_temp.error_of(format(
-    $$select private.broadcast(%L, 'live.started', '{}')$$, 'live:' || pg_temp.uid('U-DRV'))),
-  pg_temp.invalid('topic', 'prefix'), 'a prefix without its policy branch is refused (live: comes in B38a)');
+    $$select private.broadcast(%L, 'live.started', '{}')$$, 'wallet:' || pg_temp.uid('U-DRV'))),
+  pg_temp.invalid('topic', 'prefix'), 'a prefix without its policy branch is refused (wallet: has none)');
 select is(pg_temp.error_of(format(
     $$select private.broadcast(%L, 'pos', '{}')$$, 'live:' || pg_temp.uid('U-DRV'))),
-  pg_temp.invalid('topic', 'prefix'), 'live: is never sent by the database (02 §7.2)');
+  pg_temp.invalid('event', 'catalogue'),
+  'live: is sent by the database for live.ended only, never the driver''s pos (02 §7.2; 56-live-ended-broadcast)');
 select is(pg_temp.error_of($$select private.broadcast('user:not-a-uuid', 'account.changed', '{}')$$),
   pg_temp.invalid('topic', 'format'), 'a topic that is not <prefix>:<uuid> is refused');
 select is(pg_temp.error_of(format(

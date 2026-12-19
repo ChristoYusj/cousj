@@ -1,18 +1,22 @@
 // quotePublish (B15; 04): one call to the trip-quote Edge Function in mode `publish`, under the caller's abort
 // signal; quoteInsert (B15 part 5b, for B33's M29): the same call in mode `insert`, the driver's quote for one
-// pending request on their trip. The answer is parsed with @cousj/schemas. functions-js resolves and never rejects: a non-2xx comes
+// pending request on their trip; quoteInvite (B32 part 4): mode `invite`, the quote of an invite for a pin; quotePin (B27, for 05 M17): mode `pin`, the pin picker's check of one point. The answer is parsed with @cousj/schemas. functions-js resolves and never rejects: a non-2xx comes
 // back as an error with the unread Response, a network fault or an abort as an error without one (status 0:
 // `network`, or `timeout` when the signal aborted). The function's error body has a PostgREST RPC error's
 // shape, so it goes through the same parser (new codes pin_off_road and route_too_short).
 import {
   parseInsertQuote,
+  parseInviteQuote,
+  parsePinQuote,
   parsePublishQuote,
   type InsertQuote,
+  type InviteQuote,
+  type PinQuote,
   type PublishQuote,
 } from '@cousj/schemas';
 import { settle, type RpcResult } from './first-run-reads.ts';
 
-export type { InsertQuote, PublishQuote };
+export type { InsertQuote, InviteQuote, PinQuote, PublishQuote };
 
 /** The caller rounds the pin before it is sent. */
 export interface PublishQuoteInput {
@@ -81,6 +85,73 @@ export async function quoteInsert(
   signal: AbortSignal,
 ): Promise<RpcResult<InsertQuote>> {
   return invokeQuote(client, { mode: 'insert', request_id: requestId }, signal, parseInsertQuote);
+}
+
+export interface InviteQuoteInput {
+  tripId: string;
+  /** The pin the invite comes from (`passenger_requests.id`). */
+  passengerRequestId: string;
+}
+
+/**
+ * The quote of an invite for a pin (03 §4.3, B32 part 4), for the inviting driver and the pin's owner (DL-13). The
+ * answer has the invite card's numbers only, never a route or a point (S0-96); anyone else gets `not_found`.
+ */
+export async function quoteInvite(
+  client: TripQuoteClient,
+  input: InviteQuoteInput,
+  signal: AbortSignal,
+): Promise<RpcResult<InviteQuote>> {
+  return invokeQuote(
+    client,
+    { mode: 'invite', trip_id: input.tripId, passenger_request_id: input.passengerRequestId },
+    signal,
+    parseInviteQuote,
+  );
+}
+
+/** The same quote for the invite's passenger, from the invite's own request id (the app holds no pin id). */
+export async function quoteInviteForRequest(
+  client: TripQuoteClient,
+  requestId: string,
+  signal: AbortSignal,
+): Promise<RpcResult<InviteQuote>> {
+  return invokeQuote(client, { mode: 'invite', request_id: requestId }, signal, parseInviteQuote);
+}
+
+/** The point is the map's centre; quotePin rounds it to the server's 5 decimals (about 1 m) before it is sent. */
+export interface PinQuoteInput {
+  campusId: string;
+  direction: 'to_campus' | 'from_campus';
+  /** 05 M17: a departure or a pickup goes to the campus, a destination or a drop-off from it (else invalid_input). */
+  purpose: 'departure' | 'destination' | 'pickup' | 'dropoff';
+  point: { lat: number; lng: number };
+}
+
+const round5 = (n: number): number => Math.round(n * 1e5) / 1e5;
+
+/**
+ * The pin picker's check of one point for the campus already picked (03 §4.3 `pin`): the road point, the area's
+ * label, the drive between the point and the campus and up to three nearby places; nothing is stored. Refusals
+ * come back as their codes (pin_out_of_area, pin_off_road, invalid_input, not_found, rate_limited, ...).
+ */
+export async function quotePin(
+  client: TripQuoteClient,
+  input: PinQuoteInput,
+  signal: AbortSignal,
+): Promise<RpcResult<PinQuote>> {
+  return invokeQuote(
+    client,
+    {
+      mode: 'pin',
+      campus_id: input.campusId,
+      direction: input.direction,
+      purpose: input.purpose,
+      point: { lat: round5(input.point.lat), lng: round5(input.point.lng) },
+    },
+    signal,
+    parsePinQuote,
+  );
 }
 
 /** One call to trip-quote, its answer or error settled as an RPC's (the header). */

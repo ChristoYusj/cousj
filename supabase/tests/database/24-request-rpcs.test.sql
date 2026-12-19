@@ -172,9 +172,9 @@ select is(pg_temp.try('U-PIN', '{"p_expected_price_minor": "500"}'), 'invalid_in
 select is(pg_temp.try('U-PIN', '{"p_trip_id": "gen_random_uuid()"}'), 'not_found', 'an unknown trip');
 select is(pg_temp.try('U-PIN', '{"p_trip_id": "null"}'), 'not_found', 'no trip');
 select is(pg_temp.try('U-DRV'), 'invalid_input own_trip', 'the driver cannot ask for a seat on its own trip (05 §4.4; round 1)');
-select is(pg_temp.try('U-BLK'), 'not_found', 'a member the driver blocked: not_found, the block never revealed (T-RQ-4)');
+select is(pg_temp.try('U-BLK'), 'not_found', 'T-BLK-03: a member the driver blocked: not_found, the block never revealed (T-RQ-4)');
 insert into public.blocks (blocker_id, blocked_id) values (pg_temp.uid('U-PAST'), pg_temp.uid('U-DRV'));
-select is(pg_temp.try('U-PAST'), 'not_found', 'nor a member who blocked the driver');
+select is(pg_temp.try('U-PAST'), 'not_found', 'T-BLK-03: nor a member who blocked the driver');
 delete from public.blocks where blocker_id = pg_temp.uid('U-PAST');
 create temp table cx as select pg_temp.trip('U-PIN', now() + interval '3 days', 'cancelled') as id;
 select is(pg_temp.try('U-UNR', jsonb_build_object('p_trip_id', quote_literal((select id from cx)))), 'not_found', 'a cancelled trip');
@@ -282,8 +282,8 @@ select is((select row(r ->> 'message', r #>> '{detail,state}')::text
     from (select pg_temp.withdraw('U-UNR', (select id from rq), false) as r) as x), '(invalid_state,withdrawn)', 'twice: invalid_state');
 select is((select count(*)::int from public.notifications as n where n.user_id = pg_temp.uid('U-DRV') and n.type = 'request.withdrawn'
   and n.ctx ->> 'request_id' = (select id::text from rq)
-  and n.ctx ->> 'campus_id' = (select c.id::text from public.campuses as c where c.code = 'CSM') and n.ctx ->> 'direction' = 'to_campus'), 1,
-  'request.withdrawn in the driver''s inbox, with the campus id and direction (round 1)');
+  and n.ctx ->> 'campus_id' = (select c.id::text from public.campuses as c where c.code = 'CSM') and n.ctx ->> 'direction' = 'to_campus' and not n.ctx ? 'kind'), 1,
+  'request.withdrawn in the driver''s inbox, with the campus id and direction and no kind (round 1; only an invite names its kind)');
 select is(pg_temp.call('U-UNR', format('select public.withdraw_ride_request(%L, %L)', (select id from rq),
   'c3100000-0000-4000-8000-000000000009'), true), (select r from w), 'a replay of the withdrawal returns the stored response (round 1)');
 select is(pg_temp.out(pg_temp.call('U-UNR', format('select public.withdraw_ride_request(%L, %L)', gen_random_uuid(),

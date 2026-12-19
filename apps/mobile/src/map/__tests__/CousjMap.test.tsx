@@ -1,9 +1,10 @@
 // CousjMap (05 §4.9; B14b): the one MapLibre map of the app. It asks for location only when it opens, never
 // before (Q8b); with location refused it still shows the map and a tap still places the pin by hand.
 import { act, fireEvent, screen } from '@testing-library/react-native';
+import { createRef, type Ref } from 'react';
 import { renderWithI18n } from '../../test/render';
-import { CousjMap } from '../CousjMap';
-import type { MapLocationPorts } from '../map-location';
+import { CousjMap, type CousjMapHandle } from '../CousjMap';
+import type { LocateOutcome, MapLocationPorts } from '../map-location';
 import { forgetMapConfig } from '../map-config';
 import type { MapUrls } from '../map-style';
 
@@ -12,9 +13,13 @@ jest.mock('@react-native-async-storage/async-storage', () =>
 );
 jest.mock('@maplibre/maplibre-react-native', () => {
   const { View } = jest.requireActual<typeof import('react-native')>('react-native');
+  const { useImperativeHandle } = jest.requireActual<typeof import('react')>('react');
   return {
     Map: (props: Record<string, unknown>) => <View testID="maplibre-map" {...props} />,
-    Camera: (props: Record<string, unknown>) => <View testID="maplibre-camera" {...props} />,
+    Camera: ({ ref, ...props }: { ref?: Ref<unknown> } & Record<string, unknown>) => {
+      useImperativeHandle(ref, () => ({ easeTo: jest.fn(), zoomTo: jest.fn() }));
+      return <View testID="maplibre-camera" {...props} />;
+    },
     UserLocation: () => <View testID="maplibre-user-location" />,
     LocationManager: { requestPermissions: jest.fn() },
   };
@@ -43,6 +48,7 @@ function fakePorts(granted: boolean, asked = false) {
     markAsked: () => (calls.push('markAsked'), Promise.resolve()),
     request: () => (calls.push('request'), Promise.resolve(granted)),
     check: () => (calls.push('check'), Promise.resolve(granted)),
+    position: () => Promise.resolve(null),
   };
   return { ports, calls };
 }
@@ -119,6 +125,7 @@ describe('CousjMap', () => {
       markAsked: () => ((asked = true), calls.push('markAsked'), Promise.resolve()),
       request: () => (calls.push('request'), Promise.resolve(true)),
       check: () => (calls.push('check'), Promise.resolve(true)),
+      position: () => Promise.resolve(null),
     };
     const first = await renderWithI18n(
       <CousjMap center={CENTER} urls={URLS} locationPorts={ports} askLocation />,
@@ -262,5 +269,63 @@ describe('CousjMap', () => {
       await settle();
       expect(mockRpc).not.toHaveBeenCalled();
     });
+  });
+});
+
+// Review round 1 (M1): the open-time explainer and the button's share one card, so neither promise is orphaned.
+describe('CousjMap locate: one explainer for both asks', () => {
+  function freshPorts(): MapLocationPorts {
+    let granted = false;
+    return {
+      wasAsked: () => Promise.resolve(false),
+      markAsked: () => Promise.resolve(),
+      request: () => ((granted = true), Promise.resolve(true)),
+      check: () => Promise.resolve(granted),
+      position: () => Promise.resolve({ lat: 33.9, lng: 35.5, accuracyM: 10 }),
+    };
+  }
+
+  it('one Continue answers the open-time ask and a tap on Use my location made while it is up', async () => {
+    const handle = createRef<CousjMapHandle>();
+    const onGranted = jest.fn();
+    await renderWithI18n(
+      <CousjMap
+        ref={handle}
+        center={CENTER}
+        urls={URLS}
+        locationPorts={freshPorts()}
+        onLocationGranted={onGranted}
+        askLocation
+      />,
+    );
+    await settle();
+    let outcome: LocateOutcome | null = null;
+    await act(() => {
+      void handle.current?.locate().then((o) => (outcome = o));
+    });
+    await settle();
+    await fireEvent.press(screen.getByRole('button', { name: CONTINUE }));
+    await settle();
+    expect(outcome).toMatchObject({ kind: 'found', fresh: true });
+    expect(screen.queryByText(EXPLAINER)).toBeNull();
+    // The open-time ask settled too: its grant was told, and a later map on the same ports is not left waiting.
+    expect(onGranted).toHaveBeenCalled(); // the route records the consent once
+    expect(screen.getByTestId('maplibre-user-location', HIDDEN)).toBeOnTheScreen();
+  });
+
+  it('leaving the map while the button’s explainer is up answers it "Not now", never leaves it waiting', async () => {
+    const handle = createRef<CousjMapHandle>();
+    const view = await renderWithI18n(
+      <CousjMap ref={handle} center={CENTER} urls={URLS} locationPorts={freshPorts()} />,
+    );
+    let outcome: LocateOutcome | null = null;
+    await act(() => {
+      void handle.current?.locate().then((o) => (outcome = o));
+    });
+    await settle();
+    expect(screen.getByText(EXPLAINER)).toBeOnTheScreen();
+    await view.unmount();
+    await settle();
+    expect(outcome).toEqual({ kind: 'declined' });
   });
 });

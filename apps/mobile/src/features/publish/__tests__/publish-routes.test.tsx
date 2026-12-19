@@ -129,6 +129,18 @@ const filled = (patch: Partial<PublishForm> = {}): PublishForm => ({
   ...patch,
 });
 const DEPARTURE = new Date(`${DAY}T07:30:00+02:00`).toISOString();
+const SERIES_ID = '9b8a7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d';
+// DAY's weekday, 1 = Monday … 7 = Sunday, and in words, as the review and M21 name it.
+const ISO_WEEKDAY = new Date(`${DAY}T12:00:00Z`).getUTCDay() || 7;
+const weekday = new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', weekday: 'long' }).format(
+  new Date(`${DAY}T12:00:00Z`),
+);
+const weekdayLabel = new Intl.DateTimeFormat('en-GB', {
+  timeZone: 'UTC',
+  weekday: 'short',
+  day: 'numeric',
+  month: 'short',
+}).format(new Date(`${DAY}T12:00:00Z`));
 
 const quoter = jest.fn<ReturnType<PublishQuoter>, Parameters<PublishQuoter>>();
 const ok = (data: unknown): Answer => ({ data, error: null, status: 200 });
@@ -280,6 +292,48 @@ describe('M20 wired', () => {
     ]);
   });
 
+  // B29 (DS-02): "Every week" publishes a series: the repeat and no one-off time. The quote is the draft's, for
+  // the first day at the time of day, so the server finds its first stop leaving at the repeat's time.
+  it('publishes a weekly trip with the repeat and no instant', async () => {
+    const weekly = ok({ series_id: SERIES_ID, trip_ids: [TRIP_ID], first_departure_at: DEPARTURE });
+    mockRespond = () => Promise.resolve(weekly);
+    await renderIn(<PublishReviewRoute />, filled({ repeat: true }));
+    expect(
+      screen.getByText(`${weekdayLabel}, then every ${weekday}`, { exact: false }),
+    ).toBeOnTheScreen();
+    await fireEvent.press(publish());
+    await waitFor(() => expect(mockReplace).toHaveBeenCalledWith('/publish/done'));
+    expect(sent()).toEqual([
+      {
+        name: 'publish_trip',
+        args: {
+          p_direction: 'to_campus',
+          p_campus_id: mockCampus.id,
+          p_pin_lat: 33.97512,
+          p_pin_lng: 35.61234,
+          p_pin_label: 'Zouk Mosbeh, main road',
+          p_repeat: {
+            weekdays: [ISO_WEEKDAY],
+            local_departure_time: '07:30',
+            local_latest_arrival_time: '08:10',
+            starts_on: DAY,
+          },
+          p_seats: 3,
+          p_route_quote_id: QUOTE_ID,
+          p_client_request_id: IDEMPOTENCY,
+        },
+      },
+    ]);
+  });
+
+  it('refuses a one-off answer to a weekly publish: nothing is shown as published', async () => {
+    mockRespond = () => Promise.resolve(published);
+    await renderIn(<PublishReviewRoute />, filled({ repeat: true }));
+    await fireEvent.press(publish());
+    expect(await screen.findByText(/Something went wrong/)).toBeOnTheScreen();
+    expect(mockReplace).not.toHaveBeenCalled();
+  });
+
   it('opens M38 on live_consent_required; Share my location records the notice and publishes again', async () => {
     mockRespond = ({ name }) =>
       Promise.resolve(
@@ -363,6 +417,58 @@ describe('M21 wired', () => {
     await publishThenDone();
     await fireEvent.press(screen.getByRole('button', { name: 'Done' }));
     expect(mockReplace).toHaveBeenLastCalledWith(`/trip/${TRIP_ID}`);
+  });
+
+  it("opens the trip's page, then Find passengers on top of it, with Find passengers now", async () => {
+    await publishThenDone();
+    await fireEvent.press(screen.getByRole('button', { name: 'Find passengers now' }));
+    // Replace first, then push: the other order would replace M28 itself and Back would miss the trip.
+    expect(mockPush).toHaveBeenCalledTimes(1);
+    expect(mockReplace.mock.invocationCallOrder.at(-1)).toBeLessThan(
+      mockPush.mock.invocationCallOrder[0] ?? 0,
+    );
+    expect(mockReplace).toHaveBeenLastCalledWith(`/trip/${TRIP_ID}`);
+    expect(mockPush).toHaveBeenLastCalledWith({
+      pathname: '/trip/[tripId]/passengers',
+      params: { tripId: TRIP_ID },
+    });
+  });
+
+  it('says a weekly trip repeats, and opens its first trip with Done', async () => {
+    mockRespond = () =>
+      Promise.resolve(
+        ok({ series_id: SERIES_ID, trip_ids: [TRIP_ID], first_departure_at: DEPARTURE }),
+      );
+    await renderIn(
+      <>
+        <PublishReviewRoute />
+        <PublishDoneRoute />
+      </>,
+      filled({ repeat: true }),
+    );
+    await fireEvent.press(screen.getByRole('button', { name: 'Publish' }));
+    expect(
+      await screen.findByText(`${weekdayLabel}, then every ${weekday} · To CST Mar Roukoz`),
+    ).toBeOnTheScreen();
+    await fireEvent.press(screen.getByRole('button', { name: 'Done' }));
+    expect(mockReplace).toHaveBeenLastCalledWith(`/trip/${TRIP_ID}`);
+  });
+
+  it('opens My trips with Done when a series has no trip yet', async () => {
+    mockRespond = () =>
+      Promise.resolve(ok({ series_id: SERIES_ID, trip_ids: [], first_departure_at: null }));
+    await renderIn(
+      <>
+        <PublishReviewRoute />
+        <PublishDoneRoute />
+      </>,
+      filled({ repeat: true }),
+    );
+    await fireEvent.press(screen.getByRole('button', { name: 'Publish' }));
+    await screen.findByText('Your trip is published');
+    expect(screen.queryByRole('button', { name: 'Find passengers now' })).toBeNull();
+    await fireEvent.press(screen.getByRole('button', { name: 'Done' }));
+    expect(mockReplace).toHaveBeenLastCalledWith('/trips');
   });
 
   it('starts M16 again for the trip back, the time empty', async () => {

@@ -7,7 +7,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(50);
+select plan(61);
 set local search_path = "$user", public, extensions;
 
 create function pg_temp.uid(p_code text) returns uuid
@@ -91,6 +91,38 @@ select is(pg_temp.staff('MOD', 'moderator', true) ->> 'message', 'mfa_required',
 select set_config('app.staff_mfa_required', '', true);
 select is(pg_temp.staff('MOD', 'moderator', true) ->> 'message', 'mfa_required', 'an empty setting keeps MFA on');
 select set_config('app.staff_mfa_required', 'on', true);
+
+-- The SSO of the same session within 8 hours (08 §5, §13.1: private.assert_recent_sso(interval '8 hours')).
+-- MOD's and ADM's fixture sessions have an SSO of now(); each case below moves it.
+create function pg_temp.sso_age(p_code text, p_age interval) returns void
+language sql as $$
+  update private.session_sso as s set sso_at = now() - p_age
+  from tests.personas as p where p.code = p_code and s.session_id = p.session_id
+$$;
+select pg_temp.sso_age('MOD', interval '7 hours 59 minutes');
+select is(pg_temp.staff('MOD', 'moderator'), to_jsonb(pg_temp.uid('MOD')), 'an SSO 7 h 59 min old passes');
+select pg_temp.sso_age('MOD', interval '8 hours');
+select is(pg_temp.staff('MOD', 'moderator'), to_jsonb(pg_temp.uid('MOD')), 'an SSO exactly 8 hours old passes');
+select pg_temp.sso_age('MOD', interval '8 hours 1 minute');
+select is(pg_temp.staff('MOD', 'moderator') ->> 'message', 'reauth_required', 'an SSO 8 h 1 min old needs a new sign-in');
+select is(pg_temp.staff('MOD', 'moderator') ->> 'state', 'PT401', 'reauth_required is PT401');
+select is(pg_temp.staff('MOD', 'moderator') ->> 'hint', 'errors.reauth_required', 'reauth_required carries its i18n hint');
+select pg_temp.sso_age('ADM', interval '9 hours');
+select is(pg_temp.staff('ADM', 'admin') ->> 'message', 'reauth_required', 'an admin with a 9-hour-old SSO needs a new sign-in');
+select is(
+  pg_temp.run_as('ADM', 'select public.admin_list_staff()') ->> 'message', 'reauth_required',
+  'a console RPC (admin_list_staff) refuses a 9-hour-old SSO');
+select is(pg_temp.staff('MOD', 'admin') ->> 'message', 'forbidden', 'the role is checked before the SSO age');
+select is(pg_temp.staff('MOD', 'moderator', true) ->> 'message', 'mfa_required', 'MFA is checked before the SSO age');
+select set_config('app.staff_mfa_required', 'off', true);
+select is(
+  pg_temp.staff('MOD', 'moderator', true) ->> 'message', 'reauth_required', 'turning MFA off does not relax the SSO age');
+select set_config('app.staff_mfa_required', 'on', true);
+delete from private.session_sso as s using tests.personas as p where p.code = 'MOD' and s.session_id = p.session_id;
+select is(pg_temp.staff('MOD', 'moderator') ->> 'message', 'reauth_required', 'a session with no SSO row needs a new sign-in');
+select pg_temp.sso_age('ADM', interval '0 seconds');
+insert into private.session_sso (session_id, user_id, sso_at)
+select p.session_id, p.user_id, now() from tests.personas as p where p.code = 'MOD';
 
 -- 2. admin_whoami (06 §4.2 step 4): any signed-in member, before MFA.
 select is(

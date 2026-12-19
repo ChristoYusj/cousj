@@ -98,6 +98,26 @@ export function routeFeatures(
   };
 }
 
+/**
+ * A route cut in pieces (B33 part 2d cuts each rider's stop circle out of what a viewer who is not the driver
+ * reads): one line per piece, never a chord across a gap. A piece of fewer than two points draws nothing.
+ */
+export function routePartsFeatures(
+  parts: readonly (readonly LatLng[])[],
+): Collection<LineGeometry, Record<string, never>> {
+  return {
+    type: 'FeatureCollection',
+    features: parts
+      .map((part) => part.map(position))
+      .filter((coordinates) => coordinates.length >= 2)
+      .map((coordinates) => ({
+        type: 'Feature' as const,
+        properties: {},
+        geometry: { type: 'LineString' as const, coordinates },
+      })),
+  };
+}
+
 export function campusFeatures(campus: TripCampus): Collection<PointGeometry, { code: string }> {
   return {
     type: 'FeatureCollection',

@@ -1,5 +1,5 @@
 {
-  "$comment": "The demo layer's own facts (design 02 §14.3-§14.4, demo script §8; B23 part a). Fictitious only: the people are the personas of packages/test-fixtures/personas.json, by username. Points are public spots and road waypoints (lon, lat), approximate until B23's places take their OSM coordinates; never a home. Trip days: t1 and t2 are the first two days after the reset that are not a Monday (demo script §8.1 (5)); monday is the first Monday after it whose departure is within 7 days (on a Monday before that time, the same day); a number is days from the reset's Beirut day; today departs offsetS seconds after the reset. promiseMin is the to-campus promise after the departure. passengers are the completed bookings B33 will seed; until then they only date the Verified mark (02 §14.3).",
+  "$comment": "The demo layer's own facts (design 02 §14.3-§14.4, demo script §8; B23 part a). Fictitious only: the people are the personas of packages/test-fixtures/personas.json, by username. Points are public spots and road waypoints (lon, lat), approximate until B23's places take their OSM coordinates; never a home. Trip days: t1 and t2 are the first two days after the reset that are not a Monday (demo script §8.1 (5)); monday is the first Monday after it whose departure is within 7 days (on a Monday before that time, the same day); wednesday is the same for the CSH trip of demo script §8.2 (2); a number is days from the reset's Beirut day; today departs offsetS seconds after the reset. promiseMin is the to-campus promise after the departure. passengers are the completed bookings, which seed-rides.ts seeds from demo-rides.json (they also date the Verified mark, 02 §14.3).",
   "states": { "U-SUS": "suspended", "U-BAN": "banned", "U-NEW": "not_onboarded" },
   "roles": { "ADM": ["admin"], "MOD": ["moderator"] },
   "drivers": [
@@ -215,12 +215,21 @@
       "driver": "ralph.nassar",
       "campus": "CSH",
       "direction": "to_campus",
-      "day": 2,
+      "day": "wednesday",
       "time": "07:30",
-      "promiseMin": 40,
+      "promiseMin": 35,
       "seats": 2,
-      "start": "Jal el Dib",
-      "via": ["Zalka", "Dora", "Sassine, Achrafieh"],
+      "start": "Kaslik exit",
+      "via": [
+        "Zouk Mosbeh",
+        "Nahr el Kalb",
+        "Dbayeh exit",
+        "Antelias square",
+        "Jal el Dib",
+        "Zalka",
+        "Dora",
+        "Sassine, Achrafieh"
+      ],
       "status": "scheduled",
       "passengers": []
     },

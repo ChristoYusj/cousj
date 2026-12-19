@@ -904,6 +904,309 @@ signal)`, settled as the other writes: the parsed answer, the server's error (in
   cancel the late line and a required reason), and the trip shows Cancelled afterwards.
 - B39 (part 2, reports, 02 §6.7.2, 03 §4.9): `public.reports` with frozen server-built evidence (06 §9.3 v1),
   `create_report` and `list_my_reports`; a block, either way, never stops a report (the student, 15 Dec).
+- B26: every error state with nothing loaded has "Get help", which opens Help & contact (M67): the inbox, the
+  charter, the legal viewer, the Requests tab, the restricted page, search results and its Find page, the trip
+  page and Edit trip, My trips, the person card, Profile and Edit profile (and its faculty list), the chat list and
+  a conversation, the blocked members and My reports screens, and the sign-in page (the help page is public, so it
+  opens signed out too).
+- B39 (part 1, block, 03 §3.17, §4.9, DL-9): `block_user` makes the pair's threads read-only, cancels their
+  pending requests and ends their shared future bookings as system cancellations (no fee, no mark, a neutral
+  `booking.cancelled_by_system` notice, one `block.system_cancel` audit row each); `unblock_user`,
+  `list_blocked_users` and `get_block_effects`; the setting `limits.blocks_per_day`.
+- B13c (prep): the development and staging builds take the Firebase file for Android push from the EAS file variable `GOOGLE_SERVICES_JSON`; the file stays out of the repository.
+- B25 (M43's route, `(app)/notifications`): the inbox under its bar (Back and the title), read with `useInbox`;
+  opening it asks for the mark, sent once the page answers or when the inbox closes first; a tapped row opens
+  where `notificationRoute` leads, M68 under the bar for a row that leads nowhere valid (Back, Android's too,
+  returns to the rows); older pages load as the list nears its end, one at a time, never after a failure or past
+  the last page; a failed read shows Try again and Get help. No campus code on the second line until a campus
+  read exists, and a row's M32 or M40 sheet waits for B36 and B39 (its trip's page opens).
+- B15: `public.begin_insert_quote`, the trip-quote function's own-token check before an insert quote (the request
+  pending on a trip the caller drives, never across a block, a free seat, the shared 30-a-minute limit), and
+  `svc.insert_quote_context`, the function's read of the trip, its live stops and legs, the request's pin and label,
+  the campus end, the settings and the holidays.
+- B34 (part 1, reminders, 03 §3.20, §6): `private.job_enqueue_reminders`, the T-60 and T-15 reminders for each
+  confirmed passenger (at the pickup) and each driver with a confirmed seat (at the departure), sent only when due in
+  the last 10 minutes and keyed by the due instant; the minute tick runs it after the request expiry.
+- B36 (part 3c, one push per change): an operation that tells one member about several trips at once (a series edit,
+  a bulk cancel) can now send that member one push, while the inbox still lists each trip.
+- B15: `readInsertContext` in the trip-quote Edge Function, the checked read of `svc.insert_quote_context`'s answer
+  (the trip, its live stops in order, the request's pin and label, the campus end, the settings and the holidays)
+  that the insert computation will take.
+- B30: Home's typed read. `parseHome` (@cousj/schemas) parses get_home's answer: the caller's first name, the next
+  occurrence within 7 days (a trip driven or a seat held, as list_my_trips' row) and the counts of requests to
+  answer, invites and trip changes; an unknown key is dropped and a malformed answer is null. `getHome`
+  (@cousj/api-client) calls it. Home's screen uses it in a later part.
+- B15: `public.begin_trip_quote` now takes the mode `pin` (the same caller, campus, direction, pin and limit checks),
+  and `svc.pin_context` gives the trip-quote function the campus end, the label of the pin's area, `route.max_snap_m`
+  and up to three nearby curated places (new setting `pin.nearby_places_radius_m`, 1,500 m); nothing is stored.
+- B30: `Card` gains an outlined form (a 1 dp outlineVariant border, no shadow), `TripCard` a null seats count (no
+  seats chip, the driver row reads "name, Verified"), `WhereToCard` takes children drawn above the Where to? field,
+  and `useHome` reads `get_home` on each focus of Home (10 s limit, aborted when left). Home's screen uses them in
+  the next part.
+- B15: `insertQuote` in the trip-quote Edge Function, the driver's quote for accepting one pending request: the pin
+  tried at every position between the trip's ends, the ETA chain with the existing promises, the winner, the detour,
+  the promise check, the shifts and the straight-line fallback when OSRM is down.
+- B39 (part 3a, screens, 05 M62, M62b, M63, M63b): `features/safety` holds the report sheet (two steps: the seven
+  category rows, then an optional note and "Also block <name>"), My reports (status only: Received, Under review,
+  Closed), the block sheet (names the shared trips that will be cancelled, no penalty) and Blocked members (full
+  name, "Unblock <name>"). The screens take their data as props; typed calls, routes and the sheet host come next.
+- B19: the RPC matrix's pseudo persona `<code>_aal1`, a staff persona whose session has not passed MFA (06 §4.5),
+  and the error code `mfa_required` in design 03 §1.3.
+- B32 (part 1a, 02 §6.4.1): the `passenger_requests` table of a passenger's request pin (one campus, one direction,
+  one needed time), its enums `passenger_request_status` and `time_kind`, 02's keys, the owner-only read policy and
+  no client write; the RPCs that post, cancel and read a pin follow in part 1b.
+- B15: `POST {mode: "insert", request_id}` in the trip-quote Edge Function: the driver's quote for accepting one
+  pending request, checked by `begin_insert_quote` with the member's token, computed on `svc.insert_quote_context`
+  and stored through `svc.store_route_quote` with its detour, campus arrival, promise check and shifts.
+- B30: Home shows what get_home reads. On top of the Where to? field: the attention line when something waits
+  (requests to answer, invites, changed trips, joined by " · ", one 48 dp button to Requests, Trips or a list sheet)
+  and the next ride in an outlined box (a booked seat: the title line and its trip card, the driver row opening the
+  person card; a trip driven: one button with "Leaves" and the passengers line). Home's bell, a white round 48 dp
+  button at the top end, opens the inbox (M43) and shows its unread count in the red badge ("Notifications, 3
+  unread"); the count is read again each time Home regains focus.
+- B19 part 1: the console's staff gate in the database: `private.require_staff` (a staff role in good standing and
+  MFA), `admin_whoami`, `admin_session_start`, and the MFA check on the role RPCs.
+- B18b part 4: the console's `DataTable` (keyset pages of 25 or 50) and `CampusFilter`, and the `--success` and
+  `--warning` token variables.
+- B15: the trip-quote Edge Function's pin module (`parsePin`, `pinCheck`): the pin picker's body check, OSRM's snap
+  (`pin_off_road`), the drive between the pin and the campus in the trip's direction without geometry (or the
+  straight-line estimate), and up to three nearby curated places with their drive times inside 3 s; OSRM's client
+  gains `snap` and `drive`.
+- B43: the Privacy centre page (M58, `/privacy`), as plain rows: "What CoUSJ keeps about you", then under "Your
+  choices" Consents, Download my data, Privacy notice and the data-protection contact, then Delete my account in red,
+  apart. The contact row opens the mail app at the public support address and shows only once an address is known. A
+  suspended or banned member reaches the page too (05 §3.1). Consents, Download my data and Delete my account open
+  their M59 to M61 paths, which show the not-found page until those parts land.
+- B33 (part A, the insert quote in the app's client): `quoteInsert` in `@cousj/api-client` asks trip-quote's insert
+  mode for one pending request, and `parseInsertQuote` in `@cousj/schemas` reads the answer (the detour, the new
+  stop's and the campus times, the promise check, the route and the stops), refusing one that does not hold together.
+- B19 part 2: the console's typed staff calls in `@cousj/api-client` (`adminWhoami`, `adminSessionStart`), their
+  answers parsed by `@cousj/schemas` (`parseStaffWhoami`, `parseSessionStart`).
+- B32 (part 1b, 03 PR-1): a passenger posts a request pin for one campus, one direction and one time
+  (`create_passenger_request`), at most 5 open pins and 10 a day (the new staff setting `pin.max_created_per_day`).
+- B15: `POST {mode: "pin", campus_id, direction, purpose, point}` in the trip-quote Edge Function: the pin picker's
+  check of one point, through `begin_trip_quote` in mode `pin` with the member's token and `svc.pin_context` with the
+  server key; it answers the snapped point, the drive to or from the campus and up to three nearby places, and
+  stores nothing.
+- B43: "What CoUSJ keeps about you" (`/privacy/what-we-keep`): each kind of data with how long it is kept, as plain
+  text: the profile while the account exists, trips and bookings kept without the member's name after 12 months, chats
+  read-only 7 days after the trip and deleted after 30 days unless a report holds them, and live position never stored.
+- B32 (part 1b, 05 M13 and 03 PR-3): a passenger sees its open request pins (`list_my_passenger_requests`) or one
+  pin (`get_passenger_request`) and removes an open one (`cancel_passenger_request`); anyone else gets not_found.
+- B33 (part B1, the insert quote hook for M29): `useInsertQuote` asks trip-quote's insert mode once when M29 opens
+  (10 s limit, an answer of an old or gone screen dropped, `retry()` after an error, `requote()` for a changed
+  trip), and `quotedDetail` writes the quote's detour and arrival into the request M29 shows.
+- B19 part 3: the console's auth storage: the session lives in the tab's memory without the provider's tokens, only
+  the PKCE verifiers go to `sessionStorage`, and the console's Supabase client signs in with PKCE and shares no
+  session with another tab.
+- B18b part 3: `pnpm e2e:console`, Playwright with axe and a CSP listener on the built console served by the
+  digest-pinned Caddy (`infra/caddy/console-local.Caddyfile`, :8088) against the local stack: the shell, a deep
+  link, the menu under 1024 px, "Service unavailable" then Retry, no browser storage, every 06 §6.2 header and a
+  nonce per response.
+- B27 (part W, the pin check in the app's client): `quotePin` in `@cousj/api-client` asks trip-quote's pin mode
+  about one point for the campus already picked, and `parsePinQuote` in `@cousj/schemas` reads the answer (the road
+  point and how far it moved, the area's label, the drive to or from the campus, up to three nearby places),
+  refusing one that does not hold together.
+- B32 (part 1c, 03 PR-4): the minute tick expires an open request pin 15 minutes before its time, telling no one,
+  and the "Where to?" recent campuses count the campus of each pin the member posted.
+- B33 (part B2, M29 for the driver): `RequestAnswer` asks for the insert quote when M29 opens, shows the stop's
+  detour and campus arrival from it, keeps Accept off until the quote is in, sends the quote's id with the accept,
+  and after `route_changed` or `quote_expired` asks for a new one and says the trip changed.
+- B32 (part 1d, 05 M17): the pin picker's Recent points include the member's own request pins, in any status, with
+  the same rules as the others (one entry per point, latest label, newest first, at most three).
+- B29 (part 1a, 02 §6.3.1): `public.trip_series`, the weekly rule a driver repeats (weekdays, one Beirut time, one
+  direction), with the enum `series_status`, the status edges active ⇄ paused and → ended, and
+  `private.rls_series_member` (the driver only until B37). Read through RLS only, never in search; no client write.
+- B27 (part 2a, the pin route): M17 opens at `/pin`, checks the point under the pin through trip-quote's pin mode
+  once the map has rested for 400 ms, shows the place and the drive or the refusal's words, and Confirm hands the
+  road point back to the page that opened it.
+- B33: `listRideRequests` and `getRideRequest` in `@cousj/api-client`, with `parseRideRequestList` and
+  `parseRideRequest` in `@cousj/schemas`: the boxes of the Requests tab and one request for M29, each answer parsed
+  before the app sees it.
+- B39: the report category `charter` (the server accepts it; the app still sends `other` until a screen follow-up);
+  design 02, 03, 05, 06 and 08 amended to match, and `list_my_reports` documented as carrying no outcome category.
+- B27 (part W2c-1, the pin picker's lists in the app's client): `listPlaces(campusId)` and `getMyRecentPins()` in
+  `@cousj/api-client` read the Common spots of a campus and the member's last points, and `parsePlaces` and
+  `parseRecentPins` in `@cousj/schemas` parse the answers (a place's id, name, kind and point; a recent point's
+  label, point and date last used; at most three recent points), dropping every other key.
+- B33: `acceptRideRequest` and `declineRideRequest` in `@cousj/api-client`, with `parseRideRequestAccepted` and
+  `parseRideRequestDeclined` in `@cousj/schemas`. Accept sends the request, the shown quote, the late-risk answer and
+  a key, and no price; an expired request or an unavailable passenger is an outcome, `route_changed` and
+  `quote_expired` are error codes.
+- B33: the Requests tab reads To answer, Sent and History from `list_ride_requests` on focus, shows a failed read
+  with Try again and Get help, and Withdraw on a request I sent takes it back.
+- B27 (part 2b, "Use my location"): the pin picker's button reads one foreground position and centres the map on it,
+  with the explainer first and the S-PERM sheet (Open settings) when the phone refuses; the "Approximate location"
+  and "Turn on location services" notices.
+- B29 (part 1b, 02 §6.3.2, §6.3.3): `public.trip_series_exceptions`, the dates a weekly series skipped or overrode
+  (enum `series_exception_kind`, one row a date and kind), and `trips.series_id` and `trips.detached`, so an
+  occurrence knows its series and a series edit skips a trip edited on its own. One occurrence a series a date,
+  even a cancelled one. Read through RLS only (the driver for now); no client write.
+- B27 (part 2b, M17 finished): the `location_pin` consent is recorded on the first location grant; the privacy tip
+  opens in full the first 3 times for a purpose, then the "About this point" row; a failed check offers Try again;
+  `returnTo`, when it is one of the app's own paths, is where Confirm goes; the picker opens on a confirmed point a
+  caller held.
+- B33: the request page `/request/<id>` reads the request, asks the insert quote, and lets the driver accept or
+  decline; after an answer it leaves (an accept to the trip page, a decline to the Requests tab), and a request that
+  is no longer open shows "This request is no longer open." with a way back. A card on the Requests tab opens it.
+- B29 (part P2, the materialisation job): `private.job_materialise_series(p_now)` runs hourly at :05 and makes each active series' dates inside the 7-day horizon, with the series' route and its two stops (`private.copy_series_route`); a holiday of the series' campus or a date the driver already drives is recorded as `holiday_skip` or `conflict_skip` and told to the driver in-app; a series whose `ends_on` has passed ends, and a pause that has run out resumes.
+- B38: parsers for the answers of the trip day's actions (`start_trip`, `signal_at_pickup`, `mark_boarded`, `get_pickup_code`, `submit_pickup_code`, `mark_absent`, `report_driver_no_show`); the typed calls follow.
+- B38: `get_navigation_stops` (the driver's pending stops in route order, with coordinates, then the campus point or
+  the driver's own end) and `get_trip_wrap_up` (per seat: the arrival, the no-show mark and a `late` key that
+  B38c fills), database side only.
+- B38: typed calls for the trip day's arrival in `@cousj/api-client` (`reportArrival`, `confirmArrival`), with their parsers in `@cousj/schemas`. The driver's arrival is a driver tap only (the geofence source and the evidence are B38c's); an answer for another trip, seat or booking than the one sent is refused as malformed.
+- B27 (part 2b, the start point): with no point held by the caller, the pin picker moves the map to the newest of the
+  member's own recent pins once they are read, unless the member has already moved the map; a failed or empty read
+  changes nothing.
+- B02a: `pnpm db:ready` (`tools/db/ready-to-land.ts`) renames the migrations a branch added to the next free versions above main's newest (`git mv`, after fetching `origin/main`), then prints the exact commands that regenerate the generated files (`db:reset`, `rls:gen`, `db:types`, the ERD, the private-helpers tests) and says CI will refuse the PR until they run. `--dry-run` only prints the plan.
+- B109: the French member quick-start (`docs/ug/synthese.fr.md`): sign-in and first run, finding and requesting a ride,
+  offering one, the trip day, safety and privacy, from the designs.
+- B18b part 3: CI runs `pnpm e2e:console` as the last steps of the `db` job, on its local stack: Chromium on a pull
+  request and in the merge queue, Chromium, Firefox and WebKit on the nightly. The browsers' cache is restored on every
+  run and saved only on `main`.
+- B26: Settings (M64): Notifications and Location with the phone's state and a way to its settings, the Navigation
+  app choice (Google Maps, Waze, Other app on Android, or Ask each time; kept on this phone, the app's name only),
+  Language as a read-only line, then Privacy notice and About.
+- B27 (part 2c-2, the lists): the pin picker's sheet lists the campus's Common spots and the member's own Recent
+  points under their headers, before "Use my location". A row moves the map to its point, as a tap does, and the point
+  is then checked as for any move. A failed, malformed or empty read shows no section and the map still works.
+- B38: `get_trip` returns the trip's day state: the trip's `boarding_at`, `started_at` and `arrived_at`; for the driver, one entry per seat (its status, pickup stop, `at_pickup_at`, `boarded_at` and the instants « I'm here » and « Absent » open); for a booked passenger, their own seat's `at_pickup_at`, `boarded_at` and the instant « Driver didn't come » opens. `parseDriverTrip` reads the new keys as optional.
+- B38: Navigate (M37). The first time, a sheet "Navigate with" (Google Maps, Waze, and on Android Other app); after that the saved app opens at once with the stops it can take. Only coordinates leave the phone.
+- B38: typed calls for the trip day's actions (`startTrip`, `signalAtPickup`, `markBoarded`, `getPickupCode`, `submitPickupCode`, `markAbsent`, `reportDriverNoShow`), each parsed with `@cousj/schemas`, ready for the Trip day screen (M36).
+- B38: the driver's trip-day logic for M36, with no screen yet: which stop is next, when « I'm here » and « Absent » open (the server's instants), what the bar offers; the taps (Start trip, « I'm here », « Absent », Arrived) with one client event id each and the server's `too_early` shown with its opening time.
+- B38: the route decoder for the trip-day map (an encoded polyline as map points, never an invented point) and the trip-day clock that moves every 30 seconds, with no screen yet.
+- B38: typed reads `getNavigationStops` and `getTripWrapUp` in `@cousj/api-client`, with their parsers in `@cousj/schemas`. `late` is parsed as nullable (null until B38c); an answer for another trip than the one asked for is refused as malformed.
+- B38: typed calls for ending a running trip and for contests in `@cousj/api-client` (`interruptTrip`, `openContest`, `withdrawContest`), with their parsers in `@cousj/schemas`. Contest subjects are the two the server takes today (`passenger_no_show`, `driver_no_show`); `late_arrival` (B38c) and `payment` (X6) come with their steps. An empty note is sent as null; an answer for another trip, booking or dispute than the one sent is refused as malformed.
+- B38a: the position rules of the driver's live sharing (the 4-decimal and 10 m rounding, the 5 s, 20 m and 30 s
+  throttle, the start-zone mask with no coordinates) and `openLiveChannel`, which sends a position as a Broadcast on
+  the private `live:<session>` topic. Not used by the app yet; the task that calls them is part 1b.
+- B38a (part 1, 02 §6.10.1, 03 §3.16): `public.live_sessions`, the metadata of the driver's live share (start, stop,
+  reason; never a position), the enum `live_end_reason`, `trips.driver_started_at`, the policy helper
+  `private.rls_can_watch_live`, and the RPCs `start_live_session` and `stop_live_session`. The kill switch
+  `features.live_location` is still off, so nothing starts yet.
+- B38a (part 2, EB1; 02 §5.3, §7.2; 03 §3.16, §6; 08 §6.8, L-3): the `live:<session id>` Realtime topic. The
+  `live:` branch of `realtime_select` lets the session's driver and its confirmed or boarded passengers join while
+  the session is active, and `realtime_insert` lets only the driver send on it. `private.job_stop_expired_live_sessions`
+  ends a session past its `expires_at` with the cap, and `trip-tick` runs it. Positions are still never stored. The
+  stops from arrival, cancel and interrupt and the start tap are the next part's.
+- B39: a suspended member may report (a banned one, one being deleted and one still in first run may not); design 02,
+  03 and 08 amended to match.
+- B40: the moderation tables, `moderation_actions` (append-only; the member reads the actions against them without the
+  reason or the moderator) and the system-only `private.banned_subjects`.
+- B40: `adminGetReport` in `@cousj/api-client` and `parseReportDetail` in `@cousj/schemas`: one report with its
+  evidence snapshot, the target's history and the related reports, parsed before a page uses it. A coordinate, the
+  photo path or any key the server adds later never reaches a page.
+- B40: the console's two report reads, `admin_list_reports` (the queue: filtered, escalated first then oldest first, a
+  keyset cursor, a limit capped at 100) and `admin_get_report` (the evidence snapshot as filed, the target's history,
+  one `report.view` audit row per call).
+- B40 (part 2, first half): `admin_assign_report` (take, assign, release) and `admin_dismiss_report`. Each writes one
+  audit row, refuses the report's target (`self_action_forbidden`) and its other parties (`involved_party`, a new
+  code), and moves the report only along 02's `report_status` edges. Dismissing tells the reporter (`report.closed`).
+  The audit catalogue already names the four report triage actions.
+- B41 part 2: `admin_list_staff()`, the Staff page's list (06 §9.6): every member who holds a staff role, with the roles
+  and who granted them and when, the last console sign-in and whether MFA is enrolled. Admin only; no e-mail.
+- B41 part 2: granting an admin tells every other admin in good standing (`staff.admin_granted`).
+- B41 part 1: the database reads of the console's users page: `admin_search_users` (an exact e-mail or a name fragment
+  of three or more characters, at most 20 rows, 30 calls in 10 minutes, audited with the result ids) and
+  `admin_get_user` (the member detail, audited; the e-mail for an admin only; the staff-only date of the Verified mark).
+- B42 (part 3c, 06 §9.4 Detail): the console's contest page at `/contests/:id`: the contest, its two parties, the
+  reason and note, whether « I'm here » came before « Absent », the timeline of the booking with each event's source
+  and time and the evidence as its three buckets (never a coordinate), each party's 12-month history, the related
+  contests and, once decided, the decision with who took it and the staff reason.
+- B42 (part 3b, 06 §9.4): the console's Contests page at `/contests`: the queue of contested marks, oldest first,
+  with the filters subject, status (open by default) and decision, the two parties, the trip date, the status and
+  the overdue badge, and a link to each contest.
+- B42 (part 3a, 06 §9.4): the console's two typed contest reads, `adminListDisputes` and `adminGetDispute`, with their
+  parsers, and `ConsoleClientProvider` and `useConsoleClient`, so a console page calls the server only through the one
+  client. A malformed answer is the `unknown` error; the contest's evidence keeps only its three buckets.
+- B42 (part 1, 06 §9.4): `admin_list_disputes` (the contests queue: filters subject, status and decision, keyset pages
+  of at most 50, oldest first, an overdue flag) and `admin_get_dispute` (one contest with its timeline, whether
+  « I'm here » came before « Absent », the parties' 12-month history and the related contests on the booking). A
+  moderator or an admin with MFA only. The detail is audited as `dispute.view`. No e-mail, member role or coordinate in
+  either answer: the evidence keeps only its three buckets.
+- B42 (part 2, 06 §9.4): `admin_resolve_dispute`. A moderator or an admin with MFA decides an open contest with a
+  reason. The decision, the booking's final state (BK-14) and each pending mark are fixed together; a completion
+  records the passenger's Verified milestone (DL-19's pickup-code rule); both members get `contest.resolved`; one
+  `dispute.resolve` audit row; idempotent on the client request id. A staff member who is a party never decides.
+- B43 part a: `list_my_consents()`, the caller's consents for the Consents page (each purpose's latest state and
+  version beside its current version), its typed read `listMyConsents`, and `withdrawConsent` for the page's
+  withdrawals.
+- B43 part b2: the Consents page (M59, `/privacy/consents`): each consent in the server's order with its state; the
+  charter and the notice open their text, location for pins and live location are withdrawn after a sheet that says
+  what it costs, and the other rows open the phone's settings.
+- B47 (part core-invariants): `private.job_core_invariants(p_now)` runs nightly at 02:15 UTC and checks each trip's seat counter against its live bookings, that every live booking keeps a pending stop, and that no live booking sits on a cancelled or lapsed trip. It changes no data. Each kind of drift raises one `staff.core_invariants_red` alert per active admin per Beirut day, carrying the check and the row count only.
+- B106: the French « Synthèse » of the Security & Privacy Dossier (`docs/sd/synthese.fr.md`): what the dossier proves,
+  the principles, each measure with its state (built, in progress or planned, from the repository on Thu 17 Dec 2026),
+  the target standards, personal-data protection, the accepted residual risks and what the summary does not claim (no
+  device or iOS behaviour, no penetration test yet, no hosting provider). It is checked again against the finished
+  dossier at sign-off.
+- B105: the French « Synthèse » of the technical documentation (`docs/td/synthese.fr.md`): what CoUSJ is, the version 1
+  scope, the architecture, the security and privacy measures, the extras and where the project stands on Thu 17 Dec
+  2026, with no device or iOS claim. It is checked again against the finished TD at sign-off.
+- B38a (part 2, EB2; 03 §3.16, §4.7 TR-3, T-START-1; 08 L-5, PT-LIVE-04): live sharing now ends by every stop rule. The
+  driver's « Arrived » or the geofence ends it with `campus_reached`, the last drop-off (a list, or the passenger's
+  « I've arrived safely ») with `last_dropoff`, an interrupt or any cancel with `trip_cancelled`, a completion with
+  `trip_completed`. A seat that leaves the live set, or a block between the driver and a passenger, ends it with
+  `roster_changed` so the driver's app can start a new session on a new topic. Turning `features.live_location` off
+  ends every session with `switched_off`. `start_trip` sets `driver_started_at` once and sends `trip.started` once,
+  also on a trip the clock started.
+- B40 (part 2, second half): `admin_escalate_report` (in_review to escalated, every admin who is no party is told
+  `staff.report_escalated`) and `admin_reopen_report` (an admin brings an actioned or dismissed report back; one that
+  was escalated before it closed returns as escalated). Each writes one audit row and refuses the report's target
+  and its other parties.
+- B42 (part 4a, 06 §9.4 Decision): `adminResolveDispute` in `@cousj/api-client` and its parser in `@cousj/schemas`;
+  `admin_get_dispute`'s `pending_marks` is parsed (the mark's id and trip role only); the console's `decide.ts` holds
+  the rules the panel builds its call from (the decisions a subject allows, the booking's end states, and which pending
+  mark each decision confirms or voids).
+- B29 (part P3a, repeat checks): `private.check_repeat` and `private.repeat_date` check a weekly repeat's weekdays, local times, dates and holiday flag, with the first refusal named `repeat.<key>`; nothing calls them yet.
+- B40: `adminListReports` and `reportFilterArgs` in `@cousj/api-client` and `parseReportList` in `@cousj/schemas`: one
+  page of the report queue with its filters (the default status set, escalation, category, source, assignee) and its
+  cursor, parsed before a page uses it. A key the server adds later (an e-mail, a coordinate) never reaches a page.
+- B38a (part 3, EB3; 03 §3.16, §3.20, §6): starting a live session now tells each passenger with a live seat, in the
+  app, that the driver is sharing (`live.started`). A repeat start tells nobody again, and a new session after a stale
+  one tells once more. The nightly core check also reports a live session still open more than five minutes past its
+  end time.
+- B38a: expo-location and expo-task-manager 57.0.24, the foreground-only location config (Android foreground
+  service on, no background location, no iOS background mode) and the driver's readiness check.
+- B38: Trip day for the driver (M36, `trip/[tripId]/day`): the route on the map under the three-height sheet; the peek shows the next stop only, with « I'm here » (open from the pickup − 15 min) and « Absent » (greyed as "Absent · 07:51" until its time); half lists the other stops and the campus with its planned arrival and promise; the bar holds Start trip, then Navigate with Arrived. The server's `too_early` shows with its opening time, and an early Arrived asks before it is recorded.
+- B40: the console's Reports queue at `/reports`: five filters kept in the address, the columns of 06 §9.3 and paging,
+  read through `adminListReports` in `@cousj/api-client` and `parseReportList` in `@cousj/schemas`. Read only: the detail
+  page, the triage and the sanction buttons come in later parts.
+- B23: the demo seed now holds the rides its scenes need: 13 seats (7 upcoming, 6 completed, each with its request, pickup stop and chat of 3 to 5 messages), 6 pending requests made through `create_ride_request`, and the demo profile with its short windows; the CSH trip of DS-06 now leaves Kaslik exit on a Wednesday.
+- B02a: `pnpm db:ready` reads the migration versions the other open pull requests add, with read-only `gh api` calls, and renames the branch's migrations above main's newest and all of those, so two open PRs no longer pick the same version. Without `gh` (or with `--no-gh`) it says so and goes on with main's versions only. A pull request from a fork, a version that is not a real timestamp and a version more than a year past main are ignored, and it says how many.
+- B42 (part 4, 06 §9.4 Decision): an open contest at `/contests/:id` has a Decide panel beside it. A moderator or an
+  admin picks one of the decisions the subject allows (uphold or void for a no-show, an interrupted trip or a late
+  arrival; the two claims or both void for conflicting no-shows), the booking's end state when the decision leaves a
+  choice, and confirms in the reason dialog with a reason and an optional message to both members. The call sends the
+  contest's pending marks, each confirmed or voided by the decision, and no amount (no money before X6). A refused
+  decision keeps the dialog and its text, and a retry replays the same request.
+- B29 (part P3b, publish a repeat): `publish_trip` takes a weekly repeat: it stores the series with the quote's base route, makes the dates inside the horizon at once and returns `{series_id, trip_ids, first_departure_at}`.
+- B38a (02 §7.1; 03 TR-3, T-START-1): the trip page of the driver and of a booked passenger, and Home's next ride,
+  now say when the driver tapped Start trip, or nothing until they do. The app can then show "Ride hasn't started yet".
+- B38a: the driver's live-location task. It starts and stops the foreground location updates and sends each due
+  position on the private `live:<session>` topic, rounded as 04 §5.4 says, hidden inside the start zone, and
+  never stored or logged. Not wired into Start trip yet; the move to a new topic (`roster_changed`) is the next part.
+- B38b: the logic of `eta-live` (the request's shape, the driver and active-session gate, the stops to route) and OSRM's `legs` call, ahead of the function's HTTP shell.
+- B02a: `pnpm db:ready` now finishes the job. After the renames it updates a note the branch added (every mention of the old migration name, its Source cell included; a note already on main is never touched), then, with the local stack up and the branch current with main, runs `db:reset`, `rls:gen`, `db:types`, the ERD and the private-helpers tests in order and stops at the first failure; otherwise it prints those commands. It lists the tracked files that still name an old migration name, and ends with what is left to commit, the generated files marked. It still never commits, pushes, merges or posts.
+- B25: the Requests tab shows the number of requests and invites to answer, and the Chats tab the number of
+  conversations with unread messages, in the red count badge ("9+" above 9, read with the tab: "Requests, 2 to
+  answer"). They come from reads the two tabs already make, so there is no new server call.
+- B38: the booked passenger's trip day, as logic: the pickup and the promise, the ride status line, I'm on board, Driver didn't come (open from the server's instant), I've arrived (from the departure while the trip runs) and the quick replies (from T−60 until the ride is over), each tap one write with its own event id. The screen follows in part B.
+- B29: the typed client publishes a weekly repeat (`publishSeries`); a published answer may hold a series with no trip yet.
+- B32 (part 2, finding pins): a driver sees the open pins along a scheduled trip, as approximate areas with the passenger's name, the needed time and the note; never the exact point.
+- B30: a route map behind the trip page (M26, driver, pending request and prospect) and behind the search results (M23), drawn from the trip the screen already holds.
+- B39: `createReport`, `listMyReports`, `blockUser` and `unblockUser` in `@cousj/api-client`, with their answers parsed by `parseReportCreated`, `parseMyReports`, `parseUserBlocked` and `parseUserUnblocked` in `@cousj/schemas`. The report enums are the ones `admin-reports.ts` already holds (B40, `charter` included); only `REPORT_TARGET_KINDS` is new.
+- B38: a booked passenger now stays on the trip day instead of the trip page. The peek holds the pickup range and the driver's promise (or "Leaves CST 17:30" from a campus), the driver and the ride status ("Ride hasn't started yet", "On the way · live"); the sheet holds my pickup, I'm on board, Driver didn't come (greyed with the server's time until it opens) and the quick replies; the bar is I've arrived once it opens, else Message the driver.
+- B23: the demo seed now holds six weekly series (Karim's S1, Tuesday to Friday at 07:25 to CST, and his 17:30 return, then CSM, CFDSS, CIS and CLS), made by `private.job_materialise_series` at the reset instant; the live-location consent of every seeded driver; two absent passengers (Léa Azar's confirmed no-show on T4, and one contested through `open_contest`, so the console's contests page has its dispute); and four reports filed through `create_report` (one open about cash, Maya's RP1 and another in review for Lina Fares, one dismissed).
+- B38c (part 1; 03 §3.10, 04 §6.3, T-LATE-1 to 6): a to_campus trip's arrival is now measured against the driver's promise.
+  The trip and each seat the driver's « Arrived » completed carry `late_by_s`, the trip a `late_status` (`on_time` up to 300 s,
+  `half` up to 900 s, `full` above, `not_measured` for a passenger's tap or an auto-close). A late trip gets one pending
+  `late_arrival` mark for the driver, open to contest for 24 h, and `late_arrival.marked` reaches each passenger on board.
+  `get_trip_wrap_up` fills `late` (`minutes`, `mark`, `contest_until`). No money moves (X6).
+- B29: "Every week" in Offer a ride: the driver repeats a trip on its weekday, holidays skipped, and the published page says "then every Monday".
+- B18b: the console's carried checks. Design 06 R-2 has its Semgrep rule, `console-table-write`, with fixtures that run in the Semgrep gate; the logical-class lint reads class strings in `cva`, `cn`, `clsx`, `twMerge` and class constants; the Lucide names of the icon map are checked against `lucide-react` (`LUCIDE_UNCHECKED` is gone).
+- B13c: runbook `docs/runbooks/push-credentials.md` (where the Firebase file, the FCM key and the two Expo tokens go).
+- B39: `getBlockEffects` (the shared upcoming trips a block would end) and `listBlockedUsers` (the members the caller has blocked) in `@cousj/api-client`, with their answers parsed by `parseBlockEffects` and `parseBlockedUsers` in `@cousj/schemas`.
 
 ### Changed
 
@@ -1012,6 +1315,24 @@ signal)`, settled as the other writes: the parsed answer, the server's error (in
 - `/land` (B02a, process): the merge step uses a short-lived token of the student's GitHub App `cousj-lander`,
   minted only after every guard passes, so an enqueue starts the merge queue's checks; reads and refusal comments
   keep the job's token, now read-only on contents.
+- B18b part 3: the console site body moves to `infra/caddy/sites/console.caddy`, imported by staging's
+  `Caddyfile.tmpl` and by the local prod-like site `infra/caddy/console-local.Caddyfile` (:8088).
+- B02a: `/land` reads `Author: Haiku` as well as Opus and Sonnet. The critic must still be Opus or Sonnet and another model than the author, so a Haiku critique never counts.
+- B02a: `/land` reads every model an Author line names as a writer, and needs a clean critique on the head by Opus or Sonnet for each writer, from a model other than that writer. "Author: Sonnet draft, rebuilt by Opus" now needs a clean Sonnet critique and a clean Opus critique. A Haiku author named with another model stays refused. The refusal names the writer whose critique is missing.
+- B28: the publish pages ask the server for the route quote (trip-quote, mode `publish`), so M16 shows the usual drive time and Publish carries a real quote id.
+- B39: new pgTAP tests pin the report dedupe per reporter, the legal hold on the reported thread only, the evidence
+  thread choice, a trip report's target and booking, the request note and the open statuses; B40: a queue page with
+  exactly the limit left has no next cursor. Tests only: no migration.
+- B41 part 2: `admin_grant_role` and `admin_revoke_role` read their step-up window from the setting
+  `wallet.step_up_max_age` (minutes) instead of a fixed 10 minutes.
+- B42 (part 3, 06 §9.4): `admin_get_dispute` returns `pending_marks`, `[{event_id, role}]`, the booking's disputed no-show
+  marks in event order, so the console can build `admin_resolve_dispute`'s `p_marks`. Nothing else in the read changes.
+- B38a: the native-permissions check (`cleartext-guard`, used by `native-guard`) now accepts the Android foreground-service permissions that live car sharing needs; background location is still refused.
+- B39, B40, B38a: new pgTAP tests pin the report inputs and the rule each refusal names, the faculty and sender labels
+  of the evidence, the repeat of a message report, the report rate window, the report helpers (banned and deleting
+  members out of every context), the queue's filter and cursor shapes, the 12-month count, the lifted sanctions, the
+  20-row caps, a staff member who drives the reported trip, and the instant a live session expires. Tests only: no
+  migration.
 
 ### Fixed
 
@@ -1095,6 +1416,65 @@ signal)`, settled as the other writes: the parsed answer, the server's error (in
   `tools/ci/semgrep.ts` pulls the pinned image itself, by its digest, through mirror.gcr.io first and Docker Hub
   after, retried 3 times (10, 30 and 60 s), and both docker runs then use `--pull=never`: auth.docker.io's 429s had
   failed every static job (Wed 16 Dec 2026).
+- B31 (issue #202): a pending request past its expiry that the minute tick has not closed yet is gone for the
+  writes too, as it already was for the reads. `create_ride_request` expires it inline instead of answering
+  `duplicate_request`, the pending cap no longer counts it, `search_trips` no longer hides its trip, and
+  `withdraw_ride_request` returns `status: 'expired'` instead of writing `withdrawn` and telling the driver.
+- B35: `37-chat-reads.test.sql` no longer ends with a `rollback to savepoint`, so pgTAP's `finish()` stops reporting
+  "planned 55 tests but ran 51" on a run that passes. The plan stays 55; no assertion changed.
+- B39 (tests): the "no coordinate in the evidence" check of the report test matched a timestamp whose second field
+  was 33 or 34 with a fraction (about 1 run in 10 to 20). Timestamps are now stripped before the unchanged coordinate
+  pattern runs, and two new assertions prove a timestamp passes and a coordinate beside one is still caught.
+- B25 (M43): a row that leads nowhere valid shows M68 over the rows instead of in their place, so Back returns to
+  the list where it was, with its scroll place.
+- B18b part 3: the console's `index.html` is never cached on `/` or a deep link (the header now matches the
+  `text/html` response, not the path); zod's JIT is off before any schema is built, so the console's CSP sees no
+  eval probe; the start-up gate names the page.
+- B19, B42: a staff member who is a party to a contest (contester, other side, the trip's driver or a passenger of
+  the trip) no longer sees it in the contests queue, and gets `not_found` (and no audit row) from its detail, as for
+  reports (06 R-11).
+- B36: `update_trip` answers a number the database cannot hold (a latitude of 1e400) with `invalid_input`, not a raw 22003.
+- B19, B41: `admin_grant_role` takes the same lock on the admin rows as `admin_revoke_role` and checks the caller's
+  admin role again under it, so a concurrent revoke of the granting admin cannot let one grant through.
+- B31: `create_ride_request` answers a blocked caller from an unlocked read, so a blocked member never holds the
+  driver's trip lock.
+- B02a: `/land` counts a critique of an older head through `carry-over: merge of main diff since <reviewed SHA>` (alone or joined with `comment-only` or `rename`) once the lander has checked the diff with GitHub's compare API: every merge commit in the range merges main (two parents, the second on main, the merged main commits on one line), every file main brought is in the range, and every file of the range is a file the branch never touched. A file both sides changed, a change of main's that the merge dropped (`git merge -s ours`), a hand fix, and a branch file that is main's again are refused and need their own critique. Migrations main brought are left out of the migration-order check of a joined `rename`. Main is read as the tip of the branch `main` (never the bare name, which a tag of that name would shadow).
+- B02a: `/land` took a Critique line as a record of the landed head when the head's SHA stood anywhere in it, so a critique of an older head passed with the landed head named in a carry-over sentence (#367). The first SHA of a Critique line is now the head it reviewed, and a Critique line on the landed head that tells of a carry-over no longer counts. A critique of an older head needs its own owner comment line `carry-over: <merge of main | rename | comment-only> diff since <reviewed SHA>`; the check of that diff with GitHub's compare API is part 2, so until it lands no carry-over counts and a changed head needs a new critique.
+- B02a: `/land` counts a critique of an older head again, but only through its own owner comment line `carry-over: <comment-only | rename, joined by " + "> diff since <reviewed SHA>` and only after it has checked that diff with GitHub's compare API: `rename` (a migration renamed to another version, file unchanged, the order the migrations run in unchanged) and `comment-only` (a changed Markdown file of the "small" review tier: the root README and CHANGELOG, `evidence/` and `docs/`, but not a rule file, the demo script or the runbooks). A range with a merge commit, a range of 300 files or more, a reviewed head that is not an ancestor, or a commit GitHub cannot compare refuses the carry-over, not the run. A carry-over of `merge of main` is still refused until part 2b lands its check. A not-clean Critique line that names the head, or a carried head, by a short or upper-case id now refuses it too.
+- B19: every console RPC now needs a sign-in (SSO) of the same session within 8 hours; an older one answers
+  `reauth_required` (401), after the role and MFA checks. It had been left out of `private.require_staff`.
+- B39: "Didn't respect the charter" on the report sheet is filed as `charter` (it was `other`), and My reports names it.
+- B42 (03 §3.12): a contest now keeps its conversation past the purge date. Opening one (a member's or the system's)
+  sets the hold; withdrawing it or deciding it (`admin_resolve_dispute`) ends it, unless a report names the same
+  conversation, whose hold stays as 02 §6.5.1 says.
+- B30: the "Where to?" page keeps the direction chosen earlier in the session instead of resetting to the hour, accepts `direction` in its link, and starts with the member's last used point as the pickup (or drop-off).
+- B39: a member or trip report filed with the yes to the conversation no longer copies a purged chat thread into its evidence or holds it; the report is filed without the thread.
+- B42 (part 4c): after the server refuses a decision because the contest changed (`invalid_state` or `invalid_input`)
+  the contest is read again, so a retry no longer repeats the refusal from stale marks; a failed re-read keeps the
+  open dialog and its text; the reference shown with an unknown error is the start of the request id the console
+  sent, as design 06's error message names it.
+- B38: a booked passenger (Maya after Karim accepts) now sees the trip page with "You're booked" (or "You're on board", "Completed"), the pickup range from her seat's planned time and the driver row. Before, the app read only the driver's and the requester's pages, so she saw "This trip is no longer available."
+- B38a (03 §3.16, 08 L-3; live re-review L3): starting a live session now locks the privacy kill switch's row first,
+  so a switch-off that lands at the same moment waits for the start and then ends the new session. Before, such a
+  session could stay open with the switch off until its time cap.
+- B02a: `db:ready` no longer counts its own pull request when commits were made since the push and the branch has another name (a PR head that is in the branch's history is its own), and `gh` has a time limit (30 s a call, 120 s in all), after which it goes on with main's versions only.
+- B38a: `LiveChannel.send` takes a `LivePos` and parses it with `@cousj/schemas` (`parseLivePos`, strict: no extra key,
+  no free text, 4-decimal coordinates, 10 m accuracy steps, 15° heading steps, no coordinate while `starting`); the
+  parsed copy is what goes out, and a payload that fails the parse is not sent (`live_payload_invalid`).
+- B38a: the live throttle needs the wall clock (`wallMs`), drops a fix whose time is before the last send, and drops a
+  fix whose timestamp or `wallMs` is not a finite number.
+- B39: a chat thread whose purge date has passed, held by a report or not, no longer shows to its two members through
+  the tables, the conversation channel or the person card. Only the chat lists and reads had checked the date.
+- B39: a chat message can no longer be reported once its thread is past its purge date, held by a report or not; the
+  answer is the same as for a message that does not exist.
+- B40: a moderator can no longer take or dismiss a report whose target holds a staff role; an admin still can, and the
+  moderator can still escalate it or release one they hold.
+- B41: `admin_get_user`'s report counts (received, filed) leave out the reports the staff member is a party to, as the
+  report reads do (06 R-11), so a reported staff member no longer sees who may have reported them.
+- B42: a contest the staff decide to `completed` also earns the trip's driver the Verified milestone when the trip is
+  completed and the seat was boarded by code (DL-19), as it already did for the passenger.
+- B13c: each `eas.json` profile now names its EAS environment (`development`, `preview` for e2e and staging,
+  `production`), so a staging build reads its variables and the Firebase file. A test keeps it so.
 
 ### Security
 
@@ -1128,3 +1508,10 @@ signal)`, settled as the other writes: the parsed answer, the server's error (in
   7-day rule.
 - vite 8.3.7 in the console's build tooling, for GHSA-p4f5-76q4-ffq7 (critical); osv refused every pull request
   until it moved.
+- B38a: a member who blocked a driver, or whom a driver blocked, no longer reads that driver's live session row (its
+  id, start and expiry). The live position was already refused by the `live:` join; now the session itself is hidden
+  too, in both directions. The driver keeps the row of the driver's own trip.
+
+### Removed
+
+- B17: `EXPO_PUBLIC_GLITCHTIP_DSN` and its reader in the mobile app (no error-tracking server).

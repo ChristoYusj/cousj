@@ -13,7 +13,6 @@ Caddyfile template variables, the EAS build profiles and the `features.*` defaul
 | `VITE_API_URL` | — |
 | `VITE_SUPABASE_PUBLISHABLE_KEY` | — |
 | `VITE_APP_ENV` | local \| staging \| production |
-| `VITE_GLITCHTIP_DSN` | Empty locally |
 | `VITE_IDP_END_SESSION_URLS` | The identity providers' end-session URLs for console sign-out (06 §4.4; B19) |
 
 ## `apps/mobile/.env.example`
@@ -22,7 +21,6 @@ Caddyfile template variables, the EAS build profiles and the `features.*` defaul
 | --- | --- |
 | `EXPO_PUBLIC_SUPABASE_URL` | — |
 | `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | — |
-| `EXPO_PUBLIC_GLITCHTIP_DSN` | — |
 | `EXPO_PUBLIC_IDP_END_SESSION_URL` | Keycloak's end-session endpoint (<issuer>/protocol/openid-connect/logout), on the test server only: Sign out then also opens its logout page. Leave it empty in the production build (Entra). |
 
 ## `infra/compose/.env.example`
@@ -100,6 +98,7 @@ Caddyfile template variables, the EAS build profiles and the `features.*` defaul
 | `PROXY_DOMAIN` | Domain name for the proxy (must point to your server) |
 | `CERTBOT_EMAIL` | Email for Let's Encrypt certificate notifications (nginx only, Caddy uses PROXY_DOMAIN). This should be a valid email, not a placeholder (otherwise Certbot may fail to start). |
 | `APP_ENV` | Environment and hostnames (design 01 §7.1) staging \| production (local and ci are set by the tooling) |
+| `COUSJ_RELEASE` | Left empty: deploy.sh's compose calls set it to the commit they run, which ops-health reports (B16a) |
 | `COUSJ_DATA_DIR` | the host's state folder (01 §5.4.2): /opt/cousj/data; the stack's volumes live under it, never in a release |
 | `COMPOSE_PROFILES` | staging sets (01 §5.4.4): full, lean or PC; production never includes idp-dev, mockwallet or waf (profile-guard) |
 | `PUBLIC_BASE_DOMAIN` | the free DuckDNS name (options a/b) or <pc>.<tailnet>.ts.net (option c); never a bought domain |
@@ -132,7 +131,16 @@ Caddyfile template variables, the EAS build profiles and the `features.*` defaul
 | `INTERNAL_FUNCTIONS_SECRET` | secret; 32+ random bytes, also stored in Vault for pg_net callers |
 | `BAN_HASH_KEY` | secret; 32+ random bytes, the Vault's ban_hash_key (08 §13.3), written there by deploy.sh |
 | `OPS_HEALTH_TOKEN` | secret; the watchdog probe sends it to ops-health |
-| `TRUSTED_PROXY_CIDRS` | Edge and WAF (design 01 §7.2, §7.4) the only sources whose X-Forwarded-For Caddy believes; never 0.0.0.0/0 or ::/0 |
+| `RESTIC_REPOSITORY` | Encrypted backups to Azure Blob (infra/scripts/backup.sh; B17; docs/runbooks/backups.md) restic's repository: azure:<blob container>:/<folder>, staging: azure:cousj-backups:/staging |
+| `RESTIC_PASSWORD` | secret; 20+ letters or digits (gen-secrets.sh prints one); lose it and the backups cannot be read: keep a second copy |
+| `AZURE_ACCOUNT_NAME` | the Azure storage account's name (3 to 24 lower-case letters or digits) |
+| `AZURE_ACCOUNT_SAS` | secret; the SAS token of the backup container (read, add, create, write, delete, list; expiry after 18 Jan 2027). Preferred: it reaches one container only. When set, AZURE_ACCOUNT_KEY is ignored. |
+| `AZURE_ACCOUNT_KEY` | secret; the storage account's access key: the fallback when no SAS is set |
+| `TRUSTED_PROXY_CIDRS` | Edge and WAF (design 01 §7.2, §7.4) the only sources whose X-Forwarded-For Caddy believes; never 0.0.0.0/0 or ::/0 (several, space-separated: put them in single quotes, TRUSTED_PROXY_CIDRS='10.0.0.0/8 192.168.1.10/32') |
+| `CADDY_TRUSTED_PROXIES` | derived by compose from the list above (`-on` when it is not empty); leave empty, a value here is ignored |
+| `EDGE_TLS_MODE` | how TLS ends (design 01 §7.4): acme (empty means this: Caddy's own Let's Encrypt certificates), files (STI's certificate and key in $COUSJ_DATA_DIR/certs: fullchain.pem and privkey.pem, owner-readable only) or http (plain HTTP from USJ's WAF on an isolated network: needs TRUSTED_PROXY_CIDRS and EDGE_BIND_ADDRESS) |
+| `EDGE_BIND_ADDRESS` | the one IPv4 address of this host that serves ports 80 and 443; empty = every address (not in the http mode) |
+| `EDGE_SITE_SCHEME` | derived by lib/common.sh (http:// in the http mode, else empty); leave empty, a value here is ignored |
 | `EDGE_RATE_AUTH_PER_MIN` | — |
 | `EDGE_RATE_REALTIME_PER_MIN` | new WebSocket connections per client IP a minute on /realtime/v1 (Caddy, B16a) |
 | `EDGE_RATE_API_PER_MIN` | — |
@@ -150,5 +158,9 @@ Caddyfile template variables, the EAS build profiles and the `features.*` defaul
 | --- | --- |
 | `EXPO_ACCESS_TOKEN` | Expo push service, enhanced security (notify-dispatch, push-receipts; B13) |
 | `EXPO_PUSH_URL` | Expo push API base URL (notify-dispatch, push-receipts; B13b): no default, so nothing reaches a real host until it is set (the fake Expo Push server in tests, Expo's own in B13c) |
+| `APP_ENV` | ops-health's environment name and the commit it reports (01 §14.5; B16a): local runs may leave them empty |
+| `COUSJ_RELEASE` | — |
+| `OPS_HEALTH_TOKEN` | Header token the watchdog probe sends to ops-health (01 §14.5; B16a); 32 characters or more |
 | `INTERNAL_FUNCTIONS_SECRET` | Shared secret for internal function calls and pg_net callers |
 | `OSRM_URL` | The OSRM routing engine's origin on the Docker network, e.g. http://osrm:5000 (trip-quote; B15, 04 §3.1); unset, every quote is the straight-line estimate of 04 §3.7 |
+| `COUSJ_STATUS_DIR` | The folder where the backup job leaves its two status files for ops-health (01 §14.5; B17); the host's compose file sets it, local runs leave it unset (the backup and disk checks are then null) |

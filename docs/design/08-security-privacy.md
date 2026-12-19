@@ -273,7 +273,7 @@ The brief's security section is quoted in French (it is the source of truth); th
 | PostgREST | D | Expensive searches, spam writes | Per-user and per-IP limits; `max-rows`; OSRM refine only for the top N [03-domain-logic §1.6] | PT-RATE-01..03 |
 | PostgREST | E | `SECURITY DEFINER` function callable by `anon` or with a mutable `search_path` | `revoke … from public, anon`; `set search_path = ''`; Splinter 0011/0028/0029 | T-SEC-1..4 |
 | Realtime | I | Subscribing to someone else's chat, status or live topic | Private channels only, public access off; one policy per topic prefix that re-checks membership; topic ids are random UUIDs | PT-RT-01..03, PT-LIVE-02 |
-| Realtime | I | Authorization cached for the connection's life [V, 09 §3.2] | A new live topic on every roster change; forced client re-subscribe on block, cancel or suspension; JWT 1 h | PT-RT-02, PT-LIVE-04 |
+| Realtime | I | Authorization cached for the connection's life [V, 09 §3.2] | A new live topic on every roster change; forced client re-subscribe on block, cancel or suspension; JWT 1 h. *(As built Thu 17 Dec 2026, B38a M1: every end the stop rules, the kill switch and the cap job write broadcasts `live.ended` on its topic, generic (not the driver's own `stop_live_session`, nor the stale-session end inside `start_live_session`: there the driver's own app is the one that stops or restarts sharing), and a roster change sends the driver `live.restart` on their `user:` topic, so the apps leave or switch at once; the client part is a later PR. Accepted residual: a hostile app that ignores `live.ended` and never refreshes its token keeps what the driver's app sends on the old topic, which the driver's app no longer does, until the 1 h token ends.)* | PT-RT-02, PT-LIVE-04 |
 | Realtime | I | Messages stored by "broadcast from database" for up to 4 days [V, 09 §3.1] | Database-sent broadcasts carry ids and states only; positions only via client broadcast (not stored) | T-LIVE-SCHEMA, code review |
 | Storage | I | Listing or fetching photos; EXIF GPS in a photo (extra 1) | Private buckets; short-lived signed URLs only for ride-context viewers; uploads only through `media-upload`, which strips metadata | PT-STO-01..03 |
 | Edge Functions | S/E | Missing JWT check, user id taken from the body, service key misuse | JWT verified and the user id taken from it; `svc` RPCs only; secrets in function secrets | PT-EF-01 |
@@ -580,17 +580,17 @@ Where provisioning should live (C3 in the hook, or a trigger on `auth.identities
 | `ride_requests` | public | the passenger and the trip's driver | — | kind `request` or `invite` |
 | `bookings`, `series_bookings` | public | the passenger and the driver | — | — |
 | `conversations`, `messages` | public | the two participants | moderators never read these tables; they read `reports.evidence` | read-only at trip + 24 h; purged at trip + 30 days unless held |
-| `reports.evidence` (a column of `reports`, 02 §6.7.2) | public table, column not granted | none | `admin_get_report(report_id)` (06 §10) for the assigned moderator (audited) | frozen copy made when the report is filed |
+| `reports.evidence` (a column of `reports`, 02 §6.7.2) | public table, column not granted | none | `admin_get_report(report_id)` (06 §10) for any moderator, every read audited as `report.view` *(Amended Thu 17 Dec 2026, the student's decision; decisions log: any moderator, not only the assigned one; a party to the report never reads it, 06 R-11)* | frozen copy made when the report is filed |
 | `notifications` | public | recipient | — | — |
 | `notification_outbox` | private | none | the dispatcher (service) | — |
 | `push_tokens` | public | none (write-only via `register_push_token` / `unregister_push_token`) | the dispatcher | tokens are credentials: never readable by clients |
 | `blocks` | public | the blocker only | — | the blocked member never sees it |
 | `reports` | public | reporter (own reports, status only) | moderators via console RPCs | the reported member never sees the reporter |
-| `moderation_actions` | public | the subject (actions against them, reason, end date) | moderators/admins | the ban hash lives in `private.banned_subjects.subject_hash` (02), never exposed; no action touches the subject's Verified mark (S0-38), so other members never learn of an action from it |
+| `moderation_actions` | public | the subject (actions against them and the end date, never the internal reason or the moderator: 02 §6.7.3, 06 R-3) | moderators/admins | the ban hash lives in `private.banned_subjects.subject_hash` (02), never exposed; no action touches the subject's Verified mark (S0-38), so other members never learn of an action from it |
 | `consents` | public | self | admins (proof, audited) | append-only |
 | `ratings` | public | the rater (what they gave); the ratee only **revealed** ratings | `get_rating_summary(user_id)` = average after ≥ 3 revealed ratings, tag counts | double-blind (§13.5) |
 | `reliability_events` | public | the subject | `get_reliability_counts(user_id)` = counts only, shown on ride cards | raw events never shown to others; no mark, not even a `confirmed` no-show, removes the subject's Verified mark (S0-38) |
-| `live_sessions` | public | the driver and accepted passengers of that trip while active | — | metadata only; the topic id is a secret for others |
+| `live_sessions` | public | the driver and the confirmed or boarded passengers of that trip while active, a passenger loses it once a block separates them from the driver, whichever of them blocked (no row, so no topic, start or expiry); the driver always reads their own session (student decision 17 Dec 2026, 02 §6.10.1) | staff, as dispute metadata only, through `admin_get_dispute` (02 §6.10.1) | metadata only; the topic id is a secret for others |
 | `arrival_events` | public | the driver and the passenger of the booking | moderators in a dispute (console RPC, audited) | evidence buckets only (§12.3) |
 | `disputes` | public | the parties | moderators | — |
 | `fuel_prices`, `electricity_prices` | public | approved rows to all authenticated | pending rows: admins | writes: admin RPCs |
@@ -649,7 +649,7 @@ Realtime runs with **private channels only** ("allow public access" off) and RLS
 | `user:<uid>` | that user | nobody (server sends) | status changes, inbox badge: ids and states only |
 | `trip:<trip_id>` | participants | nobody (server sends) | trip status, ETA refresh signal: ids and states only |
 | `conversation:<conversation_id>` | the two participants while the conversation is not purged | nobody (server sends after `send_message`) | the new message id; the body is fetched under RLS |
-| `live:<session_uuid>` (core since S0-58) | accepted passengers of that trip while the session is active | the trip's driver while the session is active | section 04 §5.4 payload v2 `{v, seq, ts, status, lat, lng, acc, hdg, eta}`, whose `eta` carries every remaining stop's ETA (`eta.stops`, at most 4) (no coordinates while `starting`) (§8) |
+| `live:<session_uuid>` (core since S0-58) | confirmed or boarded passengers of that trip while the session is active, and no block separates them from the driver (`private.rls_live_topic`) | the trip's driver while the session is active | section 04 §5.4 payload v2 `{v, seq, ts, status, lat, lng, acc, hdg, eta}`, whose `eta` carries every remaining stop's ETA (`eta.stops`, at most 4) (no coordinates while `starting`) (§8) |
 
 - Presence is not used (no presence policy).
 - Database-originated broadcasts are stored in `realtime.messages` for up to 4 days [V, 09 §3.1], which is why they carry only ids and states, never message bodies or coordinates.
@@ -844,7 +844,7 @@ APP-CONCEPT: the driver's live position is shown on the in-app map to everyone i
 | L-10 | Passengers never share their own location in v1; they see a notice: "The driver's position is shown to you only for this trip. Don't record or share it." (also in the charter) | [V, 09 §3.6] |
 
 ### 8.2 `live_sessions` (metadata only)
-`id uuid` (also the topic suffix), `trip_id`, `driver_id`, `started_at`, `expires_at`, `ended_at`, `end_reason` ∈ `driver_stop`, `trip_completed`, `trip_cancelled`, `last_dropoff`, `campus_reached`, `cap`, `app_closed`, `roster_changed`. One active session per trip (partial unique index). Readable by the driver and accepted passengers while active. **No coordinate column** in `live_sessions` or `arrival_events` (T-LIVE-SCHEMA: an `information_schema` query fails on any `geometry`/`geography` column or a name like `lat%`, `lng%`, `lon%`, `coord%`) [V, 12 §4.3]. Since S0-58 (Thu 8 Oct 2026) `live_sessions` is core, in 02's core migration group Core-DB-5 (B38a); with no Stop button, `driver_stop` and `app_closed` are not written in v1; 02 keeps both values in the enum for the fallback where sharing becomes optional again (02 `live_end_reason`, 03 §3.16).
+`id uuid` (also the topic suffix), `trip_id`, `driver_id`, `started_at`, `expires_at`, `ended_at`, `end_reason` ∈ `driver_stop`, `trip_completed`, `trip_cancelled`, `last_dropoff`, `campus_reached`, `cap`, `app_closed`, `roster_changed`. One active session per trip (partial unique index). Readable by the driver and confirmed or boarded passengers while active, and a passenger no longer reads it once a block separates them from the driver, whichever of them blocked (`private.rls_can_read_live`; the driver always reads their own session, which their app needs to restart sharing); the Realtime join (`private.rls_live_topic`) keeps its own block check on top of `rls_can_watch_live`, which has none. **No coordinate column** in `live_sessions` or `arrival_events` (T-LIVE-SCHEMA: an `information_schema` query fails on any `geometry`/`geography` column or a name like `lat%`, `lng%`, `lon%`, `coord%`) [V, 12 §4.3]. Since S0-58 (Thu 8 Oct 2026) `live_sessions` is core, in 02's core migration group Core-DB-5 (B38a); with no Stop button, `driver_stop` and `app_closed` are not written in v1; 02 keeps both values in the enum for the fallback where sharing becomes optional again (02 `live_end_reason`, 03 §3.16).
 
 ### 8.3 Tests
 | Test | Expected |
@@ -872,6 +872,7 @@ APP-CONCEPT: the driver's live position is shown on the in-app map to everyone i
 | Max pending requests per passenger | 5 | `request.max_pending_per_passenger` [03 §1.6] |
 | Requests created per passenger per day | 20 | `request.max_created_per_day` [03 §1.6] |
 | Max pending invites per trip | 8 | `invite.max_pending_per_trip` [03 §1.6] |
+| Max pending invites per invited passenger (*as built Fri 18 Dec 2026, B32 part 3a; Claude's call*) | 5 | `invite.max_pending_per_passenger` (new) |
 | Invites created per driver per day | 20 | `invite.max_created_per_day` (new) |
 | One pending request or invite per (passenger, trip) | — | `duplicate_request` [03 §1.3] |
 | After a decline, no new request or invite between the same two members | 7 days | `request.decline_cooldown_days` (new) |
@@ -1063,7 +1064,8 @@ All device events are POST bodies (never URLs), carry `client_event_id` for idem
 - Every read of sensitive data (report evidence, a member's private settings, a member's wallet history, the audit log) writes an `audit_log` row (ASVS 16.3.2 at L3 for sensitive reads) [I].
 
 ### 13.2 Reports and sanctions
-- Categories: `harassment`, `unwanted_contact_or_stalking`, `unsafe_driving`, `impersonation`, `inappropriate_message`, `payment_or_fraud`, `other`, `appeal` (a subject's reply to a moderation action). (*Amended Wed 16 Dec 2026 (B39 part 2; decisions log): the enum that ships is 02 §4's `report_category`, the higher source; this older list is kept for the mapping only.*)
+- Categories: 02 §4's enum `report_category`: `harassment`, `inappropriate_message`, `unsafe_driving`, `asked_for_cash_or_fare`, `fake_identity`, `discrimination`, `spam`, `low_rating_followup`, `payment`, `charter`, `other` *(amended Tue 15 Dec 2026, B39 follow-ups, decided by Claude: this list used older names; 02 owns the enum, so the two now agree. `unwanted_contact_or_stalking` is `harassment`, `impersonation` is `fake_identity`, `payment_or_fraud` is `payment`. `appeal` is dropped: a sanctioned member appeals by writing to `support.contact_email` (06 OQ-C5), not through a report)*.
+- Who may report *(Thu 17 Dec 2026, B39 follow-ups, the student's decision)*: an onboarded member who is active or suspended, never a banned member or one being deleted; a block never stops a report (see 03 §4.9). Accepted, bounded: like an active member, a suspended one can learn by filing that a past counterpart is banned or being deleted: the answer is `not_found`, raised before the rate limit and writing no report and no audit row, so it is unmetered, and it tells a suspended member no more than an active member already learns.
 - Filing a report about a conversation or a message freezes the conversation up to that moment into `reports.evidence` with `legal_hold = true`; the reporter's identity is never shown to the reported member.
 - Sanctions: warn → suspend 7 or 30 days → ban; always a human decision with a reason and an audit record (APP-CONCEPT §2); **a ban needs the admin role** [03 DL-10]; the subject is told the action, the reason and the end date, never the reporter. No sanction touches the subject's earned "Verified" mark (S0-38, 06 §9.3): it is a milestone kept for good, and while a suspension or a ban lasts the member is in no search and has no upcoming trip anyway (§6.7).
 - Harassment reports can be read as data about penal offences (Law 205/2020; Law 81 Art. 97 licence regime) [V, 05 §4.1]: reports hold the minimum (category, short text, snapshot), keep a short retention (§20.7) and point serious cases to USJ's own procedure outside the app [U].
@@ -1116,7 +1118,7 @@ All device events are POST bodies (never URLs), carry `client_event_id` for idem
 | Passenger pins | member | 5 open; 10 created per day | `pin.max_open_per_passenger` [03], `pin.max_created_per_day` (new) |
 | Requests | passenger | 5 pending; 20 created per day | `request.*` [03] |
 | Invites | driver | 8 pending per trip; 20 created per day | `invite.max_pending_per_trip` [03], `invite.max_created_per_day` (new) |
-| Publish | driver | 10 occurrences per day | `limits.trips_per_day` [03] |
+| Publish | driver | 10 publishes per Beirut day, a series counting once (*amended Thu 17 Dec 2026, B29; 03 §4.2 step 9*) | `limits.trips_per_day` [03] |
 | Trip edits (each notifies passengers) | driver | 10 per trip per day | `limits.trip_edits_per_day` (new) |
 | Messages | sender | 30 per minute [03]; 300 per day | `chat.max_per_minute` [03], `limits.messages_per_day` (new) |
 | Reports | member | 10 per day | `limits.reports_per_day` [03] |
@@ -1443,12 +1445,12 @@ The law has no breach-notification duty, no DPO duty and no explicit transfer ru
 | `ride_requests` | who asked or invited whom, note, status | Request handling | the two parties | declined/expired/withdrawn: 30 days; accepted: with the booking | withdrawn or pseudonymised |
 | `bookings`, `series_bookings` | passenger, trip, status, locked price, rules snapshot | Seat management, penalties; the first completed one sets the Verified mark (S0-38) | the two parties | pseudonymised at 12 months | future cancelled; past pseudonymised |
 | `conversations`, `messages` | message text, quick-reply codes, times | Coordination | the two participants | read-only at trip + 24 h; deleted at trip + 30 days unless held | own messages deleted ("message deleted" shown) |
-| `reports.evidence` | frozen conversation copy | Moderation | assigned moderator | report closure + 12 months, unless USJ requires otherwise [U] | kept pseudonymised under legal hold |
+| `reports.evidence` | frozen conversation copy | Moderation | any moderator, every read audited (amended Thu 17 Dec 2026, the student's decision) | report closure + 12 months, unless USJ requires otherwise [U] | kept pseudonymised under legal hold |
 | `reports`, `moderation_actions` | category, text, decision, reason, subject hash (bans) | Safety (no input to the Verified mark since S0-38) | §6.3 | 12 months after closure / after the sanction ends | reports against the member kept pseudonymised until closure + retention |
 | `blocks` | who blocked whom | Safety | the blocker | until unblocked | deleted |
 | `ratings` (X4) | stars, tags | Trust | rater; revealed to ratee; aggregate | account lifetime | rater link removed; aggregate kept |
 | `reliability_events` (X4 counts) | late cancellations, no-shows, late arrivals | Reliability counts (no input to the Verified mark since S0-38) | the subject; counts on ride cards | 12 months rolling | deleted |
-| `live_sessions` (core since S0-58) | start/stop times, reason (no positions) | Live map, evidence | driver, accepted passengers | trip + 30 days unless a dispute holds it | pseudonymised |
+| `live_sessions` (core since S0-58) | start/stop times, reason (no positions) | Live map, evidence | the driver; confirmed or boarded passengers while the session is active, unless a block separates them from the driver in either direction; staff, as dispute metadata only, through `admin_get_dispute` (§6.3, §8.2) | trip + 30 days unless a dispute holds it | pseudonymised |
 | `arrival_events` | event kind, times, evidence buckets (no coordinates) | Arrival, penalties, release | the two parties; moderator in a dispute | trip + 30 days unless a dispute holds it; the money outcome stays on the ledger | pseudonymised |
 | `disputes` | claim, note, decision | Contests | parties; moderators | decision + 12 months | pseudonymised |
 | `notifications` | in-app inbox texts | Inbox | recipient | 90 days | deleted |

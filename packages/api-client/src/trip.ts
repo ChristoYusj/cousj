@@ -5,18 +5,24 @@
 // error (03 §1.3), a fault on the way (`timeout`, `network`, `edge_blocked`), or the `unknown` error on a
 // malformed answer, which keeps nothing the server sent. The caller owns the time limit and passes its abort
 // signal. publishTrip sends only what the driver chose, the quote and the idempotency key: the server computes
-// the route, the stops and any price (CLAUDE.md, extra 3), and the car, the cost share, instant booking and
-// the repeat come with B57, B71, B90 and B29. The point is personal data: never log the input.
+// the route, the stops and any price (CLAUDE.md, extra 3), and the car, the cost share and instant booking
+// come with B57, B71 and B90. publishSeries (B29) sends the weekly repeat the same way: the weekday, the two
+// local times and the first date, never an instant or a date list, since the server makes the dates. The point is personal data: never log the input.
 import {
   parseCampuses,
+  parseCampusPoints,
   parseConsentRecord,
   parseDriverTrip,
+  parsePassengerTrip,
   parseRequesterTrip,
   parsePublishedTrip,
   type Campus,
+  type CampusPoint,
+  type ConsentAction,
   type ConsentPurpose,
   type ConsentRecord,
   type DriverTrip,
+  type PassengerTrip,
   type RequesterTrip,
   type PublishedTrip,
   type TripDirectionValue,
@@ -68,6 +74,23 @@ export interface PublishTripInput {
   clientRequestId: string;
 }
 
+/** The weekly repeat M16's "Every week" switch makes (03 §4.2 `p_repeat`; 05 S0-101: one weekday per series). */
+export interface PublishRepeat {
+  /** 1 = Monday … 7 = Sunday, distinct. */
+  weekdays: readonly number[];
+  /** "HH:MM", Beirut. The quote's first stop must leave at this time of day. */
+  localDepartureTime: string;
+  /** "HH:MM", Beirut: the promise of a trip to the campus; null for a trip from it. */
+  localLatestArrivalTime: string | null;
+  /** "YYYY-MM-DD", Beirut: the first date the series may run on. */
+  startsOn: string;
+}
+
+/** What M16 to M20 collected for a weekly trip: the same as a one-off's, with the repeat in place of the instants. */
+export type PublishSeriesInput = Omit<PublishTripInput, 'departureAt' | 'latestArrivalAt'> & {
+  repeat: PublishRepeat;
+};
+
 /** Publishes one one-off trip; the answer names that one trip, and no series. */
 export async function publishTrip(
   client: PublishTripClient,
@@ -96,37 +119,93 @@ export async function publishTrip(
     return trip !== null &&
       trip.seriesId === null &&
       trip.tripIds.length === 1 &&
+      trip.firstDepartureAt !== null &&
       Date.parse(trip.firstDepartureAt) === input.departureAt.getTime()
       ? trip
       : null;
   });
 }
 
-/** The trip page, the driver's or a requester's (B31); the page of another trip than the one asked for is a fault. */
+/**
+ * Publishes a weekly trip: the series and its trips inside the horizon. The answer names a series and may hold
+ * no trip yet (it starts later, or every date is a holiday); one that names no series is not this publish's.
+ */
+export async function publishSeries(
+  client: PublishTripClient,
+  input: PublishSeriesInput,
+  signal: AbortSignal,
+): Promise<RpcResult<PublishedTrip>> {
+  const { repeat } = input;
+  const args: Functions['publish_trip']['Args'] = {
+    p_direction: input.direction,
+    p_campus_id: input.campusId,
+    p_pin_lat: input.pin.lat,
+    p_pin_lng: input.pin.lng,
+    p_pin_label: input.pin.label,
+    p_repeat: {
+      weekdays: [...repeat.weekdays],
+      local_departure_time: repeat.localDepartureTime,
+      local_latest_arrival_time: repeat.localLatestArrivalTime,
+      starts_on: repeat.startsOn,
+    },
+    p_seats: input.seats,
+    p_route_quote_id: input.routeQuoteId,
+    p_client_request_id: input.clientRequestId,
+  };
+  const answer = await client.rpc('publish_trip', args).abortSignal(signal);
+  return settle(answer, signal, (data) => {
+    const trip = parsePublishedTrip(data);
+    return trip !== null && trip.seriesId !== null ? trip : null;
+  });
+}
+
+/** The trip page, the driver's, a booked passenger's (B38) or a requester's (B31); the page of another trip than the one asked for is a fault. */
 export async function getTrip(
   client: TripClient,
   tripId: string,
   signal: AbortSignal,
-): Promise<RpcResult<DriverTrip | RequesterTrip>> {
+): Promise<RpcResult<DriverTrip | PassengerTrip | RequesterTrip>> {
   const answer = await client.rpc('get_trip', { p_trip_id: tripId }).abortSignal(signal);
   return settle(answer, signal, (data) => {
     // B31: a member with a pending request on the trip reads the requester's page (05 M26).
-    const trip = parseDriverTrip(data) ?? parseRequesterTrip(data);
+    // B38: a booked passenger reads its own page, with the stops and the seat (05 M26, 08 V-4).
+    const trip = parseDriverTrip(data) ?? parsePassengerTrip(data) ?? parseRequesterTrip(data);
     return trip !== null && trip.id === tripId.toLowerCase() ? trip : null;
   });
 }
 
+/** Records a grant or a withdrawal at the text version named (03 §4.1; a repeat is a no-op). */
+async function changeConsent(
+  client: ConsentClient,
+  purpose: ConsentPurpose,
+  textVersion: string,
+  action: ConsentAction,
+  signal: AbortSignal,
+): Promise<RpcResult<ConsentRecord>> {
+  const answer = await client
+    .rpc('record_consent', { p_purpose: purpose, p_text_version: textVersion, p_action: action })
+    .abortSignal(signal);
+  return settle(answer, signal, (data) => parseConsentRecord(data, purpose, action));
+}
+
 /** Grants a consent at the text version shown (03 §4.1; a grant already on record is a no-op). */
-export async function recordConsent(
+export function recordConsent(
   client: ConsentClient,
   purpose: ConsentPurpose,
   textVersion: string,
   signal: AbortSignal,
 ): Promise<RpcResult<ConsentRecord>> {
-  const answer = await client
-    .rpc('record_consent', { p_purpose: purpose, p_text_version: textVersion, p_action: 'grant' })
-    .abortSignal(signal);
-  return settle(answer, signal, (data) => parseConsentRecord(data, purpose, 'grant'));
+  return changeConsent(client, purpose, textVersion, 'grant', signal);
+}
+
+/** Withdraws a consent, at the version its grant named (B43 M59; as easy as giving it, 08 §20.8). */
+export function withdrawConsent(
+  client: ConsentClient,
+  purpose: ConsentPurpose,
+  textVersion: string,
+  signal: AbortSignal,
+): Promise<RpcResult<ConsentRecord>> {
+  return changeConsent(client, purpose, textVersion, 'withdraw', signal);
 }
 
 /** The columns the picker reads (05 M22 Reads), never the location or the geofence. */
@@ -147,4 +226,21 @@ export async function listCampuses(
     .order('sort')
     .abortSignal(signal);
   return settle(answer, signal, parseCampuses);
+}
+
+/**
+ * Where each active campus is, by `sort`, for Home's map (05 M11): the id, code, short name and the point. A campus
+ * is a public place, and campuses_select lets every signed-in member read the whole row (02 §6.14).
+ */
+export async function listCampusPoints(
+  client: SupabaseClient<Database>,
+  signal: AbortSignal,
+): Promise<RpcResult<CampusPoint[]>> {
+  const answer = await client
+    .from('campuses')
+    .select('id,code,short_name,location')
+    .eq('active', true)
+    .order('sort')
+    .abortSignal(signal);
+  return settle(answer, signal, parseCampusPoints);
 }

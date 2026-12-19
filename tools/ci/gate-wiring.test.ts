@@ -52,6 +52,7 @@ const PINNED: [path: string, name: string, body: string][] = [
   ['package.json', 'native-guard', 'node tools/checks/native-guard.ts'],
   ['package.json', 'profile-guard', 'node tools/checks/profile-guard.ts'],
   ['package.json', 'compose-guard', 'node tools/checks/compose-guard.ts'],
+  ['package.json', 'images-arch', 'node tools/checks/images-arch.ts'],
   [
     'package.json',
     'idp:test',
@@ -81,6 +82,8 @@ const PINNED: [path: string, name: string, body: string][] = [
     'node tools/expo.ts staging export --platform android --output-dir ../../node_modules/.cache/mobile-export',
   ],
   ['package.json', 'console:build', 'pnpm --filter @cousj/console build'],
+  // B18b part 3c: the db job runs `pnpm e2e:console` (Playwright and axe behind Caddy, 09 §5.2).
+  ['package.json', 'e2e:console', 'node tools/e2e-console.ts'],
   ['package.json', 'db:reset', 'supabase db reset'],
   ['package.json', 'db:test', 'supabase test db'],
   [
@@ -579,6 +582,7 @@ describe('CI caches: a pull request run restores only, a run on main saves', () 
     ['.github/actions/setup-pnpm/action.yml', '(composite)', 'pnpm install --frozen-lockfile'],
     ['.github/workflows/pr-checks.yml', 'static', 'pnpm native-guard'],
     ['.github/workflows/pr-checks.yml', 'unit', 'pnpm test'],
+    ['.github/workflows/pr-checks.yml', 'db', 'pnpm e2e:console'],
     ['.github/workflows/main-caches.yml', 'gradle', 'pnpm native-guard'],
   ])('%s %s: restores before `%s` and saves after it', (file, job, run) => {
     const steps = owners.find((owner) => owner.file === file && owner.job === job)?.steps ?? [];
@@ -731,6 +735,9 @@ describe('the security-critical label covers the merge gate', () => {
     // B01b review round 2: a .semgrepignore entry takes a file out of the Semgrep scan.
     '.semgrepignore',
     'apps/console/.semgrepignore',
+    // B18b: our own Semgrep rules and their fixtures define what the scan blocks.
+    'security/semgrep/rules/console-table-write.yaml',
+    'security/semgrep/tests/console-table-write.tsx',
   ])('labels %s, since a change there can relax a check', (path) => {
     expect(globs.some((glob) => matchesGlob(path, glob))).toBe(true);
   });
@@ -1005,6 +1012,7 @@ describe('the B03a db job, its static checks and the local stack', () => {
     'node tools/checks/sql-conventions.ts',
     'node tools/checks/stack-parity.ts',
     'pnpm compose-guard',
+    'pnpm images-arch',
   ])('runs %s in static', (command) => {
     expect(runs('static').some((run) => run.includes(command))).toBe(true);
   });
@@ -1298,6 +1306,8 @@ describe('the B10 persona matrix harness in CI (design 09 §4.3, §5.2; 08 §7.5
     'tools/security/matrix.ts',
     'tools/security/canary.ts',
     'tools/security/db.ts',
+    // B16b: units that run as root on the host.
+    'infra/systemd/cousj-backup.service',
   ])('labels %s security-critical (.github/labeler.yml)', (path) => {
     const labeler = parse(repoFile('.github/labeler.yml')) as Record<
       string,
@@ -2205,5 +2215,82 @@ describe('the nightly runs the pull request suite on main (branches need not be 
     });
     const deep = (nightly.jobs['security-deep']?.steps ?? []).map((s) => s.run ?? '');
     expect(deep.some((run) => run.startsWith('gitleaks git ') && run.includes('--all'))).toBe(true);
+  });
+});
+
+// Thu 17 Dec 2026 (B18b part 3c): the console's Playwright run (`pnpm e2e:console`, part 3b) runs in CI as the last
+// steps of `db`, which already holds the one local stack (09 §5.2): Chromium on a pull request or a merge group, all
+// three browsers on the nightly's call. The browsers are cached like Gradle's and Jest's: every run restores, only a
+// run on main saves (the guard of 'CI caches' above).
+describe('pr-checks.yml console-e2e in db (B18b part 3c; 09 §5.2)', () => {
+  type Step = {
+    name?: string;
+    id?: string;
+    uses?: string;
+    if?: string;
+    run?: string;
+    env?: Record<string, string>;
+    'continue-on-error'?: boolean;
+    with?: Record<string, unknown>;
+  };
+  const steps =
+    (
+      parse(repoFile('.github/workflows/pr-checks.yml')) as {
+        jobs: Record<string, { steps: Step[] }>;
+      }
+    ).jobs['db']?.steps ?? [];
+  const at = (match: (step: Step) => boolean): number => steps.findIndex(match);
+  const run = at((step) => step.run === 'pnpm e2e:console');
+  const install = at((step) => (step.run ?? '').includes('playwright install'));
+  const restore = at((step) => (step.uses ?? '').startsWith('actions/cache/restore@'));
+  const save = at((step) => (step.uses ?? '').startsWith('actions/cache/save@'));
+  const BROWSERS =
+    "${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && " +
+    "'chromium,firefox,webkit' || 'chromium' }}";
+
+  it('runs `pnpm e2e:console` after the sign-in tests, as a step that can fail the job', () => {
+    expect(run).toBeGreaterThan(at((step) => step.run === 'pnpm idp:test'));
+    expect(steps[run]).not.toHaveProperty('if');
+    expect(steps[run]).not.toHaveProperty('continue-on-error');
+  });
+
+  it('runs Chromium on a pull request and a merge group, and all three browsers on the nightly', () => {
+    expect(steps[run]?.env).toEqual({ CONSOLE_E2E_BROWSERS: BROWSERS });
+    expect(steps[install]?.env).toEqual({ CONSOLE_E2E_BROWSERS: BROWSERS });
+  });
+
+  it("installs the console's pinned Playwright browsers with their system packages, before the run", () => {
+    expect(install).toBeGreaterThan(-1);
+    expect(install).toBeLessThan(run);
+    expect(steps[install]?.run).toContain(
+      'pnpm --filter @cousj/console exec playwright install --with-deps',
+    );
+    expect(steps[install]).not.toHaveProperty('continue-on-error');
+  });
+
+  it("restores the browsers' cache before the install on one exact key that every event reads", () => {
+    expect(restore).toBeGreaterThan(-1);
+    expect(restore).toBeLessThan(install);
+    const cache = steps[restore];
+    expect(cache?.with?.['path']).toBe('~/.cache/ms-playwright');
+    expect(cache?.with?.['key']).toBe(
+      "playwright-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}",
+    );
+    expect(cache?.with).not.toHaveProperty('restore-keys');
+  });
+
+  it('saves the browsers only after the run passed, on main (the generic guard test checks the guard)', () => {
+    expect(save).toBeGreaterThan(run);
+    expect(steps[save]?.with?.['path']).toBe('~/.cache/ms-playwright');
+  });
+
+  it('leaves the other cache steps of db alone: one restore, one save, and ci-ok needs no new job', () => {
+    expect(steps.filter((step) => (step.uses ?? '').startsWith('actions/cache/')).length).toBe(2);
+    const jobs = (
+      parse(repoFile('.github/workflows/pr-checks.yml')) as {
+        jobs: Record<string, { needs?: string[] }>;
+      }
+    ).jobs;
+    expect(Object.keys(jobs).sort()).toEqual(['ci-ok', 'db', 'static', 'unit']);
   });
 });

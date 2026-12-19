@@ -37,6 +37,7 @@ export { IconTile, type IconTileProps } from './IconTile';
 export { ListRow, type ListRowProps } from './ListRow';
 export { NotificationRow, type NotificationRowProps } from './NotificationRow';
 export { MapControls, type MapControlsProps } from './MapControls';
+export { MapUnavailable, type MapUnavailableProps } from './MapUnavailable';
 export { NOTE_MAX, NoteField, type NoteFieldProps } from './NoteField';
 export { OfflineBanner, type OfflineBannerProps } from './OfflineBanner';
 export { PermissionState, type PermissionKind, type PermissionStateProps } from './PermissionState';
@@ -55,6 +56,7 @@ export {
 } from './StatusStrip';
 export { StopList, type StopEntry, type StopListProps, type StopStatus } from './StopList';
 export { NO_COUNTS, type TabCounts, type TabIcon } from './tab-spec';
+export { SwitchRow, type SwitchRowProps } from './SwitchRow';
 export { TimeField, type TimeFieldProps } from './TimeField';
 export { ToggleChip, type ToggleChipProps } from './ToggleChip';
 export { breakAfterHyphens, STACK_AT, TripCard, type TripCardProps } from './TripCard';

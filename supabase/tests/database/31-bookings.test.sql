@@ -81,8 +81,8 @@ select columns_are('public', 'bookings', array['id', 'trip_id', 'passenger_id', 
   'confirmed_at', 'edit_seq_seen', 'free_cancel_until', 'cancelled_at', 'leg_duration_s', 'payment_mode', 'currency',
   'rules_snapshot', 'created_at', 'updated_at', 'at_pickup_at', 'boarded_at', 'completed_at', 'arrival_source',
   'absent_marked_at', 'driver_no_show_reported_at', 'cancel_reason_code', 'cancel_reason_text', 'cancel_lead_s',
-  'late_cancel', 'pickup_code_at'],
-  'this part''s Core columns, B38 part 1a''s trip-day ones (34-trip-day-columns), B36''s cancellation ones (36-cancel) and B38''s pickup_code_at (41-pickup-code); B37, B38c and X3 add theirs');
+  'late_cancel', 'pickup_code_at', 'late_by_s'],
+  'this part''s Core columns, B38 part 1a''s trip-day ones (34-trip-day-columns), B36''s cancellation ones (36-cancel), B38''s pickup_code_at (41-pickup-code) and B38c''s late_by_s (57-late-marks); B37 and X3 add theirs');
 select col_type_is('public', 'bookings', 'status', 'booking_status', 'status is a booking_status');
 select col_default_is('public', 'bookings', 'status', 'confirmed', 'a booking starts confirmed');
 select col_type_is('public', 'bookings', 'currency', 'character(3)', 'currency is char(3)');
@@ -228,8 +228,9 @@ select is(pg_temp.state2('delete from public.bookings where id = ''a3300000-0000
   || 'then raise exception using errcode = ''P0002''; end if; end $d$'), 'ok', 'a booking''s stop goes with it (cascade)');
 select columns_are('public', 'ride_requests', array['id', 'kind', 'trip_id', 'passenger_id', 'driver_id', 'scope',
   'pickup_point', 'pickup_label', 'note', 'status', 'closed_reason', 'expires_at', 'decided_at', 'created_at', 'updated_at',
-  'booking_id', 'latest_quote_id', 'detour_m', 'detour_s', 'pickup_eta_at', 'campus_eta_at', 'breaks_promise'],
-  'ride_requests gains the booking and the latest quote''s numbers (02 §6.4.3)');
+  'booking_id', 'latest_quote_id', 'detour_m', 'detour_s', 'pickup_eta_at', 'campus_eta_at', 'breaks_promise',
+  'passenger_request_id', 'invite_quote_id'],
+  'ride_requests gains the booking, the latest quote''s numbers and B32''s pin and invite quote (02 §6.4.3)');
 select col_not_null('public', 'ride_requests', 'breaks_promise', 'breaks_promise is not null');
 select col_default_is('public', 'ride_requests', 'breaks_promise', 'false', 'and false by default');
 select is(pg_temp.state('update public.ride_requests set status = ''accepted'' where id = ''a3100000-0000-4000-8000-000000000001'''),

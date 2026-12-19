@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
   parseRequesterTrip,
+  parseRideRequestAccepted,
   parseRideRequestCreated,
+  parseRideRequestDeclined,
   parseRideRequestWithdrawn,
 } from './ride-request.ts';
 
@@ -234,5 +236,72 @@ describe('parseRideRequestWithdrawn', () => {
   it('refuses any other outcome', () => {
     expect(parseRideRequestWithdrawn({ request_id: REQUEST, status: 'accepted' })).toBeNull();
     expect(parseRideRequestWithdrawn({ status: 'withdrawn' })).toBeNull();
+  });
+});
+
+describe('parseRideRequestAccepted', () => {
+  const BOOKING = '5a4b3c2d-1e0f-4a9b-8c7d-6e5f4a3b2c1d';
+
+  it('reads the three outcomes of accept_ride_request (20261128234000_b33_accept.sql)', () => {
+    expect(
+      parseRideRequestAccepted({
+        outcome: 'accepted',
+        booking_id: BOOKING,
+        price_locked_minor: null,
+      }),
+    ).toEqual({ outcome: 'accepted', bookingId: BOOKING, priceLockedMinor: null });
+    expect(parseRideRequestAccepted({ outcome: 'expired' })).toEqual({ outcome: 'expired' });
+    expect(parseRideRequestAccepted({ outcome: 'unavailable' })).toEqual({
+      outcome: 'unavailable',
+    });
+  });
+
+  it("reads an invite's stale answer as an outcome (03 DL-13; 20261221100000_b32_invite_respond.sql)", () => {
+    expect(parseRideRequestAccepted({ outcome: 'invite_stale' })).toEqual({
+      outcome: 'invite_stale',
+    });
+  });
+
+  it('keeps a locked price as integer minor units (X3), never a fraction or a negative', () => {
+    const accepted = { outcome: 'accepted', booking_id: BOOKING };
+    expect(parseRideRequestAccepted({ ...accepted, price_locked_minor: 4500 })).toEqual({
+      outcome: 'accepted',
+      bookingId: BOOKING,
+      priceLockedMinor: 4500,
+    });
+    expect(parseRideRequestAccepted({ ...accepted, price_locked_minor: 4.5 })).toBeNull();
+    expect(parseRideRequestAccepted({ ...accepted, price_locked_minor: -1 })).toBeNull();
+  });
+
+  it('drops unknown keys and refuses a malformed answer', () => {
+    expect(
+      parseRideRequestAccepted({ outcome: 'expired', passenger_id: REQUEST, role: 'driver' }),
+    ).toEqual({ outcome: 'expired' });
+    expect(parseRideRequestAccepted({ outcome: 'accepted' })).toBeNull();
+    expect(parseRideRequestAccepted({ outcome: 'accepted', booking_id: 'nope' })).toBeNull();
+    expect(parseRideRequestAccepted({ outcome: 'declined' })).toBeNull();
+    expect(parseRideRequestAccepted(null)).toBeNull();
+    expect(parseRideRequestAccepted('accepted')).toBeNull();
+  });
+});
+
+describe('parseRideRequestDeclined', () => {
+  it('reads the three statuses of decline_ride_request (20261128235000_b33_decline.sql)', () => {
+    for (const status of ['declined', 'expired', 'cancelled'] as const) {
+      expect(parseRideRequestDeclined({ request_id: REQUEST, status })).toEqual({
+        requestId: REQUEST,
+        status,
+      });
+    }
+  });
+
+  it('drops unknown keys and refuses a malformed answer', () => {
+    expect(
+      parseRideRequestDeclined({ request_id: REQUEST, status: 'declined', passenger_id: DRIVER }),
+    ).toEqual({ requestId: REQUEST, status: 'declined' });
+    expect(parseRideRequestDeclined({ request_id: REQUEST, status: 'accepted' })).toBeNull();
+    expect(parseRideRequestDeclined({ request_id: 'nope', status: 'declined' })).toBeNull();
+    expect(parseRideRequestDeclined({ status: 'declined' })).toBeNull();
+    expect(parseRideRequestDeclined(undefined)).toBeNull();
   });
 });

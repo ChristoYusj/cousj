@@ -14,7 +14,7 @@ import { useAppTheme } from '../../../theme/theme';
 import { ActionBar, AppText } from '../../../ui';
 import { PublishTopBar } from '../components/PublishTopBar';
 import type { PublishForm } from '../form';
-import { beirutInstant } from '../when';
+import { beirutInstant, weekdayName } from '../when';
 
 export interface PublishReviewScreenProps {
   form: PublishForm;
@@ -58,6 +58,9 @@ export function PublishReviewScreen({
   const toCampus = form.direction === 'to_campus';
   const place = form.place?.label ?? '';
   const leaveAt = form.leaveAt ?? '';
+  const date = formatDate(beirutInstant(form.day, '12:00'));
+  // A weekly trip reads "Tue 15 Dec, then every Tuesday" (05 S0-103).
+  const day = form.repeat ? t('publish.review.repeat', { date, day: weekdayName(form.day) }) : date;
   const times = toCampus
     ? t('publish.review.times.to', {
         time: leaveAt,
@@ -82,7 +85,7 @@ export function PublishReviewScreen({
             <Fact caption={t('route.to.destination')} value={place} />
           </>
         )}
-        <Fact value={formatDate(beirutInstant(form.day, '12:00'))} />
+        <Fact value={day} />
         <Fact value={times} />
         <Fact value={t('common.seats.value', { count: form.seats })} />
         <AppText role="secondary" style={{ color: theme.colors.onSurfaceVariant }}>

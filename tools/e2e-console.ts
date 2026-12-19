@@ -102,7 +102,6 @@ async function main(argv: string[]): Promise<number> {
     VITE_API_URL: stack.apiUrl,
     VITE_SUPABASE_PUBLISHABLE_KEY: stack.publishableKey,
     VITE_APP_ENV: 'local',
-    VITE_GLITCHTIP_DSN: '',
     VITE_IDP_END_SESSION_URLS: '',
   };
   if (run('pnpm', ['console:build'], { env }) !== 0) return 1;

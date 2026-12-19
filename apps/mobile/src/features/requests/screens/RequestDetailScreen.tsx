@@ -5,21 +5,48 @@
 // to me, the pickup range; the note as a quote. The bar holds Decline (outlined) beside Accept (filled, a
 // little wider); declining asks no reason; a late risk asks "Accept anyway?" in a ConfirmSheet first, and
 // only that sends the late risk acknowledged. While the sheet is open the screen behind is hidden from the
-// reader (a11y-annotations P9). A pure screen fed by typed props; the map, the back button, the X3 price and
-// the stale and closed states come later (decisions log, B33).
+// reader (a11y-annotations P9). A pure screen fed by typed props; the map band comes from the caller (S0-108); the
+// back button, the X3 price and the closed states come later (decisions log, B33). A request on my trip whose insert quote is not in yet
+// (B33, RequestAnswer) shows the stop, then "Working out your detour" or the quote's error with Try again, in
+// place of the effect lines, and Accept waits for the quote; after S-STALE a line says the trip changed.
 import type { AppIconName } from '@cousj/design-tokens/icons';
 import { tokens } from '@cousj/design-tokens';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ScrollView, View } from 'react-native';
 import { useAppTheme } from '../../../theme/theme';
-import { ActionBar, AppIcon, AppText, Avatar, ConfirmSheet } from '../../../ui';
+import { errorText, type AppError } from '../../../lib/errors';
+import {
+  ActionBar,
+  AppButton,
+  AppIcon,
+  AppProgress,
+  AppText,
+  Avatar,
+  ConfirmSheet,
+} from '../../../ui';
 import { formatDate, formatTime } from '../../../lib/time';
 import { MemberName } from '../components/parts';
-import type { RequestDetail } from '../types';
+import type { InviteToQuote, RequestDetail, RequestToQuote } from '../types';
+
+/** A request on my trip before its insert quote is in, or after it was refused. */
+export type QuotePending = { status: 'loading' } | { status: 'error'; error: AppError };
+export type AwaitingQuote = (RequestToQuote | InviteToQuote) & { pending: QuotePending };
+
+/** The references `errors.unknown` shows for a refused insert quote and a refused accept. */
+const QUOTE_REF = 'M29-quote';
+const ACCEPT_REF = 'M29-accept';
 
 export interface RequestDetailScreenProps {
-  detail: RequestDetail;
+  detail: RequestDetail | AwaitingQuote;
+  /** The map band above the answer (05 M29, S0-108): the current route, the new one dashed, the request point. */
+  map?: ReactNode;
+  /** Asks for the insert quote again, after its error. */
+  onRetryQuote?: () => void;
+  /** The trip changed while the driver looked (S-STALE): the numbers shown are new. */
+  stale?: boolean;
+  /** Why the last Accept was refused, shown until the next one. */
+  acceptError?: AppError;
   /** The answer being sent: its button is busy and the other disabled. */
   busy?: 'accept' | 'decline';
   /** `ackLateRisk` is true only after "Accept anyway" (03 §4.5 `p_ack_late_risk`). */
@@ -37,6 +64,8 @@ function Line(props: {
   text: string;
   label?: string;
   late?: boolean;
+  /** A refusal: read out when it appears (review round 1). */
+  alert?: boolean;
   testID?: string;
 }) {
   const theme = useAppTheme();
@@ -53,6 +82,7 @@ function Line(props: {
       <AppText
         role="secondary"
         accessibilityLabel={props.label}
+        accessibilityRole={props.alert === true ? 'alert' : undefined}
         style={{ color: ink, flexShrink: 1, fontVariant: ['tabular-nums'] }}
       >
         {props.text}
@@ -63,6 +93,10 @@ function Line(props: {
 
 export function RequestDetailScreen({
   detail,
+  map,
+  onRetryQuote,
+  stale = false,
+  acceptError,
   busy,
   onAccept,
   onDecline,
@@ -95,12 +129,16 @@ export function RequestDetailScreen({
       : otherMember.verified
         ? t('request.detail.title.invite.a11y_verified', name)
         : t('request.detail.title.invite.a11y', name);
-  const lateMinutes = detail.kind === 'request' && toCampus ? detail.lateMinutes : undefined;
+  const pending = 'pending' in detail ? detail.pending : undefined;
+  const lateMinutes =
+    detail.kind === 'request' && !('pending' in detail) && toCampus
+      ? detail.lateMinutes
+      : undefined;
 
   const lines: { icon: AppIconName; text: string; label?: string; late?: boolean }[] = [];
   if (detail.kind === 'request') {
     lines.push({ icon: 'pickup', text: detail.stopLabel });
-    if (toCampus) {
+    if (!('pending' in detail) && toCampus) {
       const values = {
         minutes: detail.extraMinutes,
         campusCode: trip.campusCode,
@@ -123,16 +161,19 @@ export function RequestDetailScreen({
         });
     }
   } else if (toCampus) {
-    const values = {
-      from: formatTime(new Date(detail.pickupFrom)),
-      to: formatTime(new Date(detail.pickupTo)),
-      time: formatTime(new Date(detail.arrivesBy)),
-    };
-    lines.push({
-      icon: 'time',
-      text: t('invite.pickupLine', values),
-      label: t('invite.pickupLine.a11y', values),
-    });
+    // The pickup range waits for the invite quote (the state below says so).
+    if (!('pending' in detail)) {
+      const values = {
+        from: formatTime(new Date(detail.pickupFrom)),
+        to: formatTime(new Date(detail.pickupTo)),
+        time: formatTime(new Date(detail.arrivesBy)),
+      };
+      lines.push({
+        icon: 'time',
+        text: t('invite.pickupLine', values),
+        label: t('invite.pickupLine.a11y', values),
+      });
+    }
   } else {
     const time = formatTime(new Date(trip.departureAt));
     lines.push({
@@ -150,6 +191,7 @@ export function RequestDetailScreen({
   return (
     <View style={{ flex: 1, backgroundColor: theme.colors.surface }}>
       <View style={{ flex: 1 }} {...(confirming ? HIDDEN : {})}>
+        {map}
         <ScrollView
           contentContainerStyle={{
             paddingHorizontal: tokens.layout.gutter,
@@ -176,6 +218,10 @@ export function RequestDetailScreen({
               </AppText>
             </View>
           </View>
+          {/* The quote's state changes while the driver looks: a reader hears it (review round 1). */}
+          <View accessibilityLiveRegion="polite" testID="request-detail-stale">
+            {stale ? <Line icon="status.info" text={t('request.detail.stale')} /> : null}
+          </View>
           {lines.map((line) => (
             <Line
               key={line.icon}
@@ -183,6 +229,45 @@ export function RequestDetailScreen({
               testID={line.late === true ? 'request-detail-late-icon' : undefined}
             />
           ))}
+          <View
+            accessibilityLiveRegion="polite"
+            testID="request-detail-quote-state"
+            style={{ gap: theme.space['3'] }}
+          >
+            {pending?.status === 'loading' ? (
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space['3'] }}>
+                <AppProgress />
+                <AppText role="secondary" style={{ color: theme.colors.onSurfaceVariant }}>
+                  {detail.kind === 'invite'
+                    ? t('request.detail.quoting.invite')
+                    : t('request.detail.quoting')}
+                </AppText>
+              </View>
+            ) : null}
+            {pending?.status === 'error'
+              ? (() => {
+                  const { key, params } = errorText(pending.error, QUOTE_REF);
+                  return (
+                    <View style={{ alignItems: 'flex-start', gap: theme.space['1'] }}>
+                      <Line icon="status.error" late alert text={t(key, params)} />
+                      {onRetryQuote === undefined ? null : (
+                        <AppButton
+                          variant="text"
+                          label={t('common.tryAgain')}
+                          onPress={onRetryQuote}
+                        />
+                      )}
+                    </View>
+                  );
+                })()
+              : null}
+            {acceptError === undefined
+              ? null
+              : (() => {
+                  const { key, params } = errorText(acceptError, ACCEPT_REF);
+                  return <Line icon="status.error" late alert text={t(key, params)} />;
+                })()}
+          </View>
           {detail.note === undefined ? null : (
             <View
               style={{
@@ -213,7 +298,7 @@ export function RequestDetailScreen({
             icon: 'accept',
             onPress: accept,
             loading: busy === 'accept',
-            disabled: busy === 'decline',
+            disabled: busy === 'decline' || pending !== undefined,
           }}
         />
       </View>
@@ -221,7 +306,7 @@ export function RequestDetailScreen({
         visible={confirming}
         title={t('request.acceptLate.title')}
         body={
-          detail.kind === 'request' && lateMinutes !== undefined
+          detail.kind === 'request' && !('pending' in detail) && lateMinutes !== undefined
             ? t('request.acceptLate.body', {
                 name: otherMember.name,
                 campus: trip.campus,

@@ -13,9 +13,25 @@ jest.mock('../lib/build-env', () => {
     env: {
       supabaseUrl: 'http://api.127.0.0.1.sslip.io:54321',
       supabasePublishableKey: 'sb_publishable_0000000000000000',
-      glitchtipDsn: undefined,
       idpEndSessionUrl: undefined,
     },
   };
   return { readBuildEnv: () => good };
+});
+
+// MapLibre ships untranspiled ES modules: a test that only imports the trip feature's index (which holds M36's
+// map screen) gets these stubs; a map screen's own test mocks the library itself (PinPickerScreen.test.tsx).
+jest.mock('@maplibre/maplibre-react-native', () => {
+  const { createElement } = jest.requireActual<typeof import('react')>('react');
+  const { View } = jest.requireActual<typeof import('react-native')>('react-native');
+  const stub = () => createElement(View);
+  return {
+    Map: stub,
+    Camera: stub,
+    UserLocation: stub,
+    GeoJSONSource: stub,
+    Images: stub,
+    Layer: stub,
+    LocationManager: { requestPermissions: jest.fn() },
+  };
 });

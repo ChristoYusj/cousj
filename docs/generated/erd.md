@@ -4,7 +4,7 @@
 
 > Source: the local database's `information_schema` (the foreign keys from `pg_catalog.pg_constraint`, which also sees the ones into `auth`), after `pnpm db:reset`. Regenerate it with `node tools/docs/erd.ts`; the `db` job and `pnpm verify` run it with `--check` and fail on any difference (design 09 §9.3, §9.4).
 
-36 tables in the schemas `public`, `private`, `svc` and `wallet`, 66 foreign keys. A table outside them (`auth.users`) appears only as the end of a foreign key.
+41 tables in the schemas `public`, `private`, `svc` and `wallet`, 74 foreign keys. A table outside them (`auth.users`) appears only as the end of a foreign key.
 
 ```mermaid
 erDiagram
@@ -21,6 +21,11 @@ erDiagram
     text request_id "nullable"
     bytea prev_hash
     bytea row_hash
+  }
+  private_banned_subjects {
+    bytea subject_hash PK
+    uuid action_id
+    timestamptz banned_at
   }
   private_idempotency_keys {
     uuid user_id PK
@@ -118,6 +123,7 @@ erDiagram
     timestamptz created_at
     timestamptz expires_at
     uuid subject_request_id "nullable"
+    uuid subject_passenger_request_id "nullable"
   }
   private_session_sso {
     uuid session_id PK
@@ -200,6 +206,7 @@ erDiagram
     int4 cancel_lead_s "nullable"
     bool late_cancel "nullable"
     timestamptz pickup_code_at "nullable"
+    int4 late_by_s "nullable"
   }
   public_campuses {
     uuid id PK
@@ -293,6 +300,16 @@ erDiagram
     uuid created_by FK "nullable"
     timestamptz created_at
   }
+  public_live_sessions {
+    uuid id PK
+    uuid trip_id FK
+    uuid driver_id FK "nullable"
+    text consent_version
+    timestamptz started_at
+    timestamptz expires_at
+    timestamptz ended_at "nullable"
+    live_end_reason end_reason "nullable"
+  }
   public_messages {
     int8 id PK
     uuid conversation_id FK
@@ -302,6 +319,24 @@ erDiagram
     text quick_reply_code "nullable"
     uuid client_msg_id "nullable"
     timestamptz hidden_at "nullable"
+    timestamptz created_at
+  }
+  public_moderation_actions {
+    uuid id PK
+    uuid target_user_id "nullable"
+    uuid moderator_id
+    moderation_action_kind action
+    int2 suspend_days "nullable"
+    timestamptz starts_at
+    timestamptz ends_at "nullable"
+    uuid lifts_action_id "nullable"
+    text content_kind "nullable"
+    text content_ref "nullable"
+    uuid trip_id "nullable"
+    uuid[] report_ids
+    text reason
+    text user_message "nullable"
+    uuid client_request_id "nullable"
     timestamptz created_at
   }
   public_notifications {
@@ -439,6 +474,8 @@ erDiagram
     timestamptz pickup_eta_at "nullable"
     timestamptz campus_eta_at "nullable"
     bool breaks_promise
+    uuid passenger_request_id FK "nullable"
+    uuid invite_quote_id "nullable"
   }
   public_trip_changes {
     int8 id PK
@@ -448,6 +485,41 @@ erDiagram
     actor_kind actor
     jsonb fields
     jsonb shifted_stops
+    timestamptz created_at
+  }
+  public_trip_series {
+    uuid id PK
+    uuid driver_id FK
+    uuid campus_id FK
+    trip_direction direction
+    geography home_pin "nullable"
+    text home_label
+    int2[] weekdays
+    time local_departure_time
+    time local_latest_arrival_time "nullable"
+    text tz
+    int2 seats_total
+    text notes "nullable"
+    date starts_on
+    date ends_on "nullable"
+    bool skip_holidays
+    series_status status
+    date paused_until "nullable"
+    date materialised_through "nullable"
+    geography route_line "nullable"
+    int4 route_distance_m "nullable"
+    int4 route_duration_s "nullable"
+    int4 edit_seq
+    timestamptz created_at
+    timestamptz updated_at
+    timestamptz ended_at "nullable"
+  }
+  public_trip_series_exceptions {
+    uuid id PK
+    uuid series_id FK, UK
+    date local_date UK
+    series_exception_kind kind UK
+    uuid created_by FK "nullable"
     timestamptz created_at
   }
   public_trip_stops {
@@ -506,6 +578,11 @@ erDiagram
     cancel_reason cancel_reason_code "nullable"
     text cancel_reason_text "nullable"
     bool late_cancel "nullable"
+    uuid series_id FK "nullable"
+    bool detached
+    timestamptz driver_started_at "nullable"
+    late_status late_status "nullable"
+    int4 late_by_s "nullable"
   }
   public_user_roles {
     uuid user_id PK, FK
@@ -544,6 +621,8 @@ erDiagram
   public_campuses |o--o{ public_holidays : "holidays_campus_id_fkey"
   public_profiles |o--o{ public_holidays : "holidays_created_by_fkey"
   public_profiles |o--o{ public_legal_documents : "legal_documents_created_by_fkey"
+  public_profiles |o--o{ public_live_sessions : "live_sessions_driver_id_fkey"
+  public_trips ||--o{ public_live_sessions : "live_sessions_trip_id_fkey"
   public_conversations ||--o{ public_messages : "messages_conversation_id_fkey"
   public_profiles |o--o{ public_messages : "messages_sender_id_fkey"
   public_profiles ||--o{ public_notifications : "notifications_user_id_fkey"
@@ -571,13 +650,19 @@ erDiagram
   public_bookings |o--o| public_ride_requests : "ride_requests_booking_id_fkey"
   public_profiles |o--o{ public_ride_requests : "ride_requests_driver_id_fkey"
   public_profiles |o--o{ public_ride_requests : "ride_requests_passenger_id_fkey"
+  public_passenger_requests |o--o{ public_ride_requests : "ride_requests_passenger_request_id_fkey"
   public_trips ||--o{ public_ride_requests : "ride_requests_trip_id_fkey"
   public_trips ||--o{ public_trip_changes : "trip_changes_trip_id_fkey"
+  public_campuses ||--o{ public_trip_series : "trip_series_campus_id_fkey"
+  public_profiles ||--o{ public_trip_series : "trip_series_driver_id_fkey"
+  public_profiles |o--o{ public_trip_series_exceptions : "trip_series_exceptions_created_by_fkey"
+  public_trip_series ||--o{ public_trip_series_exceptions : "trip_series_exceptions_series_id_fkey"
   public_bookings |o--o| public_trip_stops : "trip_stops_booking_id_fkey"
   public_profiles |o--o{ public_trip_stops : "trip_stops_owner_id_fkey"
   public_trips ||--o{ public_trip_stops : "trip_stops_trip_id_fkey"
   public_campuses ||--o{ public_trips : "trips_campus_id_fkey"
   public_profiles |o--o{ public_trips : "trips_driver_id_fkey"
+  public_trip_series |o--o{ public_trips : "trips_series_id_fkey"
   public_profiles |o--o{ public_user_roles : "user_roles_granted_by_fkey"
   public_profiles ||--o{ public_user_roles : "user_roles_user_id_fkey"
 ```

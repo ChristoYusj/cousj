@@ -4,7 +4,7 @@ import type { RouteObject } from 'react-router';
 import { Shell } from './components/Shell';
 import type { AppEnv } from './config';
 
-/** Nothing yet: the Overview (C02) is the index once its step has merged. */
+/** The shell's loading fallback: nothing to draw. */
 function Empty() {
   return null;
 }
@@ -16,7 +16,60 @@ export function createRoutes(appEnv: AppEnv): RouteObject[] {
       element: <Shell appEnv={appEnv} />,
       HydrateFallback: Empty,
       children: [
-        { index: true, Component: Empty },
+        {
+          index: true,
+          lazy: async () => ({
+            Component: (await import('./pages/overview/OverviewPage')).OverviewPage,
+          }),
+        },
+        {
+          path: 'reports/:id',
+          lazy: async () => ({
+            Component: (await import('./pages/reports/ReportDetailPage')).ReportDetailPage,
+          }),
+        },
+        {
+          path: 'reports',
+          lazy: async () => ({
+            Component: (await import('./pages/reports/ReportsPage')).ReportsPage,
+          }),
+        },
+        {
+          path: 'contests/:id',
+          lazy: async () => ({
+            Component: (await import('./pages/contests/ContestDetailPage')).ContestDetailPage,
+          }),
+        },
+        {
+          path: 'contests',
+          lazy: async () => ({
+            Component: (await import('./pages/contests/ContestsPage')).ContestsPage,
+          }),
+        },
+        {
+          path: 'sanctions',
+          lazy: async () => ({
+            Component: (await import('./pages/sanctions/SanctionsPage')).SanctionsPage,
+          }),
+        },
+        {
+          path: 'staff',
+          lazy: async () => ({
+            Component: (await import('./pages/staff/StaffPage')).StaffPage,
+          }),
+        },
+        {
+          path: 'users/:id',
+          lazy: async () => ({
+            Component: (await import('./pages/users/UserDetailPage')).UserDetailPage,
+          }),
+        },
+        {
+          path: 'users',
+          lazy: async () => ({
+            Component: (await import('./pages/users/UsersPage')).UsersPage,
+          }),
+        },
         {
           path: '*',
           lazy: async () => ({

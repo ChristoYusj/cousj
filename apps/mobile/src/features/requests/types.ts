@@ -27,10 +27,13 @@ export type ToAnswerItem =
       id: string;
       otherMember: OtherMember;
       trip: TripRef;
-      /** The detour the stop adds, in whole minutes. */
-      extraMinutes: number;
-      /** The new arrival at the campus with the stop. */
-      campusEtaAt: string;
+      /**
+       * The detour the stop adds, in whole minutes, and the new arrival at the campus with the stop. Both come
+       * from the insert quote (B15), which M29 asks for: the list's rows carry neither, so the card has no
+       * effect line until a caller has them (B33, Z2).
+       */
+      extraMinutes?: number;
+      campusEtaAt?: string;
       /** Set when the stop breaks the driver's promise (`breaks_promise`). */
       lateRisk?: { minutes: number; promiseAt: string };
     }
@@ -85,6 +88,8 @@ export type RequestDetail =
       trip: TripRef;
       /** The requester's exact point, as the driver sees it ("Jal el Dib, by the bus stop"). */
       stopLabel: string;
+      /** Where that point is on the map (M29's map); absent when the read gave none. */
+      stopPoint?: { lat: number; lng: number };
       extraMinutes: number;
       /** The new arrival at the campus with the stop. */
       campusEtaAt: string;
@@ -112,6 +117,16 @@ export type RequestOnMyTrip = Extract<RequestDetail, { kind: 'request' }>;
  * that trip-quote works out (the detour, the campus arrival, the late minutes).
  */
 export type RequestToQuote = Omit<RequestOnMyTrip, 'extraMinutes' | 'campusEtaAt' | 'lateMinutes'>;
+
+/** An invite to me as M29 shows it, its pickup range from the passenger's own invite quote (B32 part 4). */
+export type InviteOnMyRide = Extract<RequestDetail, { kind: 'invite' }>;
+
+/**
+ * An invite to me before its invite quote is in: what get_ride_request gives, without the pickup range that
+ * trip-quote's invite mode works out. `arrivesBy` is the driver's fixed promise (to the campus; from it the
+ * screen reads the trip's departure instead).
+ */
+export type InviteToQuote = Omit<InviteOnMyRide, 'pickupFrom' | 'pickupTo'>;
 
 export type RequestsState =
   | { status: 'loading' }

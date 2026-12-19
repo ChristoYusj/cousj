@@ -58,10 +58,18 @@ function useLines(item: ToAnswerItem): Lines {
       effectSpoken: t('invite.pickupLine.a11y', values),
     };
   }
+  const { extraMinutes, campusEtaAt } = item;
+  // The list's rows have no effect: it comes with the insert quote on M29 (B33, Z2).
+  if (extraMinutes === undefined || campusEtaAt === undefined) {
+    return {
+      asked: t('requests.row.asksForSeat.to', ask),
+      askedSpoken: t('requests.row.asksForSeat.to.a11y', askSpoken),
+    };
+  }
   const values = {
-    minutes: item.extraMinutes,
+    minutes: extraMinutes,
     campusCode: trip.campusCode,
-    time: formatTime(new Date(item.campusEtaAt)),
+    time: formatTime(new Date(campusEtaAt)),
   };
   // Drawn "at CST about 07:58" only on the card that breaks the promise (the S8-Requests board); read
   // "about" on every card, since the arrival is one estimate (05 §4.3 Estimates).
@@ -72,7 +80,7 @@ function useLines(item: ToAnswerItem): Lines {
     asked: t('requests.row.asksForSeat.to', ask),
     askedSpoken: t('requests.row.asksForSeat.to.a11y', askSpoken),
     effect: lateRisk === undefined ? t('requests.row.effect', values) : estimate,
-    effectSpoken: t('requests.row.effectEstimate.a11y', { ...values, count: item.extraMinutes }),
+    effectSpoken: t('requests.row.effectEstimate.a11y', { ...values, count: extraMinutes }),
     late:
       lateRisk === undefined
         ? undefined

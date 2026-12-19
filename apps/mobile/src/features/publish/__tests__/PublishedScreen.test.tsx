@@ -17,6 +17,22 @@ describe('PublishedScreen (M21)', () => {
     expect(screen.getByText('Tue 15 Dec · To CST Mar Roukoz')).toBeOnTheScreen();
   });
 
+  it('says the trip repeats, with the weekday: "…, then every Monday · To CST"', async () => {
+    await renderWithI18n(
+      <PublishedScreen {...trip} day="2026-12-21" repeat direction="to_campus" {...handlers} />,
+    );
+    expect(screen.getByText('Mon 21 Dec, then every Monday · To CST Mar Roukoz')).toBeOnTheScreen();
+  });
+
+  it('says it for a trip from the campus too', async () => {
+    await renderWithI18n(
+      <PublishedScreen {...trip} day="2026-12-22" repeat direction="from_campus" {...handlers} />,
+    );
+    expect(
+      screen.getByText('Tue 22 Dec, then every Tuesday · From CST Mar Roukoz'),
+    ).toBeOnTheScreen();
+  });
+
   it('offers the three actions after a trip to the campus', async () => {
     await renderWithI18n(<PublishedScreen {...trip} direction="to_campus" {...handlers} />);
     await fireEvent.press(screen.getByRole('button', { name: 'Find passengers now' }));
@@ -34,7 +50,7 @@ describe('PublishedScreen (M21)', () => {
     expect(screen.getByRole('button', { name: 'Done' })).toBeOnTheScreen();
   });
 
-  it('draws no Find passengers now while its screen does not exist', async () => {
+  it('draws no Find passengers now without an action (a series with no trip yet)', async () => {
     await renderWithI18n(
       <PublishedScreen {...trip} direction="to_campus" onDone={handlers.onDone} />,
     );

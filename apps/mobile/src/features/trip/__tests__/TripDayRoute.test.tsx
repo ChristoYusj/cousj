@@ -1,0 +1,618 @@
+// M36 Trip day, the driver's view (B38 part 1c): the route reads get_trip and shows the next stop at the peek,
+// the other stops at half and the ActionBar below; every tap sends one fresh event id. The Supabase client is a fake.
+import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
+import { renderWithI18n } from '../../../test/render';
+import { TripDayRoute } from '../screens/TripDayRoute';
+
+type Answer = { data: unknown; error: unknown; status: number };
+type Call = { name: string; args: Record<string, unknown> };
+
+const mockCalls: Call[] = [];
+let mockRespond: (call: Call) => Promise<Answer>;
+const mockPush = jest.fn<undefined, [unknown]>();
+const mockBack = jest.fn();
+let mockKeys = 0;
+let mockNow = new Date('2026-12-18T07:00:00+02:00');
+
+jest.mock('expo-crypto', () => ({
+  randomUUID: () => {
+    mockKeys += 1;
+    return `0000000${String(mockKeys)}-0000-4000-8000-000000000000`;
+  },
+}));
+// Live sharing (live-start.test.ts) is mocked: its ports reach expo-location and the realtime client.
+const mockBegin = jest.fn<Promise<unknown>, [string]>();
+const mockEnd = jest.fn<Promise<void>, [string]>();
+// What a screen reads of it (useLiveSharing): the trip shared now, and why sharing last stopped by itself.
+let mockSharingTrip: string | undefined;
+let mockStop: 'expired' | 'restart_failed' | 'ended' | undefined;
+jest.mock('../../live/live-start', () => ({
+  beginLiveSharing: (tripId: string) => mockBegin(tripId),
+  endLiveSharing: (tripId: string) => mockEnd(tripId),
+  liveSharingTripId: () => mockSharingTrip,
+  liveStopReason: () => mockStop,
+  clearLiveStop: () => {
+    mockStop = undefined;
+  },
+  subscribeLiveSharing: () => () => undefined,
+}));
+// M38 over the day (the consent asked again at Start trip): the notice is a fake; the sheet is the global mock.
+const NOTICE = {
+  kind: 'live_location_notice',
+  version: 'live_location@v2',
+  title: 'Live location',
+  bodyMd: 'To offer rides, you share your live location while you drive.',
+  publishedAt: '2026-12-01T08:00:00Z',
+};
+jest.mock('../../legal', () => ({
+  ...jest.requireActual<object>('../../legal'),
+  useLegalDocument: () => ({ query: { status: 'ready', document: NOTICE }, retry: jest.fn() }),
+}));
+jest.mock('../useNow', () => ({ useNow: () => mockNow }));
+// The live refresh joins trip:<id> (useTripTopic.test.tsx); here the test fires its callback.
+let mockTopicChanged: (() => void) | undefined;
+const mockTopicTrip = jest.fn<undefined, [string]>();
+jest.mock('../useTripTopic', () => ({
+  useTripTopic: (tripId: string, onChanged: () => void) => {
+    mockTopicTrip(tripId);
+    mockTopicChanged = onChanged;
+  },
+}));
+const mockMapStops = jest.fn<undefined, [number]>();
+jest.mock('../../../map', () => {
+  const { View } = jest.requireActual<typeof import('react-native')>('react-native');
+  return {
+    RouteMap: ({ stops }: { stops: unknown[] }) => {
+      mockMapStops(stops.length);
+      return <View testID="route-map" />;
+    },
+  };
+});
+jest.mock('../../../lib/supabase', () => ({
+  getSupabase: () => ({
+    rpc: (name: string, args: Record<string, unknown>) => ({
+      abortSignal: () => {
+        const call = { name, args };
+        mockCalls.push(call);
+        return mockRespond(call);
+      },
+    }),
+  }),
+}));
+jest.mock('expo-router', () => ({
+  ...jest.requireActual<object>('expo-router'),
+  useRouter: () => ({ push: mockPush, back: mockBack, canGoBack: () => true }),
+  useLocalSearchParams: () => ({ tripId: TRIP }),
+  Redirect: ({ href }: { href: unknown }) => {
+    mockPush(href);
+    return null;
+  },
+}));
+
+const TRIP = '6f1c2d3e-4b5a-4c6d-8e7f-9a0b1c2d3e4f';
+const CAMPUS = '0b5a3c1e-7d2f-4e8a-9c6b-1f2e3d4c5b6a';
+const BOOKING = '9f8e7d6c-5b4a-4f3e-8d2c-1b0a9f8e7d6c';
+const T = (hhmm: string) => `2026-12-18T${hhmm}:00+02:00`;
+
+const OTHER = '1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d';
+const stop = (seq: number, kind: string, label: string, eta: string) => ({
+  seq,
+  kind,
+  label,
+  point: { lat: 33.9 + seq / 100, lng: 35.56 },
+  eta_at: T(eta),
+  promised_at: null,
+  status: 'pending',
+});
+const person = (first: string, last: string, verified: boolean) => ({
+  id: '5b000000-0000-4000-8000-000000000003',
+  first_name: first,
+  last_name: last,
+  verified,
+});
+const seat = (
+  id: string,
+  pickupSeq: number,
+  here: string,
+  absent: string,
+  rider: ReturnType<typeof person> | null = null,
+) => ({
+  booking_id: id,
+  status: 'confirmed',
+  pickup_seq: pickupSeq,
+  at_pickup_at: null,
+  boarded_at: null,
+  here_opens_at: T(here),
+  absent_opens_at: T(absent),
+  rider,
+});
+
+function page(over: Record<string, unknown> = {}) {
+  return {
+    relation: 'driver',
+    id: TRIP,
+    status: 'boarding',
+    is_full: false,
+    direction: 'to_campus',
+    campus: { id: CAMPUS, code: 'CST', short_name: 'CST Mar Roukoz' },
+    departure_at: T('07:25'),
+    latest_arrival_at: T('08:30'),
+    planned_arrival_at: T('08:20'),
+    seats_total: 3,
+    seats_left: 1,
+    edit_seq: 1,
+    route_version: 1,
+    route_status: 'ready',
+    notes: null,
+    route: '_p~iF~ps|U_ulLnnqC',
+    driver: {
+      id: '3c4d5e6f-7a8b-4c9d-8e1f-2a3b4c5d6e7f',
+      first_name: 'Maya',
+      last_name: 'Khoury',
+      verified: true,
+    },
+    stops: [
+      stop(0, 'origin', 'Kaslik', '07:25'),
+      stop(1, 'pickup', 'Jdeideh bridge', '07:46'),
+      stop(2, 'pickup', 'Antelias church', '07:58'),
+      stop(3, 'destination', 'CST Mar Roukoz', '08:20'),
+    ],
+    co_riders: [],
+    pending_requests_count: 0,
+    boarding_at: T('07:10'),
+    started_at: null,
+    arrived_at: null,
+    seats: [
+      seat(BOOKING, 1, '07:31', '07:51', person('Jad', 'Tannous', true)),
+      seat(OTHER, 2, '07:43', '08:03'),
+    ],
+    ...over,
+  };
+}
+
+const ok = (data: unknown): Answer => ({ data, error: null, status: 200 });
+const raised = (code: string, status: number, detail: object = {}): Answer => ({
+  data: null,
+  error: { code: `PT${String(status)}`, message: code, details: JSON.stringify(detail) },
+  status,
+});
+const calls = (name: string) => mockCalls.filter((c) => c.name === name);
+
+let current = page();
+function serve(answers: Record<string, () => Answer> = {}) {
+  mockRespond = (call) => Promise.resolve((answers[call.name] ?? (() => ok(current)))());
+}
+
+beforeEach(() => {
+  mockCalls.length = 0;
+  mockTopicChanged = undefined;
+  mockTopicTrip.mockClear();
+  mockPush.mockClear();
+  mockBack.mockClear();
+  mockKeys = 0;
+  mockBegin.mockReset().mockResolvedValue({ kind: 'sharing' });
+  mockEnd.mockReset().mockResolvedValue(undefined);
+  mockSharingTrip = undefined;
+  mockStop = undefined;
+  mockNow = new Date('2026-12-18T07:00:00+02:00');
+  current = page();
+  serve();
+});
+
+describe('TripDayRoute', () => {
+  it("shows the next stop only, with « I'm here » closed and « Absent · 07:51 » greyed", async () => {
+    await renderWithI18n(<TripDayRoute />);
+    expect(await screen.findByText('Next stop · 07:46')).toBeOnTheScreen();
+    expect(screen.getByText('Jdeideh bridge')).toBeOnTheScreen();
+    // The passenger the buttons act on: the full name, and the mark said once, in the name (S0-35).
+    expect(screen.getByLabelText('Jad Tannous, Verified')).toBeOnTheScreen();
+    expect(screen.getByText('Jad Tannous')).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: "I'm here" })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Absent · 07:51' })).toBeDisabled();
+  });
+
+  it('shows the name with no mark and no gap when the server gives no rider', async () => {
+    current = page({
+      seats: [seat(BOOKING, 1, '07:31', '07:51'), seat(OTHER, 2, '07:43', '08:03')],
+    });
+    await renderWithI18n(<TripDayRoute />);
+    expect(await screen.findByText('Jdeideh bridge')).toBeOnTheScreen();
+    expect(screen.queryByText('Jad Tannous')).not.toBeOnTheScreen();
+    expect(screen.queryByLabelText(/Verified/)).not.toBeOnTheScreen();
+  });
+
+  it("« I'm here » opens from the server's instant and sends one fresh event id per tap", async () => {
+    mockNow = new Date('2026-12-18T07:32:00+02:00');
+    serve({
+      signal_at_pickup: () =>
+        ok({ booking_id: BOOKING, status: 'confirmed', at_pickup_at: T('07:32') }),
+    });
+    await renderWithI18n(<TripDayRoute />);
+    await fireEvent.press(await screen.findByRole('button', { name: "I'm here" }));
+    await waitFor(() => expect(calls('signal_at_pickup')).toHaveLength(1));
+    expect(calls('signal_at_pickup')[0]?.args).toEqual({
+      p_booking_id: BOOKING,
+      p_client_event_id: '00000001-0000-4000-8000-000000000000',
+    });
+    // The trip is read again after the tap.
+    await waitFor(() => expect(calls('get_trip')).toHaveLength(2));
+  });
+
+  it('numbers the drop-offs on the map of a trip from the campus', async () => {
+    const at = (seq: number, kind: string, label: string) => stop(seq, kind, label, '07:46');
+    current = page({
+      direction: 'from_campus',
+      latest_arrival_at: null,
+      stops: [
+        at(0, 'origin', 'CST'),
+        at(1, 'dropoff', 'Jdeideh'),
+        at(2, 'dropoff', 'Antelias'),
+        at(3, 'destination', 'Kaslik'),
+      ],
+    });
+    serve();
+    await renderWithI18n(<TripDayRoute />);
+    await screen.findByTestId('route-map');
+    expect(mockMapStops).toHaveBeenLastCalledWith(2);
+  });
+
+  it('a started trip offers Navigate, which opens M37, and Arrived from the departure time', async () => {
+    mockNow = new Date('2026-12-18T07:30:00+02:00');
+    current = page({ status: 'in_progress', started_at: T('07:25') });
+    serve({
+      report_arrival: () =>
+        ok({
+          completed_booking_ids: [],
+          disputed_booking_ids: [],
+          trip_status: 'arrived',
+          late_status: null,
+        }),
+    });
+    await renderWithI18n(<TripDayRoute />);
+    await fireEvent.press(await screen.findByRole('button', { name: 'Navigate' }));
+    expect(mockPush).toHaveBeenCalledWith({
+      pathname: '/trip/[tripId]/navigate',
+      params: { tripId: TRIP },
+    });
+    await fireEvent.press(screen.getByRole('button', { name: 'Arrived' }));
+    await waitFor(() => expect(calls('report_arrival')).toHaveLength(1));
+    expect(calls('report_arrival')[0]?.args).toMatchObject({
+      p_trip_id: TRIP,
+      p_booking_ids: null,
+      p_source: 'driver_tap',
+      p_client_event_id: '00000001-0000-4000-8000-000000000000',
+    });
+  });
+
+  it('an early Arrived asks first, then records it with the confirmation', async () => {
+    mockNow = new Date('2026-12-18T07:30:00+02:00');
+    current = page({ status: 'in_progress', started_at: T('07:25') });
+    let early = true;
+    serve({
+      report_arrival: () => {
+        if (early) {
+          early = false;
+          return raised('confirm_early_required', 409);
+        }
+        return ok({
+          completed_booking_ids: [],
+          disputed_booking_ids: [],
+          trip_status: 'arrived',
+          late_status: null,
+        });
+      },
+    });
+    await renderWithI18n(<TripDayRoute />);
+    await fireEvent.press(await screen.findByRole('button', { name: 'Arrived' }));
+    await fireEvent.press(
+      await screen.findByRole('button', {
+        name: /This is earlier than the trip could arrive/,
+      }),
+    );
+    await waitFor(() => expect(calls('report_arrival')).toHaveLength(2));
+    expect(calls('report_arrival')[1]?.args).toMatchObject({ p_confirm_early: true });
+  });
+
+  it('« Absent » is tappable once its time has come and sends mark_absent', async () => {
+    mockNow = new Date('2026-12-18T07:52:00+02:00');
+    serve({
+      mark_absent: () => ok({ booking_id: BOOKING, status: 'no_show', outcome: 'no_show' }),
+    });
+    await renderWithI18n(<TripDayRoute />);
+    await fireEvent.press(await screen.findByRole('button', { name: 'Absent' }));
+    await waitFor(() => expect(calls('mark_absent')).toHaveLength(1));
+    expect(calls('mark_absent')[0]?.args).toMatchObject({ p_booking_id: BOOKING });
+  });
+
+  it("shows the server's too_early on « I'm here » with the time it opens", async () => {
+    mockNow = new Date('2026-12-18T07:32:00+02:00');
+    serve({ signal_at_pickup: () => raised('too_early', 409, { opens_at: T('07:31') }) });
+    await renderWithI18n(<TripDayRoute />);
+    await fireEvent.press(await screen.findByRole('button', { name: "I'm here" }));
+    expect(await screen.findByText('This opens at 07:31.')).toBeOnTheScreen();
+  });
+});
+
+describe('TripDayRoute: live refresh', () => {
+  it("joins the trip's topic and reads the trip again when it says the trip changed", async () => {
+    await renderWithI18n(<TripDayRoute />);
+    await screen.findByText('Next stop · 07:46');
+    expect(mockTopicTrip).toHaveBeenCalledWith(TRIP);
+    expect(calls('get_trip')).toHaveLength(1);
+    current = page({ pending_requests_count: 0, seats_left: 0, is_full: true });
+    await act(() => mockTopicChanged?.());
+    await waitFor(() => expect(calls('get_trip')).toHaveLength(2));
+  });
+});
+
+describe('TripDayRoute: the sheet and the bar', () => {
+  it('half shows the other stops as plain rows, then the campus with its arrival and promise', async () => {
+    await renderWithI18n(<TripDayRoute />);
+    await fireEvent.press(await screen.findByRole('button', { name: 'Show more' }));
+    expect(screen.getByText('Antelias church')).toBeOnTheScreen();
+    expect(screen.getByText('CST Mar Roukoz · about 08:20, promise 08:30')).toBeOnTheScreen();
+  });
+
+  it('keeps the ActionBar reachable at every sheet height', async () => {
+    await renderWithI18n(<TripDayRoute />);
+    await screen.findByText('Next stop · 07:46');
+    for (let height = 0; height < 3; height += 1) {
+      expect(screen.getByRole('button', { name: 'Start trip' })).toBeOnTheScreen();
+      await fireEvent.press(screen.getByRole('button', { name: /^Show (more|less)$/ }));
+    }
+  });
+
+  it("Start trip sends start_trip; the server's too_early is shown with its opens_at", async () => {
+    serve({ start_trip: () => raised('too_early', 409, { opens_at: T('07:10') }) });
+    await renderWithI18n(<TripDayRoute />);
+    await fireEvent.press(await screen.findByRole('button', { name: 'Start trip' }));
+    expect(await screen.findByText('This opens at 07:10.')).toBeOnTheScreen();
+    expect(calls('start_trip')[0]?.args).toEqual({ p_trip_id: TRIP });
+  });
+
+  it('Start trip begins live sharing for the trip once start_trip worked, and says when it did not start', async () => {
+    mockBegin.mockResolvedValue({ kind: 'not_shared', reason: 'permission_denied' });
+    serve({
+      start_trip: () => ok({ trip_id: TRIP, status: 'in_progress', started_at: T('07:25') }),
+    });
+    await renderWithI18n(<TripDayRoute />);
+    await fireEvent.press(await screen.findByRole('button', { name: 'Start trip' }));
+    await waitFor(() => expect(mockBegin).toHaveBeenCalledWith(TRIP));
+    expect(
+      await screen.findByText(
+        "Location access wasn't allowed, so your position isn't shared with your passengers.",
+      ),
+    ).toBeOnTheScreen();
+  });
+
+  describe('the consent asked again at Start trip (04 §5.1, 05 M38)', () => {
+    const started = () => ok({ trip_id: TRIP, status: 'in_progress', started_at: T('07:25') });
+    const needConsent = () => {
+      mockBegin
+        .mockReset()
+        .mockResolvedValueOnce({ kind: 'not_shared', reason: 'consent_required' })
+        .mockResolvedValue({ kind: 'sharing' });
+      serve({
+        start_trip: started,
+        record_consent: () => ok({ purpose: 'live_location', action: 'grant', recorded: true }),
+      });
+    };
+
+    it('shows the live-location notice after Start trip; Share my location records it and shares', async () => {
+      needConsent();
+      await renderWithI18n(<TripDayRoute />);
+      await fireEvent.press(await screen.findByRole('button', { name: 'Start trip' }));
+      expect(await screen.findByText(NOTICE.bodyMd)).toBeOnTheScreen();
+      expect(screen.queryByText(/consent is needed/)).not.toBeOnTheScreen();
+      await fireEvent.press(screen.getByRole('button', { name: 'Share my location' }));
+      await waitFor(() => expect(mockBegin).toHaveBeenCalledTimes(2));
+      expect(calls('record_consent')[0]?.args).toEqual({
+        p_purpose: 'live_location',
+        p_text_version: 'live_location@v2',
+        p_action: 'grant',
+      });
+      await waitFor(() => expect(screen.queryByText(NOTICE.bodyMd)).not.toBeOnTheScreen());
+    });
+
+    it('Not now closes the sheet, records nothing and says the trip runs without sharing', async () => {
+      needConsent();
+      await renderWithI18n(<TripDayRoute />);
+      await fireEvent.press(await screen.findByRole('button', { name: 'Start trip' }));
+      await screen.findByText(NOTICE.bodyMd);
+      await fireEvent.press(screen.getByRole('button', { name: 'Not now' }));
+      expect(
+        await screen.findByText(
+          'Your live-location consent is needed to share your position. Your trip still runs.',
+        ),
+      ).toBeOnTheScreen();
+      expect(screen.queryByText(NOTICE.bodyMd)).not.toBeOnTheScreen();
+      expect(calls('record_consent')).toHaveLength(0);
+      expect(mockBegin).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it('Start trip cannot be tapped with no live seat', async () => {
+    current = page({ seats: [] });
+    serve();
+    await renderWithI18n(<TripDayRoute />);
+    expect(await screen.findByRole('button', { name: 'Start trip' })).toBeDisabled();
+  });
+
+  it('Arrived is greyed before the departure time', async () => {
+    mockNow = new Date('2026-12-18T07:20:00+02:00');
+    current = page({ status: 'in_progress', started_at: T('07:15') });
+    serve();
+    await renderWithI18n(<TripDayRoute />);
+    expect(await screen.findByRole('button', { name: 'Arrived' })).toBeDisabled();
+  });
+
+  it('a finished trip has nothing left to do but close', async () => {
+    current = page({ status: 'completed' });
+    serve();
+    await renderWithI18n(<TripDayRoute />);
+    await fireEvent.press(await screen.findByRole('button', { name: 'Close' }));
+    expect(mockBack).toHaveBeenCalled();
+  });
+
+  it.each(['arrived', 'completed', 'cancelled'])(
+    'stops live sharing for the trip once it is over (%s)',
+    async (status) => {
+      current = page({ status });
+      serve();
+      await renderWithI18n(<TripDayRoute />);
+      await screen.findByRole('button', { name: 'Close' });
+      expect(mockEnd).toHaveBeenCalledWith(TRIP);
+    },
+  );
+
+  it('leaves live sharing alone while the trip runs', async () => {
+    mockNow = new Date('2026-12-18T07:20:00+02:00');
+    current = page({ status: 'in_progress', started_at: T('07:15') });
+    serve();
+    await renderWithI18n(<TripDayRoute />);
+    await screen.findByRole('button', { name: 'Arrived' });
+    expect(mockEnd).not.toHaveBeenCalled();
+  });
+
+  it('the back button leaves the screen', async () => {
+    await renderWithI18n(<TripDayRoute />);
+    await fireEvent.press(await screen.findByRole('button', { name: 'Back' }));
+    expect(mockBack).toHaveBeenCalled();
+  });
+});
+
+describe('TripDayRoute: sharing again in a started trip (04 §6.4, §5.1)', () => {
+  const SHARE = "You're not sharing your position, Tap to share it with your passengers";
+  const running = () => {
+    mockNow = new Date('2026-12-18T07:30:00+02:00');
+    current = page({ status: 'in_progress', started_at: T('07:25') });
+  };
+
+  it('a started trip with no sharing offers it, and the tap shares without starting the trip again', async () => {
+    running();
+    serve({ list_my_consents: () => ok([]) });
+    await renderWithI18n(<TripDayRoute />);
+    await fireEvent.press(await screen.findByRole('button', { name: SHARE }));
+    await waitFor(() => expect(mockBegin).toHaveBeenCalledWith(TRIP));
+    expect(calls('start_trip')).toHaveLength(0);
+    expect(mockBegin).toHaveBeenCalledTimes(1);
+  });
+
+  it('the consent asked again opens its sheet first; Share my location records it and shares', async () => {
+    running();
+    serve({
+      list_my_consents: () =>
+        ok([
+          {
+            purpose: 'live_location',
+            state: 'withdrawn',
+            version: 'live_location@v1',
+            at: '2026-10-12T09:00:00+03:00',
+            current_version: 'live_location@v2',
+            up_to_date: false,
+          },
+        ]),
+      record_consent: () => ok({ purpose: 'live_location', action: 'grant', recorded: true }),
+    });
+    await renderWithI18n(<TripDayRoute />);
+    await fireEvent.press(await screen.findByRole('button', { name: SHARE }));
+    expect(await screen.findByText(NOTICE.bodyMd)).toBeOnTheScreen();
+    expect(mockBegin).not.toHaveBeenCalled();
+    await fireEvent.press(screen.getByRole('button', { name: 'Share my location' }));
+    await waitFor(() => expect(mockBegin).toHaveBeenCalledTimes(1));
+    expect(calls('record_consent')).toHaveLength(1);
+  });
+
+  it('a screen opened after sharing stopped by itself says so, with the offer to share again', async () => {
+    running();
+    mockStop = 'ended';
+    await renderWithI18n(<TripDayRoute />);
+    expect(await screen.findByText('Sharing stopped. Your trip still runs.')).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: SHARE })).toBeOnTheScreen();
+  });
+
+  it('the time limit used up, or a trip 2 hours old, gets no second window', async () => {
+    running();
+    mockStop = 'expired';
+    await renderWithI18n(<TripDayRoute />);
+    expect(
+      await screen.findByText('Sharing ended (time limit). Your trip still runs.'),
+    ).toBeOnTheScreen();
+    expect(screen.queryByRole('button', { name: SHARE })).not.toBeOnTheScreen();
+  });
+
+  it('offers nothing once the trip is 2 hours old, as no restart can give a second window', async () => {
+    mockNow = new Date('2026-12-18T09:26:00+02:00');
+    current = page({ status: 'in_progress', started_at: T('07:25') });
+    await renderWithI18n(<TripDayRoute />);
+    await screen.findByRole('button', { name: 'Arrived' });
+    expect(screen.queryByRole('button', { name: SHARE })).not.toBeOnTheScreen();
+  });
+});
+
+describe('TripDayRoute: other states', () => {
+  it('sends a requester (no seat yet) to the trip page', async () => {
+    serve({
+      get_trip: () =>
+        ok({
+          relation: 'requester',
+          id: TRIP,
+          status: 'scheduled',
+          is_full: false,
+          direction: 'to_campus',
+          campus: { id: CAMPUS, code: 'CST', short_name: 'CST Mar Roukoz' },
+          departure_at: T('07:20'),
+          latest_arrival_at: T('07:55'),
+          seats_left: 2,
+          edit_seq: 0,
+          route_version: 1,
+          notes: null,
+          route: null,
+          driver: {
+            id: '3c4d5e6f-7a8b-4c9d-8e1f-2a3b4c5d6e7f',
+            first_name: 'Maya',
+            last_name: 'Khoury',
+            verified: true,
+          },
+          ends: [
+            { kind: 'origin', label: 'Jounieh, Kaslik', point: { lat: 33.98, lng: 35.62 } },
+            { kind: 'destination', label: 'CST Mar Roukoz', point: { lat: 33.87, lng: 35.56 } },
+          ],
+          stops: [],
+          my_request: {
+            id: BOOKING,
+            status: 'pending',
+            pickup_label: 'Dbayeh, highway exit',
+            pickup: { lat: 33.94, lng: 35.59 },
+            note: null,
+            expires_at: T('07:05'),
+          },
+          est_pickup_eta_at: T('07:31'),
+        }),
+    });
+    await renderWithI18n(<TripDayRoute />);
+    await waitFor(() => expect(mockPush).toHaveBeenCalledWith(`/trip/${TRIP}`));
+  });
+
+  it('a trip no read knows goes to the trip page too', async () => {
+    serve({ get_trip: () => raised('not_found', 404, { field: 'trip_id' }) });
+    await renderWithI18n(<TripDayRoute />);
+    await waitFor(() => expect(mockPush).toHaveBeenCalledWith(`/trip/${TRIP}`));
+  });
+
+  it('a failed read shows Try again, which reads again', async () => {
+    serve({
+      get_trip: () => ({
+        data: null,
+        error: { message: 'TypeError: Network request failed' },
+        status: 0,
+      }),
+    });
+    await renderWithI18n(<TripDayRoute />);
+    await fireEvent.press(await screen.findByRole('button', { name: 'Try again' }));
+    await act(async () => {
+      await Promise.resolve();
+    });
+    await waitFor(() => expect(calls('get_trip').length).toBeGreaterThanOrEqual(2));
+  });
+});

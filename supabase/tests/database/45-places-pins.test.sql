@@ -8,7 +8,7 @@
 begin;
 \set cousj_fixtures true
 \ir ../fixtures/personas.sql
-select plan(29);
+select plan(39);
 set local search_path = "$user", public, extensions;
 
 create function pg_temp.uid(p_code text) returns uuid
@@ -82,6 +82,22 @@ language sql as $$
     now() + make_interval(days => p_day, mins => 60), 3, p_status::public.trip_status,
     -- B36's trips_cancelled_chk: a cancelled trip carries its cancelled_at.
     case when p_status = 'cancelled' then now() end, now() + make_interval(secs => p_after)
+$$;
+
+-- A request pin (02 §6.4.1) of a passenger to CST in three days at 08:00, created p_after seconds after the
+-- fixtures' rows, in the given status; a matched one needs its booking (the table's CHECK).
+create function pg_temp.req(p_passenger text, p_lng float8, p_lat float8, p_label text, p_status text, p_after int,
+  p_booking uuid default null)
+returns void
+language sql as $$
+  insert into public.passenger_requests (passenger_id, campus_id, direction, pin, pin_label, time_kind, local_date,
+    local_time, needed_at, expires_at, status, matched_booking_id, created_at)
+  select pg_temp.uid(p_passenger), pg_temp.campus('CST'), 'to_campus',
+    extensions.st_setsrid(extensions.st_makepoint(p_lng, p_lat), 4326)::extensions.geography, p_label, 'arrive_by',
+    (now() at time zone 'Asia/Beirut')::date + 3, time '08:00',
+    ((now() at time zone 'Asia/Beirut')::date + 3 + time '08:00') at time zone 'Asia/Beirut',
+    ((now() at time zone 'Asia/Beirut')::date + 3 + time '08:00') at time zone 'Asia/Beirut' - interval '15 minutes',
+    p_status::public.passenger_request_status, p_booking, now() + make_interval(secs => p_after)
 $$;
 
 -- 1. The functions (03 §1.1).
@@ -160,9 +176,10 @@ select pg_temp.trip('U-DRV', 35.5800, 33.8900, 'Jdeideh', 13, 5);
 select is(pg_temp.labels('U-DRV'), 'Jdeideh|Antelias|Kaslik corner', 'at most three, the newest');
 select pg_temp.trip('U-DRV', null, null, 'Old pin', 14, 6, 'completed');
 select is(pg_temp.labels('U-DRV'), 'Jdeideh|Antelias|Kaslik corner', 'a pin nulled by retention is left out');
-insert into public.ride_requests (kind, trip_id, passenger_id, driver_id, pickup_point, pickup_label, expires_at, created_at)
-select 'invite', t.id, pg_temp.uid('U-UNR'), t.driver_id, 'SRID=4326;POINT(35.6100 33.9600)', 'Invited pickup',
-  now() + interval '1 hour', now() + interval '20 seconds'
+insert into public.ride_requests (kind, trip_id, passenger_id, driver_id, passenger_request_id, pickup_point,
+  pickup_label, expires_at, created_at)
+select 'invite', t.id, pg_temp.uid('U-UNR'), t.driver_id, 'a3200000-0000-4000-8000-000000000001',
+  'SRID=4326;POINT(35.6100 33.9600)', 'Invited pickup', now() + interval '1 hour', now() + interval '20 seconds'
 from public.trips as t where t.id = 'a2800000-0000-4000-8000-000000000002';
 select is(pg_temp.labels('U-UNR'), '', 'an invite U-UNR received is not a pin it chose');
 insert into public.ride_requests (kind, trip_id, passenger_id, driver_id, pickup_point, pickup_label, status,
@@ -172,6 +189,33 @@ select 'request', t.id, pg_temp.uid('U-REQ'), t.driver_id, 'SRID=4326;POINT(35.6
 from public.trips as t where t.id = 'a2800000-0000-4000-8000-000000000002';
 select is(pg_temp.labels('U-REQ') like 'Zouk exit|%', true, 'a newer request comes first, a withdrawn one too');
 select is(pg_temp.labels('U-UNR') || pg_temp.labels('ADM'), '', 'another member''s pins are never the caller''s');
+
+-- 3c. B32 part 1d: the caller's own request pins (02 §6.4.1) are points it chose too, counted with its trips'
+-- and requests' (one entry per point, latest label, at most 3, newest first), in any status. Another member's pin is
+-- never the caller's; a pin the 7-day retention deleted (02 §6.4.1) is gone.
+-- The fixtures' pins R1 (U-INV), R2 (U-PIN) and R3 (U-BLK) are open request pins, one corner each.
+select is(pg_temp.labels('U-PIN'), 'Jal el Dib roundabout', 'an open request pin is a recent point');
+select is((select array_agg(k order by k) from jsonb_array_elements(pg_temp.pins('U-PIN')) as r (x),
+    jsonb_object_keys(r.x) as k),
+  array['label', 'last_used_at', 'point'], 'a request pin: the label, the point and the date last used, nothing else');
+select is((pg_temp.pins('U-PIN') -> 0 ->> 'last_used_at')::timestamptz,
+  (select pr.created_at from public.passenger_requests as pr where pr.passenger_id = pg_temp.uid('U-PIN')),
+  'the date last used is the pin''s creation');
+select pg_temp.req('U-PIN', 35.5900, 33.9300, 'Cancelled pin', 'cancelled', 31);
+select pg_temp.req('U-PIN', 35.5800, 33.9400, 'Expired pin', 'expired', 32);
+select is(pg_temp.labels('U-PIN'), 'Expired pin|Cancelled pin|Jal el Dib roundabout',
+  'a cancelled or expired request pin counts too, newest first');
+select pg_temp.req('U-ACC', 35.6001, 33.9501, 'Matched pin', 'matched', 33, 'a3300000-0000-4000-8000-000000000001');
+select is(split_part(pg_temp.labels('U-ACC'), '|', 1), 'Matched pin', 'a matched request pin counts too');
+select is(pg_temp.labels('U-INV'), 'Zouk Mikael highway bridge', 'U-INV sees its own request pin only, never U-PIN''s');
+select is(pg_temp.labels('U-UNR') || pg_temp.labels('ADM'), '', 'a member who placed no pin sees none of the others'' request pins');
+select pg_temp.req('U-DRV', 35.5900, 33.9100, 'Antelias bus stop', 'open', 40);
+select is(pg_temp.labels('U-DRV'), 'Antelias bus stop|Jdeideh|Kaslik corner',
+  'a trip''s pin and a request pin at one point count once, with the latest label');
+select pg_temp.req('U-DRV', 35.5850, 33.9300, 'Dbayeh', 'open', 41);
+select is(pg_temp.labels('U-DRV'), 'Dbayeh|Antelias bus stop|Jdeideh', 'at most three across its trips and its request pins');
+delete from public.passenger_requests where pin_label = 'Dbayeh';
+select is(pg_temp.labels('U-DRV'), 'Antelias bus stop|Jdeideh|Kaslik corner', 'a request pin the retention deleted is gone');
 
 select * from finish();
 rollback;
