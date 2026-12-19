@@ -2,9 +2,11 @@
 # writes the DRIVER half: from My trips the driver opens the trip, opens Find passengers, invites the best match
 # and sees "Invite sent". NOT RUN: it cannot pass yet, for two reasons: no sign-in flow exists (auth-01, issue #184),
 # and the passenger half (post the pin as the seeded passenger, then accept) needs the scripted `runScript`
-# calls of §19.2 and M24's client, which are not built. Tagged `find` only, so no lane picks it up. Run it by hand
-# with `pnpm e2e:android -- --suite find` once the driver (the seeded driver of demo trip T1) is signed in and a
-# passenger's pin is posted for T1's campus and direction.
+# calls of §19.2 and M24's client, which are not built. Tagged `find` only, so no lane picks it up. `pnpm e2e:android
+# -- --suite find` does not find it yet: Maestro reads only the top folder of e2e/maestro unless a workspace
+# config.yaml lists the sub-folders, and there is none (the first sub-folder flows need it; a separate change).
+# To try it by hand, point maestro at this file with the driver of demo trip T1 signed in and a passenger's pin
+# posted for T1's campus and direction.
 appId: app.cousj.dev
 tags:
   - find

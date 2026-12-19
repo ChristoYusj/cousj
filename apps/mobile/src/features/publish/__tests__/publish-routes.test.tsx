@@ -422,6 +422,11 @@ describe('M21 wired', () => {
   it("opens the trip's page, then Find passengers on top of it, with Find passengers now", async () => {
     await publishThenDone();
     await fireEvent.press(screen.getByRole('button', { name: 'Find passengers now' }));
+    // Replace first, then push: the other order would replace M28 itself and Back would miss the trip.
+    expect(mockPush).toHaveBeenCalledTimes(1);
+    expect(mockReplace.mock.invocationCallOrder.at(-1)).toBeLessThan(
+      mockPush.mock.invocationCallOrder[0] ?? 0,
+    );
     expect(mockReplace).toHaveBeenLastCalledWith(`/trip/${TRIP_ID}`);
     expect(mockPush).toHaveBeenLastCalledWith({
       pathname: '/trip/[tripId]/passengers',
