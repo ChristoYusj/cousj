@@ -3,13 +3,16 @@
 // not at all, one audit row per key). Each answer is parsed with @cousj/schemas and settles as the other calls do
 // (first-run-reads.ts): the server's parsed error with its parameters (`version_conflict` carries the key and the
 // version now stored), a fault on the way, or the `unknown` error on a malformed answer. The caller owns the time
-// limit and passes its abort signal.
+// limit and passes its abort signal. admin_settings_history (admin only; not audited) reads the saved versions of one
+// key for the history drawer (06 §10).
 import {
   parseAdminSettings,
+  parseSettingsHistory,
   parseSettingsSaved,
   type JsonValue,
   type SettingRow,
   type SettingSaved,
+  type SettingVersion,
 } from '@cousj/schemas';
 import { settle, type Pending, type RpcResult } from './first-run-reads.ts';
 
@@ -29,6 +32,8 @@ export type UpdateSettingsClient = Call<
   'admin_update_settings',
   { p_changes: SettingChange[]; p_reason: string }
 >;
+
+export type HistorySettingsClient = Call<'admin_settings_history', { p_key: string }>;
 
 /** The registry rows of one group, or of every group the caller may read when `group` is null. */
 export async function adminListSettings(
@@ -54,4 +59,17 @@ export async function adminUpdateSettings(
     .rpc('admin_update_settings', { p_changes: input.changes, p_reason: input.reason })
     .abortSignal(signal);
   return settle(answer, signal, parseSettingsSaved);
+}
+
+/** The saved versions of one key, newest first (at most 100), never who saved them; `not_found` for an unknown key. */
+export async function adminSettingsHistory(
+  client: HistorySettingsClient,
+  key: string,
+  signal: AbortSignal,
+): Promise<RpcResult<SettingVersion[]>> {
+  return settle(
+    await client.rpc('admin_settings_history', { p_key: key }).abortSignal(signal),
+    signal,
+    parseSettingsHistory,
+  );
 }
