@@ -21,8 +21,10 @@ export interface SettingsHistoryDrawerProps {
   onClose: () => void;
 }
 
-// The audit log keeps the string "withheld" in place of a value it refuses to hold (08 §13.4).
+// The audit log keeps the string "withheld" in place of a value it refuses to hold (08 §13.4), and a number with three
+// or more decimals as text with a decimal comma (it looks like a coordinate to the log's filter): "1,255" is 1.255.
 const WITHHELD = 'withheld';
+const COMMA_NUMBER = /^-?\d{1,3},\d{3,}$/;
 
 export function SettingsHistoryDrawer({ settingKey, onClose }: SettingsHistoryDrawerProps) {
   const { t } = useTranslation();
@@ -37,8 +39,11 @@ export function SettingsHistoryDrawer({ settingKey, onClose }: SettingsHistoryDr
     },
   });
 
-  const shown = (value: JsonValue): string =>
-    value === WITHHELD ? t('console.settingsHistory.withheld') : showValue(value);
+  const shown = (value: JsonValue): string => {
+    if (value === WITHHELD) return t('console.settingsHistory.withheld');
+    if (typeof value === 'string' && COMMA_NUMBER.test(value)) return value.replace(',', '.');
+    return showValue(value);
+  };
 
   let body;
   if (query.data === undefined && query.isError) {

@@ -92,6 +92,13 @@ describe('SettingsHistoryDrawer', () => {
     ).toBeTruthy();
   });
 
+  it('shows a number the log kept as text with a decimal comma as the number, and a missing reason in words', async () => {
+    setup(KEY, () => ok([{ version: 2, old: '1,255', new: 2, reason: null, at: AT }]));
+    const table = await screen.findByRole('table');
+    expect(within(table).getByText('1.255 → 2')).toBeTruthy();
+    expect(within(table).getByText('No reason on record')).toBeTruthy();
+  });
+
   it('says so when the key has never been saved', async () => {
     setup(KEY, () => ok([]));
     expect(
