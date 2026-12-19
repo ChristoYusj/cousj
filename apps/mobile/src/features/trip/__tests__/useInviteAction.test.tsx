@@ -215,7 +215,7 @@ describe('useInviteAction', () => {
     mockCreate.mockResolvedValue({
       data: null,
       error: { code: 'not_found', params: { field: 'trip_id' } },
-    } as RpcResult<Created>);
+    } as unknown as RpcResult<Created>);
     const { result } = await setup();
     await tap(result);
     expect(result.current.failure).toEqual({ kind: 'tripGone' });

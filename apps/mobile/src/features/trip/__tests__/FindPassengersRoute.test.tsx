@@ -82,6 +82,7 @@ const driver = {
   status: 'scheduled',
   id: TRIP,
   direction: 'to_campus',
+  departureAt: '2026-12-21T05:30:00Z',
   campus: { id: 'c', code: 'CST', shortName: 'CST Mar Roukoz' },
   stops: [],
 } as unknown as DriverTrip;
@@ -119,10 +120,11 @@ describe('FindPassengersRoute', () => {
 
   it('goes to the trip page when an invite finds the trip itself gone, not for a gone request', async () => {
     mockFailure = { kind: 'gone' };
-    const { rerender } = await renderWithI18n(<FindPassengersRoute />);
+    const first = await renderWithI18n(<FindPassengersRoute />);
     expect(mockHref).not.toHaveBeenCalled();
+    await first.unmount();
     mockFailure = { kind: 'tripGone' };
-    await rerender(<FindPassengersRoute />);
+    await renderWithI18n(<FindPassengersRoute />);
     expect(mockHref).toHaveBeenCalledWith(`/trip/${TRIP}`);
   });
 

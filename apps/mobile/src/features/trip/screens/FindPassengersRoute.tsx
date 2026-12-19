@@ -1,6 +1,6 @@
 // M28 wired (05 M28, §3.2 `(app)/trip/[tripId]/passengers.tsx`; B32 part M28-P3): the trip is read first and the
 // pin search (rate-limited, 08 §14.2) starts only for the trip's own driver. Another relation, a trip no longer
-// scheduled (the search would say invalid_state), an unknown trip or a pin not_found goes to the trip page. A failed
+// scheduled (the search would say invalid_state), an unknown trip or a pin not_found goes to the trip page; so does an invite that finds the trip gone (B32 P4b). A failed
 // trip read has its own Try again; a failed pin read has the sheet's. Pins are never read again on focus. Back opens
 // the trip page when there is no history (a deep link).
 import type { DriverTrip } from '@cousj/api-client';
@@ -10,6 +10,7 @@ import { useTranslation } from 'react-i18next';
 import { errorText } from '../../../lib/errors';
 import { useAppTheme } from '../../../theme/theme';
 import { ErrorState } from '../../../ui';
+import { useInviteAction } from '../useInviteAction';
 import { usePassengerPins } from '../usePassengerPins';
 import { useTrip } from '../useTrip';
 import { FindPassengersScreen } from './FindPassengersScreen';
@@ -26,12 +27,16 @@ function DriverPins({
   onBack: () => void;
   onHelp: () => void;
 }) {
-  const { query, refetch } = usePassengerPins(trip.id);
-  if (query.status === 'notFound') return <Redirect href={`/trip/${trip.id}`} />;
+  const { query, refetch, markInvited, dropPin } = usePassengerPins(trip.id);
+  const invite = useInviteAction(trip.id, { markInvited, dropPin });
+  if (query.status === 'notFound' || invite.failure?.kind === 'tripGone') {
+    return <Redirect href={`/trip/${trip.id}`} />;
+  }
   return (
     <FindPassengersScreen
       trip={trip}
       query={query}
+      invite={invite}
       onRetry={refetch}
       onBack={onBack}
       onHelp={onHelp}

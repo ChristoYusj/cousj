@@ -134,12 +134,13 @@ describe('M28 with matches', () => {
   });
 
   it('says the trip in the peek: its day and direction with the campus code', async () => {
-    const { rerender } = await renderWithI18n(<FindPassengersScreen {...props(ready([MAYA]))} />);
+    const first = await renderWithI18n(<FindPassengersScreen {...props(ready([MAYA]))} />);
     expect(screen.getByText('Mon 21 Dec · to CST')).toBeOnTheScreen();
-    await rerender(
+    await first.unmount();
+    await renderWithI18n(
       <FindPassengersScreen
         {...props(ready([MAYA]))}
-        trip={{ ...trip, direction: 'from_campus' } as DriverTrip}
+        trip={{ ...trip, direction: 'from_campus' }}
       />,
     );
     expect(screen.getByText('Mon 21 Dec · from CST')).toBeOnTheScreen();
@@ -160,10 +161,10 @@ describe('M28 with matches', () => {
       ['p2', false],
       ['p3', false],
     ]);
-    await fireEvent.press(screen.getByRole('button', { name: /Nour Khoury/ }));
+    await fireEvent.press(screen.getByRole('button', { name: /^Nour Khoury/ }));
     expect(lastAreas().map((a) => a.selected)).toEqual([false, false, true]);
-    expect(screen.getByRole('button', { name: /Nour Khoury/ })).toBeSelected();
-    expect(screen.getByRole('button', { name: /Maya Khoury/ })).not.toBeSelected();
+    expect(screen.getByRole('button', { name: /^Nour Khoury/ })).toBeSelected();
+    expect(screen.getByRole('button', { name: /^Maya Khoury/ })).not.toBeSelected();
   });
 
   it('selects the row of a badge the driver taps on the map', async () => {
@@ -173,7 +174,7 @@ describe('M28 with matches', () => {
       onSelectArea?.('p2');
       return Promise.resolve();
     });
-    await screen.findByRole('button', { name: /Elie Khoury/, selected: true });
+    await screen.findByRole('button', { name: /^Elie Khoury/, selected: true });
     expect(lastAreas().map((a) => a.selected)).toEqual([false, true]);
   });
 
@@ -203,7 +204,7 @@ describe('M28 Invite', () => {
     );
     await fireEvent.press(screen.getByRole('button', { name: 'Invite Maya Khoury' }));
     expect(invite).toHaveBeenLastCalledWith(MAYA);
-    await fireEvent.press(screen.getByRole('button', { name: /Nour Khoury/ }));
+    await fireEvent.press(screen.getByRole('button', { name: /^Nour Khoury/ }));
     await fireEvent.press(screen.getByRole('button', { name: 'Invite Nour Khoury' }));
     expect(invite).toHaveBeenLastCalledWith(NOUR);
   });
@@ -268,11 +269,12 @@ describe('M28 Invite', () => {
   });
 
   it('shows a refusal above the bar: a gone request in its own words, any other as the server said', async () => {
-    const { rerender } = await renderWithI18n(
+    const first = await renderWithI18n(
       <FindPassengersScreen {...props(ready([MAYA]), { invite: { failure: { kind: 'gone' } } })} />,
     );
     expect(screen.getByText("This request isn't open any more.")).toBeOnTheScreen();
-    await rerender(
+    await first.unmount();
+    await renderWithI18n(
       <FindPassengersScreen
         {...props(ready([MAYA]), {
           invite: { failure: { kind: 'error', error: { code: 'trip_full', params: {} } } },
