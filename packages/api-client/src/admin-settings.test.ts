@@ -4,7 +4,9 @@
 import { describe, expect, it } from 'vitest';
 import {
   adminListSettings,
+  adminSettingsHistory,
   adminUpdateSettings,
+  type HistorySettingsClient,
   type ListSettingsClient,
   type UpdateSettingsClient,
 } from '../index.ts';
@@ -34,7 +36,7 @@ function rpcClient(answer: Answer) {
         return answer();
       },
     }),
-  } as unknown as ListSettingsClient & UpdateSettingsClient;
+  } as unknown as ListSettingsClient & UpdateSettingsClient & HistorySettingsClient;
   return { client, calls };
 }
 
@@ -109,5 +111,47 @@ describe('adminUpdateSettings', () => {
     const result = await adminUpdateSettings(client, { changes, reason: 'Shorter grace' }, signal);
     expect(result.error?.code).toBe('version_conflict');
     expect(result.error?.params).toEqual({ key: 'late.grace_s', version: 5 });
+  });
+});
+
+describe('adminSettingsHistory', () => {
+  const versions = [
+    { version: 2, old: 600, new: 300, reason: 'Back to the default', at: AT },
+    { version: 1, old: 300, new: 600, reason: 'Longer grace for the demo', at: AT },
+  ];
+
+  it('reads the versions of one key under the caller signal', async () => {
+    const { client, calls } = rpcClient(() =>
+      Promise.resolve({ data: versions, error: null, status: 200 }),
+    );
+    expect(await adminSettingsHistory(client, 'late.grace_s', signal)).toEqual({
+      data: versions,
+      error: null,
+    });
+    expect(calls).toEqual([
+      { name: 'admin_settings_history', args: { p_key: 'late.grace_s' }, signal },
+    ]);
+  });
+
+  it('settles a refusal as its parsed error and a malformed answer as unknown', async () => {
+    const refused = rpcClient(() =>
+      Promise.resolve({
+        data: null,
+        error: {
+          code: 'PT404',
+          message: 'not_found',
+          details: '{"key": "nope"}',
+          hint: 'errors.not_found',
+        },
+        status: 404,
+      }),
+    );
+    const missing = await adminSettingsHistory(refused.client, 'nope', signal);
+    expect(missing.error?.code).toBe('not_found');
+    const malformed = rpcClient(() =>
+      Promise.resolve({ data: [{ version: 'two' }], error: null, status: 200 }),
+    );
+    const result = await adminSettingsHistory(malformed.client, 'late.grace_s', signal);
+    expect(result.error?.code).toBe('unknown');
   });
 });
