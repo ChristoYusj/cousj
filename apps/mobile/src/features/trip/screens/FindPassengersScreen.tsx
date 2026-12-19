@@ -72,6 +72,9 @@ export function FindPassengersScreen({
   const failure = query.status === 'error' ? errorText(query.error, REF) : null;
   const chosenPin = pins.find((p) => p.id === selected);
   const { sent, late } = invite;
+  // The last notice stays as the snackbar's text and key while it fades out, so it is not remounted hidden.
+  const [shown, setShown] = useState(sent);
+  if (sent !== null && sent !== shown) setShown(sent);
   const refusal =
     invite.failure === null || invite.failure.kind === 'tripGone'
       ? null
@@ -214,10 +217,10 @@ export function FindPassengersScreen({
       >
         <AppSnackbar
           // One showing for each sent invite: a second one inside the first's time is announced and counted afresh.
-          key={sent?.pinId ?? 'none'}
+          key={shown?.pinId ?? 'none'}
           testID="find-passengers.sent"
           visible={sent !== null}
-          message={t('trip.passengers.sent', { name: sent?.name ?? '' })}
+          message={t('trip.passengers.sent', { name: shown?.name ?? '' })}
           onDismiss={invite.clearSent}
         />
       </View>
