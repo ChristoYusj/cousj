@@ -1,7 +1,10 @@
 // M28 Find passengers sheet (05 M28 as amended by S0-104, §4.9; B32 part M28-P3): peek = count and best pin, half =
-// the others, full = notes; a row or a badge selects; the map gets one memoized areas array. Read only (Invite is P4).
+// the others, full = notes; a row or a badge selects; the map gets one memoized areas array. The bar's Invite (P4b):
+// "Invite {{name}}" on the chosen row, "Invite anyway?" for a late stop, "Invite sent to {{name}}" and the next match.
 import type { DriverTrip, PassengerPin } from '@cousj/api-client';
 import { act, fireEvent, screen, within } from '@testing-library/react-native';
+import { useState } from 'react';
+import { Pressable } from 'react-native';
 import { renderWithI18n } from '../../../test/render';
 import {
   FindPassengersScreen,
@@ -32,6 +35,7 @@ const trip = {
   relation: 'driver',
   id: '7a1d0c3e-5b2f-4c1a-9e8d-1f2a3b4c5d6e',
   direction: 'to_campus',
+  departureAt: '2026-12-21T05:30:00Z',
   campus: { id: 'c', code: 'CST', shortName: 'CST Mar Roukoz' },
   stops: [],
 } as unknown as DriverTrip;
@@ -65,19 +69,39 @@ const ready = (pins: PassengerPin[]): FindPassengersScreenProps['query'] => ({
   status: 'ready',
   pins,
 });
+const idle = (over: Partial<FindPassengersScreenProps['invite']> = {}) => ({
+  busy: false,
+  late: null,
+  failure: null,
+  sent: null,
+  invite: jest.fn(),
+  confirmLate: jest.fn(),
+  cancelLate: jest.fn(),
+  clearSent: jest.fn(),
+  ...over,
+});
 const props = (
   query: FindPassengersScreenProps['query'],
-  over: { onRetry?: () => void; onBack?: () => void } = {},
+  over: {
+    onRetry?: () => void;
+    onBack?: () => void;
+    invite?: Partial<FindPassengersScreenProps['invite']>;
+  } = {},
 ) => ({
   trip,
   query,
+  invite: idle(over.invite),
   onRetry: over.onRetry ?? jest.fn(),
   onBack: over.onBack ?? jest.fn(),
   onHelp: jest.fn(),
 });
 const lastAreas = () => mockMap.mock.calls.at(-1)?.[0].requestAreas ?? [];
 
-beforeEach(() => mockMap.mockClear());
+beforeEach(() => {
+  mockMap.mockClear();
+  jest.useFakeTimers();
+});
+afterEach(() => jest.useRealTimers());
 
 describe('M28 with matches', () => {
   it('says how many match and shows the best one at the peek, the others in the list', async () => {
@@ -106,10 +130,22 @@ describe('M28 with matches', () => {
     expect(screen.getByRole('button', { name: /^Elie Khoury\./ })).toBeOnTheScreen();
   });
 
-  it('shows Invited on a row whose invite is pending, and no Invite control yet', async () => {
+  it('shows Invited on a row whose invite is pending', async () => {
     await renderWithI18n(<FindPassengersScreen {...props(ready([MAYA, ELIE]))} />);
     expect(screen.getByText('Invited')).toBeOnTheScreen();
-    expect(screen.queryByRole('button', { name: /^Invite/ })).toBeNull();
+  });
+
+  it('says the trip in the peek: its day and direction with the campus code', async () => {
+    const first = await renderWithI18n(<FindPassengersScreen {...props(ready([MAYA]))} />);
+    expect(screen.getByText('Mon 21 Dec · to CST')).toBeOnTheScreen();
+    await first.unmount();
+    await renderWithI18n(
+      <FindPassengersScreen
+        {...props(ready([MAYA]))}
+        trip={{ ...trip, direction: 'from_campus' }}
+      />,
+    );
+    expect(screen.getByText('Mon 21 Dec · from CST')).toBeOnTheScreen();
   });
 
   it('shows the notes only at full height', async () => {
@@ -127,10 +163,10 @@ describe('M28 with matches', () => {
       ['p2', false],
       ['p3', false],
     ]);
-    await fireEvent.press(screen.getByRole('button', { name: /Nour Khoury/ }));
+    await fireEvent.press(screen.getByRole('button', { name: /^Nour Khoury/ }));
     expect(lastAreas().map((a) => a.selected)).toEqual([false, false, true]);
-    expect(screen.getByRole('button', { name: /Nour Khoury/ })).toBeSelected();
-    expect(screen.getByRole('button', { name: /Maya Khoury/ })).not.toBeSelected();
+    expect(screen.getByRole('button', { name: /^Nour Khoury/ })).toBeSelected();
+    expect(screen.getByRole('button', { name: /^Maya Khoury/ })).not.toBeSelected();
   });
 
   it('selects the row of a badge the driver taps on the map', async () => {
@@ -140,7 +176,7 @@ describe('M28 with matches', () => {
       onSelectArea?.('p2');
       return Promise.resolve();
     });
-    await screen.findByRole('button', { name: /Elie Khoury/, selected: true });
+    await screen.findByRole('button', { name: /^Elie Khoury/, selected: true });
     expect(lastAreas().map((a) => a.selected)).toEqual([false, true]);
   });
 
@@ -153,12 +189,141 @@ describe('M28 with matches', () => {
     expect(mockMap.mock.calls.at(-1)?.[0].requestAreas).toBe(first);
   });
 
-  it('goes back from the bar and from the back button', async () => {
+  it('goes back from the back button, and the bar holds Invite instead of Back to my trip', async () => {
     const onBack = jest.fn();
     await renderWithI18n(<FindPassengersScreen {...props(ready([MAYA]), { onBack })} />);
-    await fireEvent.press(screen.getByRole('button', { name: 'Back to my trip' }));
+    expect(screen.queryByRole('button', { name: 'Back to my trip' })).toBeNull();
     await fireEvent.press(screen.getByRole('button', { name: 'Back' }));
-    expect(onBack).toHaveBeenCalledTimes(2);
+    expect(onBack).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('M28 Invite', () => {
+  it('invites the chosen row, by full name, and follows the choice', async () => {
+    const invite = jest.fn();
+    await renderWithI18n(
+      <FindPassengersScreen {...props(ready([MAYA, NOUR]), { invite: { invite } })} />,
+    );
+    await fireEvent.press(screen.getByRole('button', { name: 'Invite Maya Khoury' }));
+    expect(invite).toHaveBeenLastCalledWith(MAYA);
+    await fireEvent.press(screen.getByRole('button', { name: /^Nour Khoury/ }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Invite Nour Khoury' }));
+    expect(invite).toHaveBeenLastCalledWith(NOUR);
+  });
+
+  it.each([
+    ['is already invited', ready([ELIE]), {}],
+    ['is being invited', ready([MAYA]), { busy: true }],
+  ])('keeps Invite off while the chosen row %s', async (_why, query, invite) => {
+    await renderWithI18n(<FindPassengersScreen {...props(query, { invite })} />);
+    const name = query.status === 'ready' ? query.pins[0]?.passenger.firstName : '';
+    expect(screen.getByRole('button', { name: `Invite ${name ?? ''} Khoury` })).toBeDisabled();
+  });
+
+  it('keeps Back to my trip as the action of the empty state', async () => {
+    const onBack = jest.fn();
+    await renderWithI18n(<FindPassengersScreen {...props(ready([]), { onBack })} />);
+    await fireEvent.press(screen.getByRole('button', { name: 'Back to my trip' }));
+    expect(onBack).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('button', { name: /^Invite/ })).toBeNull();
+  });
+
+  it('asks "Invite anyway?" for a late stop, with the numbers, and answers yes or no', async () => {
+    const confirmLate = jest.fn();
+    const cancelLate = jest.fn();
+    const late = {
+      pin: MAYA,
+      quote: {
+        arrivalAt: '2026-12-21T06:03:30Z',
+        latestArrivalAt: '2026-12-21T05:55:00Z',
+        lateByS: 480,
+      },
+    } as never;
+    await renderWithI18n(
+      <FindPassengersScreen
+        {...props(ready([MAYA]), { invite: { late, confirmLate, cancelLate } })}
+      />,
+    );
+    expect(await screen.findByText('Invite anyway?')).toBeOnTheScreen();
+    expect(
+      screen.getByText(
+        "With Maya Khoury's stop you'd reach CST Mar Roukoz at about 08:03, 8 min after your promise (07:55). The late-arrival rules still apply.",
+      ),
+    ).toBeOnTheScreen();
+    await fireEvent.press(screen.getByRole('button', { name: 'Invite anyway' }));
+    expect(confirmLate).toHaveBeenCalledTimes(1);
+    await fireEvent.press(screen.getByRole('button', { name: 'Cancel' }));
+    expect(cancelLate).toHaveBeenCalledTimes(1);
+  });
+
+  it('says "Invite sent to {name}", clears it after 4 s, and chooses the next one not yet invited', async () => {
+    const clearSent = jest.fn();
+    const sent = { pinId: 'p1', name: 'Maya Khoury' };
+    const sentProps = props(ready([{ ...MAYA, invited: true }, ELIE, NOUR]), {
+      invite: { sent, clearSent },
+    });
+    await renderWithI18n(<FindPassengersScreen {...sentProps} />);
+    expect(await screen.findByText('Invite sent to Maya Khoury')).toBeOnTheScreen();
+    expect(lastAreas().map((a) => a.selected)).toEqual([false, false, true]);
+    expect(screen.getByRole('button', { name: 'Invite Nour Khoury' })).toBeEnabled();
+    await act(() => void jest.advanceTimersByTime(4_000));
+    expect(clearSent).toHaveBeenCalledTimes(1);
+  });
+
+  it('counts a second sent notice afresh and keeps the choice while the rows change', async () => {
+    const clearSent = jest.fn();
+    const inv = (p: PassengerPin) => ({ ...p, invited: true });
+    const open = { ...ELIE, invited: false };
+    function Harness() {
+      const [sent, setSent] = useState({ pinId: 'p1', name: 'Maya Khoury' });
+      const [pins, setPins] = useState([inv(MAYA), open, NOUR]);
+      return (
+        <>
+          <Pressable
+            testID="swap"
+            onPress={() => {
+              setSent({ pinId: 'p3', name: 'Nour Khoury' });
+              setPins([inv(MAYA), open, inv(NOUR)]);
+            }}
+          />
+          <Pressable
+            testID="drop"
+            onPress={() => setPins((last) => last.filter((p) => p.id !== 'p2'))}
+          />
+          <FindPassengersScreen {...props(ready(pins), { invite: { sent, clearSent } })} />
+        </>
+      );
+    }
+    await renderWithI18n(<Harness />);
+    expect(lastAreas().map((a) => a.selected)).toEqual([false, true, false]);
+    await fireEvent.press(screen.getByRole('button', { name: /^Nour Khoury/ }));
+    await act(() => void jest.advanceTimersByTime(3_000));
+    await fireEvent.press(screen.getByTestId('swap'));
+    expect(await screen.findByText('Invite sent to Nour Khoury')).toBeOnTheScreen();
+    await act(() => void jest.advanceTimersByTime(3_000));
+    expect(clearSent).not.toHaveBeenCalled();
+    await act(() => void jest.advanceTimersByTime(1_000));
+    expect(clearSent).toHaveBeenCalledTimes(1);
+    // A row dropped while the notice shows does not move the choice again.
+    await fireEvent.press(screen.getByRole('button', { name: /^Maya Khoury/ }));
+    await fireEvent.press(screen.getByTestId('drop'));
+    expect(lastAreas().map((a) => a.selected)).toEqual([true, false]);
+  });
+
+  it('shows a refusal above the bar: a gone request in its own words, any other as the server said', async () => {
+    const first = await renderWithI18n(
+      <FindPassengersScreen {...props(ready([MAYA]), { invite: { failure: { kind: 'gone' } } })} />,
+    );
+    expect(screen.getByText("This request isn't open any more.")).toBeOnTheScreen();
+    await first.unmount();
+    await renderWithI18n(
+      <FindPassengersScreen
+        {...props(ready([MAYA]), {
+          invite: { failure: { kind: 'error', error: { code: 'trip_full', params: {} } } },
+        })}
+      />,
+    );
+    expect(screen.getByText('No seats left on this trip.')).toBeOnTheScreen();
   });
 });
 
