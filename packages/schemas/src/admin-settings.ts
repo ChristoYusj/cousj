@@ -41,8 +41,20 @@ const settingSaved = z.object({
   updated_at: instant,
 });
 
+// One saved version of a key, as admin_settings_history sends it (06 §10): the old and the new value, the reason and the
+// time; never who saved it. A value the audit log withheld (an e-mail, a phone number or a coordinate in it) is the
+// string "withheld" in place of the value.
+const settingVersion = z.object({
+  version: z.number().int().positive(),
+  old: json,
+  new: json,
+  reason: z.string().nullable(),
+  at: instant,
+});
+
 export type SettingRow = z.infer<typeof settingRow>;
 export type SettingSaved = z.infer<typeof settingSaved>;
+export type SettingVersion = z.infer<typeof settingVersion>;
 
 export function parseAdminSettings(answer: unknown): SettingRow[] | null {
   const parsed = z.array(settingRow).safeParse(answer);
@@ -51,6 +63,12 @@ export function parseAdminSettings(answer: unknown): SettingRow[] | null {
 
 export function parseSettingsSaved(answer: unknown): SettingSaved[] | null {
   const parsed = z.array(settingSaved).safeParse(answer);
+  return parsed.success ? parsed.data : null;
+}
+
+/** The saved versions of one key, in the order the server sent them (newest first); null for a malformed answer. */
+export function parseSettingsHistory(answer: unknown): SettingVersion[] | null {
+  const parsed = z.array(settingVersion).safeParse(answer);
   return parsed.success ? parsed.data : null;
 }
 

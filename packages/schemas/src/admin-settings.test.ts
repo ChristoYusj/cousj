@@ -2,7 +2,12 @@
 // check of a value against its key's value_schema. The console draws what is parsed here, so a malformed answer is
 // null, and a key the page does not name is dropped. The server checks every value again.
 import { describe, expect, it } from 'vitest';
-import { parseAdminSettings, parseSettingsSaved, settingValueIssue } from './admin-settings.ts';
+import {
+  parseAdminSettings,
+  parseSettingsHistory,
+  parseSettingsSaved,
+  settingValueIssue,
+} from './admin-settings.ts';
 
 const AT = '2026-12-18T08:00:00+00:00';
 const row = {
@@ -78,5 +83,37 @@ describe('settingValueIssue', () => {
     expect(settingValueIssue(list, [1, 2])).toBeNull();
     expect(settingValueIssue(list, [1, 0])).toEqual({ rule: 'minimum', bound: 1 });
     expect(settingValueIssue(list, 3)).toEqual({ rule: 'type' });
+  });
+});
+
+describe('parseSettingsHistory', () => {
+  const version = {
+    version: 3,
+    old: 300,
+    new: 240,
+    reason: 'Shorter grace for the demo',
+    at: AT,
+  };
+
+  it('reads the saved versions, newest first as sent, and drops a key it does not name', () => {
+    const older = { ...version, version: 2, old: 600, new: 300 };
+    expect(parseSettingsHistory([{ ...version, actor: 'someone' }, older])).toEqual([
+      version,
+      older,
+    ]);
+  });
+
+  it('reads an empty history, a withheld value and values of any JSON shape', () => {
+    expect(parseSettingsHistory([])).toEqual([]);
+    const shaped = { ...version, old: 'withheld', new: { start: '22:00', end: '07:00' } };
+    expect(parseSettingsHistory([shaped])).toEqual([shaped]);
+  });
+
+  it('is null for a version below 1, a missing instant or an answer that is not a list', () => {
+    expect(parseSettingsHistory([{ ...version, version: 0 }])).toBeNull();
+    expect(parseSettingsHistory([{ ...version, at: 'yesterday' }])).toBeNull();
+    expect(parseSettingsHistory([{ ...version, at: undefined }])).toBeNull();
+    expect(parseSettingsHistory([{ ...version, new: undefined }])).toBeNull();
+    expect(parseSettingsHistory({ versions: [version] })).toBeNull();
   });
 });

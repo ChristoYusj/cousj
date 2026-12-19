@@ -83,7 +83,7 @@ Yearly, before the academic year (chapter 15). The framework is Expo SDK 57 with
 ## Certificates (RB-CERT)
 
 - **Caddy's certificates** (staging, or production when STI chooses ACME) renew by themselves while ports 80 and 443 reach Caddy and the names resolve to the host. Do not count on any message from a failed renewal (the only e-mail address in the configuration is `ACME_EMAIL`, and the project has no run showing what is sent to it): the watchdog fails its run when a probed certificate has less than 14 days left (chapter 10), which is the only warning on staging.
-- **STI's own certificates** (HARICA, behind the WAF) are renewed by STI; STI also puts the new full chain, cross-certificate included, where the WAF reads it (chapter 04; waf-integration). The `tls` line and the certificate folder in Caddy's configuration are **NOT BUILT** (chapter 04), so the swap procedure does not exist until that change is made.
+- **STI's own certificates** (HARICA, behind the WAF) are renewed by STI; STI also puts the new full chain, cross-certificate included, where the WAF reads it (chapter 04; waf-integration). With `EDGE_TLS_MODE=files` the pair sits in `/opt/cousj/data/certs` and Caddy reads it at start, so the swap is: put the new `fullchain.pem` and `privkey.pem` there (key mode 600), then deploy or restart the `caddy` container (chapter 04); `preflight.sh` checks the pair first.
 - **After any certificate change:** open the console and the API address in a browser, check the end date, run `smoke.sh`, and sign in on a phone: the app trusts only the system's certificate authorities, so a wrong chain shows as a failed sign-in (chapter 04).
 - **The identity provider's client secret** is a credential with an expiry: it is rotated, not renewed, in the next section.
 
@@ -142,7 +142,7 @@ Chapter 13 names the order. In short: treat the value as public, rotate **everyt
 | Re-hashing the active bans on a `BAN_HASH_KEY` rotation                        | **NOT BUILT**                                                          |
 | A PostgreSQL major-upgrade script                                              | **NOT BUILT**                                                          |
 | `rpc-compat`, and the console route that changes `app.min_version`             | **NOT BUILT** (the route is step B45)                                  |
-| Caddy's `tls` line for STI's certificates                                      | **NOT BUILT** (chapter 04)                                             |
+| Caddy's `tls` line for STI's certificates                                      | Built (`EDGE_TLS_MODE=files`, chapter 04); UNVERIFIED on a real host   |
 | Any of this on a production-like host                                          | UNVERIFIED                                                             |
 
 ## Verification

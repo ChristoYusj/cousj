@@ -85,7 +85,13 @@ const detail = z.object({
   }),
   // The 50 newest moderation rows, newest first (an older answer has none).
   sanctions: z.array(sanction).default([]),
-  reliability: z.object({ window_months: count, no_shows: count, late_cancellations: count }),
+  // late_arrivals: the confirmed late-arrival marks of the window (an older answer has none: zero).
+  reliability: z.object({
+    window_months: count,
+    no_shows: count,
+    late_cancellations: count,
+    late_arrivals: count.default(0),
+  }),
   blocks: z.object({ system_cancellations: count }),
   staff_roles: z.array(z.string()),
   email: z.string().nullable().optional(),

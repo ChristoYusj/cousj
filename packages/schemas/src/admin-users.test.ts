@@ -35,7 +35,7 @@ const detail = {
     charter: { version: 'v1', on: '2026-09-14' },
   },
   reports: { received: 2, filed: 0 },
-  reliability: { window_months: 12, no_shows: 1, late_cancellations: 3 },
+  reliability: { window_months: 12, no_shows: 1, late_cancellations: 3, late_arrivals: 2 },
   blocks: { system_cancellations: 0 },
   staff_roles: [],
 };
@@ -72,7 +72,7 @@ describe('parseAdminUserDetail', () => {
       verified: true,
       verified_on: '2026-10-02',
       reports: { received: 2, filed: 0 },
-      reliability: { window_months: 12, no_shows: 1, late_cancellations: 3 },
+      reliability: { window_months: 12, no_shows: 1, late_cancellations: 3, late_arrivals: 2 },
     });
     expect(parsed?.email).toBeUndefined();
   });
@@ -85,6 +85,21 @@ describe('parseAdminUserDetail', () => {
     delete older['active_action_id'];
     expect(parseAdminUserDetail(older)?.active_action_id).toBeNull();
     expect(parseAdminUserDetail({ ...detail, active_action_id: 'abc' })).toBeNull();
+  });
+
+  it('reads the late-arrivals count, and takes a missing one as none (an older answer)', () => {
+    expect(parseAdminUserDetail(detail)?.reliability.late_arrivals).toBe(2);
+    const older = {
+      ...detail,
+      reliability: { window_months: 12, no_shows: 1, late_cancellations: 3 },
+    };
+    expect(parseAdminUserDetail(older)?.reliability.late_arrivals).toBe(0);
+    expect(
+      parseAdminUserDetail({
+        ...detail,
+        reliability: { ...detail.reliability, late_arrivals: -1 },
+      }),
+    ).toBeNull();
   });
 
   it('keeps the admin read’s e-mail, and drops a key it does not name', () => {
