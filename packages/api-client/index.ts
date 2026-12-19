@@ -513,10 +513,12 @@ export {
 export type { AdminOverview, OverviewCampus } from '@cousj/schemas';
 export { adminOverview, type OverviewClient } from './src/admin-overview.ts';
 // B45: the console's settings registry (Rules and App settings pages).
-export type { JsonValue, SettingRow, SettingSaved } from '@cousj/schemas';
+export type { JsonValue, SettingRow, SettingSaved, SettingVersion } from '@cousj/schemas';
 export {
   adminListSettings,
+  adminSettingsHistory,
   adminUpdateSettings,
+  type HistorySettingsClient,
   type ListSettingsClient,
   type SettingChange,
   type UpdateSettingsClient,
