@@ -3,6 +3,8 @@
 // "Invite {{name}}" on the chosen row, "Invite anyway?" for a late stop, "Invite sent to {{name}}" and the next match.
 import type { DriverTrip, PassengerPin } from '@cousj/api-client';
 import { act, fireEvent, screen, within } from '@testing-library/react-native';
+import { useState } from 'react';
+import { Pressable } from 'react-native';
 import { renderWithI18n } from '../../../test/render';
 import {
   FindPassengersScreen,
@@ -266,6 +268,46 @@ describe('M28 Invite', () => {
     expect(screen.getByRole('button', { name: 'Invite Nour Khoury' })).toBeEnabled();
     await act(() => void jest.advanceTimersByTime(4_000));
     expect(clearSent).toHaveBeenCalledTimes(1);
+  });
+
+  it('counts a second sent notice afresh and keeps the choice while the rows change', async () => {
+    const clearSent = jest.fn();
+    const inv = (p: PassengerPin) => ({ ...p, invited: true });
+    const open = { ...ELIE, invited: false };
+    function Harness() {
+      const [sent, setSent] = useState({ pinId: 'p1', name: 'Maya Khoury' });
+      const [pins, setPins] = useState([inv(MAYA), open, NOUR]);
+      return (
+        <>
+          <Pressable
+            testID="swap"
+            onPress={() => {
+              setSent({ pinId: 'p3', name: 'Nour Khoury' });
+              setPins([inv(MAYA), open, inv(NOUR)]);
+            }}
+          />
+          <Pressable
+            testID="drop"
+            onPress={() => setPins((last) => last.filter((p) => p.id !== 'p2'))}
+          />
+          <FindPassengersScreen {...props(ready(pins), { invite: { sent, clearSent } })} />
+        </>
+      );
+    }
+    await renderWithI18n(<Harness />);
+    expect(lastAreas().map((a) => a.selected)).toEqual([false, true, false]);
+    await fireEvent.press(screen.getByRole('button', { name: /^Nour Khoury/ }));
+    await act(() => void jest.advanceTimersByTime(3_000));
+    await fireEvent.press(screen.getByTestId('swap'));
+    expect(await screen.findByText('Invite sent to Nour Khoury')).toBeOnTheScreen();
+    await act(() => void jest.advanceTimersByTime(3_000));
+    expect(clearSent).not.toHaveBeenCalled();
+    await act(() => void jest.advanceTimersByTime(1_000));
+    expect(clearSent).toHaveBeenCalledTimes(1);
+    // A row dropped while the notice shows does not move the choice again.
+    await fireEvent.press(screen.getByRole('button', { name: /^Maya Khoury/ }));
+    await fireEvent.press(screen.getByTestId('drop'));
+    expect(lastAreas().map((a) => a.selected)).toEqual([true, false]);
   });
 
   it('shows a refusal above the bar: a gone request in its own words, any other as the server said', async () => {

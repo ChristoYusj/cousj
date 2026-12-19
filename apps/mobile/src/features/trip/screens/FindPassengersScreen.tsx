@@ -213,6 +213,8 @@ export function FindPassengersScreen({
         style={{ position: 'absolute', start: edge, end: edge, bottom: sheetHeight }}
       >
         <AppSnackbar
+          // One showing for each sent invite: a second one inside the first's time is announced and counted afresh.
+          key={sent?.pinId ?? 'none'}
           testID="find-passengers.sent"
           visible={sent !== null}
           message={t('trip.passengers.sent', { name: sent?.name ?? '' })}
