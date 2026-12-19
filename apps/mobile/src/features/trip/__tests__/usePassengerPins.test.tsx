@@ -170,6 +170,18 @@ describe('usePassengerPins', () => {
     expect(result.current.query).toMatchObject({ pins: [{ id: A, invited: true }, { id: B }] });
   });
 
+  it('takes a row away with dropPin, without a second read', async () => {
+    mockSearch.mockResolvedValue(ok([pin(A), pin(B)]));
+    const { result } = await renderHook(() => usePassengerPins(TRIP));
+    await waitFor(() => expect(result.current.query.status).toBe('ready'));
+    await act(() => {
+      result.current.dropPin(A);
+      return Promise.resolve();
+    });
+    expect(result.current.query).toMatchObject({ pins: [{ id: B }] });
+    expect(mockSearch).toHaveBeenCalledTimes(1);
+  });
+
   it('aborts a read that hangs for 10 s (05 §4.4) and shows the timeout as an error', async () => {
     jest.useFakeTimers();
     try {
