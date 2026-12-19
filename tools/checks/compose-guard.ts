@@ -274,7 +274,8 @@ export function lockLines(text: string): Set<string> {
 
 /** The host address of a Compose short-syntax port ("127.0.0.1:8000:8000", "8000:8000"). */
 export function portBinding(spec: string): { host: string; published: string } {
-  const parts = spec.replace(/\/(?:tcp|udp)$/, '').split(':');
+  // A Compose variable (`${EDGE_BIND_ADDRESS:-0.0.0.0}`) holds colons of its own: it is one part, the host.
+  const parts = spec.replace(/\/(?:tcp|udp)$/, '').split(/:(?![^{]*\})/);
   if (parts.length >= 3) return { host: parts[0] ?? '', published: parts[1] ?? '' };
   return { host: '0.0.0.0', published: parts.length === 2 ? (parts[0] ?? '') : (parts[0] ?? '') };
 }
