@@ -3,7 +3,7 @@
 // pending, so the sheet shows "Invited" again after a reload. The server rate-limits this call (08 §14.2: per
 // 10 minutes and per day), so the hook reads once per trip and again only when asked: no read on each focus,
 // unlike the tabs. `markInvited` shows a row as invited at once, after an invite was sent, without a second
-// read. `not_found` (a trip that is not the caller's, the server's one answer for it) is its own state; an id
+// read; `dropPin` takes a row away once the server says the pin is gone (the invite's not_found). `not_found` (a trip that is not the caller's, the server's one answer for it) is its own state; an id
 // that is not a UUID is notFound with no call. A read left behind (another trip, the page gone) is aborted and its
 // answer dropped. refetch() reads again and keeps the shown rows until the new answer comes; an error stays,
 // retrying, until then (07 ErrorState).
@@ -37,6 +37,7 @@ export function usePassengerPins(tripId: string): {
   query: PassengerPinsQuery;
   refetch: () => void;
   markInvited: (pinId: string) => void;
+  dropPin: (pinId: string) => void;
 } {
   // The state names the trip it belongs to, so another trip's pins are never shown under this one.
   const [state, setState] = useState<{ tripId: string; query: PassengerPinsQuery } | null>(null);
@@ -79,10 +80,21 @@ export function usePassengerPins(tripId: string): {
         : last,
     );
   }, []);
-  if (!UUID.test(tripId)) return { query: { status: 'notFound' }, refetch, markInvited };
+  const dropPin = useCallback((pinId: string) => {
+    setState((last) =>
+      last?.query.status === 'ready'
+        ? {
+            ...last,
+            query: { status: 'ready', pins: last.query.pins.filter((p) => p.id !== pinId) },
+          }
+        : last,
+    );
+  }, []);
+  if (!UUID.test(tripId)) return { query: { status: 'notFound' }, refetch, markInvited, dropPin };
   return {
     query: state?.tripId === tripId ? state.query : { status: 'loading' },
     refetch,
     markInvited,
+    dropPin,
   };
 }
